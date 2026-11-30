@@ -16,6 +16,7 @@ const buildService = ({
   retrieveError = null,
   loginLinkError = null,
   onboardingLinkError = null,
+  companyCountry = "Netherlands",
 } = {}) => {
   const service = new StripeAccountService();
   const stripe = {
@@ -39,6 +40,7 @@ const buildService = ({
   };
   const repository = {
     getExistingStripeAccount: jest.fn(async () => existingAccount),
+    getCompanyCountry: jest.fn(async () => companyCountry),
     insertStripeAccount: jest.fn(async () => {}),
     replaceStripeAccount: jest.fn(async () => true),
   };
@@ -222,6 +224,7 @@ describe("StripeAccountService.createStripeAccount", () => {
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       retrieveError: invalidAccount,
+      companyCountry: "Thailand",
     });
     service.authManager.authenticateUser.mockResolvedValue({
       sub: COGNITO_USER_ID,
@@ -231,6 +234,7 @@ describe("StripeAccountService.createStripeAccount", () => {
 
     expect(result.statusCode).toBe(202);
     expect(stripe.accounts.create.mock.calls[0][0]).not.toHaveProperty("email");
+    expect(stripe.accounts.create.mock.calls[0][0].country).toBe("TH");
     expect(result.details).toMatchObject({
       accountId: "acct_new",
       onboardingUrl: "https://stripe.example/onboarding",
@@ -419,6 +423,26 @@ describe("StripeAccountService.createStripeAccount", () => {
     expect(repository.insertStripeAccount).toHaveBeenCalledTimes(1);
   });
 
+  it("uses the host's company country when creating a new Express account", async () => {
+    const { service, stripe } = buildService({ companyCountry: "Thailand" });
+
+    await service.createStripeAccount(EVENT);
+
+    expect(stripe.accounts.create).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "express", country: "TH" })
+    );
+  });
+
+  it("does not create an Express account when the company country is missing or invalid", async () => {
+    const { service, stripe, repository } = buildService({ companyCountry: "" });
+
+    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
+
+    expect(error.message).toContain("valid business country");
+    expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.insertStripeAccount).not.toHaveBeenCalled();
+  });
+
   it("creates and stores a new account only when no saved account exists", async () => {
     const { service, stripe, repository } = buildService();
 
@@ -431,6 +455,7 @@ describe("StripeAccountService.createStripeAccount", () => {
     });
     expect(stripe.accounts.create).toHaveBeenCalledWith({
       type: "express",
+      country: "NL",
       email: "host@example.com",
       capabilities: {
         card_payments: { requested: true },
