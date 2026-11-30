@@ -112,7 +112,11 @@ describe("Inquiry payment setup recovery", () => {
       getPaymentIntentByPaymentId: jest.fn().mockResolvedValue({
         id: "pi_existing",
         client_secret: "secret_existing",
+        amount: 10000,
+        status: "requires_payment_method",
       }),
+      getPaymentIntentAmount: jest.fn().mockResolvedValue(10000),
+      cancelPaymentIntent: jest.fn(),
       addPaymentToTable: jest.fn().mockResolvedValue(undefined),
       getStripeAccountId: jest.fn(),
       createPaymentIntent: jest.fn(),
@@ -135,6 +139,69 @@ describe("Inquiry payment setup recovery", () => {
     });
     expect(stripeRepository.createPaymentIntent).not.toHaveBeenCalled();
     expect(stripeRepository.updatePaymentId).not.toHaveBeenCalled();
+  });
+
+  test("cancels and replaces an existing PaymentIntent when the booking amount changes", async () => {
+    const stripeRepository = {
+      getPaymentIntentByPaymentId: jest.fn().mockResolvedValue({
+        id: "pi_old",
+        client_secret: "secret_old",
+        amount: 10000,
+        status: "requires_payment_method",
+      }),
+      getPaymentIntentAmount: jest.fn().mockResolvedValue(12500),
+      cancelPaymentIntent: jest.fn().mockResolvedValue({ id: "pi_old", status: "canceled" }),
+      getStripeAccountId: jest.fn().mockResolvedValue("acct_live"),
+      createPaymentIntent: jest.fn().mockResolvedValue({
+        stripePaymentId: "pi_repriced",
+        stripeClientSecret: "secret_repriced",
+        breakdown: { customerPays: 12500 },
+      }),
+      addPaymentToTable: jest.fn().mockResolvedValue(undefined),
+      updatePaymentId: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new PaymentService({ stripeRepository });
+    const dates = { arrivalDate: 1790899200000, departureDate: 1791072000000 };
+
+    await expect(service.create("host-1", "booking-1", "property-1", dates, "pi_old")).resolves.toEqual({
+      stripeClientSecret: "secret_repriced",
+      bookingId: "booking-1",
+    });
+
+    expect(stripeRepository.cancelPaymentIntent).toHaveBeenCalledWith("pi_old");
+    expect(stripeRepository.createPaymentIntent).toHaveBeenCalledWith("acct_live", "property-1", dates, "booking-1");
+    expect(stripeRepository.updatePaymentId).toHaveBeenCalledWith("booking-1", "pi_repriced", 12500);
+    expect(stripeRepository.addPaymentToTable).toHaveBeenCalledWith({
+      stripePaymentId: "pi_repriced",
+      stripeClientSecret: "secret_repriced",
+      breakdown: { customerPays: 12500 },
+    });
+  });
+
+  test("does not replace an existing PaymentIntent once Stripe has started processing it", async () => {
+    const stripeRepository = {
+      getPaymentIntentByPaymentId: jest.fn().mockResolvedValue({
+        id: "pi_processing",
+        client_secret: "secret_processing",
+        amount: 10000,
+        status: "processing",
+      }),
+      getPaymentIntentAmount: jest.fn().mockResolvedValue(12500),
+      cancelPaymentIntent: jest.fn(),
+      getStripeAccountId: jest.fn(),
+      createPaymentIntent: jest.fn(),
+      addPaymentToTable: jest.fn(),
+      updatePaymentId: jest.fn(),
+    };
+    const service = new PaymentService({ stripeRepository });
+
+    await expect(service.create("host-1", "booking-1", "property-1", {
+      arrivalDate: 1790899200000,
+      departureDate: 1791072000000,
+    }, "pi_processing")).rejects.toThrow("The existing payment has progressed and cannot be replaced safely.");
+
+    expect(stripeRepository.cancelPaymentIntent).not.toHaveBeenCalled();
+    expect(stripeRepository.createPaymentIntent).not.toHaveBeenCalled();
   });
 
   test("returns a failed payment setup response without undoing inquiry acceptance", async () => {
