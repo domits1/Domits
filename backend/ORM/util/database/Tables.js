@@ -33,6 +33,7 @@ import { Property_Types } from "../../models/Property_Types.js";
 import { Rules } from "../../models/Rules.js";
 import { Property_Type } from "../../models/Property_Type.js";
 import { Stripe_Connected_Accounts } from "../../models/Stripe_Connected_Accounts.js";
+import { StripeAccountRecoveryAudit } from "../../models/StripeAccountRecoveryAudit.js";
 
 import { UnifiedThread } from "../../models/unified/messaging/UnifiedThread.js";
 import { UnifiedMessage } from "../../models/unified/messaging/UnifiedMessage.js";
@@ -70,6 +71,10 @@ import { PriceLabs_Connection } from "../../models/PriceLabs_Connection.js";
 import { Team_Member } from "../../models/Team_Member.js";
 import { Property_Owner } from "../../models/Property_Owner.js";
 import { Property_Owner_Property } from "../../models/Property_Owner_Property.js";
+import { Document } from "../../models/Document.js";
+import { Document_Version } from "../../models/Document_Version.js";
+import { Document_Relationship } from "../../models/Document_Relationship.js";
+import { Document_Activity } from "../../models/Document_Activity.js";
 import { Property_Moderation_Event } from "../../models/Property_Moderation_Event.js";
 import { Invoice } from "../../models/Invoice.js";
 
@@ -114,6 +119,7 @@ export const Tables = [
   Property_Types,
   Rules,
   Stripe_Connected_Accounts,
+  StripeAccountRecoveryAudit,
 
   UnifiedThread,
   UnifiedMessage,
@@ -152,6 +158,10 @@ export const Tables = [
   Team_Member,
   Property_Owner,
   Property_Owner_Property,
+  Document,
+  Document_Version,
+  Document_Relationship,
+  Document_Activity,
   Property_Moderation_Event,
   Invoice,
   EnterpriseRatePlan,
