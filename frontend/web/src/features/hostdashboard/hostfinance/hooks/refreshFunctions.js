@@ -98,7 +98,6 @@ export function RefreshFunctions() {
       } catch (error) {
         console.error("Error fetching user data or Stripe status:", error);
         setStripeAccountError(error.message || "We couldn't verify your saved Stripe connection. Please try again. If the problem continues, contact Domits support.");
-      setStripeAccountErrorCode(error.code || null);
         setStripeAccountErrorCode(error.code || null);
       } finally {
         updateLoadingState("account", false);
@@ -192,6 +191,7 @@ export function RefreshFunctions() {
       if (!isMountedRef.current) return;
       console.error("silent account refresh failed:", error);
       setStripeAccountError(error.message || "We couldn't verify your saved Stripe connection. Please try again. If the problem continues, contact Domits support.");
+      setStripeAccountErrorCode(error.code || null);
     }
   }
   async function refreshChargesSilent() {
@@ -340,6 +340,7 @@ export function RefreshFunctions() {
       }
 
       setStripeAccountError(null);
+      setStripeAccountErrorCode(null);
       setProcessingStep("opening");
       setTimeout(() => window.location.assign(urlToOpen), 200);
     } catch (error) {
