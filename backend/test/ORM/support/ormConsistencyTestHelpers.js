@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { DataSource } from "typeorm";
 
-const SQL_TYPES = { uuid: "uuid", varchar: "varchar", text: "text", bigint: "bigint", integer: "int" };
+const SQL_TYPES = { uuid: "uuid", varchar: "varchar", text: "text", bigint: "bigint", integer: "int", boolean: "boolean" };
 
 const compareAsDefaultSort = (left, right) => {
   const leftText = String(left);
