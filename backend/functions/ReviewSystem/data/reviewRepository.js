@@ -2,16 +2,23 @@ import { randomUUID } from "node:crypto";
 import { In } from "typeorm";
 import Database from "database";
 import { Booking } from "database/models/Booking";
+import { Property } from "database/models/Property";
+import { Property_Location } from "database/models/Property_Location";
+import { Property_Image } from "database/models/Property_Image";
+import { Property_Image_Variant } from "database/models/Property_Image_Variant";
 import { Review } from "database/models/Review";
 import { Review_Rating } from "database/models/Review_Rating";
 import { Review_Category } from "database/models/Review_Category";
 import { Review_Request } from "database/models/Review_Request";
+import { Review_Flag } from "database/models/Review_Flag";
+import { Team_Member } from "database/models/Team_Member";
+import { NotFoundException } from "../util/exception/notFoundException.js";
 import { ConflictException } from "../util/exception/conflictException.js";
 import { ForbiddenException } from "../util/exception/forbiddenException.js";
 import { assertEligibleBooking } from "../business/model/reviewRules.js";
 import { HostReviewRepository } from "./hostReviewRepository.js";
 import { PublicReviewRepository } from "./publicReviewRepository.js";
-import { nextTimestamp, runTransaction } from "./reviewRepositoryShared.js";
+import { nextTimestamp, REVIEW_FIELDS, runTransaction } from "./reviewRepositoryShared.js";
 
 const REVIEW_REQUEST_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -81,8 +88,8 @@ export class ReviewRepository {
     return this.#hostReviews.softDeleteResponse(changes);
   }
 
-  async getPublicReviewPage(propertyId, offset) {
-    return this.#publicReviews.getPublicReviewPage(propertyId, offset);
+  async getPublicReviewPage(propertyId, offset, filters) {
+    return this.#publicReviews.getPublicReviewPage(propertyId, offset, filters);
   }
 
   async findReviews(where) {
@@ -117,7 +124,7 @@ export class ReviewRepository {
       .andWhere("created_at <= :timestamp AND created_at > :cutoff", {
         timestamp, cutoff: timestamp - editWindowMs,
       })
-      .andWhere("status NOT IN (:...excluded)", { excluded: ["DELETED", "REJECTED"] })
+      .andWhere("status = :draft AND publication_status = :unpublished", { draft: "DRAFT", unpublished: "UNPUBLISHED" })
       .execute();
     return { affected: result.affected, updated_at: updatedAt };
   }
@@ -233,8 +240,89 @@ export class ReviewRepository {
     return new Set(categories.map((category) => category.key));
   }
 
-  // Load a user's review list for the chosen scope.
-  // This gives the profile views a single source of truth for written and received reviews.
+  async hasActiveReviewApproverRole(username, roles, manager) {
+    const database = manager ?? await Database.getInstance();
+
+    return database.getRepository(Team_Member)
+      .createQueryBuilder("member")
+      .where("member.member_user_id = :username", { username })
+      .andWhere("member.status = :status", { status: "active" })
+      .andWhere("member.role IN (:...roles)", { roles })
+      .getExists();
+  }
+
+  async findUnpublishedReviews(status) {
+    const database = await Database.getInstance();
+    const reviews = await database.getRepository(Review).find({
+      where: { review_type: "GUEST_TO_PROPERTY", status, publication_status: "UNPUBLISHED" },
+      select: REVIEW_FIELDS, order: { created_at: "ASC", id: "ASC" }, take: 100,
+    });
+    return this.addModerationDetails(database, reviews);
+  }
+
+  async findModeratedReviews(statuses) {
+    const database = await Database.getInstance();
+    const reviews = await database.getRepository(Review).find({
+      where: { review_type: "GUEST_TO_PROPERTY", status: In(statuses) },
+      select: REVIEW_FIELDS, order: { created_at: "DESC", id: "DESC" }, take: 100,
+    });
+    return this.addModerationDetails(database, reviews);
+  }
+
+  async addModerationDetails(database, reviews) {
+    if (!reviews.length) return reviews;
+
+    const propertyIds = [...new Set(reviews.map((review) => review.property_id))];
+    const [properties, locations, imageKeys, bookings, pendingFlags] = await Promise.all([
+      database.getRepository(Property).find({ where: { id: In(propertyIds) }, select: ["id", "title"] }),
+      database.getRepository(Property_Location).find({
+        where: { property_id: In(propertyIds) }, select: ["property_id", "city", "country"] }),
+      this.findFirstImageKeys(database, propertyIds),
+      database.getRepository(Booking).find({
+        where: { id: In([...new Set(reviews.map((review) => review.booking_id))]) },
+        select: ["id", "guestid", "guestname"] }),
+      database.getRepository(Review_Flag).find({
+        where: { review_id: In(reviews.map((review) => review.id)), status: "PENDING" },
+        select: ["review_id"],
+      }),
+    ]);
+    const flaggedIds = new Set(pendingFlags.map((flag) => flag.review_id));
+    const titles = new Map(properties.map((property) => [property.id, property.title]));
+    const locationsById = new Map(locations.map((location) => [location.property_id, location]));
+    const bookingsById = new Map(bookings.map((booking) => [booking.id, booking]));
+
+    return reviews.map((review) => {
+      const location = locationsById.get(review.property_id);
+      const booking = bookingsById.get(review.booking_id);
+      const bookedByReviewer = Boolean(booking) && booking.guestid === review.reviewer_user_id;
+      const guestName = bookedByReviewer ? booking.guestname?.trim() || null : null;
+      return { ...review, has_pending_flag: flaggedIds.has(review.id), property_title: titles.get(review.property_id) ?? null,
+        property_city: location?.city ?? null, property_country: location?.country ?? null,
+        property_image_key: imageKeys.get(review.property_id) ?? null, guest_name: guestName };
+    });
+  }
+
+  async findFirstImageKeys(database, propertyIds) {
+    const images = await database.getRepository(Property_Image).find({
+      where: { property_id: In(propertyIds), status: "READY" },
+      select: ["id", "property_id", "sort_order"], order: { sort_order: "ASC" },
+    });
+    const firstImageByProperty = new Map();
+    for (const image of images) {
+      if (!firstImageByProperty.has(image.property_id)) firstImageByProperty.set(image.property_id, image.id);
+    }
+    if (!firstImageByProperty.size) return new Map();
+
+    const variants = await database.getRepository(Property_Image_Variant).find({
+      where: { image_id: In([...firstImageByProperty.values()]), variant: In(["thumb", "web"]) },
+      select: ["image_id", "variant", "s3_key"],
+    });
+    const keyFor = (imageId, variant) =>
+      variants.find((entry) => entry.image_id === imageId && entry.variant === variant)?.s3_key;
+    return new Map([...firstImageByProperty].map(([propertyId, imageId]) =>
+      [propertyId, keyFor(imageId, "thumb") ?? keyFor(imageId, "web") ?? null]));
+  }
+
   async findForUser(userId, scope) {
     const dataSource = await Database.getInstance();
     const field =
@@ -400,6 +488,73 @@ export class ReviewRepository {
     );
   }
 
+  async createReviewFlag(flag) {
+    try {
+      return await runTransaction(async (manager) => {
+        const reviews = manager.getRepository(Review);
+        const review = await reviews.findOneBy({ id: flag.review_id });
+        if (!review || ["DELETED", "REJECTED"].includes(review.status)) {
+          throw new NotFoundException("Review not found.");
+        }
+        if (!["PENDING_APPROVAL", "APPROVED", "PUBLISHED"].includes(review.status)) {
+          throw new ConflictException("Only submitted reviews can be flagged.");
+        }
+        const result = await reviews.update({ id: review.id, updated_at: review.updated_at },
+          { updated_at: nextTimestamp(flag.created_at, review.updated_at) });
+        if (result.affected !== 1) throw new ConflictException("Review changed. Reload before continuing.");
+        await manager.getRepository(Review_Flag).insert(flag);
+        return flag;
+      });
+    } catch (error) {
+      const cause = error.driverError || error;
+      if (cause.code === "23505" && String(cause.constraint || cause.message).includes("review_flag_pending_unique")) {
+        throw new ConflictException("This review already has a pending flag.");
+      }
+      throw error;
+    }
+  }
+
+  async findReviewFlags({ status, limit, offset, search, rating }) {
+    const database = await Database.getInstance();
+    const query = database.getRepository(Review_Flag).createQueryBuilder("flag")
+      .innerJoin(Review, "review", "review.id = flag.review_id")
+      .select("flag.*").addSelect(REVIEW_FIELDS.filter((field) => field !== "host_id").map((field) => `review.${field} AS review_${field}`)).addSelect("review.title", "title").addSelect("review.public_review", "public_review")
+      .addSelect("review.overall_rating", "overall_rating").where("flag.status = :status", { status });
+    // Filter before pagination; all joins target primary keys to keep one row per flag.
+    if (search) {
+      query.leftJoin(Property, "searchProperty", "searchProperty.id = review.property_id")
+        .leftJoin(Property_Location, "searchLocation", "searchLocation.property_id = review.property_id")
+        .leftJoin(Booking, "searchBooking", "searchBooking.id = review.booking_id AND searchBooking.guestid = review.reviewer_user_id")
+        .andWhere(`(${["searchBooking.guestname", "searchProperty.title", "review.booking_id", "review.title",
+          "searchLocation.city", "searchLocation.country"].map((field) =>
+          `POSITION(:search IN LOWER(COALESCE(${field}, ''))) > 0`).join(" OR ")})`, { search: search.toLowerCase() });
+    }
+    if (rating !== undefined) query.andWhere("FLOOR(review.overall_rating) = :rating", { rating });
+    const rows = await query.orderBy("flag.created_at", "ASC").addOrderBy("flag.id", "ASC").limit(limit).offset(offset).getRawMany();
+    const reviews = await this.addModerationDetails(database, rows.map((row) =>
+      Object.fromEntries(REVIEW_FIELDS.filter((field) => field !== "host_id").map((field) => [field, row[`review_${field}`]]))));
+    return rows.map((row, index) => {
+      const flag = Object.fromEntries(Object.entries(row).filter(([key]) => !key.startsWith("review_") || key === "review_id"));
+      const review = reviews[index];
+      return { ...flag, review: review ? { ...review,
+        created_at: Number(review.created_at), updated_at: Number(review.updated_at) } : undefined,
+        overall_rating: Number(row.overall_rating), created_at: Number(row.created_at), updated_at: Number(row.updated_at) };
+    });
+  }
+
+  async resolveReviewFlag(id, userId, now) {
+    return runTransaction(async (manager) => {
+      const flags = manager.getRepository(Review_Flag);
+      const flag = await flags.findOneBy({ id });
+      if (!flag) throw new NotFoundException("Review flag not found.");
+      if (flag.status === "RESOLVED") return flag;
+      const updates = { status: "RESOLVED", resolved_by: userId, updated_at: nextTimestamp(now, flag.updated_at) };
+      const result = await flags.update({ id, status: "PENDING" }, updates);
+      if (result.affected !== 1) throw new ConflictException("Review flag changed. Reload before continuing.");
+      return { ...flag, ...updates };
+    });
+  }
+
   // Publication
 
   // Publish a draft review after the eligibility checks pass.
@@ -409,6 +564,7 @@ export class ReviewRepository {
     expectedUpdatedAt,
     updatedAt,
     authorize,
+    from = "APPROVED", to = "PUBLISHED", validate = () => {},
   }) {
     return runTransaction(async (manager) => {
       const reviews = manager.getRepository(Review);
@@ -416,16 +572,27 @@ export class ReviewRepository {
         where: { id: reviewId },
       });
 
-      if (!isMatchingDraft(review, expectedUpdatedAt)) {
+      if (!review || review.status !== from || review.publication_status !== "UNPUBLISHED"
+        || review.updated_at !== expectedUpdatedAt) {
         return null;
       }
 
+      const transitions = { DRAFT: "PENDING_APPROVAL", PENDING_APPROVAL: "APPROVED", APPROVED: "PUBLISHED" };
+      if (!Object.hasOwn(transitions, from) || transitions[from] !== to) {
+        throw new ConflictException("Invalid review transition.");
+      }
+      validate(review);
       await this.assertPublicationAllowed(
         manager,
         review,
         updatedAt,
         authorize
       );
+      if ((to === "APPROVED" || to === "PUBLISHED") &&
+          await manager.getRepository(Review_Flag).findOneBy({ review_id: reviewId, status: "PENDING" })) {
+        const action = to === "APPROVED" ? "approving" : "publishing";
+        throw new ConflictException(`Resolve the pending review flag before ${action} this review.`);
+      }
 
       const timestamp = nextTimestamp(
         updatedAt,
@@ -433,15 +600,15 @@ export class ReviewRepository {
       );
 
       const updates = {
-        status: "PUBLISHED",
-        publication_status: "PUBLISHED",
+        status: to,
+        publication_status: to === "PUBLISHED" ? "PUBLISHED" : "UNPUBLISHED",
         updated_at: timestamp,
       };
 
       const result = await reviews.update(
         {
           id: reviewId,
-          status: "DRAFT",
+          status: from,
           publication_status: "UNPUBLISHED",
           updated_at: expectedUpdatedAt,
         },
@@ -450,7 +617,7 @@ export class ReviewRepository {
 
       if (result.affected !== 1) return null;
 
-      await this.completeReviewRequest(
+      if (to === "PUBLISHED") await this.completeReviewRequest(
         manager,
         review,
         timestamp
@@ -468,7 +635,7 @@ export class ReviewRepository {
   ) {
     if (
       typeof authorize !== "function" ||
-      !(await authorize(review))
+      !(await authorize(review, manager))
     ) {
       throw new ForbiddenException(
         "You cannot publish this review."

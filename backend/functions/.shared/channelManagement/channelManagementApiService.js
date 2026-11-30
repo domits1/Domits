@@ -19,9 +19,14 @@ import ChannexAriOutboxRepository from "./repositories/channexAriOutboxRepositor
 import ChannexBookingRevisionRepository from "./repositories/channexBookingRevisionRepository.js";
 import ChannelManagementSchemaRepository from "./repositories/channelManagementSchemaRepository.js";
 import ChannexExternalBookingImportRepository from "./repositories/channexExternalBookingImportRepository.js";
+import ChannexHealthRepository from "./repositories/channexHealthRepository.js";
 import ChannexSyncEvidenceRepository from "./repositories/channexSyncEvidenceRepository.js";
 import ChannexAriExecutionService from "./services/channexAriExecutionService.js";
 import ChannexAriOutboxWorker from "./services/channexAriOutboxWorker.js";
+import ChannexHealthService from "./services/channexHealthService.js";
+import ChannexConnectSessionService from "./services/channexConnectSessionService.js";
+import ChannexDistributionListingsService from "./services/channexDistributionListingsService.js";
+import ChannexProvisioningService from "./services/channexProvisioningService.js";
 import { outboxTimeBudgetMs } from "./utils/channexAriOutboxPlanning.js";
 import { CHANNEL_CHANNEX, isActiveChannexPropertyMapping } from "./utils/channexBookingPollUtils.js";
 import ChannexAriSchemaGuard from "./services/channexAriSchemaGuard.js";
@@ -223,6 +228,33 @@ export default class ChannelManagementApiService {
       schemaGuard: new ChannexAriSchemaGuard(new ChannelManagementSchemaRepository()),
       syncCalendarChange: (...args) => this.syncChannexCalendarChange(...args),
     });
+    this.channexHealthService = new ChannexHealthService({
+      healthRepository: new ChannexHealthRepository({ integrationAccounts: accounts }),
+    });
+  }
+
+  async getChannexHealth() {
+    return this.channexHealthService.getHealth();
+  }
+
+  async turnOnDistribution({ userId, domitsPropertyId, chosenTimezone }) {
+    this.channexProvisioningService ??= new ChannexProvisioningService();
+    return this.channexProvisioningService.provisionListing({ userId, domitsPropertyId, chosenTimezone });
+  }
+
+  async createDistributionConnectSession({ userId, domitsPropertyId }) {
+    this.channexConnectSessionService ??= new ChannexConnectSessionService();
+    return this.channexConnectSessionService.createConnectSession({ userId, domitsPropertyId });
+  }
+
+  async listDistributionListings({ userId }) {
+    this.channexDistributionListingsService ??= new ChannexDistributionListingsService();
+    return this.channexDistributionListingsService.listHostListings({ userId });
+  }
+
+  async refreshDistributionListing({ userId, domitsPropertyId }) {
+    this.channexDistributionListingsService ??= new ChannexDistributionListingsService();
+    return this.channexDistributionListingsService.refreshListing({ userId, domitsPropertyId });
   }
 
   async verifyChannexBookingWebhookSecret(headers) {

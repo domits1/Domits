@@ -13,6 +13,7 @@ import {
   createInitialPolicyRules,
   createInitialPricingForm,
 } from "../constants";
+import { parseHouseNumber } from "../../../../utils/houseNumber";
 
 const POLICY_ADVANCE_NOTICE_RESTRICTION_KEYS = [
   "MinimumAdvanceReservation",
@@ -275,32 +276,8 @@ export const normalizeCapacityValue = (value) => {
   return Math.max(0, Math.min(MAX_CAPACITY_VALUE, Math.trunc(numeric)));
 };
 
-const parseHouseNumber = (houseNumberInput) => {
-  const value = String(houseNumberInput || "").trim();
-  if (!value) {
-    return null;
-  }
-
-  let digitEndIndex = 0;
-  while (digitEndIndex < value.length && value[digitEndIndex] >= "0" && value[digitEndIndex] <= "9") {
-    digitEndIndex += 1;
-  }
-
-  if (digitEndIndex === 0) {
-    return null;
-  }
-
-  const parsedHouseNumber = Number(value.slice(0, digitEndIndex));
-  if (!Number.isFinite(parsedHouseNumber)) {
-    return null;
-  }
-
-  return {
-    houseNumber: Math.trunc(parsedHouseNumber),
-    houseNumberExtension: value.slice(digitEndIndex).trim(),
-  };
-};
-
+// Returns undefined, so no location is sent, only when part of the address is empty. A house number
+// that was typed but cannot be saved is refused before this is called (see savePropertyChanges).
 export const getLocationPayload = (address) => {
   const street = address.street.trim();
   const houseNumber = address.houseNumber.trim();
@@ -712,6 +689,26 @@ export const createPendingPhotoFromFile = async (file) => {
   };
 };
 
+const MIN_REJECTED_AT_MS = 1e11;
+
+export const normalizeLatestRejection = (latestRejection) => {
+  const isRejectionObject =
+    latestRejection !== null && typeof latestRejection === "object" && !Array.isArray(latestRejection);
+  if (!isRejectionObject) {
+    return null;
+  }
+
+  const hasReason = typeof latestRejection.reason === "string" && latestRejection.reason.trim() !== "";
+  const { rejectedAt } = latestRejection;
+  const hasRejectedAt =
+    typeof rejectedAt === "number" && rejectedAt >= MIN_REJECTED_AT_MS && !Number.isNaN(new Date(rejectedAt).getTime());
+
+  return {
+    reason: hasReason ? latestRejection.reason : null,
+    rejectedAt: hasRejectedAt ? rejectedAt : null,
+  };
+};
+
 export const extractFetchedPropertyData = (data, hostPropertiesData) => {
   const propertyAmenities = Array.isArray(data?.amenities) ? data.amenities : [];
   const propertyRules = Array.isArray(data?.rules) ? data.rules : [];
@@ -765,6 +762,7 @@ export const extractFetchedPropertyData = (data, hostPropertiesData) => {
 
   return {
     status: property.status || "INACTIVE",
+    latestRejection: normalizeLatestRejection(data?.latestRejection),
     bookingType: property.bookingType || "direct",
     form: {
       title: property.title || "",

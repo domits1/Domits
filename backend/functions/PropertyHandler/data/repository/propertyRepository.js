@@ -8,9 +8,15 @@ import {Property} from "database/models/Property";
 import {Property_Moderation_Event} from "database/models/Property_Moderation_Event";
 import {randomUUID} from "node:crypto";
 import {withDsqlRetry} from "../../.shared/dsqlRetry.js";
+import {
+    applyListingCursor,
+    joinLatestApproval,
+    orderByListingPosition,
+} from "./listingPosition.js";
 
 const UNIQUE_VIOLATION_CODE = "23505";
 const MODERATION_ACTIONS = new Set(["SUBMITTED", "APPROVED", "REJECTED"]);
+const MODERATION_HISTORY_LIMIT = 50;
 
 const isValidSchemaName = (value) => typeof value === "string" && /^[A-Za-z_]\w*$/.test(value.trim());
 
@@ -34,8 +40,8 @@ export class PropertyRepository {
         this.systemManager = systemManager
     }
 
-    async create(property) {
-        const client = await Database.getInstance();
+    async create(property, transactionManager = null) {
+        const client = transactionManager || (await Database.getInstance());
         await client
             .createQueryBuilder()
             .insert()
@@ -53,7 +59,7 @@ export class PropertyRepository {
                 bookingtype: property.bookingType || "direct",
             })
             .execute();
-        const result = await this.getPropertyById(property.id);
+        const result = await this.getPropertyById(property.id, transactionManager);
         return result ? result : null;
     }
 
@@ -140,29 +146,11 @@ export class PropertyRepository {
         );
     }
 
-    // Compare-and-set: the single UPDATE only matches while the current status is one of fromStatuses,
-    // so a concurrent approval or rejection is never overwritten. Returns the number of rows changed.
-    // Only a move out of ARCHIVED clears the archive metadata; moving into ARCHIVED (which records
-    // who archived) stays with updatePropertyStatus.
-    async transitionStatus(propertyId, fromStatuses, toStatus) {
-        if (!Array.isArray(fromStatuses) || fromStatuses.length === 0) {
-            throw new TypeError("transitionStatus needs at least one from-status.");
-        }
-
+    // One transaction for a unit of work spanning several repositories. withDsqlRetry may run `work`
+    // more than once after a commit conflict, so `work` must only write rows and nothing outside them.
+    async withTransaction(work) {
         const client = await Database.getInstance();
-        const now = Date.now();
-        const result = await client
-            .createQueryBuilder()
-            .update(Property)
-            .set({ status: toStatus, updatedat: now })
-            .where("id = :id AND status IN (:...fromStatuses)", { id: propertyId, fromStatuses })
-            .execute();
-
-        const affected = Number(result?.affected) || 0;
-        if (affected > 0 && fromStatuses.includes("ARCHIVED") && toStatus !== "ARCHIVED") {
-            await this.clearArchiveMetadata(client, propertyId, toStatus, now, resolveSchemaName(client));
-        }
-        return affected;
+        return await withDsqlRetry(() => client.transaction(work));
     }
 
     async transitionStatusWithEvent(
@@ -243,6 +231,29 @@ export class PropertyRepository {
         );
     }
 
+    async getModerationEventsByPropertyId(propertyId) {
+        const client = await Database.getInstance();
+        return await withDsqlRetry(() =>
+            client
+                .getRepository(Property_Moderation_Event)
+                .createQueryBuilder("event")
+                .select([
+                    "event.id",
+                    "event.action",
+                    "event.fromStatus",
+                    "event.toStatus",
+                    "event.reason",
+                    "event.actorId",
+                    "event.createdAt",
+                ])
+                .where("event.propertyId = :propertyId", {propertyId})
+                .orderBy("event.createdAt", "DESC")
+                .addOrderBy("event.id", "DESC")
+                .limit(MODERATION_HISTORY_LIMIT)
+                .getMany()
+        );
+    }
+
     async clearArchiveMetadata(client, propertyId, status, now, schemaName) {
         const archiveColumns = await this.getArchiveMetadataColumns(client, schemaName);
         const clearClauses = this.buildArchiveMetadataUpdateClauses(status, archiveColumns, {}, now, []);
@@ -309,12 +320,23 @@ export class PropertyRepository {
 
     async getActivePropertiesByType(type) {
         const client = await Database.getInstance();
-        const result = await client
-            .getRepository(Property)
-            .createQueryBuilder("property")
+        const query = client.getRepository(Property).createQueryBuilder("property");
+        const approvedAt = query
+            .subQuery()
+            .select("COALESCE(MAX(event.createdAt), 0)")
+            .from(Property_Moderation_Event, "event")
+            .where("event.propertyId = property.id")
+            .andWhere("event.action = :approved")
+            .getQuery();
+        const result = await query
             .innerJoin("property_type", "pt", "pt.property_id = property.id")
             .where("pt.type = :type", { type: type })
             .andWhere("property.status = :status", { status: "ACTIVE" })
+            .setParameter("approved", "APPROVED")
+            .addSelect(approvedAt, "approved_at")
+            .orderBy("approved_at", "ASC")
+            .addOrderBy("property.createdat", "DESC")
+            .addOrderBy("property.id", "DESC")
             .limit(12)
             .getMany();
 
@@ -328,23 +350,14 @@ export class PropertyRepository {
 
     async getActiveProperties(lastEvaluatedKey) {
         const client = await Database.getInstance();
-        const query = await client
+        let query = client
             .getRepository(Property)
             .createQueryBuilder("property")
-            .where("property.status = :status", { status: "ACTIVE" })
-            .orderBy("property.createdat", "DESC")
-            .addOrderBy("property.id", "DESC")
-            .limit(12)
+            .select(["property.id", "property.createdat"])
+            .where("property.status = :status", { status: "ACTIVE" });
+        query = orderByListingPosition(joinLatestApproval(query)).limit(12);
 
-        if (lastEvaluatedKey?.createdAt && lastEvaluatedKey?.id) {
-            query.andWhere(
-                "(property.createdat < :createdAt OR (property.createdat = :createdAt AND property.id < :id))",
-                {
-                    createdAt: lastEvaluatedKey.createdAt,
-                    id: lastEvaluatedKey.id,
-                }
-            );
-        }
+        query = await applyListingCursor(client, query, lastEvaluatedKey);
 
         const result = await query.getMany();
 
@@ -422,8 +435,8 @@ export class PropertyRepository {
         }
     }
 
-    async getPropertyById(id) {
-        const client = await Database.getInstance();
+    async getPropertyById(id, transactionManager = null) {
+        const client = transactionManager || (await Database.getInstance());
         const result = await client
             .getRepository(Property)
             .createQueryBuilder("property")

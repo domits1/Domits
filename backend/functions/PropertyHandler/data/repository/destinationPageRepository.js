@@ -32,6 +32,21 @@ export const buildAccommodationImageUrl = (key) => {
   return normalizedKey ? `${ACCOMMODATION_IMAGE_BASE_URL}${normalizedKey}` : "";
 };
 
+const readyVariantKey = (schemaName, variant) => `(SELECT v.s3_key
+         FROM ${schemaName}.property_image_v2 i
+         JOIN ${schemaName}.property_image_variant v ON v.image_id = i.id AND v.variant = '${variant}'
+         WHERE i.property_id = p.id AND i.status = 'READY'
+         ORDER BY i.sort_order ASC, i.id ASC
+         LIMIT 1)`;
+
+const isOwnImageKey = (key, propertyId) => {
+  const prefix = `images/${propertyId}/`;
+  return typeof key === "string" && key.length > prefix.length && key.startsWith(prefix);
+};
+
+const pickListingImageKey = (row) =>
+  [row.web_key, row.original_key, row.legacy_key].find((key) => isOwnImageKey(key, String(row.id))) ?? "";
+
 export class DestinationPageRepository {
   async listDestinationsWithActiveListings() {
     const client = await Database.getInstance();
@@ -66,19 +81,25 @@ export class DestinationPageRepository {
 
     const rows = await client.query(
       `SELECT p.id, p.title, l.city, l.country, pr.roomrate, d.path,
-        (SELECT v.s3_key
-         FROM ${schemaName}.property_image_v2 i
-         JOIN ${schemaName}.property_image_variant v ON v.image_id = i.id AND v.variant = 'web'
-         WHERE i.property_id = p.id AND i.status = 'READY'
-         ORDER BY i.sort_order ASC, i.id ASC
-         LIMIT 1) AS image_key
+        ${readyVariantKey(schemaName, "web")} AS web_key,
+        ${readyVariantKey(schemaName, "original")} AS original_key,
+        (SELECT li.key
+         FROM ${schemaName}.property_image li
+         WHERE li.property_id = p.id AND li.key LIKE ('images/' || p.id || '/%')
+         ORDER BY li.key ASC
+         LIMIT 1) AS legacy_key
       FROM ${schemaName}.property_destination m
       JOIN ${schemaName}.destination d ON d.id = m.destination_id
       JOIN ${schemaName}.property p ON p.id = m.property_id AND p.status = $1
       JOIN ${schemaName}.property_location l ON l.property_id = p.id AND l.country = m.source_country AND l.city = m.source_city
       LEFT JOIN ${schemaName}.property_pricing pr ON pr.property_id = p.id
       WHERE d.path = $2 OR d.path LIKE $3
-      ORDER BY p.createdat DESC, p.id ASC
+      ORDER BY COALESCE(
+          (SELECT MAX(e.created_at)
+           FROM ${schemaName}.property_moderation_event e
+           WHERE e.property_id = p.id AND e.action = 'APPROVED'),
+          0) ASC,
+        p.createdat DESC, p.id ASC
       LIMIT $4`,
       ["ACTIVE", normalizedPath, `${normalizedPath.replaceAll(/[\\%_]/g, String.raw`\$&`)}/%`, limit]
     );
@@ -89,7 +110,7 @@ export class DestinationPageRepository {
       city: String(row.city ?? ""),
       country: String(row.country ?? ""),
       nightlyRate: Number(row.roomrate) || 0,
-      imageUrl: buildAccommodationImageUrl(row.image_key),
+      imageUrl: buildAccommodationImageUrl(pickListingImageKey(row)),
       destinationPath: String(row.path ?? ""),
     }));
   }
