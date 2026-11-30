@@ -106,3 +106,15 @@ Owner Statements source-data response (not accounting totals)
 - Historical floating-point totals cannot recover precision already lost. Opt-in scripts remain in dependent PR #4047.
 - The existing invoice count-based sequence allocation is pre-existing and its concurrency contract is outside this change.
 - Full covering indexes are deferred; the endpoint selects many fields and no measured workload justifies copying the full payload into indexes.
+
+
+## Follow-up review: 30 November 2026
+
+Two blocking review findings on the PR were addressed in follow-up commits:
+
+| Finding | Resolution | Regression coverage |
+|---|---|---|
+| Repeated cancellation could replace a previously confirmed `refunded` status with `unknown` when Stripe was unavailable or its refund lookup failed. | `resolveExistingCancellationRefund` now preserves the persisted confirmed state and stored refunded amount without requiring a second Stripe lookup. | `refund.test.js` covers a repeated cancellation with a confirmed refund and unavailable Stripe. |
+| An invalid `totalCents` could throw before the Stripe payment ID was saved to the booking. | `updatePaymentId` always persists the Stripe payment ID; it writes the money fields only when the supplied amount can be safely rounded to a non-negative safe integer. Invalid amounts emit a structured warning. | `stripeRepository.updatePaymentId.test.js` covers invalid input and rounding of decimal minor-unit input. |
+
+Both GitHub Actions workflows passed on the updated PR head (Lambda test run #2232 and Node.js CI run #4031). The dependent query-index deployment gate in #4049 remains unchanged; no live DSQL indexes were built as part of this follow-up.
