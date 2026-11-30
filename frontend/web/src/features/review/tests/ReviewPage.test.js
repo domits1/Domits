@@ -131,6 +131,7 @@ it.each([true, false])("renders plain text and gates the edit action: %s", async
   render(<GuestReviews />);
   expect(await screen.findByText(content)).toBeTruthy();
   expect(screen.queryByRole("img", { name: "unsafe" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Review actions" }));
   expect(Boolean(screen.queryByRole("button", { name: "Edit review" }))).toBe(can_edit);
 });
 
@@ -384,4 +385,26 @@ it("loads history detail through the existing collection route", async () => {
     expect(parsed.searchParams.get("view")).toBe("history");
     expect(request.headers.Authorization).toBe("id-token");
   } finally { global.fetch = originalFetch; }
+});
+
+
+it("paginates review history and resets the page when switching tabs", async () => {
+  const reviews = Array.from({ length: 6 }, (_, index) => ({
+    id: `review-${index}`, title: `Experience ${index + 1}`, content: "A lovely trip", rating: 4.5,
+  }));
+  requestReview.mockImplementation(async (_method, query) => ({
+    ok: true, json: async () => query.scope === "written" ? reviews : [],
+  }));
+  render(<GuestReviews />);
+  await screen.findByText("Experience 1");
+  expect(screen.queryByText("Experience 6")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(screen.getByText("Experience 6")).toBeTruthy();
+  expect(screen.queryByText("Experience 1")).toBeNull();
+  expect(screen.getByRole("button", { name: "Next page" }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: /Received reviews/ }));
+  await screen.findByText("A fresh start for feedback");
+  fireEvent.click(screen.getByRole("button", { name: /My reviews/ }));
+  expect(screen.getByText("Experience 1")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Previous page" }).disabled).toBe(true);
 });

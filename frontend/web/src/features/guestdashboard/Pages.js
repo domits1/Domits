@@ -7,6 +7,9 @@ import WishlistIcon from "@mui/icons-material/Favorite";
 import Settings from "@mui/icons-material/Settings";
 import PaymentsIcon from "@mui/icons-material/Payments";
 import ReviewsOutlinedIcon from "@mui/icons-material/ReviewsOutlined";
+import { LayoutGrid, CalendarDays, MessageSquare, CreditCard, Heart, Settings as SettingsIcon } from "lucide-react";
+
+const REVIEW_NAV_ICONS = { Dashboard: LayoutGrid, Bookings: CalendarDays, Messages: MessageSquare, Payments: CreditCard, Reviews: MessageSquare, Wishlist: Heart, Settings: SettingsIcon };
 
 const NAV = [
   { key: "Dashboard", label: "Dashboard", icon: <DashboardIcon />, to: "/guestdashboard" },
@@ -84,7 +87,7 @@ function Pages() {
                   }
                 >
                   <span className="icon" aria-hidden="true">
-                    {item.icon}
+                    {location.pathname.startsWith("/guestdashboard/reviews") ? React.createElement(REVIEW_NAV_ICONS[item.key], { size: 24, strokeWidth: 1.8 }) : item.icon}
                   </span>
                   <span className="label">{item.label}</span>
                 </NavLink>
