@@ -1,6 +1,7 @@
 # fix(channex): a change Channex ignores with a warning is FAILED, not sent
 
-Pull request: (link after opening)
+Pull request: #4083
+Issue: #3620
 Base: `acceptance`
 Reviewed: the commit's diff before it was made (30 Nov)
 Result: no blocking findings; one non-blocking finding, fixed before the commit
