@@ -17,6 +17,91 @@ import {
 
 const mockNavigate = jest.fn();
 
+const openExperienceForm = async () => {
+  mockSearch = "?bookingId=reservation-1&review_type=GUEST_TO_EXPERIENCE";
+  render(<ReviewPage />);
+  await screen.findByRole("heading", { name: "Write an Experience Review" });
+};
+const fillExperienceForm = () => {
+  fireEvent.click(screen.getByRole("radio", { name: "4 stars: Great" }));
+  fireEvent.change(screen.getByLabelText(/Review title/), { target: { value: "Amazing experience!" } });
+  fireEvent.change(screen.getByLabelText(/Your review/), { target: { value: " Helpful service. " } });
+  ["Experience Quality", "Service", "Communication", "Value"].forEach(label =>
+    fireEvent.click(screen.getByRole("radio", { name: `${label}: 5 stars` })));
+};
+it("matches the experience layout and submits configured categories for moderation", async () => {
+  publishReview.mockResolvedValueOnce({ status: "PENDING_APPROVAL", publication_status: "UNPUBLISHED" });
+  await openExperienceForm(); fillExperienceForm();
+  expect(screen.getByRole("heading", { name: "Your experience" })).toBeInTheDocument();
+  expect(screen.getByLabelText(/Your review/)).toHaveAttribute("maxLength", "500");
+  expect(screen.queryByRole("radio", { name: "Hospitality: 5 stars" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Submit Experience Review" }));
+  await screen.findByRole("heading", { name: "Your experience review is awaiting approval" });
+  expect(createReview).toHaveBeenCalledWith(expect.objectContaining({ bookingId: "reservation-1", reviewType: "GUEST_TO_EXPERIENCE",
+    rating: 4, title: "Amazing experience!", publicReview: "Helpful service.",
+    categoryRatings: { experience_quality: 5, service: 5, communication: 5, value: 5 } }));
+});
+it("offers only owned completed stays with canonical booking IDs for experience selection", async () => {
+  mockSearch = "?review_type=GUEST_TO_EXPERIENCE";
+  getGuestBookings.mockResolvedValue([booking, { ...booking, id: "future", departuredate: Date.now() + 86400000 },
+    { ...booking, id: "other", guestid: "other" }, { ...booking, id: "cancelled", status: "Cancelled" },
+    { ...booking, id: undefined, paymentid: "payment-only" }]);
+  render(<ReviewPage />);
+  fireEvent.click(await screen.findByRole("button", { name: /Booking #reservation-1/ }));
+  expect(mockNavigate).toHaveBeenCalledWith("/review?bookingId=reservation-1&review_type=GUEST_TO_EXPERIENCE");
+  expect(screen.queryByText(/Booking #(future|other|cancelled|payment-only)/)).not.toBeInTheDocument();
+});
+it("shows an empty experience selection without invented details", async () => {
+  mockSearch = "?review_type=GUEST_TO_EXPERIENCE"; getGuestBookings.mockResolvedValue([]);
+  render(<ReviewPage />);
+  expect(await screen.findByRole("status")).toHaveTextContent("No eligible completed experiences");
+  expect(screen.queryByRole("img")).not.toBeInTheDocument();
+});
+it("preserves experience feedback after API errors and locks the type after a duplicate", async () => {
+  createReview.mockRejectedValueOnce(new Error("Try again later"))
+    .mockRejectedValueOnce(Object.assign(new Error("Already reviewed"), { status: 409 }));
+  await openExperienceForm(); fillExperienceForm();
+  fireEvent.click(screen.getByRole("button", { name: "Submit Experience Review" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Try again later");
+  expect(screen.getByLabelText(/Your review/)).toHaveValue(" Helpful service. ");
+  fireEvent.click(screen.getByRole("button", { name: "Submit Experience Review" }));
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Already reviewed"));
+  expect(screen.getByRole("button", { name: "Submit Experience Review" })).toBeDisabled();
+});
+it("validates experience categories and prevents concurrent submission", async () => {
+  await openExperienceForm(); fillExperienceForm();
+  fireEvent.click(screen.getByText("Experience Review", { selector: "summary" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Property Review" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Experience Review" }));
+  expect(screen.getByLabelText(/Your review/)).toHaveValue("");
+  fillExperienceForm();
+  createReview.mockReturnValueOnce(new Promise(() => {}));
+  const form = screen.getByRole("button", { name: "Submit Experience Review" }).closest("form");
+  fireEvent.submit(form); fireEvent.submit(form);
+  expect(createReview).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("radio", { name: "Property Review", hidden: true })).toBeDisabled();
+});
+it.each(["rating", "title", "review", "category"])("validates required experience %s", async missing => {
+  await openExperienceForm();
+  if (missing !== "rating") fireEvent.click(screen.getByRole("radio", { name: "4 stars: Great" }));
+  if (missing !== "title") fireEvent.change(screen.getByLabelText(/Review title/), { target: { value: "Stay" } });
+  if (missing !== "review") fireEvent.change(screen.getByLabelText(/Your review/), { target: { value: "Helpful" } });
+  if (missing !== "category") ["Experience Quality", "Service", "Communication", "Value"].forEach(label =>
+    fireEvent.click(screen.getByRole("radio", { name: `${label}: 5 stars` })));
+  fireEvent.click(screen.getByRole("button", { name: "Submit Experience Review" }));
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  expect(createReview).not.toHaveBeenCalled();
+});
+it("labels experience history and links to the authenticated experience selector", async () => {
+  requestReview.mockImplementation(async (_method, query) => ({ ok: true, json: async () => query.scope === "written"
+    ? [{ id: "experience-review", review_type: "GUEST_TO_EXPERIENCE", title: "My stay experience", public_review: "Helpful service", status: "PENDING_APPROVAL" }] : [] }));
+  render(<GuestReviews />);
+  expect(await screen.findByText("Experience Review")).toBeInTheDocument();
+  expect(screen.getByText("Awaiting moderation")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Review an experience" }));
+  expect(mockNavigate).toHaveBeenCalledWith("/review?review_type=GUEST_TO_EXPERIENCE");
+});
+
 const openHostForm = async () => {
   render(<ReviewPage />);
   fireEvent.click(await screen.findByRole("radio", { name: "Host Review" }));
@@ -125,6 +210,7 @@ it("supports keyboard selection of the host option and rating controls", async (
 it.each([
   ["GUEST_TO_HOST", { hospitality: 5 }],
   ["GUEST_TO_RESERVATION", { booking_experience: 5 }],
+  ["GUEST_TO_EXPERIENCE", { experience_quality: 5 }],
 ])("sends %s and retains conflict status through the shared API utility", async (reviewType, categoryRatings) => {
   const api = jest.requireActual("../services/reviewAPI");
   const originalFetch = global.fetch;

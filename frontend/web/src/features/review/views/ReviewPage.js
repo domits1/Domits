@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Auth } from "aws-amplify";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Pages from "../../guestdashboard/Pages";
-import { ArrowLeft, MessageSquare, ShieldCheck, Lightbulb, LockKeyhole, House, CalendarDays, UserRound, MapPin, Users, Ticket, Info, Check } from "lucide-react";
+import { ArrowLeft, MessageSquare, ShieldCheck, Lightbulb, LockKeyhole, House, CalendarDays, UserRound, MapPin, Users, Ticket, Info, Check, Star as StarIcon } from "lucide-react";
 import styles from "../styles/ReviewPage.module.css";
 import { createReview, getEditableReview, updateReview, publishReview } from "../services/reviewAPI";
 import { buildPropertySummary } from "../../guestdashboard/services/propertySummaryService";
@@ -24,6 +24,8 @@ const RATING_LABELS = {
 
 const CATEGORIES = ["Cleanliness", "Communication", "Location", "Check-in", "Comfort", "Amenities", "Value", "Accuracy"];
 const HOST_CATEGORIES = ["Communication", "Responsiveness", "Hospitality"];
+const EXPERIENCE_TYPE = "GUEST_TO_EXPERIENCE";
+const EXPERIENCE_CATEGORIES = ["Experience Quality", "Service", "Communication", "Value"];
 const RESERVATION_TYPE = "GUEST_TO_RESERVATION";
 const RESERVATION_CATEGORIES = ["Booking Experience", "Reservation Communication", "Booking Accuracy"];
 const RESERVATION_ICONS = [CalendarDays, MessageSquare, Check];
@@ -31,6 +33,7 @@ const REVIEW_TYPES = [
   ["GUEST_TO_PROPERTY", "Property Review", "Rate the accommodation, amenities and overall stay.", House],
   ["GUEST_TO_HOST", "Host Review", "Rate your host’s communication, responsiveness and hospitality.", UserRound],
   [RESERVATION_TYPE, "Reservation Review", "Rate the overall booking and reservation experience.", CalendarDays],
+  [EXPERIENCE_TYPE, "Experience Review", "Rate the quality, service and value of your completed stay.", Ticket],
 ];
 const categoryKey = label => label === "Check-in" ? "checkIn" : label.toLowerCase().replaceAll(" ", "_");
 const formatStayDate = date => date?.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -64,11 +67,16 @@ const ReviewForm = () => {
   const [categoryError, setCategoryError] = useState("");
   const [reviewType, setReviewType] = useState("GUEST_TO_PROPERTY");
   const [reviewedTypes, setReviewedTypes] = useState([]);
+  const [eligibleStays, setEligibleStays] = useState([]);
+  const experienceRequested = searchParams.get("review_type") === EXPERIENCE_TYPE;
   const submissionInFlight = useRef(false);
   const isHostReview = reviewType === "GUEST_TO_HOST";
   const isReservationReview = reviewType === RESERVATION_TYPE;
   const reservationForm = isReservationReview && !reviewId;
-  const categories = isReservationReview ? RESERVATION_CATEGORIES : isHostReview ? HOST_CATEGORIES : CATEGORIES;
+  const isExperienceReview = reviewType === EXPERIENCE_TYPE;
+  const experienceForm = isExperienceReview && !reviewId;
+  const compactForm = reservationForm || experienceForm;
+  const categories = isExperienceReview ? EXPERIENCE_CATEGORIES : isReservationReview ? RESERVATION_CATEGORIES : isHostReview ? HOST_CATEGORIES : CATEGORIES;
 
   const selectReviewType = type => {
     setReviewType(type);
@@ -95,7 +103,7 @@ const ReviewForm = () => {
   const [ratingError, setRatingError] = useState("");
   const [hoveredRating, setHoveredRating] = useState(0);
   const displayedRating = hoveredRating || Number(form.rating);
-  const ratingLabel = value => reservationForm && value === 4 ? "Great" : RATING_LABELS[value];
+  const ratingLabel = value => compactForm && value === 4 ? "Great" : RATING_LABELS[value];
   const [reviewError, setReviewError] = useState("");
   const [domitsFeedbackError, setDomitsFeedbackError] = useState("");
 
@@ -122,8 +130,9 @@ const ReviewForm = () => {
     setCategoryRatings({});
     setHoveredCategories({});
     setCategoryError("");
-    setReviewType("GUEST_TO_PROPERTY");
+    setReviewType(experienceRequested ? EXPERIENCE_TYPE : "GUEST_TO_PROPERTY");
     setReviewedTypes([]);
+    setEligibleStays([]);
     setRatingError("");
     setHoveredRating(0);
     setReviewError("");
@@ -146,11 +155,11 @@ const ReviewForm = () => {
           const review = await getEditableReview(reviewId);
           if (!active) return;
           setEditingReview(review);
-          setReviewType(review.review_type || (location.state?.reviewType === RESERVATION_TYPE ? RESERVATION_TYPE : "GUEST_TO_PROPERTY"));
+          setReviewType(review.review_type || (REVIEW_TYPES.some(([type]) => type === location.state?.reviewType) ? location.state.reviewType : "GUEST_TO_PROPERTY"));
           setForm({ ...INITIAL_FORM, rating: String(review.overall_rating), publicReview: review.public_review || "" });
           return;
         }
-        if (!bookingId) {
+        if (!bookingId && !experienceRequested) {
 
           setEligibilityError("Open a completed reservation first to leave a review.");
           return;
@@ -159,6 +168,13 @@ const ReviewForm = () => {
         const response = await getGuestBookings(guestId);
         if (!active) return;
 
+        if (!bookingId) {
+          setEligibleStays(normalizeGuestBookingsResponse(response).filter(item =>
+            String(item.guestid ?? item.guestId) === String(guestId) &&
+            String(item.hostid ?? item.hostId) !== String(guestId) && getCanonicalBookingId(item) && canLeaveReview(item)));
+          return;
+        }
+
         const booking = normalizeGuestBookingsResponse(response).find(
           (item) =>
             String(getCanonicalBookingId(item)) === bookingId &&
@@ -166,7 +182,7 @@ const ReviewForm = () => {
         );
 
         setStay(booking || null);
-        if (!booking || !canLeaveReview(booking)) {
+        if (!booking || !canLeaveReview(booking) || String(booking.hostid ?? booking.hostId) === String(guestId)) {
           setEligibilityError("You can only review your own completed reservations.");
           return;
         }
@@ -205,7 +221,7 @@ const ReviewForm = () => {
       active = false;
     };
 
-  }, [navigate, bookingId, reviewId, targetId, location.pathname, location.search, location.state?.reviewType, sessionVersion]);
+  }, [navigate, bookingId, reviewId, targetId, location.pathname, location.search, location.state?.reviewType, sessionVersion, experienceRequested]);
 
 
   const updateField = (field) => (event) => {
@@ -364,8 +380,22 @@ const ReviewForm = () => {
   const nights = arrival && departure ? Math.round((departure - arrival) / 86400000) : 0;
   const guestCount = Number(stay?.guests);
   const idleSubmitLabel = reviewId ? "Save changes" : isReservationReview ? "Submit Reservation Review"
-    : isHostReview ? "Submit Host Review" : "Submit review";
+    : isExperienceReview ? "Submit Experience Review" : isHostReview ? "Submit Host Review" : "Submit review";
   const submitLabel = isSubmitting ? "Saving..." : idleSubmitLabel;
+
+  const renderReviewTypes = () => (
+    <fieldset className={styles.reviewTypes} disabled={isSubmitting}>
+        <legend>What would you like to review?</legend>
+        {REVIEW_TYPES.map(([type, label, description, Icon]) =>
+          <label key={type} data-selected={reviewType === type}>
+            <input type="radio" name="review-type" value={type} checked={reviewType === type}
+              disabled={reviewedTypes.includes(type)} onChange={() => selectReviewType(type)} aria-label={label} />
+            <Icon className={styles.reviewTypeIcon} size={20} aria-hidden="true" />
+            <span><strong>{label}</strong><small>{description}</small>
+              {reviewedTypes.includes(type) && <small>Already reviewed</small>}</span>
+          </label>)}
+      </fieldset>
+  );
 
   if (isCheckingSession || checkedBookingId !== targetId) {
 
@@ -376,6 +406,21 @@ const ReviewForm = () => {
     );
   }
 
+
+  if (!targetId && experienceRequested && !eligibilityError) {
+    return <main className={`${styles.main} ${styles.publicationPage}`}>
+      <button type="button" onClick={() => navigate("/guestdashboard/reviews")}>Back to My Reviews</button>
+      <h1>Select an experience to review</h1>
+      <p>Choose one of your completed stays.</p>
+      {!eligibleStays.length && <p role="status">No eligible completed experiences are available.</p>}
+      <ul className={styles.experienceChoices}>{eligibleStays.map(booking => <li key={getCanonicalBookingId(booking)}>
+        <button type="button" onClick={() => navigate(`/review?bookingId=${encodeURIComponent(getCanonicalBookingId(booking))}&review_type=${EXPERIENCE_TYPE}`)}>
+          {booking.title || booking.property?.title || "Completed stay"} — Booking #{getCanonicalBookingId(booking)}
+          {getDepartureDate(booking) && ` · Completed ${formatStayDate(getDepartureDate(booking))}`}
+        </button>
+      </li>)}</ul>
+    </main>;
+  }
 
   if (eligibilityError || !targetId) {
 
@@ -413,7 +458,7 @@ const ReviewForm = () => {
       <main className={`${styles.main} ${styles.publicationPage}`}>
         <section className={styles.statusCard}>
           <span className={styles.eyebrow}>THANK YOU FOR SHARING</span>
-          <h1>{reviewId ? "Review updated" : isReservationReview ? (awaitingApproval ? "Your reservation review is awaiting approval" : "Your reservation review is published") : isHostReview ? (awaitingApproval ? "Your host review is awaiting approval" : "Your host review is published") : awaitingApproval ? "Your review is awaiting approval" : "Your review is published"}</h1>
+          <h1>{reviewId ? "Review updated" : isExperienceReview ? (awaitingApproval ? "Your experience review is awaiting approval" : "Your experience review is published") : isReservationReview ? (awaitingApproval ? "Your reservation review is awaiting approval" : "Your reservation review is published") : isHostReview ? (awaitingApproval ? "Your host review is awaiting approval" : "Your host review is published") : awaitingApproval ? "Your review is awaiting approval" : "Your review is published"}</h1>
           <p role="status">{reviewId ? "Your changes have been saved as a draft for review."
             : isReservationReview ? (awaitingApproval ? "Your feedback has been submitted for approval." : "Your feedback is available to authorized staff.")
             : awaitingApproval ? "Your review has been submitted and will appear after approval."
@@ -433,22 +478,23 @@ const ReviewForm = () => {
   }
 
   return (
-    <main className={`${styles.main} ${styles.publicationPage} ${reservationForm ? styles.reservationPage : ""}`}>
+    <main className={`${styles.main} ${styles.publicationPage} ${compactForm ? styles.reservationPage : ""} ${experienceForm ? styles.experiencePage : ""}`}>
       <button className={styles.backLink} type="button" onClick={() => navigate("/guestdashboard/reviews")}>
-        <ArrowLeft size={16} aria-hidden="true" /> {reservationForm ? "Back to My Reviews" : "Back to review history"}
+        <ArrowLeft size={16} aria-hidden="true" /> {compactForm ? "Back to My Reviews" : "Back to review history"}
       </button>
       <header className={styles.pageHeader}>
-        <div>{!reservationForm && <span className={styles.eyebrow}>YOUR EXPERIENCES</span>}
-        <h1>{reviewId ? "Edit review" : reservationForm ? "Write a Review" : "Write a review"}</h1>
-        <p>{reservationForm ? "Share your booking experience and help other guests make great choices."
+        <div>{!compactForm && <span className={styles.eyebrow}>YOUR EXPERIENCES</span>}
+        <h1>{reviewId ? "Edit review" : experienceForm ? "Write an Experience Review" : reservationForm ? "Write a Review" : "Write a review"}</h1>
+        <p>{experienceForm ? "Share your feedback and help other guests choose great experiences." : reservationForm ? "Share your booking experience and help other guests make great choices."
           : "Share the details of your stay and help future guests feel confident about their next booking."}</p>
-        {reservationForm && <p className={styles.bookingMeta}><CalendarDays size={16} aria-hidden="true" />
-          Booking #{bookingId}{departure && <span>Completed on {formatStayDate(departure)}</span>}</p>}</div>
+        {compactForm && <p className={styles.bookingMeta}><CalendarDays size={16} aria-hidden="true" />
+          {experienceForm ? "Experience Booking" : "Booking"} #{bookingId}{departure && <span>Completed on {formatStayDate(departure)}</span>}</p>}</div>
 
+        {experienceForm && <details className={styles.experienceTypeMenu}><summary>Experience Review</summary>{renderReviewTypes()}</details>}
       </header>
       <div className={styles.formLayout}>
       <div className={styles.formColumn}>
-      {!reviewId && !reservationForm && <section className={styles.stayCard} aria-label="Your reservation">
+      {!reviewId && !compactForm && <section className={styles.stayCard} aria-label="Your reservation">
         {propertyUrl ? <Link className={styles.stayImage} to={propertyUrl} aria-label={`View ${stayTitle}`}>{stayPictureContent}</Link> : <div className={styles.stayImage}>{stayPictureContent}</div>}
         <div className={styles.stayDetails}><h2>{propertyUrl ? <Link className={styles.propertyTitleLink} to={propertyUrl}>{stayTitle}</Link> : stayTitle}</h2>
           {(stay?.city || stay?.location?.city) && <p>{stay.city || stay.location.city}{stay.country ? `, ${stay.country}` : ""}</p>}
@@ -458,18 +504,11 @@ const ReviewForm = () => {
         <div className={styles.stayHost}>{stayHostName && <p>Hosted by<br />{stayHostName}</p>}
         </div>
       </section>}
-      {!reviewId && <fieldset className={styles.reviewTypes} disabled={isSubmitting}>
-        <legend>What would you like to review?</legend>
-        {REVIEW_TYPES.map(([type, label, description, Icon]) =>
-          <label key={type} data-selected={reviewType === type}>
-            <input type="radio" name="review-type" value={type} checked={reviewType === type}
-              disabled={reviewedTypes.includes(type)} onChange={() => selectReviewType(type)} aria-label={label} />
-            <Icon className={styles.reviewTypeIcon} size={20} aria-hidden="true" />
-            <span><strong>{label}</strong><small>{description}</small>
-              {reviewedTypes.includes(type) && <small>Already reviewed</small>}</span>
-          </label>)}
-      </fieldset>}
+      {!reviewId && !experienceForm && renderReviewTypes()}
       <form className={styles.reviewForm} onSubmit={handleSubmit} noValidate>
+        {experienceForm && <header className={styles.reservationFormHeader}>
+          <h2>Review your experience</h2><p>Rate your overall experience and specific aspects of the stay and service.</p>
+        </header>}
         {isHostReview && <h2>Review your host</h2>}
         {isReservationReview && <header className={styles.reservationFormHeader}>
           <h2>Review your reservation</h2>
@@ -477,20 +516,20 @@ const ReviewForm = () => {
         </header>}
 
         <fieldset className={styles.rating} data-rating={displayedRating} disabled={isSubmitting}>
-          <legend>{isReservationReview ? "Overall rating" : "Overall experience"} <span className={styles.requiredMark} aria-hidden="true">*</span><span className={styles.srOnly}>(required)</span></legend>
+          <legend>{compactForm ? "Overall rating" : "Overall experience"} <span className={styles.requiredMark} aria-hidden="true">*</span><span className={styles.srOnly}>(required)</span></legend>
           <div onMouseLeave={() => setHoveredRating(0)}>{[1, 2, 3, 4, 5].map(renderRatingInput)}</div>
           <p id="rating-description" aria-live="polite">
-            {displayedRating ? reservationForm ? `${displayedRating.toFixed(1)} — ${ratingLabel(displayedRating)}` : `${displayedRating} out of 5 stars — ${RATING_LABELS[displayedRating]}` : "Select a rating"}
+            {displayedRating ? compactForm ? `${displayedRating.toFixed(1)} — ${ratingLabel(displayedRating)}` : `${displayedRating} out of 5 stars — ${RATING_LABELS[displayedRating]}` : "Select a rating"}
           </p>
           {ratingError && <p id="rating-error" role="alert">{ratingError}</p>}
         </fieldset>
         {!reviewId && <section className={styles.categories} aria-label="Category ratings (required)">
-          <h2>{isReservationReview ? "Reservation experience ratings" : isHostReview ? "Host service ratings" : "Category ratings"} <span className={styles.requiredMark} aria-hidden="true">*</span><span className={styles.srOnly}>(required)</span></h2>
-          <div className={`${styles.categoryGrid} ${isHostReview || isReservationReview ? styles.hostCategories : ""}`}>{categories.map((label, index) => <fieldset key={label} className={styles.category} disabled={isSubmitting}>
-            <legend className={reservationForm ? styles.srOnly : undefined}>{label}</legend>
+          <h2>{isExperienceReview ? "Experience ratings" : isReservationReview ? "Reservation experience ratings" : isHostReview ? "Host service ratings" : "Category ratings"} <span className={styles.requiredMark} aria-hidden="true">*</span><span className={styles.srOnly}>(required)</span></h2>
+          <div className={`${styles.categoryGrid} ${isHostReview || compactForm ? styles.hostCategories : ""}`}>{categories.map((label, index) => <fieldset key={label} className={styles.category} disabled={isSubmitting}>
+            <legend className={compactForm ? styles.srOnly : undefined}>{label}</legend>
             <div onMouseLeave={() => setHoveredCategories(current => ({ ...current, [categoryKey(label)]: 0 }))}>
-              {reservationForm && <strong className={styles.reservationCategoryName} aria-hidden="true">
-                {React.createElement(RESERVATION_ICONS[index], { size: 17 })}{label}
+              {compactForm && <strong className={styles.reservationCategoryName} aria-hidden="true">
+                {React.createElement(experienceForm ? [StarIcon, ShieldCheck, MessageSquare, Ticket][index] : RESERVATION_ICONS[index], { size: 17 })}{label}
               </strong>}
               {[1, 2, 3, 4, 5].map(value => <label key={value} onMouseEnter={() => !isSubmitting && setHoveredCategories(current => ({ ...current, [categoryKey(label)]: value }))}>
               <input type="radio" name={`category-${categoryKey(label)}`} aria-label={`${label}: ${value} stars`} required aria-describedby={categoryError ? "category-error" : undefined} checked={categoryRatings[categoryKey(label)] === value} onChange={() => { setCategoryRatings(current => ({ ...current, [categoryKey(label)]: value })); setCategoryError(""); }} />
@@ -506,7 +545,7 @@ const ReviewForm = () => {
           <p className={styles.characterCount}>{form.title.length}/120 characters</p>
         </section>}
         <section className={styles.content}>
-          <label htmlFor="publicReview">{reservationForm ? "Your review" : "Written review"} <span className={styles.requiredMark} aria-hidden="true">*</span><span className={styles.srOnly}>(required)</span></label>
+          <label htmlFor="publicReview">{compactForm ? "Your review" : "Written review"} <span className={styles.requiredMark} aria-hidden="true">*</span><span className={styles.srOnly}>(required)</span></label>
           <p id="publicReview-help" className={styles.srOnly}>
             {isReservationReview ? "Describe your booking experience in your own words." : "Describe your stay in your own words, including anything you liked or disliked."}
             Use up to {REVIEW_MAX_LENGTH} characters.
@@ -529,7 +568,7 @@ const ReviewForm = () => {
           {reviewError && <p id="publicReview-error" role="alert">{reviewError}</p>}
         </section>
 
-        {!reviewId && !reservationForm && <section className={styles.content}>
+        {!reviewId && !compactForm && <section className={styles.content}>
           <label htmlFor="privateFeedback">Private feedback for your host (optional)</label>
           <textarea
             id="privateFeedback"
@@ -543,7 +582,7 @@ const ReviewForm = () => {
           <p className={styles.characterCount}>{form.privateFeedback.length}/500 characters</p>
         </section>}
 
-        {!reviewId && !reservationForm && <section className={styles.content}>
+        {!reviewId && !compactForm && <section className={styles.content}>
           <label htmlFor="domitsPrivateFeedback">Private Feedback to Domits</label>
           <p id="domitsFeedback-help">
             Optional. Share concerns, suggestions, or experiences about your booking,
@@ -569,10 +608,10 @@ const ReviewForm = () => {
         </section>}
 
         {submitError && <p role="alert">{submitError}</p>}
-        {reviewedTypes.includes(reviewType) && <p role="status">You have already reviewed this {isReservationReview ? "reservation" : isHostReview ? "host" : "property"} for this booking. You can select another review type.</p>}
+        {reviewedTypes.includes(reviewType) && <p role="status">You have already reviewed this {isExperienceReview ? "experience" : isReservationReview ? "reservation" : isHostReview ? "host" : "property"} for this booking. You can select another review type.</p>}
 
         <div className={styles.buttonBox}>
-          <button type="button" onClick={() => reservationForm ? navigate("/guestdashboard/reviews") : navigate(-1)} disabled={isSubmitting}>
+          <button type="button" onClick={() => compactForm ? navigate("/guestdashboard/reviews") : navigate(-1)} disabled={isSubmitting}>
             Cancel
           </button>
           <button
@@ -584,9 +623,9 @@ const ReviewForm = () => {
         </div>
       </form>
       </div>
-      {reservationForm ? <aside className={styles.reservationAside}>
+      {compactForm ? <aside className={styles.reservationAside}>
         <section aria-labelledby="reservation-summary">
-          <h2 id="reservation-summary">Your reservation</h2>
+          <h2 id="reservation-summary">{experienceForm ? "Your experience" : "Your reservation"}</h2>
           <div className={styles.reservationProperty}>
             {propertyUrl ? <Link className={styles.stayImage} to={propertyUrl} aria-label={`View ${stayTitle}`}>{stayPictureContent}</Link>
               : <div className={styles.stayImage}>{stayPictureContent}</div>}
@@ -598,15 +637,15 @@ const ReviewForm = () => {
             {arrival && departure && <li><CalendarDays size={17} aria-hidden="true" />
               {formatStayDate(arrival)} – {formatStayDate(departure)}{nights > 0 && ` (${nights} ${nights === 1 ? "night" : "nights"})`}</li>}
             {guestCount > 0 && <li><Users size={17} aria-hidden="true" />{guestCount} {guestCount === 1 ? "guest" : "guests"}</li>}
-            <li><Ticket size={17} aria-hidden="true" />Booking #{bookingId}</li>
+            <li><Ticket size={17} aria-hidden="true" />{experienceForm ? "Experience Booking" : "Booking"} #{bookingId}</li>
           </ul>
         </section>
         <section aria-labelledby="reservation-guidance">
           <h2 id="reservation-guidance"><Info size={20} aria-hidden="true" /> Review guidance</h2>
           <ul>
-            <li><Check size={17} aria-hidden="true" />Rate your overall booking and reservation experience.</li>
-            <li><Check size={17} aria-hidden="true" />Consider the booking process, communication, and accuracy.</li>
-            <li><Check size={17} aria-hidden="true" />Be honest and respectful.</li>
+            <li><Check size={17} aria-hidden="true" />{experienceForm ? "Rate experience quality, service, communication and value." : "Rate your overall booking and reservation experience."}</li>
+            <li><Check size={17} aria-hidden="true" />{experienceForm ? "Write an honest and helpful review about your experience." : "Consider the booking process, communication, and accuracy."}</li>
+            <li><Check size={17} aria-hidden="true" />{experienceForm ? "Your review will be visible to other guests after moderation." : "Be honest and respectful."}</li>
           </ul>
         </section>
       </aside> : <aside className={styles.guidance} aria-label="Review writing tips">

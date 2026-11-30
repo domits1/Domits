@@ -203,9 +203,70 @@ Validation: `npm test -- --runInBand test/ReviewSystem` passed all 43 suites and
 1,090 tests. Existing error-path/alert credential logs were emitted; command exited 0.
 `git diff --check` passed. No live database test or deployment was performed.
 
+## Guest experience form follow-up
+
+Target: current frontend diff on feat/experience-review-form-ui.
+The user-confirmed experience remains a booked stay. The supplied screenshot is the
+layout reference; its sample activity details are not production data. Its three host
+categories and 1,000-character counter conflict with the established experience API.
+Decision: preserve the configured four experience categories and 500-character limit,
+while reusing its navy typography, gold stars, green submit action and two-column cards.
+
+Architecture: existing authenticated getGuestBookings supplies owned completed stays
+and canonical booking IDs. The history CTA opens a selector; a selected booking opens
+the shared review form with GUEST_TO_EXPERIENCE. No payment-ID fallback is used.
+Selected-booking listing enrichment reuses the existing summary source; unavailable
+metadata is omitted or shown as a generic completed stay, never fabricated.
+
+```text
+Guest review history ▶ eligible completed stay selection ▶ shared experience form
+                                                          ▼
+Authenticated createReview ▶ saved draft ▶ publishReview ▶ moderation pending
+                                                          ▼
+Existing written history + Experience Review label
+```
+
+Code quality: reuse existing radio ratings, validation, API utility, submission lock,
+publication retry, history cards and reservation layout styles. Experience ratings use
+experience_quality, service, communication and value; switching types clears inputs.
+The existing edit route preserves experience type through navigation state where the
+edit response omits it. No backend/database changes are included.
+
+| Failure | Handling and visible result | Coverage |
+|---|---|---|
+| Booking source unavailable / unauthorized or incomplete stay | Existing eligibility error; no submission | Shared form tests |
+| No eligible stays | Explicit empty state with no fabricated metadata | Added selector test |
+| Missing rating/title/text/category | Field validation; no API call | Added experience cases |
+| Submission API error | Announced error, retain feedback for retry | Added experience case |
+| Duplicate review / concurrent click | 409 disables type; in-flight ref prevents duplicate request | Added experience cases |
+| Publication failure after save | Retry saved draft without another create | Existing shared lifecycle tests |
+| Experience appears in history | Type label and moderation-pending text | Added history case |
+
+Performance: one booking-list request for selection, with no per-row property fetches.
+Existing cleanup guards discard stale booking responses after navigation/auth changes.
+Responsive CSS stacks cards at 680px; narrow controls wrap. Native radio groups, labels,
+focus behavior, disabled states and live error/status messages are reused.
+
+Engineering review: independent reviewer found no blocking issues in architecture,
+code quality, tests, performance or accessibility; no disagreements. A previously
+reviewed stay may remain selectable; the backend duplicate guard and UI lock remain
+authoritative. The content/layout test is not a screenshot comparison.
+Visual QA found and fixed a hidden-legend width issue: the existing
+`ReviewPage.module.css:196-199` rule `.category legend { float: left; width: 100%; }`
+overrode srOnly sizing. Experience-specific legend width/float rules prevent overflow.
+The experience type selector uses a native disclosure in the header to preserve the
+screenshot's card alignment. Keyboard/native radio behavior is retained.
+Validation: ReviewPage and GuestReviewNavigation passed 111 tests across two suites.
+An additional temporary render test passed and was removed after producing previews.
+Actual React output with test booking fixtures was rendered in headless Chrome at
+832px and 390px CSS viewport widths; desktop/mobile screenshots were inspected and
+horizontal overflow measurements passed. These are fixture renders, not a live-account
+end-to-end test. Final independent review found no new blocking defects.
+`git diff --check` passed. No backend/database or dependency changes.
+
 ## Not in scope
 
 - Separately purchased activities: excluded by the confirmed stay-experience meaning.
-- Frontend UI, invitation scheduling and dedicated experience history: current history
-  defaults remain intact; public retrieval is included in the follow-up above.
+- Invitation scheduling and dedicated experience history endpoints: existing written
+  history supports the frontend labels added above; backend history defaults remain intact.
 - Applying migrations, deployment, opening a PR or committing: not performed here.

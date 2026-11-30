@@ -578,6 +578,39 @@
 .reservationProperty .stayImage { width: 78px; height: 66px; }
 .reservationProperty p { margin: 3px 0; color: #414b65; font-size: 12px; }
 
+.experiencePage .reviewForm { box-shadow: 0 1px 3px #131b3620; padding: 14px; }
+.experiencePage .reservationFormHeader h2 { font-size: 18px; }
+.experiencePage .reservationFormHeader p { font-size: 13px; }
+.experiencePage .reviewTypes { padding: 8px; margin-bottom: 12px; }
+.experiencePage .reviewTypes small { display: none; }
+.experiencePage .reviewTypes legend { font-size: 12px; }
+.experiencePage .reviewTypes label { flex-basis: 105px; }
+.experiencePage .pageHeader { position: relative; }
+.experiencePage h1 { font-size: 24px; }
+.experienceTypeMenu { position: absolute; right: 0; top: -24px; z-index: 1; font-size: 12px; }
+.experienceTypeMenu summary { cursor: pointer; padding: 4px; }
+.experienceTypeMenu[open] { background: white; border: 1px solid #e1e7ef; border-radius: 8px; max-width: 300px; padding: 8px; }
+.experiencePage .category { padding: 1px 12px; border-radius: 7px; }
+.experiencePage .category legend { float: none; width: 1px; }
+.experiencePage .categoryGrid { gap: 7px; }
+.experiencePage .category span { font-size: 23px; }
+.experiencePage .reservationCategoryName { flex-basis: 165px; }
+.experiencePage .content .textarea { min-height: 70px; background: white; }
+.experiencePage .content input { min-height: 30px; padding: 6px 10px; }
+.experiencePage .reservationAside { align-content: start; }
+.experiencePage .reservationAside section { background: linear-gradient(#fbfcfd, white); }
+.experiencePage .buttonBox { margin-top: 26px; }
+.experiencePage .buttonBox button[type="submit"] { background: #009b00; min-width: 205px; }
+.experienceChoices { list-style: none; padding: 0; display: grid; gap: 12px; }
+.experienceChoices button { width: 100%; text-align: left; padding: 16px; border: 1px solid #dfe5ee; border-radius: 8px; background: white; color: #111631; }
+.experienceChoices button:focus-visible { outline: 2px solid #009b16; outline-offset: 3px; }
+
+@media (max-width: 480px) {
+  .experienceTypeMenu { position: static; margin-top: 8px; }
+  .experiencePage .buttonBox button { width: 100%; min-width: 0; }
+  .experiencePage .category > div { row-gap: 4px; }
+}
+
 @media (max-width: 680px) {
   .reservationPage .formLayout { grid-template-columns: minmax(0, 1fr); }
 }

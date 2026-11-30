@@ -21,6 +21,7 @@ const writtenLabels = {
   [reservationType]: "Reservation Review",
   GUEST_TO_PROPERTY: "Property Review",
   GUEST_TO_HOST: "Host Review",
+  GUEST_TO_EXPERIENCE: "Experience Review",
 };
 
 function ReviewCard({ review, isWritten, deletingId, onDelete, navigate }) {
@@ -32,7 +33,7 @@ function ReviewCard({ review, isWritten, deletingId, onDelete, navigate }) {
   const date = review.date ?? review.created_at;
   const editReview = () => {
     const url = `/review?reviewId=${encodeURIComponent(review.id)}`;
-    if (isReservation) navigate(url, { state: { reviewType: reservationType } });
+    if (isReservation || review.review_type === "GUEST_TO_EXPERIENCE") navigate(url, { state: { reviewType: review.review_type } });
     else navigate(url);
   };
   return (
@@ -47,6 +48,8 @@ function ReviewCard({ review, isWritten, deletingId, onDelete, navigate }) {
       </div>
       <h3>{title}</h3>
       <p className={styles.content}>{review.content || review.public_review || "No written feedback provided."}</p>
+      {isWritten && review.review_type === "GUEST_TO_EXPERIENCE" && review.status === "PENDING_APPROVAL" &&
+        <p role="status">Awaiting moderation</p>}
       {review.response?.published_at != null && <section aria-label="Host response"><strong>Host response</strong><p>{review.response.message}</p></section>}
       <footer className={styles.cardFooter}>
         <span className={styles.date}>
@@ -239,6 +242,7 @@ function GuestReviews() {
           <span className={styles.eyebrow}>YOUR EXPERIENCES</span>
           <h1>Review history</h1>
           <p>A little reflection on the places you have been.</p>
+          <button type="button" onClick={() => navigate("/review?review_type=GUEST_TO_EXPERIENCE")}>Review an experience</button>
         </div>
         <span className={styles.headerIcon}>
           <MessageSquare size={25} aria-hidden="true" />
