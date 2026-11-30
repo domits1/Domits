@@ -21,7 +21,7 @@ const ERROR_CASES = [
     code: "STRIPE_ACCOUNT_RECOVERY_DISABLED",
     expectedCode: "STRIPE_ACCOUNT_RECOVERY_DISABLED",
     statusCode: 409,
-    message: "Automatic Stripe account recovery is disabled.",
+    message: "Your saved Stripe connection needs manual review. Contact Domits support; automatic recovery is disabled.",
   },
   {
     name: "public Stripe recovery in progress",

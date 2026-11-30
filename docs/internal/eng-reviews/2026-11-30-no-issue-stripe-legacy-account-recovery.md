@@ -95,35 +95,38 @@ Read saved host mapping
           |
           v
 Retrieve saved Stripe account
-     | success              | StripePermissionError / account_invalid / HTTP 403
-     |                      | resource_missing / any other error → support error; keep mapping
-     v                      v
-Create fresh link       Derive stable idempotency key
-     |                      |
-     |                      v
-     |                 Create Express account at Stripe
-     |                      |
-     |             +--------+---------+
-     |             |                  |
-     |           409                success
-     |             |                  |
-     |             v                  v
-     |       Return retryable    Conditional DB update:
-     |       recovery-in-progress user_id + previous account_id
-     |                                |
-     |                      +---------+----------+
-     |                      |                    |
-     |                  updated row       no row updated
-     |                      |                    |
-     |                      |             Read current mapping
-     |                      |              /           \
-     |                      |        same new ID     different ID
-     |                      |             |               |
-     |                      |           success         409 conflict
-     +----------------------+-----------------------------+
-                            |
-                            v
-                    Return onboarding link
+    | valid                | resource_missing / other error
+    |                      v
+    |               Preserve mapping; support error
+    v
+Create fresh link
+    |
+    +-----------------------------------------------+
+                                                    |
+       exact account_lookup / account_invalid / 403 |
+                                                    v
+                                  Check STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED
+                                       | false                 | true
+                                       v                       v
+                               Preserve mapping;       Derive stable idempotency key
+                               support error                   |
+                                                               v
+                                                     Create Express account
+                                                               |
+                                                               v
+                                                     Log user + old/new IDs
+                                                               |
+                                                               v
+                                                     Conditional DB transaction:
+                                                     update mapping + audit row
+                                                               |
+                                                   +-----------+-----------+
+                                                   |                       |
+                                              committed                conflict
+                                                   |                       |
+                                                   v                       v
+                                            Create onboarding      Return 409; no
+                                            link / return 202      mapping overwrite
 ```
 
 ## Failure modes
@@ -160,4 +163,4 @@ Create fresh link       Derive stable idempotency key
 
 ## Test status
 
-Regression tests cover the default-off rollout gate, enabled recovery, pre-write ID logging, atomic mapping-plus-audit persistence, idempotent concurrent retries, and controller error mapping. The migration/entity consistency test pins the audit columns, main schema snapshot, test/main DDL, rollback and smoke blocks. GitHub Actions run #2226 completed successfully: 516 suites passed, with 2 skipped; 7,475 tests passed, with 17 skipped and 1 todo. The setup, unit-test, and Lambda-validation jobs all succeeded. The runner reported an existing worker-process cleanup warning, but the job conclusion was success. No live Stripe account or AWS deployment was used as part of this source review.
+Regression tests cover the default-off rollout gate, enabled recovery, pre-write ID logging, atomic mapping-plus-audit persistence, idempotent concurrent retries, controller error mapping and migration/entity consistency. The new tests have not yet run on this updated revision; fresh GitHub Actions results are required before merge. The DSQL audit-table migration is not applied. No live Stripe account or AWS deployment was used as part of this source review.

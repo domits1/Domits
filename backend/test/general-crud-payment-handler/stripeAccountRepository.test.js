@@ -119,7 +119,7 @@ describe("StripeAccountRepository.replaceStripeAccount", () => {
     expect(database.auditInsertBuilder.execute).not.toHaveBeenCalled();
   });
 
-  it("propagates an audit insert failure so the mapping update rolls back", async () => {
+  it("propagates an audit insert failure to the enclosing transaction", async () => {
     const database = buildDatabase();
     database.auditInsertBuilder.execute.mockRejectedValue(new Error("audit table unavailable"));
     const repository = new StripeAccountRepository();

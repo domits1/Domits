@@ -22,7 +22,7 @@ const EXPECTED_COLUMNS = {
 };
 
 const migrationSql = () => readOrmFile("migrations", `${MIGRATION}.sql`);
-const recordedMigration = (direction) =>
+const recordedMigration = (direction) => () =>
   recordQueries((runner) => new StripeAccountRecoveryAudit20261130()[direction](runner));
 
 describe("StripeAccountRecoveryAudit entity", () => {
