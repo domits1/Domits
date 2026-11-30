@@ -13,7 +13,6 @@ import { completedStayError } from "../../util/verifiedStay.js";
 
 const REVIEW_MIN_LENGTH = 1;
 const REVIEW_MAX_LENGTH = 500;
-
 const GUEST_REVIEW_TYPE = "GUEST_TO_PROPERTY";
 const REVIEW_APPROVER_ROLES = [
   "Guest Experience Manager",
@@ -62,8 +61,8 @@ export class ReviewService {
       || !Number.isSafeInteger(Number(offset)) || Number(offset) > 100000) {
       throw new BadRequestException("Invalid review page offset.");
     }
-    const allowed = new Set(["minRating", "maxRating", "startDate", "endDate", "sort", "cursor"]);
-    if (Object.keys(filters).some((key) => !allowed.has(key))) {
+    const allowed = ["minRating", "maxRating", "startDate", "endDate", "sort", "cursor"];
+    if (Object.keys(filters).some((key) => !allowed.includes(key))) {
       throw new BadRequestException("Unsupported review filter.");
     }
     const rating = (value, fallback) => {
@@ -481,7 +480,9 @@ export class ReviewService {
   }
 
   async createReview(callerUserId, reviewData) {
-    this.assertCaller(callerUserId);
+    if (typeof callerUserId !== "string" || !callerUserId.trim()) {
+      throw new UnauthorizedException("An authenticated caller is required.");
+    }
     const publicReview = this.validateReviewPayload(reviewData);
 
     const bookingId = reviewData.booking_id.trim();
@@ -516,22 +517,25 @@ export class ReviewService {
     }
 
     try {
-      return await this.repository.create({
-        id: randomUUID(),
-        ...duplicateKey,
-        property_id: booking.property_id,
-        host_id: booking.hostid,
-        reviewee_user_id: booking.hostid,
-        overall_rating: reviewData.overall_rating,
-        title: reviewData.title.trim(),
-        public_review: publicReview,
-        private_feedback: this.normalizeOptionalText(reviewData.private_feedback),
-        verification_status: "VERIFIED_STAY",
-        publication_status: "UNPUBLISHED",
-        status: "DRAFT",
-        created_at: now,
-        updated_at: now,
-      }, categoryRatings);
+      return await this.repository.create(
+        {
+          id: randomUUID(),
+          ...duplicateKey,
+          property_id: booking.property_id,
+          host_id: booking.hostid,
+          reviewee_user_id: booking.hostid,
+          overall_rating: reviewData.overall_rating,
+          title: reviewData.title.trim(),
+          public_review: publicReview,
+          private_feedback: this.normalizeOptionalText(reviewData.private_feedback),
+          verification_status: "VERIFIED_STAY",
+          publication_status: "UNPUBLISHED",
+          status: "DRAFT",
+          created_at: now,
+          updated_at: now,
+        },
+        categoryRatings
+      );
     } catch (error) {
       if (isDuplicateBookingReviewError(error)) {
         throw new ConflictException(

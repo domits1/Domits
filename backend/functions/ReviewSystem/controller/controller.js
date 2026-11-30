@@ -206,7 +206,6 @@ export class Controller {
     return this.jsonResponse(405, { message: "Method not supported." });
   }
 
-  // Retain compatibility with direct callers of the public property review method.
   async getPublicPropertyReviews(event) {
     return this.getPropertyReviews(event);
   }
