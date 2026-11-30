@@ -1,9 +1,5 @@
-// A rejected request is written with errors, but the status alone is enough to call it a failure.
 const FAILED_STATUSES = new Set(["FAILED", "INVALID_REQUEST"]);
 
-// Evidence statuses that are neither a success nor a failure. Both are written on every sync
-// attempt that had nothing to send or was not ready. Any other unknown status falls back to the
-// warnings outcome.
 const NEUTRAL_OUTCOMES = {
   BLOCKED: { label: "Blocked", describe: (date) => `Last sync was blocked on ${date}.` },
   NOOP: { label: "Nothing to send", describe: (date) => `Last sync had nothing to send on ${date}.` },
@@ -14,7 +10,6 @@ export function formatDateTime(ms) {
   return new Date(Number(ms)).toLocaleString("nl-NL");
 }
 
-// The first rule that matches wins.
 export function describeSyncOutcome(item) {
   if (item.finishedAt === null || item.finishedAt === undefined) {
     const sentence = item.startedAt
@@ -30,8 +25,6 @@ export function describeSyncOutcome(item) {
     sentence: `Last sync finished with warnings on ${finishedOn}.`,
   };
 
-  // The backend sets overallSuccess to true for COMPLETED_WITH_WARNINGS, so warnings are checked
-  // before success.
   if (item.status === "COMPLETED_WITH_WARNINGS" || (item.overallSuccess && item.warningCount > 0)) {
     return warningsOutcome;
   }
