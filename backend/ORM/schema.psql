@@ -434,6 +434,18 @@ CREATE UNIQUE INDEX ASYNC account_id_UNIQUE_stripe_connected_accounts ON main.st
 CREATE UNIQUE INDEX ASYNC user_id_UNIQUE_stripe_connected_accounts ON main.stripe_connectedaccounts (user_id);
 
 -- -----------------------------------------------------
+-- Table main.stripe_account_recovery_audit
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS main.stripe_account_recovery_audit (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id VARCHAR(255) NOT NULL,
+  previous_account_id VARCHAR(255) NOT NULL,
+  new_account_id VARCHAR(255) NOT NULL,
+  stripe_request_id VARCHAR(255) NULL,
+  created_at BIGINT NOT NULL
+);
+
+-- -----------------------------------------------------
 -- Table main.property_calendar_price
 -- -----------------------------------------------------
 DROP TABLE IF EXISTS main.property_calendar_price;
