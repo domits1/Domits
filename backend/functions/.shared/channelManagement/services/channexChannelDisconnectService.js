@@ -5,6 +5,7 @@ import ChannexProviderClient from "../providers/channex/providerClient.js";
 import ChannelIntegrationChannelRepository from "../repositories/channelIntegrationChannelRepository.js";
 import ListingDistributionRepository from "../repositories/listingDistributionRepository.js";
 import { refuseUnlessHostListing } from "../utils/hostListingAccess.js";
+import { findLiveChannexMapping } from "./liveChannexMapping.js";
 
 // Switching one OTA off (design note D5, #506). This request only checks and marks the channel
 // DISCONNECTING; the outbox worker closes the dates (availability 0), waits a minute and deactivates.
@@ -17,8 +18,6 @@ import { refuseUnlessHostListing } from "../utils/hostListingAccess.js";
 
 const bad = (statusCode, response) => ({ statusCode, response });
 
-const CHANNEL = "CHANNEX";
-const ACTIVE = "ACTIVE";
 const DISCONNECTING = "DISCONNECTING";
 const DISCONNECTED = "DISCONNECTED";
 
@@ -55,7 +54,7 @@ export default class ChannexChannelDisconnectService {
     const refusal = refuseUnlessHostListing(listing, userId);
     if (refusal) return refusal;
 
-    const mapping = await this.findLiveMapping(userId, listing.propertyId);
+    const mapping = await findLiveChannexMapping(this, userId, listing.propertyId);
     if (!mapping) {
       return bad(409, {
         error: "Distribution is not turned on for this listing, so there is nothing to disconnect.",
@@ -111,14 +110,5 @@ export default class ChannexChannelDisconnectService {
   async rethrowUnlessAlreadyDisconnecting(channexChannelId, error) {
     const row = await this.channels.findByChannexChannelId(channexChannelId);
     if (row?.status !== DISCONNECTING) throw error;
-  }
-
-  // Same rule as the connect screen: only a live (ACTIVE) mapping has a Channex property with channels.
-  async findLiveMapping(userId, domitsPropertyId) {
-    const account = await this.accounts.findByUserIdAndChannel(userId, CHANNEL);
-    if (!account) return null;
-    const mapping = await this.props.findInUseByAccountAndListing(account.id, domitsPropertyId);
-    if (mapping?.status !== ACTIVE || !mapping.externalPropertyId) return null;
-    return { ...mapping, account };
   }
 }
