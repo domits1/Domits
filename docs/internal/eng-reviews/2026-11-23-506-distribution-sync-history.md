@@ -126,3 +126,13 @@ For the pull request description.
   - **`SyncHistoryCard`:** an unavailable integration is explained by the status card. Its test formats the expected dates with the same `toLocaleString("nl-NL")` as the card, so it does not depend on the machine's time zone.
 - **Mutations, each turned a test red and was reverted:** a second request per property, the latest taken from the last row, the 404 rule removed, the stale-response guard removed, a wrong field in `latest`, and the limit changed.
 - **Tests.** The distribution folder: 29 suites, 406 tests, all passing.
+
+## Review update (Sonar duplication in the view tests)
+
+- **Problem.** The Quality Gate failed on PR #4030 with 11.3% duplication on new code, all of it in `HostChannelDistribution.test.js` (110 duplicated lines). The Last sync and Sync history describes repeated the same setup and assertions with only the card name or sentence changed.
+- **Change.** The shared setup moved to helpers at the top of the file: `connect`, `renderConnected`, `httpError`, `channexNotFound`, `syncRecord` (replaces `historyItem` and `evidence`), `expectFollowsPicker`, `expectSentenceWhileLoading`, `expectCardErrorSentences`, `settleOn404`, `settleAfterChannex` and `expectNothingRequested`. No source file changed.
+- **Same tests.** Every test keeps its name and its expectations, and the count is unchanged (36 `test` declarations, 42 cases). The two cards keep their own assertions where the text differs: the Last sync 404 test still checks both cards, the `Property: ` line and the alert, and the Sync history one still checks the card and its error sentence.
+- **One wait order changed.** In the 409 picker test, the wait for the properties request now runs before the wait for the status card text. Both waits remain, so the same state is reached before the assertions.
+- **Why helpers and not `describe.each`.** The two cards' test names differ ("shows neither card" and "shows no card"), and a shared table would have forced renames.
+- **Mutations, each turned tests red and was reverted:** the 404 rule disabled (2 tests failed) and a second `useSyncHistory` call in the view (3 tests failed).
+- **Tests.** The distribution folder: 29 suites, 406 tests, all passing. The full web suite: only `panoramaElitePagesPin.test.jsx` (4 snapshots) failed, the accepted failure.
