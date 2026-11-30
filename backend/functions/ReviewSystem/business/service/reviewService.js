@@ -8,7 +8,7 @@ import { ConflictException } from "../../util/exception/conflictException.js";
 import { ForbiddenException } from "../../util/exception/forbiddenException.js";
 import { NotFoundException } from "../../util/exception/notFoundException.js";
 import { UnauthorizedException } from "../../util/exception/unauthorizedException.js";
-import { assertCaller, assertEligibleBooking, assertId, GUEST_REVIEW_TYPES, INVALID_TEXT_CONTROLS, isPublished, requireReview, RESERVATION_REVIEW_TYPE } from "../model/reviewRules.js";
+import { assertCaller, assertEligibleBooking, assertId, EXPERIENCE_REVIEW_TYPE, GUEST_REVIEW_TYPES, INVALID_TEXT_CONTROLS, isPublished, requireReview, RESERVATION_REVIEW_TYPE } from "../model/reviewRules.js";
 import { DomitsAdminReviewService } from "./domitsAdminReviewService.js";
 import { HostReviewService } from "./hostReviewService.js";
 
@@ -628,6 +628,12 @@ export class ReviewService {
 
     if (!booking) {
       throw new NotFoundException("Reservation not found.");
+    }
+
+    if (reviewType === EXPERIENCE_REVIEW_TYPE && (booking.id !== bookingId ||
+      [booking.guestid, booking.hostid, booking.property_id].some(value =>
+        typeof value !== "string" || !value.trim() || value !== value.trim() || value.length > 255))) {
+      throw new ConflictException("The reservation identity is incomplete or inconsistent. Please contact support.");
     }
 
     if (String(booking.guestid) !== String(callerUserId)) {

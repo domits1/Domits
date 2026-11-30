@@ -74,6 +74,31 @@ describe.each(["GUEST_TO_HOST", "GUEST_TO_RESERVATION", "GUEST_TO_EXPERIENCE"])(
     expect((await handler(request)).statusCode).toBe(401);
     expect(repository.findBookingById).not.toHaveBeenCalled();
   });
+  if (reviewType === "GUEST_TO_EXPERIENCE") {
+    it.each([
+      { id: "another-booking" }, { property_id: null }, { property_id: " " },
+      { property_id: " property" }, { hostid: undefined }, { hostid: "x".repeat(256) },
+      { guestid: null },
+    ])("rejects incomplete or inconsistent backend booking identity: %o", async changes => {
+      Object.assign(booking, changes);
+      expect(await submit()).toMatchObject({ status: 409, body: {
+        message: "The reservation identity is incomplete or inconsistent. Please contact support.",
+      } });
+      expect(repository.findReviewByBookingTypeAndReviewer).not.toHaveBeenCalled();
+      expect(repository.create).not.toHaveBeenCalled();
+    });
+    it.each(["Pending", "Refunded", "Failed"])("rejects an unpaid or ineligible %s stay", async status => {
+      booking.status = status;
+      expect(await submit()).toMatchObject({ status: 400 });
+      expect(repository.create).not.toHaveBeenCalled();
+    });
+    it("uses the requested booking as the duplicate participation identity", async () => {
+      expect(await submit()).toMatchObject({ status: 201 });
+      expect(repository.findReviewByBookingTypeAndReviewer).toHaveBeenCalledWith({
+        booking_id: "booking", review_type: "GUEST_TO_EXPERIENCE", reviewer_user_id: "guest",
+      });
+    });
+  }
   it("rejects another authenticated guest even when ownership fields are spoofed", async () => {
     expect(await submit({ ...payload, reviewer_user_id: "guest", host_id: "host" }, "another-guest"))
       .toMatchObject({ status: 403 });

@@ -94,10 +94,49 @@ inspected tests without running them; execution results are recorded separately 
 
 ## Validation
 
-`npm test -- --runInBand test/ReviewSystem`: 42 suites, 1,057 tests passed.
+`npm test -- --runInBand test/ReviewSystem`: 42 suites, 1,068 tests passed,
+including the submission identity follow-up below.
 The suite emitted error-path/alert credential logs but exited successfully.
 Diff whitespace check passed. Backend-only change; fewer than 500 changed lines.
 No migration was applied and no live database integration test was run.
+
+## Submission identity follow-up
+
+Reviewed base: `4d77f9045`; target: submission follow-up diff in this same PR.
+The user reconfirmed that experience means the guest's booked stay. Booking remains
+the authoritative participation, property and provider record.
+
+Architecture decision: reject inconsistent backend booking identity before duplicate
+lookup, category lookup or persistence, rather than relying on a later database error.
+The returned booking ID must match the requested booking. Guest, host and property
+identifiers must be nonempty canonical strings of at most 255 characters, matching
+the review identity column limits. Invalid identity returns a clear 409 with support
+guidance. No new tables or changes to transaction/lifecycle handling are required.
+
+Code quality: one experience-specific guard uses the existing type constant and
+ConflictException. No parallel submission service is introduced.
+
+```text
+Authenticated experience submission
+                 ▼
+Booking lookup ▶ identity consistency ▶ ownership / completed-stay eligibility
+                 ▼
+Existing validation / duplicate key / transactional review + ratings
+                 ▼
+Existing draft ▶ moderation ▶ publication lifecycle
+```
+
+| Failure | Handling / visible outcome | Coverage |
+|---|---|---|
+| Wrong booking ID or missing/noncanonical/oversized identity | 409; no duplicate lookup or writes | Added HTTP tests |
+| Unpaid, refunded or failed booking | Existing 400 eligibility error; no writes | Added HTTP tests |
+| Duplicate participation | Existing booking/type/reviewer key and database uniqueness | Explicit experience key assertion plus existing conflict tests |
+
+Performance: constant-size validation on an already loaded record adds no queries.
+Independent review found no issues across architecture, code quality, tests and
+performance; no disagreements. The reviewer inspected tests without executing them.
+The full ReviewSystem execution result above includes these additional cases.
+Dedicated experience retrieval/history and frontend work remain outside submission scope.
 
 ## Not in scope
 
