@@ -27,7 +27,7 @@ At or above €5,000,000 annual revenue, the configured table marks the account 
 
 ## Rollback
 
-Revert the code and entity mapping first and deploy it. Only then consider dropping the five columns, because removing them while a Lambda still has the new Booking entity will break Booking reads. The columns are nullable and harmless to leave unused.
+The matching manual SQL is in `backend/ORM/migrations/20261110_direct_booking_commission_rollback.sql`. Revert the code and entity mapping first and deploy it. Only then consider running the rollback SQL, because removing the five columns while a Lambda still has the new Booking entity will break Booking reads. The columns are nullable and harmless to leave unused. Run each DDL statement separately without a transaction.
 
 ## Post-deployment verification (test environment)
 
@@ -47,3 +47,8 @@ Do not use live Stripe keys or real guest payments for this verification. The pr
 - Annual volume is grouped by the UTC year of booking creation, while only bookings in `Paid` status contribute to the revenue sum.
 - Historical bookings with no stored accommodation-only cents remain excluded from new-tier aggregation. Do not substitute `total_price`, because it can contain cleaning, taxes or other non-commissionable amounts.
 - At €5,000,000 and above the current implementation blocks acceptance until an Enterprise commission rate is supplied. Confirm the intended rate/configuration path before a host reaches that volume.
+
+
+## Tier-boundary concurrency
+
+The rate is evaluated when the host accepts the inquiry, using the host's already-paid Standalone Site accommodation revenue plus the current booking. Two different inquiries accepted before either payment becomes `Paid` can therefore both use the same pre-payment revenue snapshot. This implementation does not reserve projected revenue for Awaiting Payment bookings. Product/Finance must confirm whether this is acceptable or whether a serialized commission reservation/settlement rule is required before broad rollout.
