@@ -611,6 +611,15 @@ CREATE TABLE IF NOT EXISTS main.document_activity (
 CREATE INDEX ASYNC document_activity_document_id_created_at_idx ON main.document_activity (document_id, created_at);
 CREATE INDEX ASYNC document_activity_host_id_created_at_idx ON main.document_activity (host_id, created_at);
 
+CREATE TABLE IF NOT EXISTS main.unified_inbox_channel_preference (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  host_id VARCHAR(255) NOT NULL,
+  platform VARCHAR(50) NOT NULL,
+  enabled BOOLEAN NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX ASYNC unified_inbox_channel_preference_host_platform_unique ON main.unified_inbox_channel_preference (host_id, platform);
+
 -- -----------------------------------------------------
 -- Table main.property_test_status
 -- -----------------------------------------------------
@@ -808,6 +817,15 @@ CREATE TABLE IF NOT EXISTS test.document_activity (
 );
 CREATE INDEX ASYNC document_activity_document_id_created_at_idx_test ON test.document_activity (document_id, created_at);
 CREATE INDEX ASYNC document_activity_host_id_created_at_idx_test ON test.document_activity (host_id, created_at);
+
+CREATE TABLE IF NOT EXISTS test.unified_inbox_channel_preference (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  host_id VARCHAR(255) NOT NULL,
+  platform VARCHAR(50) NOT NULL,
+  enabled BOOLEAN NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX ASYNC unified_inbox_channel_preference_host_platform_unique_test ON test.unified_inbox_channel_preference (host_id, platform);
 
 -- Review persistence
 CREATE TABLE IF NOT EXISTS test.review (
