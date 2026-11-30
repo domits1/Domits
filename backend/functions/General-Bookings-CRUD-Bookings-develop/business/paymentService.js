@@ -20,15 +20,36 @@ class PaymentService {
         throw new Error("The existing payment could not be recovered.");
       }
 
-      const paymentData = {
-        stripePaymentId: existingIntent.id || existingPaymentId,
-        stripeClientSecret: existingIntent.client_secret,
-      };
-      await this.stripeRepository.addPaymentToTable(paymentData);
-      return {
-        stripeClientSecret: paymentData.stripeClientSecret,
-        bookingId,
-      };
+      const expectedAmount = await this.stripeRepository.getPaymentIntentAmount(propertyId, dates);
+      if (!Number.isSafeInteger(expectedAmount) || expectedAmount < 0) {
+        throw new Error("The current booking amount could not be verified.");
+      }
+
+      if (existingIntent.amount === expectedAmount) {
+        const paymentData = {
+          stripePaymentId: existingIntent.id || existingPaymentId,
+          stripeClientSecret: existingIntent.client_secret,
+        };
+        await this.stripeRepository.addPaymentToTable(paymentData);
+        return {
+          stripeClientSecret: paymentData.stripeClientSecret,
+          bookingId,
+        };
+      }
+
+      const existingPaymentIntentId = existingIntent.id || existingPaymentId;
+      const cancellableStatuses = new Set([
+        "requires_payment_method",
+        "requires_confirmation",
+        "requires_action",
+        "requires_capture",
+      ]);
+      if (existingIntent.status !== "canceled") {
+        if (!cancellableStatuses.has(existingIntent.status)) {
+          throw new Error("The existing payment has progressed and cannot be replaced safely.");
+        }
+        await this.stripeRepository.cancelPaymentIntent(existingPaymentIntentId);
+      }
     }
 
     const accountId = await this.stripeRepository.getStripeAccountId(hostId);
