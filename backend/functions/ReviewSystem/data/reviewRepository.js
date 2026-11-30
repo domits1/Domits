@@ -46,7 +46,6 @@ export class ReviewRepository {
       .andWhere("review.status <> :deletedStatus", { deletedStatus: "DELETED" })
       .andWhere("review.review_type = :reviewType", { reviewType: "GUEST_TO_PROPERTY" });
     if (id !== undefined) query.andWhere("review.id = :id", { id });
-    // A guest's own history includes rejected entries and properties no longer publicly active.
     const reviews = await query.orderBy("review.created_at", "DESC").addOrderBy("review.id", "DESC")
       .offset(offset).limit(id === undefined ? 11 : 1).getMany();
     if (!reviews.length) return [];
@@ -494,10 +493,6 @@ export class ReviewRepository {
         excluded: ["DELETED", "REJECTED"],
       })
       .execute();
-  }
-
-  async deleteOwnReview(id, reviewerUserId, now) {
-    return this.softDelete(id, reviewerUserId, now);
   }
 
   async createReviewFlag(flag) {

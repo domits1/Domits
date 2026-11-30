@@ -164,7 +164,7 @@ it("soft deletes only the author while retaining supporting records", async () =
   const execute = jest.spyOn(query, "execute").mockResolvedValue({ affected: 1 });
   repositories.get(Review).createQueryBuilder = jest.fn(() => query);
 
-  await expect(repository.deleteOwnReview("legacy-review", "guest-1", 123)).resolves.toEqual({ affected: 1 });
+  await expect(repository.softDelete("legacy-review", "guest-1", 123)).resolves.toEqual({ affected: 1 });
 
   const [sql, parameters] = query.getQueryAndParameters();
   expect(sql).toContain('UPDATE "main"."review" SET "status" = $1, "updated_at" = $2');

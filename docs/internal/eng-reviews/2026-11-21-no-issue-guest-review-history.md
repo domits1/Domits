@@ -144,3 +144,20 @@ as a separate decision.
 
 - [ ] Review performed, but findings await fixes or explicit owner decisions.
 - [x] Findings recorded in this file. No remote PR description edited.
+
+## Current scope and integration follow-up
+
+This branch adds authenticated guest review history list/detail APIs and regression tests.
+It also relocates the public-review filter stylesheet, updates the affected frontend
+imports/tests, and uses the existing `/reviews?reviewId=...` route for review editing
+while retaining `updated_at` concurrency checks. History detail requests through
+`requestReview` use `/reviews?reviewId=...&view=history` as well.
+
+The guest history frontend integration is pending: `GuestReviews` does not yet call
+`scope=guest-history`. No connecting PR has been identified; #3646 implements automated
+review invitations, not the history UI. A follow-up must connect the list/detail API
+and its pagination before this feature is presented as a complete history UI.
+
+The unused `deleteOwnReview` wrapper was removed. Deletion regression tests call the
+existing ownership-scoped `softDelete` method directly. The two history comments added
+by this branch were removed. The diff already includes the acceptance base merge.

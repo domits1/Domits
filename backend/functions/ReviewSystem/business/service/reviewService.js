@@ -603,7 +603,6 @@ export class ReviewService {
     return text || null;
   }
 
-  // Map a guest's own review to history fields, including response and editability.
   guestHistoryItem(review, timestamp) {
     const deadline = this.editDeadline(review);
     return { id: review.id, property_id: review.property_id, property_name: review.property_name,
