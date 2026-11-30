@@ -295,7 +295,11 @@ describe("StripeAccountService.createStripeAccount", () => {
       COGNITO_USER_ID,
       ACCOUNT_ID,
       "acct_new",
-      expect.any(Number)
+      expect.any(Number),
+      expect.objectContaining({
+        stripeRequestId: null,
+        createdAt: expect.any(Number),
+      })
     );
   });
 

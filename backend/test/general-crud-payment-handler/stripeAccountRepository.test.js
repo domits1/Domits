@@ -119,6 +119,24 @@ describe("StripeAccountRepository.replaceStripeAccount", () => {
     expect(database.auditInsertBuilder.execute).not.toHaveBeenCalled();
   });
 
+  it("retries the mapping and audit transaction after a DSQL serialization conflict", async () => {
+    const database = buildDatabase();
+    database.transaction.mockRejectedValueOnce(Object.assign(new Error("serialization conflict"), { code: "40001" }));
+    const repository = new StripeAccountRepository();
+
+    const result = await repository.replaceStripeAccount(
+      "host-1",
+      "acct_old",
+      "acct_new",
+      1790000000,
+      { stripeRequestId: "req_recovery", createdAt: 1790000000123 }
+    );
+
+    expect(result).toBe(true);
+    expect(database.transaction).toHaveBeenCalledTimes(2);
+    expect(database.auditInsertBuilder.execute).toHaveBeenCalledTimes(1);
+  });
+
   it("propagates an audit insert failure to the enclosing transaction", async () => {
     const database = buildDatabase();
     database.auditInsertBuilder.execute.mockRejectedValue(new Error("audit table unavailable"));

@@ -1,8 +1,21 @@
 import Database from "database";
 import { Stripe_Connected_Accounts } from "database/models/Stripe_Connected_Accounts";
 import { StripeAccountRecoveryAudit } from "database/models/StripeAccountRecoveryAudit";
-import { withDsqlRetry } from "../../.shared/dsqlRetry.js";
 import "dotenv/config";
+
+const DSQL_CONFLICT_CODES = new Set(["40001", "OC001"]);
+
+const withDsqlRetry = async (work) => {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await work();
+    } catch (error) {
+      const code = String(error?.code || error?.driverError?.code || "");
+      if (!DSQL_CONFLICT_CODES.has(code) || attempt >= 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 20 + Math.floor(Math.random() * 31)));
+    }
+  }
+};
 
 export default class StripeAccountRepository {
   constructor() {}
