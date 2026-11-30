@@ -16,7 +16,6 @@ import { completedStayError } from "../../util/verifiedStay.js";
 
 const REVIEW_MIN_LENGTH = 1;
 const REVIEW_MAX_LENGTH = 500;
-
 const GUEST_REVIEW_TYPE = "GUEST_TO_PROPERTY";
 
 const EDITABLE_FIELDS = new Set(["overall_rating", "title", "public_review", "private_feedback", "category_ratings"]);
@@ -628,7 +627,9 @@ export class ReviewService {
   }
 
   async createReview(callerUserId, reviewData) {
-    this.assertCaller(callerUserId);
+    if (typeof callerUserId !== "string" || !callerUserId.trim()) {
+      throw new UnauthorizedException("An authenticated caller is required.");
+    }
     const publicReview = this.validateReviewPayload(reviewData);
     const reviewType = reviewData.review_type === undefined ? GUEST_REVIEW_TYPE : reviewData.review_type;
     const domitsPrivateFeedback = this.normalizeDomitsPrivateFeedback(reviewData.domits_private_feedback);
@@ -779,7 +780,6 @@ export class ReviewService {
     return text || null;
   }
 
-  // Map a guest's own review to history fields, including response and editability.
   guestHistoryItem(review, timestamp) {
     const deadline = this.editDeadline(review);
     return { id: review.id, property_id: review.property_id, property_name: review.property_name,

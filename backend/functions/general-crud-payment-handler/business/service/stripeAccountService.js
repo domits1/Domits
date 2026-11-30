@@ -12,7 +12,16 @@ const unixNow = () => Math.floor(Date.now() / 1000);
 const isLegacyAccountUnavailable = (error) =>
   error?.type === "StripePermissionError" && error?.code === "account_invalid" && error?.statusCode === 403;
 
-const isLegacyAccountRecoveryEnabled = () => process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED === "true";
+const isLegacyAccountRecoveryEnabled = (cognitoUserId) => {
+  if (process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED === "true") return true;
+
+  const allowlistedUserIds = (process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS || "")
+    .split(",")
+    .map((userId) => userId.trim())
+    .filter(Boolean);
+
+  return allowlistedUserIds.includes(cognitoUserId);
+};
 
 const createLegacyAccountIdempotencyKey = (cognitoUserId, previousAccountId) => {
   const recoveryKey = createHash("sha256")
@@ -104,9 +113,9 @@ export default class StripeAccountService {
           throw error;
         }
 
-        if (!isLegacyAccountRecoveryEnabled()) {
+        if (!isLegacyAccountRecoveryEnabled(cognitoUserId)) {
           const recoveryDisabled = new Error(
-            "Your saved Stripe connection needs manual review. Contact Domits support; automatic recovery is disabled."
+            "Your saved Stripe connection needs manual review. Contact Domits support; recovery is not enabled for this host."
           );
           recoveryDisabled.statusCode = 409;
           recoveryDisabled.code = "STRIPE_ACCOUNT_RECOVERY_DISABLED";

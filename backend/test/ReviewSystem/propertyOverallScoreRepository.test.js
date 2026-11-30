@@ -49,7 +49,7 @@ describe("property score repository", () => {
     expect(result).toEqual({ property_id: "property-1", overall_score: 4.5, review_count: 2 });
   });
   test("deleted reviews cannot satisfy the score publication filters", async () => {
-    await repository.deleteOwnReview("review-1", "guest-1", 1234);
+    await repository.softDelete("review-1", "guest-1", 1234);
     expect(query.where).toHaveBeenCalledWith("id = :id", { id: "review-1" });
     expect(query.andWhere).toHaveBeenCalledWith("reviewer_user_id = :reviewerUserId", { reviewerUserId: "guest-1" });
     expect(query.set).toHaveBeenCalledWith({ status: "DELETED", updated_at: 1234 });

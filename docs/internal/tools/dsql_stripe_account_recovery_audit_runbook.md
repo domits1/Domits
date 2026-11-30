@@ -19,7 +19,7 @@ The table is append-only in application code. There is no TTL or scheduled clean
 ## Prerequisites and apply order
 
 - Apply as the DSQL `admin` user against the same cluster selected by the Lambda's SSM parameters.
-- The table must exist in both `test` and `main` before setting `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED=true`. The Lambda code may be deployed while the flag remains unset/false, because no recovery write path runs until the flag is explicitly enabled.
+- The table must exist in both `test` and `main` before enabling any legacy recovery, either through `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS` or `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED=true`. The Lambda code may be deployed while both variables are unset/false, because no recovery write path runs until the host is explicitly allowlisted or the global flag is enabled.
 - Run each CREATE TABLE statement separately in autocommit. No indexes are created, so there are no asynchronous index jobs to wait for.
 - Do not wrap DDL in `BEGIN`.
 

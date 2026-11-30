@@ -624,10 +624,6 @@ export class ReviewRepository {
       .execute();
   }
 
-  async deleteOwnReview(id, reviewerUserId, now) {
-    return this.softDelete(id, reviewerUserId, now);
-  }
-
   async createReviewFlag(flag) {
     try {
       return await runTransaction(async (manager) => {

@@ -1,7 +1,7 @@
 # Guest review history
 
-Pull request: not supplied
-Issue: not supplied
+Pull request: #3488
+Issue: #90
 Reviewed commit: 6448876f6
 Baseline: feat/verified-stay-indicators (84574d0b8)
 Scope: current branch diff against its merged feature parent; clean working tree
@@ -144,3 +144,31 @@ as a separate decision.
 
 - [ ] Review performed, but findings await fixes or explicit owner decisions.
 - [x] Findings recorded in this file. No remote PR description edited.
+
+## Current scope and integration follow-up
+
+This branch adds authenticated guest review history list/detail APIs and regression tests.
+It also relocates the public-review filter stylesheet, updates the affected frontend
+imports/tests, and uses the existing `/reviews?reviewId=...` route for review editing
+while retaining `updated_at` concurrency checks. History detail requests through
+`requestReview` use `/reviews?reviewId=...&view=history` as well.
+
+The guest history frontend integration is pending: `GuestReviews` does not yet call
+`scope=guest-history`. The connecting PR is #3489 (`feat/frontend-guest-review-history`): its
+`getGuestReviewHistory` helper calls `scope=guest-history` with an offset and its
+`GuestReviewHistory` component consumes the paginated response. #3638 is a separate
+redesign that still uses `scope=written`; #3646 handles automated review invitations.
+
+The unused `deleteOwnReview` wrapper was removed. Deletion regression tests call the
+existing ownership-scoped `softDelete` method directly. The two history comments added
+by this branch were removed. The diff already includes the acceptance base merge.
+
+## Feedback cleanup — 2026-11-30
+
+Removed the compatibility comment from controller.js. Restored the existing array
+filter allowlist and the original createReview implementation/formatting: neither
+change is needed by guest history. Query-form edit routing, updated_at concurrency
+checks, and history deletion exclusion remain in place. PR #3488 now includes #90
+in its title and names #3489 as the frontend API consumer.
+
+Validation after cleanup: npm test -- --runInBand test/ReviewSystem passed all 20 suites and 460 tests. git diff --check passed. Code and review-record edits remain local and uncommitted.

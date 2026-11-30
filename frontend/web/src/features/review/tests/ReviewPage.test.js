@@ -722,7 +722,7 @@ it.each(["GET", "PATCH"])("uses the supported review route for editing: %s", asy
       : await api.updateReview({ reviewId: "review-1", rating: 4, publicReview: "Updated", updatedAt: 123 });
     expect(result).toEqual(review);
     const [url, request] = global.fetch.mock.calls[0];
-    expect(url).toBe(`${api.API_REVIEW_BASE}/reviews/review-1`);
+    expect(url).toBe(`${api.API_REVIEW_BASE}/reviews?reviewId=review-1`);
     expect(request.method).toBe(method);
     if (method === "PATCH") expect(JSON.parse(request.body)).toEqual({ overall_rating: 4, public_review: "Updated", updated_at: 123 });
     expect(request.headers.Authorization).toBe("id-token");
@@ -899,4 +899,19 @@ it("labels reservation history and passes the review type to the authorized edit
   expect(screen.getByText("Clear updates.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Edit review" }));
   expect(mockNavigate).toHaveBeenCalledWith("/review?reviewId=review-1", { state: { reviewType: reservationReviewType } });
+});
+
+it("loads history detail through the existing collection route", async () => {
+  const api = jest.requireActual("../services/reviewAPI");
+  const originalFetch = global.fetch;
+  global.fetch = jest.fn().mockResolvedValue({ ok: true });
+  try {
+    await api.requestReview("GET", { reviewId: "review & 1", view: "history" });
+    const [url, request] = global.fetch.mock.calls[0];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toBe("/default/reviews");
+    expect(parsed.searchParams.get("reviewId")).toBe("review & 1");
+    expect(parsed.searchParams.get("view")).toBe("history");
+    expect(request.headers.Authorization).toBe("id-token");
+  } finally { global.fetch = originalFetch; }
 });

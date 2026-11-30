@@ -238,7 +238,7 @@ export const getEditableReview = async (reviewId) => {
 
   return readEditResponse(
     await fetch(
-      `${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}`,
+      `${API_REVIEW_BASE}/reviews?reviewId=${encodeURIComponent(reviewId)}`,
       {
         method: "GET",
         headers: {
@@ -260,7 +260,7 @@ export const updateReview = async ({
 
   return readEditResponse(
     await fetch(
-      `${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}`,
+      `${API_REVIEW_BASE}/reviews?reviewId=${encodeURIComponent(reviewId)}`,
       {
         method: "PATCH",
         headers: {
@@ -284,11 +284,14 @@ export const requestReview = async (method = "GET", query = {}, body, signal) =>
   const { reviewId, ...parameters } = query;
 
   const path =
-    reviewId === undefined
+    reviewId === undefined || parameters.view === "history"
       ? "/reviews"
       : `/reviews/${encodeURIComponent(reviewId)}`;
 
-  const search = new URLSearchParams(parameters).toString();
+  const search = new URLSearchParams({
+    ...parameters,
+    ...(reviewId !== undefined && parameters.view === "history" ? { reviewId } : {}),
+  }).toString();
 
   const queryString = search ? "?" + search : "";
   return fetch(

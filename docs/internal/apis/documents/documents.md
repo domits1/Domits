@@ -58,7 +58,7 @@ Every route except `OPTIONS` starts with the same check in the controller:
 
 1. The `Authorization` header (or `authorization`) must hold a Cognito access token, without a `Bearer` prefix. The Lambda resolves it with Cognito `GetUser`.
    - No header: `401` `No authorization token provided.`
-   - Cognito refuses the token (`NotAuthorizedException`, `UserNotFoundException`), or returns no username: `401` `Invalid or expired authorization token.`
+   - Cognito refuses the token (`NotAuthorizedException`, `UserNotFoundException`, or `InvalidParameterException` for a malformed token), or returns no username: `401` `Invalid or expired authorization token.`
    - Any other Cognito failure, such as throttling or an outage, is not a problem with the token: it is logged and answers `500` with the generic message.
 2. The user's `custom:group` attribute must be `Host` or `Admin`, exactly. Any other group, or no group: `403` `You must be a Host or Admin to manage documents.`
 3. The host is the Cognito `Username` of the caller. It is never read from the query or the body. Query parameters such as `hostId`, `host_id` or `asHostId` are ignored.
@@ -87,8 +87,8 @@ The code holds no comments; these are the reasons behind its less obvious choice
 - **Signed type and size.** `StorageRepository` signs `content-type` and `content-length` (`SIGNED_UPLOAD_HEADERS`), so S3 refuses a `PUT` whose type or size differs from what the validator accepted. With `ContentLength` set, the SDK signs `content-length` even when it is not listed; it stays in the list to state the intent. `content-type` is only signed because it is listed.
 - **No checksum in the link.** See the Checksums row in [Setup outside this repository](#setup-outside-this-repository).
 - **Region from the environment.** The Cognito and S3 clients are created without a region, so they take `AWS_REGION` from the Lambda. That is why the Lambda, the user pool and the bucket all have to be in `eu-north-1`.
-- **Which Cognito errors are a 401.** Only `NotAuthorizedException` and `UserNotFoundException` (`REFUSED_TOKEN_ERRORS` in `authManager.js`) mean the token was refused. Throttling or an outage is not the caller's fault, so it surfaces as a logged `500`, not as a `401` that would send the user to sign in again.
-- **Constants waiting for confirmation.** `ALLOWED_DOCUMENT_TYPES` and `MAX_DOCUMENT_BYTES` are one constant each, so the list and the limit are a one-line change; the refusal messages are built from them.
+- **Which Cognito errors are a 401.** Only `NotAuthorizedException`, `UserNotFoundException` and `InvalidParameterException` (`REFUSED_TOKEN_ERRORS` in `authManager.js`) mean the token was refused. `GetUser` takes the access token as its only parameter, so `InvalidParameterException` always means a malformed token. Throttling or an outage is not the caller's fault, so it surfaces as a logged `500`, not as a `401` that would send the user to sign in again.
+- **Confirmed constants.** `ALLOWED_DOCUMENT_TYPES` (PDF, DOC, DOCX, TXT, JPG, PNG) and `MAX_DOCUMENT_BYTES` (5 MB) are confirmed by product on 2026-11-30. They are one constant each, so a later change is a one-line change; the refusal messages are built from them.
 - **Dummy credentials in the signing test.** `storageRepository.signing.test.js` replaces `process.env` with example credentials, a region and a bucket name. The link is signed locally and never sent, so no real account is involved.
 
 ## Common responses
@@ -158,7 +158,6 @@ classDiagram
 | Tests | `backend/test/documents/index.test.js`, `controller.test.js`, `authManager.test.js`, `uploadValidator.test.js`, `storageRepository.signing.test.js` |
 
 ## Todo & Improvements
-- The accepted types and the 25 MB limit wait for product confirmation. Each is one constant in `uploadValidator.js` (`ALLOWED_DOCUMENT_TYPES`, `MAX_DOCUMENT_BYTES`); the refusal messages are built from them.
 - Nothing confirms on the server that an upload arrived, or that its size matches. Saving a document (planned) has to check the object before it writes a version row.
 - A file that is uploaded but never saved as a document stays in storage.
 - There is no web client yet.
