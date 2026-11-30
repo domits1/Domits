@@ -154,11 +154,23 @@ class StripeRepository {
     const updateObject = { paymentid: stripePaymentId };
 
     if (totalCents !== null && totalCents !== undefined) {
-      if (!Number.isSafeInteger(totalCents) || totalCents < 0) {
-        throw new TypeError("totalCents must be a non-negative safe integer.");
+      const parsedTotalCents =
+        typeof totalCents === "number"
+          ? totalCents
+          : typeof totalCents === "string" && totalCents.trim()
+            ? Number(totalCents)
+            : Number.NaN;
+      const roundedTotalCents = Number.isFinite(parsedTotalCents) ? Math.round(parsedTotalCents) : Number.NaN;
+
+      if (Number.isSafeInteger(roundedTotalCents) && roundedTotalCents >= 0) {
+        updateObject.total_price = roundedTotalCents / 100;
+        updateObject.total_price_minor = String(roundedTotalCents);
+      } else {
+        console.warn(JSON.stringify({
+          event: "BOOKING_TOTAL_CENTS_INVALID",
+          bookingId,
+        }));
       }
-      updateObject.total_price = totalCents / 100;
-      updateObject.total_price_minor = String(totalCents);
     }
 
     await client.createQueryBuilder().update(Booking).set(updateObject).where("id = :id", { id: bookingId }).execute();
