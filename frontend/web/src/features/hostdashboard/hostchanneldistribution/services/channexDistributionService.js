@@ -157,9 +157,6 @@ export const getMappedProperties = async () => {
 
 export const SYNC_HISTORY_LIMIT = 10;
 
-// Real endpoint, read-only: GET /integrations/channex/sync-evidence?domitsPropertyId=&limit=, newest
-// first, with no userId (the backend takes the user from the token). Unlike /latest, the endpoint
-// accepts a missing property and then answers the whole account, so it is refused here instead.
 export const getSyncHistory = async ({ domitsPropertyId } = {}) => {
   if (!domitsPropertyId) {
     throw new Error("getSyncHistory needs a property id.");

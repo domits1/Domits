@@ -69,7 +69,6 @@ SyncHistoryBody.propTypes = {
 };
 
 function SyncHistoryCard({ propertyName, loadState, rows = [] }) {
-  // An unavailable integration is explained by the status card.
   if (loadState === SYNC_HISTORY_STATE.IDLE || loadState === SYNC_HISTORY_STATE.UNAVAILABLE) return null;
 
   return (

@@ -1,6 +1,5 @@
 import { describeSyncOutcome } from "./syncOutcome";
 
-// A Map, so a syncType such as "constructor" can never match an inherited property.
 const SYNC_KIND_LABELS = new Map([
   ["ari", "Prices, availability and rules"],
   ["availability", "Availability"],
@@ -24,8 +23,6 @@ const toOutcomeInput = (item) => ({
   errorCount: countOf(item.errors),
 });
 
-// Keeps only what the card shows. The list answers whole evidence rows, including payload snapshots,
-// notes and error details, and none of that is held in state.
 export function toSyncHistoryRow(item) {
   const outcomeInput = toOutcomeInput(item);
   const outcome = describeSyncOutcome(outcomeInput);
@@ -41,8 +38,6 @@ export function toSyncHistoryRow(item) {
   };
 }
 
-// An answer without a list is a broken answer, not an empty history, so it throws and the card reports an error.
-// The newest sync is the first entry, so the same answer also feeds the Last sync card.
 export function toSyncHistory(response) {
   if (!Array.isArray(response?.items)) {
     throw new TypeError("The sync evidence answer has no items list.");

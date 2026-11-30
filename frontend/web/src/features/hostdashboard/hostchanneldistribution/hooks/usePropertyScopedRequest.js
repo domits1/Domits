@@ -17,8 +17,7 @@ const isIntegrationNotFound = (err) =>
 
 // Loads data of one property. Without a property nothing is requested and the state stays IDLE. A
 // property change drops the previous data at once, and a response that arrives for a property that
-// is no longer selected is ignored. `request` and `select` are read through a ref, so a new function
-// on every render cannot restart the request.
+// is no longer selected is ignored.
 export function usePropertyScopedRequest({ propertyId, request, select, errorMessage }) {
   // Every result remembers its property, so a result is never shown for another property. Without
   // that, the render in which the selection changes would pair the previous property's data with

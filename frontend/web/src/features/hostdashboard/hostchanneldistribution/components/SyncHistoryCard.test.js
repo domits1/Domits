@@ -5,7 +5,6 @@ import { SYNC_HISTORY_STATE } from "../hooks/useSyncHistory";
 
 const STARTED_AT = 1758700000000;
 
-// Same formatting as the card, so the expectation does not depend on the machine's time zone.
 const formatted = (ms) => new Date(ms).toLocaleString("nl-NL");
 
 const row = (overrides = {}) => ({
