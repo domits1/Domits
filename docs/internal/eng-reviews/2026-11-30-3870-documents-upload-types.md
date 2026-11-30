@@ -1,6 +1,6 @@
 # feat(documents): confirmed upload types and a 401 for a malformed token
 
-Pull request: (to be opened)
+Pull request: #4087
 Issue: #3870, follow-up to #4077 (the upload-url endpoint)
 Reviewed: working tree on `3870-documents-upload-types`, on top of acceptance `dc976b46e`
 Result: 0 blocking
