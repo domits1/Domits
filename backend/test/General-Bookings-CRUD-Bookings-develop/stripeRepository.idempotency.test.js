@@ -10,6 +10,7 @@ let currentRate = {
 };
 const idempotencyResults = new Map();
 let nextPaymentIntentNumber = 1;
+let rejectIncompleteAccount = true;
 const stripePaymentIntentCreate = jest.fn(async (parameters, options) => {
   const cached = idempotencyResults.get(options.idempotencyKey);
   if (cached) {
@@ -17,7 +18,7 @@ const stripePaymentIntentCreate = jest.fn(async (parameters, options) => {
     return cached.paymentIntent;
   }
 
-  if (parameters.transfer_data.destination === "acct_incomplete") {
+  if (parameters.transfer_data.destination === "acct_incomplete" && rejectIncompleteAccount) {
     const error = new Error("No such account: acct_incomplete");
     idempotencyResults.set(options.idempotencyKey, { error });
     throw error;
@@ -61,6 +62,7 @@ describe("StripeRepository PaymentIntent idempotency", () => {
     jest.clearAllMocks();
     idempotencyResults.clear();
     nextPaymentIntentNumber = 1;
+    rejectIncompleteAccount = true;
     currentRate = {
       hostCents: 9000,
       platformCents: 1000,
@@ -81,7 +83,8 @@ describe("StripeRepository PaymentIntent idempotency", () => {
     }
   });
 
-  test("uses a stable key for identical PaymentIntent request parameters", async () => {
+  test("uses a stable key for identical PaymentIntent request parameters within one retry window", async () => {
+    const timeSpy = jest.spyOn(Date, "now").mockReturnValue(1790899200000);
     const repository = new StripeRepository();
     const dates = {
       arrivalDate: 1790899200000,
@@ -98,6 +101,30 @@ describe("StripeRepository PaymentIntent idempotency", () => {
       stripePaymentIntentCreate.mock.calls[1][1].idempotencyKey
     );
     expect(getSystemManagerParameter).toHaveBeenCalledWith("/stripe/keys/secret/test");
+    timeSpy.mockRestore();
+  });
+
+  test("uses a fresh key for a same-account retry after a cached Stripe failure", async () => {
+    const timeSpy = jest.spyOn(Date, "now").mockReturnValue(1790899200000);
+    const repository = new StripeRepository();
+    const dates = {
+      arrivalDate: 1790899200000,
+      departureDate: 1791072000000,
+    };
+
+    await expect(
+      repository.createPaymentIntent("acct_incomplete", "property-1", dates, "booking-1")
+    ).rejects.toThrow("No such account: acct_incomplete");
+    const failedKey = stripePaymentIntentCreate.mock.calls[0][1].idempotencyKey;
+
+    rejectIncompleteAccount = false;
+    timeSpy.mockReturnValue(1790899201000);
+    const retried = await repository.createPaymentIntent("acct_incomplete", "property-1", dates, "booking-1");
+    const retryKey = stripePaymentIntentCreate.mock.calls[1][1].idempotencyKey;
+
+    expect(retryKey).not.toBe(failedKey);
+    expect(retried.stripePaymentId).toBeTruthy();
+    timeSpy.mockRestore();
   });
 
   test("uses a new key after the connected account changes and when the amount changes", async () => {
