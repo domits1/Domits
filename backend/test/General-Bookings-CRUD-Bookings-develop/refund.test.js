@@ -323,6 +323,31 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       expect(result.statusCode).toBe(200);
     });
 
+    it("preserves a previously confirmed refund when Stripe cannot be queried again", async () => {
+      const bookingId = "booking_refund_already_confirmed";
+      mockBooking({
+        id: bookingId,
+        paymentid: "pi_test_already_refunded",
+        stripe_refund_id: "re_existing_123",
+        refunded_amount: 10000,
+        refund_status: "refunded",
+        status: "Cancelled",
+      });
+      mockBookingService.getStripeClient.mockResolvedValue(null);
+
+      const result = await controller.cancelBooking(bookingId, authEvent);
+
+      expect(mockStripe.refunds.retrieve).not.toHaveBeenCalled();
+      expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+      expectRefundRecord(bookingId, {
+        requestedAmount: 10000,
+        refundedAmount: 10000,
+        stripeRefundId: "re_existing_123",
+        refundStatus: "refunded",
+      });
+      expect(result.statusCode).toBe(200);
+    });
+
     it("should not refund a non-EUR PaymentIntent", async () => {
       const bookingId = "booking_usd_payment";
       mockBooking({ id: bookingId, paymentid: "pi_test_usd" });
