@@ -31,4 +31,22 @@ export default class StripeAccountRepository {
       })
       .execute();
   }
+
+  async replaceStripeAccount(cognitoUserId, previousAccountId, accountId, updatedAt) {
+    const client = await Database.getInstance();
+    const result = await client
+      .createQueryBuilder()
+      .update(Stripe_Connected_Accounts)
+      .set({ account_id: accountId, updated_at: updatedAt })
+      .where("user_id = :user_id AND account_id = :previous_account_id", {
+        user_id: cognitoUserId,
+        previous_account_id: previousAccountId,
+      })
+      .execute();
+
+    if (result.affected > 0) return true;
+
+    const currentAccount = await this.getExistingStripeAccount(cognitoUserId);
+    return currentAccount?.account_id === accountId;
+  }
 }

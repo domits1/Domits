@@ -17,6 +17,20 @@ const ERROR_CASES = [
     message: "Stripe account lookup failed.",
   },
   {
+    name: "public Stripe recovery in progress",
+    code: "STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS",
+    expectedCode: "STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS",
+    statusCode: 409,
+    message: "A Stripe account recovery is already in progress. Please retry Connect Stripe in a moment.",
+  },
+  {
+    name: "public Stripe account mapping conflict",
+    code: "STRIPE_ACCOUNT_MAPPING_CONFLICT",
+    expectedCode: "STRIPE_ACCOUNT_MAPPING_CONFLICT",
+    statusCode: 409,
+    message: "The saved Stripe connection changed while it was being updated.",
+  },
+  {
     name: "public Stripe onboarding link failure",
     code: "STRIPE_ONBOARDING_LINK_FAILED",
     expectedCode: "STRIPE_ONBOARDING_LINK_FAILED",
