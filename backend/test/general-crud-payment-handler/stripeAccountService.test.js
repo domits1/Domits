@@ -310,7 +310,10 @@ describe("StripeAccountService.createStripeAccount", () => {
 
     const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
 
-    expect(error.message).toContain("valid business country");
+    expect(error).toMatchObject({
+      statusCode: 400,
+      code: "STRIPE_COMPANY_COUNTRY_REQUIRED",
+    });
     expect(stripe.accounts.create).not.toHaveBeenCalled();
     expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
     expect(repository.insertStripeAccount).not.toHaveBeenCalled();
