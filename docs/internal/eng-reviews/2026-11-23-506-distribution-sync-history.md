@@ -20,7 +20,7 @@ The branch starts from `origin/acceptance`. The platform cards stack (#3978, #39
 7. **Host words for the kind.** A `Map` from `syncType` to a label. An unknown or missing type shows "Sync", and the raw value is never shown. A `Map`, so `"constructor"` cannot match an inherited property.
 8. **A broken answer is an error, not an empty history.** An answer without an `items` list throws, and the card shows the error sentence instead of "No syncs yet".
 9. **The newest-first order is the backend's.** The rows are not re-sorted.
-10. **One shared request guard.** `usePropertyScopedRequest` holds the "no request without a property, drop the old data at once, ignore a late response" logic for both hooks. `useLatestSyncEvidence` keeps its exports and return shape.
+10. **One shared request guard.** `usePropertyScopedRequest` holds the "no request without a property, drop the old data at once, ignore a late response" logic for both hooks. Since the review update below, only `useSyncHistory` uses it.
 11. **The helper reads `request` and `select` through a ref.** A first version put them in the effect dependencies. An inline function then restarted the request on every render (an endless GET loop, found by a mutation check that hung Jest). The ref removes that footgun.
 12. **The locale stays `nl-NL`.** `formatDateTime` is shared and unchanged. The locale is a known follow-up from Karim's review and will be fixed in one place later.
 
@@ -33,7 +33,7 @@ One eng-review ran on each staged diff before its commit. No P1 or P2 finding ca
 | Defect, fixed before the commit | `hooks/useLatestSyncEvidence.test.js` | "ignores a late response for a property that is no longer selected" passed with the guard removed: the late resolve ran outside `act`, so React never rendered the stale update. | Fixed in commit 2: the resolve is wrapped in `act`. With the guard removed, 3 tests now fail. |
 | Nit, fixed before the commit | `hooks/usePropertyScopedRequest.js` | The comment said the endpoint answers 400 without a property. True for `/latest`, not for the list. | Reworded to "Without a property nothing is requested". |
 | P3 (7/10) | `hooks/usePropertyScopedRequest.test.js` | With `request` and `select` back in the dependencies, the loop hangs Jest and is caught only by a timeout, not by an assertion. | Accepted: React does not throw for this loop (the updates run in passive effects), so a clean failure needs a more involved test. |
-| P4 (5/10) | `HostChannelDistribution.js` | A property change now sends two GETs, `/latest` and the list. The Last sync item is the newest row of the list. | Accepted: `/latest` is slim and the list is not. See open question 1. |
+| P4 (5/10) | `HostChannelDistribution.js` | A property change now sends two GETs, `/latest` and the list. The Last sync item is the newest row of the list. | Fixed in the review update below: one GET serves both cards. |
 | P4 (4/10) | `utils/syncHistoryRows.js` | `filter(Boolean)` drops `null` but not a truthy non-object entry. | Accepted: the backend sends objects. |
 | Nit | `channexDistributionService.test.js` | The missing-property `test.each` also calls `getSyncHistory()` with no argument in every case. | Accepted: redundant, harmless. |
 
@@ -43,14 +43,12 @@ Level: component. The request guard and the rules are separate from the cards, a
 
 ```text
 HostChannelDistribution (view)
-  ├─ useLatestSyncEvidence ─┐
-  │                          ├─▶ usePropertyScopedRequest ─▶ channexDistributionService
-  └─ useSyncHistory ────────┘      (guard: no property, stale response, 404)   getLatestSyncEvidence
-        │                                                                       getSyncHistory ─▶ listChannexSyncEvidence (channexApi.js)
-        └─ select: toSyncHistoryRows ─▶ toSyncHistoryRow ─▶ describeSyncOutcome (utils/syncOutcome.js, shared)
-                                                          └▶ kind label (Map)
-  ├─ LastSyncCard      ─▶ describeSyncOutcome
-  └─ SyncHistoryCard   (rows only, no payloads)
+  └─ useSyncHistory ─▶ usePropertyScopedRequest ─▶ channexDistributionService.getSyncHistory ─▶ listChannexSyncEvidence (channexApi.js)
+        │                (guard: no property, stale response, 404)
+        └─ select: toSyncHistory ─┬─▶ rows   ─▶ toSyncHistoryRow ─▶ describeSyncOutcome (utils/syncOutcome.js, shared), kind label (Map)
+                                  └─▶ latest ─▶ toOutcomeInput of the first row
+  ├─ LastSyncCard      ◀─ latest, load state
+  └─ SyncHistoryCard   ◀─ rows (no payloads), load state
 ```
 
 ```text
@@ -64,7 +62,7 @@ property changes ──▶ previous rows dropped at once, new request, late resp
 ## What already exists
 
 - `listChannexSyncEvidence` and `requestChannex` (the Bearer token, the URL building) are reused as they are.
-- The Last sync card's outcome rules, `formatDateTime`, the card, badge and `output`/`alert` conventions, and its hook's stale-response behaviour are reused and now shared.
+- The Last sync card's outcome rules, `formatDateTime`, the card, badge and `output`/`alert` conventions, are reused and now shared. The Last sync card reads its item from the same request as the history.
 - The view's `showLastSync` condition gates both cards.
 
 ## Failure modes
@@ -74,7 +72,7 @@ property changes ──▶ previous rows dropped at once, new request, late resp
 | A late response for the previously picked property | Hook tests (strong, with `act`) | Ignored: the rows of the current property stay. |
 | An answer without an items list | Row rules and hook tests | The error sentence on the card, not "No syncs yet". |
 | 404 `CHANNEX_NOT_FOUND` | Hook and view tests | No card (the status card explains it). |
-| 500, network failure, or any other 404 | Hook and view tests | One sentence on the card, the detail in the console, and the Last sync card and the page are unaffected. |
+| 500, network failure, or any other 404 | Hook and view tests | One sentence on each of the two cards (they share the one request), the detail in the console, and the page is unaffected. |
 | An unknown or missing `syncType` | Row rule tests | "Sync"; the raw value is never shown. |
 | A missing `warnings` or `errors` list | Row rule tests | Counted as 0. |
 | A request without a property | Service and hook tests | Refused in the service; the hook never asks. |
@@ -111,3 +109,14 @@ For the pull request description.
 - The one failure is `src/features/hostdashboard/website/tests/panoramaElitePagesPin.test.jsx`, also failing on `origin/acceptance` (#3099) and unrelated to this change. `siteHostRouting.test.jsx` failed once under full-suite load and passes alone and on the re-run.
 - Deliberate breaks checked against the tests, each caught: the stale-response guard, the property pairing, the 404 rule, the request without a property, the `limit`, a `userId` sent, the service guard, `select` not applied, polling, re-sorting, an unknown type shown raw, an inherited-property lookup, counts from the lists, payloads kept in the row, an answer without a list read as empty, an outcome rule changed in the shared util (fails both cards' tests), counts at zero, the singular form, the alert role, the unavailable state, the badge tone, the empty sentence, the date, the Sync health placeholder, the property passed to the hook, the rows and the load state passed to the card.
 - Two breaks are not caught, for the reasons above: a card rendered outside the `showLastSync` gate (an equivalent mutant: with no connection no property is selected, so the hook stays idle), and the `request` and `select` dependencies put back in the helper (the loop hangs Jest and is caught by a timeout, not an assertion).
+
+## Review update (PR #4030 review)
+
+- **One request per property.** The view sent `GET /sync-evidence/latest` for the Last sync card and `GET /sync-evidence?limit=10` for the Sync history card. The newest row of the list is the latest sync, so `/latest` is gone from the tab. `useSyncHistory` now returns `{ rows, latest, loadState }` and `LastSyncCard` reads `latest` and the same load state. `useLatestSyncEvidence` and the service function `getLatestSyncEvidence` are deleted. `channexApi.getLatestChannexSyncEvidence` stays: `ChannexDiagnosticsPanel` uses it.
+- **Field check before the change.** Everything `LastSyncCard` reads is in a list item: `status`, `overallSuccess`, `startedAt`, `finishedAt`, and `warnings` and `errors` as arrays, whose lengths are the `warningCount` and `errorCount` of `/latest` (`formatChannexEvidenceRow` against `formatChannexEvidenceLatestSummary`). `/latest` also returns `providerCalled`, `notesSummary`, `taskIds` and the date range, which the card never read. Both routes use the same `listByFilters`, ordered `startedAt DESC`, and differ only in the limit (1 and 10).
+- **One mapping.** `toOutcomeInput` builds the six fields once. The row mapper and `latest` both use it, so the two cards cannot disagree about the same sync. `toSyncHistoryRows` became `toSyncHistory`, which returns `{ rows, latest }` and still throws on an answer without a list.
+- **Consequences accepted.** A failed list request now shows the error sentence on both cards (before, the Last sync card could load while the list failed). A 404 `CHANNEX_NOT_FOUND` hides both cards from the one shared state. The guard stays as it was: no request without a property, old data dropped at once, a late response ignored.
+- **Known limit.** Two syncs with the same `startedAt` could in theory come back in a different order for limit 1 and limit 10. With one request the two cards can no longer disagree.
+- **Not changed, by decision.** `showLastSync` needs `isConnectedOrNeedsAttention`, which is false while the platform cards preview is on. This is intended for now (open question 6).
+- **Mutations, each turned a test red and was reverted:** a second request per property, the latest taken from the last row, the 404 rule removed, the stale-response guard removed, a wrong field in `latest`, and the limit changed.
+- **Tests.** The distribution folder: 29 suites, 406 tests, all passing.

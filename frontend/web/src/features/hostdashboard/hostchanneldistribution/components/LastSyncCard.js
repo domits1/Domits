@@ -1,6 +1,6 @@
 import React from "react";
 import PropTypes from "prop-types";
-import { LATEST_SYNC_STATE } from "../hooks/useLatestSyncEvidence";
+import { PROPERTY_REQUEST_STATE } from "../hooks/usePropertyScopedRequest";
 import { describeSyncOutcome } from "../utils/syncOutcome";
 
 const LOADING_MESSAGE = "Loading the last sync…";
@@ -8,14 +8,14 @@ const NO_SYNC_MESSAGE = "No sync has run for this property yet.";
 const ERROR_MESSAGE = "We couldn't load the last sync.";
 
 function LastSyncCardBody({ loadState, item }) {
-  if (loadState === LATEST_SYNC_STATE.LOADING) {
+  if (loadState === PROPERTY_REQUEST_STATE.LOADING) {
     return (
       <p className="chdist-card__meta">
         <output>{LOADING_MESSAGE}</output>
       </p>
     );
   }
-  if (loadState === LATEST_SYNC_STATE.ERROR) {
+  if (loadState === PROPERTY_REQUEST_STATE.ERROR) {
     return (
       <p className="chdist-card__meta" role="alert">
         {ERROR_MESSAGE}
@@ -41,9 +41,9 @@ LastSyncCardBody.propTypes = {
 
 function LastSyncCard({ propertyName, loadState, item = null }) {
   // Without a request there is nothing to say, and an unavailable integration is explained by the status card.
-  if (loadState === LATEST_SYNC_STATE.IDLE || loadState === LATEST_SYNC_STATE.UNAVAILABLE) return null;
+  if (loadState === PROPERTY_REQUEST_STATE.IDLE || loadState === PROPERTY_REQUEST_STATE.UNAVAILABLE) return null;
 
-  const isLoaded = loadState === LATEST_SYNC_STATE.LOADED;
+  const isLoaded = loadState === PROPERTY_REQUEST_STATE.LOADED;
   const badge = item ? describeSyncOutcome(item) : { tone: "pending", label: "No sync yet" };
 
   return (

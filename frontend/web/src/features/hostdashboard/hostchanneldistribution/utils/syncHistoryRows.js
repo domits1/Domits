@@ -15,19 +15,20 @@ const FALLBACK_KIND_LABEL = "Sync";
 
 const countOf = (list) => (Array.isArray(list) ? list.length : 0);
 
+const toOutcomeInput = (item) => ({
+  status: item.status,
+  overallSuccess: item.overallSuccess === true,
+  startedAt: item.startedAt,
+  finishedAt: item.finishedAt,
+  warningCount: countOf(item.warnings),
+  errorCount: countOf(item.errors),
+});
+
 // Keeps only what the card shows. The list answers whole evidence rows, including payload snapshots,
 // notes and error details, and none of that is held in state.
 export function toSyncHistoryRow(item) {
-  const warningCount = countOf(item.warnings);
-  const errorCount = countOf(item.errors);
-  const outcome = describeSyncOutcome({
-    status: item.status,
-    overallSuccess: item.overallSuccess === true,
-    startedAt: item.startedAt,
-    finishedAt: item.finishedAt,
-    warningCount,
-    errorCount,
-  });
+  const outcomeInput = toOutcomeInput(item);
+  const outcome = describeSyncOutcome(outcomeInput);
 
   return {
     id: item.id,
@@ -35,15 +36,17 @@ export function toSyncHistoryRow(item) {
     kind: SYNC_KIND_LABELS.get(item.syncType) ?? FALLBACK_KIND_LABEL,
     tone: outcome.tone,
     outcomeLabel: outcome.label,
-    warningCount,
-    errorCount,
+    warningCount: outcomeInput.warningCount,
+    errorCount: outcomeInput.errorCount,
   };
 }
 
 // An answer without a list is a broken answer, not an empty history, so it throws and the card reports an error.
-export function toSyncHistoryRows(response) {
+// The newest sync is the first entry, so the same answer also feeds the Last sync card.
+export function toSyncHistory(response) {
   if (!Array.isArray(response?.items)) {
     throw new TypeError("The sync evidence answer has no items list.");
   }
-  return response.items.filter(Boolean).map(toSyncHistoryRow);
+  const items = response.items.filter(Boolean);
+  return { rows: items.map(toSyncHistoryRow), latest: items.length ? toOutcomeInput(items[0]) : null };
 }

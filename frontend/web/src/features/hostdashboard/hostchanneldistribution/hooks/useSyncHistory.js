@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { getSyncHistory } from "../services/channexDistributionService";
-import { toSyncHistoryRows } from "../utils/syncHistoryRows";
+import { toSyncHistory } from "../utils/syncHistoryRows";
 import { PROPERTY_REQUEST_STATE, usePropertyScopedRequest } from "./usePropertyScopedRequest";
 
 export const SYNC_HISTORY_STATE = PROPERTY_REQUEST_STATE;
@@ -13,8 +13,8 @@ export function useSyncHistory({ domitsPropertyId } = {}) {
   const { data, loadState } = usePropertyScopedRequest({
     propertyId: domitsPropertyId,
     request: requestHistory,
-    select: toSyncHistoryRows,
+    select: toSyncHistory,
     errorMessage: ERROR_MESSAGE,
   });
-  return useMemo(() => ({ rows: data ?? [], loadState }), [data, loadState]);
+  return useMemo(() => ({ rows: data?.rows ?? [], latest: data?.latest ?? null, loadState }), [data, loadState]);
 }

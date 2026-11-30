@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import LastSyncCard from "./LastSyncCard";
-import { LATEST_SYNC_STATE } from "../hooks/useLatestSyncEvidence";
+import { PROPERTY_REQUEST_STATE } from "../hooks/usePropertyScopedRequest";
 
 const STARTED_AT = 1758700000000;
 const FINISHED_AT = 1758700005000;
@@ -9,7 +9,7 @@ const FINISHED_AT = 1758700005000;
 // Same formatting as the card, so the expectation does not depend on the machine's time zone.
 const formatted = (ms) => new Date(ms).toLocaleString("nl-NL");
 
-const renderCard = ({ item = null, loadState = LATEST_SYNC_STATE.LOADED } = {}) =>
+const renderCard = ({ item = null, loadState = PROPERTY_REQUEST_STATE.LOADED } = {}) =>
   render(<LastSyncCard propertyName="Canal house" loadState={loadState} item={item} />);
 
 const finishedItem = (overrides) => ({
@@ -35,18 +35,18 @@ describe("LastSyncCard", () => {
   });
 
   test("shows a loading sentence while the last sync loads", () => {
-    renderCard({ loadState: LATEST_SYNC_STATE.LOADING });
+    renderCard({ loadState: PROPERTY_REQUEST_STATE.LOADING });
 
     expect(screen.getByRole("status")).toHaveTextContent("Loading the last sync…");
   });
 
   test("shows an error sentence when the last sync could not be loaded", () => {
-    renderCard({ loadState: LATEST_SYNC_STATE.ERROR });
+    renderCard({ loadState: PROPERTY_REQUEST_STATE.ERROR });
 
     expect(screen.getByRole("alert")).toHaveTextContent("We couldn't load the last sync.");
   });
 
-  test.each([LATEST_SYNC_STATE.IDLE, LATEST_SYNC_STATE.UNAVAILABLE])("renders nothing when the state is %s", (loadState) => {
+  test.each([PROPERTY_REQUEST_STATE.IDLE, PROPERTY_REQUEST_STATE.UNAVAILABLE])("renders nothing when the state is %s", (loadState) => {
     const { container } = renderCard({ loadState });
 
     expect(container).toBeEmptyDOMElement();

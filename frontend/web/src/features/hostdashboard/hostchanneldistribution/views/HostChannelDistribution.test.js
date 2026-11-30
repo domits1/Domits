@@ -6,7 +6,6 @@ import {
   connectChannex,
   disconnectChannex,
   getChannexStatus,
-  getLatestSyncEvidence,
   getMappedProperties,
   getPropertyMappingRows,
   getSyncHistory,
@@ -33,7 +32,6 @@ describe("HostChannelDistribution", () => {
     service.MOCK_PREVIEW_SECTIONS_ENABLED = false;
     jest.spyOn(console, "error").mockImplementation(() => {});
     getMappedProperties.mockResolvedValue(LISTINGS);
-    getLatestSyncEvidence.mockResolvedValue({ item: null });
     getSyncHistory.mockResolvedValue({ items: [] });
     getPropertyMappingRows.mockResolvedValue([]);
   });
@@ -203,8 +201,16 @@ describe("HostChannelDistribution", () => {
 
   describe("Last sync card", () => {
     const connect = () => getChannexStatus.mockResolvedValue({ status: "CONNECTED", displayName: "Channex" });
-    const evidenceFor = (overrides) => ({
-      item: { status: "SUCCESS", overallSuccess: true, startedAt: 1758700000000, finishedAt: 1758700005000, ...overrides },
+    const historyItem = (overrides) => ({
+      id: "evidence-1",
+      syncType: "availability",
+      status: "SUCCESS",
+      overallSuccess: true,
+      startedAt: 1758700000000,
+      finishedAt: 1758700005000,
+      warnings: [],
+      errors: [],
+      ...overrides,
     });
 
     test("is shown with the preview flag off, for the first property, and follows the picker", async () => {
@@ -213,12 +219,27 @@ describe("HostChannelDistribution", () => {
       render(<HostChannelDistribution />);
 
       expect(within(await findCard("Last sync")).getByText("Property: Canal house")).toBeInTheDocument();
-      await waitFor(() => expect(getLatestSyncEvidence).toHaveBeenCalledWith({ domitsPropertyId: "property-1" }));
+      await waitFor(() => expect(getSyncHistory).toHaveBeenCalledWith({ domitsPropertyId: "property-1" }));
 
       fireEvent.change(await screen.findByRole("combobox"), { target: { value: "property-2" } });
 
       expect(within(await findCard("Last sync")).getByText("Property: Beach apartment")).toBeInTheDocument();
-      await waitFor(() => expect(getLatestSyncEvidence).toHaveBeenLastCalledWith({ domitsPropertyId: "property-2" }));
+      await waitFor(() => expect(getSyncHistory).toHaveBeenLastCalledWith({ domitsPropertyId: "property-2" }));
+    });
+
+    test("sends one request per property, shared by the Last sync and the Sync history cards", async () => {
+      connect();
+
+      render(<HostChannelDistribution />);
+
+      await findCard("Last sync");
+      await findCard("Sync history");
+      await waitFor(() => expect(getSyncHistory).toHaveBeenCalledTimes(1));
+
+      fireEvent.change(await screen.findByRole("combobox"), { target: { value: "property-2" } });
+
+      await waitFor(() => expect(getSyncHistory).toHaveBeenCalledTimes(2));
+      expect(getSyncHistory).toHaveBeenLastCalledWith({ domitsPropertyId: "property-2" });
     });
 
     test("names the only property when there is no picker", async () => {
@@ -229,21 +250,27 @@ describe("HostChannelDistribution", () => {
 
       expect(within(await findCard("Last sync")).getByText("Property: Canal house")).toBeInTheDocument();
       expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-      expect(getLatestSyncEvidence).toHaveBeenCalledWith({ domitsPropertyId: "property-1" });
+      expect(getSyncHistory).toHaveBeenCalledWith({ domitsPropertyId: "property-1" });
     });
 
-    test("shows the outcome sentence of the latest sync", async () => {
+    test("shows the outcome sentence of the newest sync, which is the first history row", async () => {
       connect();
-      getLatestSyncEvidence.mockResolvedValue(evidenceFor({ overallSuccess: false, status: "FAILED", errorCount: 1 }));
+      getSyncHistory.mockResolvedValue({
+        items: [
+          historyItem({ id: "new", overallSuccess: false, status: "FAILED", errors: [{}] }),
+          historyItem({ id: "old" }),
+        ],
+      });
 
       render(<HostChannelDistribution />);
 
       expect(await screen.findByText(/^Last sync failed on /)).toBeInTheDocument();
+      expect(screen.queryByText(/^Last sync succeeded on /)).not.toBeInTheDocument();
     });
 
     test("shows a loading sentence while the last sync loads", async () => {
       connect();
-      getLatestSyncEvidence.mockReturnValue(new Promise(() => {}));
+      getSyncHistory.mockReturnValue(new Promise(() => {}));
 
       render(<HostChannelDistribution />);
 
@@ -258,29 +285,31 @@ describe("HostChannelDistribution", () => {
       expect(await screen.findByText("No sync has run for this property yet.")).toBeInTheDocument();
     });
 
-    test("shows a sentence on the card, not the page-wide error, when the last sync cannot be loaded", async () => {
+    test("shows a sentence on each card, not the page-wide error, when the history cannot be loaded", async () => {
       connect();
-      getLatestSyncEvidence.mockRejectedValue(Object.assign(new Error("boom"), { status: 500 }));
+      getSyncHistory.mockRejectedValue(Object.assign(new Error("boom"), { status: 500 }));
 
       render(<HostChannelDistribution />);
 
       expect(await screen.findByText("We couldn't load the last sync.")).toBeInTheDocument();
+      expect(screen.getByText("We couldn't load the sync history.")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
       expect(screen.queryByText("Something went wrong loading your Channex connection.")).not.toBeInTheDocument();
     });
 
-    test("shows no card and no sentence on a 404 CHANNEX_NOT_FOUND, because the status card covers it", async () => {
+    test("shows neither card on a 404 CHANNEX_NOT_FOUND, because the status card covers it", async () => {
       connect();
-      const notFound = Object.assign(new Error("not found"), { status: 404, responseBody: { errorCode: "CHANNEX_NOT_FOUND" } });
-      getLatestSyncEvidence.mockRejectedValue(notFound);
-      getSyncHistory.mockRejectedValue(notFound);
+      getSyncHistory.mockRejectedValue(
+        Object.assign(new Error("not found"), { status: 404, responseBody: { errorCode: "CHANNEX_NOT_FOUND" } })
+      );
 
       render(<HostChannelDistribution />);
 
-      await waitFor(() => expect(getLatestSyncEvidence).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(getSyncHistory).toHaveBeenCalledTimes(1));
       await screen.findByText("Channex");
       await waitFor(() => expect(screen.queryByText("Loading the last sync…")).not.toBeInTheDocument());
       expect(screen.queryByText("Last sync")).not.toBeInTheDocument();
+      expect(screen.queryByText("Sync history")).not.toBeInTheDocument();
       expect(screen.queryByText(/Property: /)).not.toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
@@ -293,7 +322,7 @@ describe("HostChannelDistribution", () => {
 
       await screen.findByText("No properties are linked to Channex yet.");
       expect(screen.queryByText("Last sync")).not.toBeInTheDocument();
-      expect(getLatestSyncEvidence).not.toHaveBeenCalled();
+      expect(getSyncHistory).not.toHaveBeenCalled();
     });
 
     test("is not shown, and nothing is requested, when Channex is not connected", async () => {
@@ -303,7 +332,7 @@ describe("HostChannelDistribution", () => {
 
       await screen.findByText("No channel connected yet");
       expect(screen.queryByText("Last sync")).not.toBeInTheDocument();
-      expect(getLatestSyncEvidence).not.toHaveBeenCalled();
+      expect(getSyncHistory).not.toHaveBeenCalled();
     });
   });
 
@@ -356,7 +385,7 @@ describe("HostChannelDistribution", () => {
 
       render(<HostChannelDistribution />);
 
-      const items = within(await findCard("Sync history")).getAllByRole("listitem");
+      const items = await within(await findCard("Sync history")).findAllByRole("listitem");
       expect(items).toHaveLength(2);
       expect(within(items[0]).getByText("Full sync")).toBeInTheDocument();
       expect(within(items[0]).getByText("Failed")).toBeInTheDocument();
@@ -382,14 +411,13 @@ describe("HostChannelDistribution", () => {
       expect(await screen.findByText("No syncs yet for this property.")).toBeInTheDocument();
     });
 
-    test("shows a sentence on the card only when the history cannot be loaded, and the Last sync card stays", async () => {
+    test("shows a sentence on the card, not the page-wide error, when the history cannot be loaded", async () => {
       connect();
       getSyncHistory.mockRejectedValue(Object.assign(new Error("boom"), { status: 500 }));
 
       render(<HostChannelDistribution />);
 
       expect(await screen.findByText("We couldn't load the sync history.")).toBeInTheDocument();
-      expect(await screen.findByText("No sync has run for this property yet.")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
       expect(screen.queryByText("Something went wrong loading your Channex connection.")).not.toBeInTheDocument();
     });

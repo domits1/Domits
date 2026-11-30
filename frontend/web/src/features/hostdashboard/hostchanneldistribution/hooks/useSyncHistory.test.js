@@ -45,7 +45,7 @@ describe("useSyncHistory", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(getSyncHistory).not.toHaveBeenCalled();
-    expect(result.current).toEqual({ rows: [], loadState: SYNC_HISTORY_STATE.IDLE });
+    expect(result.current).toEqual({ rows: [], latest: null, loadState: SYNC_HISTORY_STATE.IDLE });
   });
 
   test("is loading first, then exposes the rows of the selected property in the order received", async () => {
@@ -59,6 +59,21 @@ describe("useSyncHistory", () => {
     expect(getSyncHistory).toHaveBeenCalledWith({ domitsPropertyId: "property-1" });
   });
 
+  test("exposes the first row as the latest sync, from the same single request", async () => {
+    getSyncHistory.mockResolvedValue(
+      answer(
+        evidence("new", { status: "FAILED", overallSuccess: false, errors: [{}] }),
+        evidence("old", { status: "SUCCESS" })
+      )
+    );
+
+    const { result } = renderHook(() => useSyncHistory({ domitsPropertyId: "property-1" }));
+
+    await waitFor(() => expect(result.current.loadState).toBe(SYNC_HISTORY_STATE.LOADED));
+    expect(result.current.latest).toMatchObject({ status: "FAILED", overallSuccess: false, errorCount: 1 });
+    expect(getSyncHistory).toHaveBeenCalledTimes(1);
+  });
+
   test("is loaded with no rows when the property has no syncs yet", async () => {
     getSyncHistory.mockResolvedValue(answer());
 
@@ -66,6 +81,7 @@ describe("useSyncHistory", () => {
 
     await waitFor(() => expect(result.current.loadState).toBe(SYNC_HISTORY_STATE.LOADED));
     expect(result.current.rows).toEqual([]);
+    expect(result.current.latest).toBeNull();
   });
 
   test("keeps only what the card shows, not the payloads of the evidence", async () => {
@@ -92,6 +108,7 @@ describe("useSyncHistory", () => {
 
     await waitFor(() => expect(result.current.loadState).toBe(SYNC_HISTORY_STATE.LOADING));
     expect(result.current.rows).toEqual([]);
+    expect(result.current.latest).toBeNull();
     expect(getSyncHistory).toHaveBeenLastCalledWith({ domitsPropertyId: "property-2" });
   });
 
@@ -102,15 +119,16 @@ describe("useSyncHistory", () => {
       initialProps: { domitsPropertyId: "property-1" },
     });
 
-    getSyncHistory.mockResolvedValue(answer(evidence("second")));
+    getSyncHistory.mockResolvedValue(answer(evidence("second", { status: "SUCCESS" })));
     rerender({ domitsPropertyId: "property-2" });
     await waitFor(() => expect(result.current.rows.map((row) => row.id)).toEqual(["second"]));
 
     await act(async () => {
-      first.resolve(answer(evidence("stale")));
+      first.resolve(answer(evidence("stale", { status: "FAILED", overallSuccess: false })));
     });
 
     expect(result.current.rows.map((row) => row.id)).toEqual(["second"]);
+    expect(result.current.latest).toMatchObject({ status: "SUCCESS", overallSuccess: true });
   });
 
   test("treats a 404 CHANNEX_NOT_FOUND as unavailable, not as an error, and logs nothing", async () => {
@@ -122,6 +140,7 @@ describe("useSyncHistory", () => {
 
     await waitFor(() => expect(result.current.loadState).toBe(SYNC_HISTORY_STATE.UNAVAILABLE));
     expect(result.current.rows).toEqual([]);
+    expect(result.current.latest).toBeNull();
     expect(consoleError).not.toHaveBeenCalled();
   });
 
@@ -136,6 +155,7 @@ describe("useSyncHistory", () => {
 
     await waitFor(() => expect(result.current.loadState).toBe(SYNC_HISTORY_STATE.ERROR));
     expect(result.current.rows).toEqual([]);
+    expect(result.current.latest).toBeNull();
     expect(consoleError).toHaveBeenCalledWith(expect.any(String), failure);
   });
 
@@ -146,6 +166,7 @@ describe("useSyncHistory", () => {
 
     await waitFor(() => expect(result.current.loadState).toBe(SYNC_HISTORY_STATE.ERROR));
     expect(result.current.rows).toEqual([]);
+    expect(result.current.latest).toBeNull();
   });
 
   test("does not poll: one request however long the tab stays open", async () => {

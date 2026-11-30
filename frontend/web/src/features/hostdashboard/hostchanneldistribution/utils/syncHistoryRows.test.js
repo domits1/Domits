@@ -1,4 +1,4 @@
-import { toSyncHistoryRow, toSyncHistoryRows } from "./syncHistoryRows";
+import { toSyncHistory, toSyncHistoryRow } from "./syncHistoryRows";
 
 const FINISHED = 1758700005000;
 
@@ -80,22 +80,40 @@ describe("toSyncHistoryRow: counts and what is kept", () => {
   });
 });
 
-describe("toSyncHistoryRows", () => {
+describe("toSyncHistory", () => {
   test("keeps the order the backend sent, newest first, and drops empty entries", () => {
-    const rows = toSyncHistoryRows({
+    const { rows } = toSyncHistory({
       items: [item({ id: "new" }), null, item({ id: "middle" }), item({ id: "old" })],
     });
     expect(rows.map((row) => row.id)).toEqual(["new", "middle", "old"]);
   });
 
-  test("an empty list is an empty history", () => {
-    expect(toSyncHistoryRows({ items: [] })).toEqual([]);
+  test("an empty list is an empty history with no latest sync", () => {
+    expect(toSyncHistory({ items: [] })).toEqual({ rows: [], latest: null });
+  });
+
+  test("the latest sync is the first entry, with exactly the fields the Last sync card reads", () => {
+    const { latest } = toSyncHistory({
+      items: [
+        null,
+        item({ id: "new", status: "FAILED", overallSuccess: false, warnings: [{}], errors: [{}, {}], notes: ["x"] }),
+        item({ id: "old" }),
+      ],
+    });
+    expect(latest).toEqual({
+      status: "FAILED",
+      overallSuccess: false,
+      startedAt: item().startedAt,
+      finishedAt: item().finishedAt,
+      warningCount: 1,
+      errorCount: 2,
+    });
   });
 
   test.each([[undefined], [null], [{}], [{ items: null }], [{ items: "x" }]])(
     "an answer without a list (%p) throws, so it is never read as an empty history",
     (response) => {
-      expect(() => toSyncHistoryRows(response)).toThrow(TypeError);
+      expect(() => toSyncHistory(response)).toThrow(TypeError);
     }
   );
 });
