@@ -84,6 +84,32 @@ describe("StripeAccountService.createStripeAccount", () => {
     process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED = "true";
   };
 
+  it("blocks an existing connected account whose country is outside the self-serve payout regions", async () => {
+    const { service, stripe, repository } = buildService({
+      existingAccount: { account_id: ACCOUNT_ID },
+      account: {
+        country: "TH",
+        details_submitted: false,
+        charges_enabled: false,
+        payouts_enabled: false,
+        external_accounts: { data: [] },
+      },
+    });
+
+    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
+
+    expect(error).toMatchObject({
+      statusCode: 400,
+      code: "STRIPE_COUNTRY_NOT_SUPPORTED",
+    });
+    expect(stripe.accounts.retrieve).toHaveBeenCalledWith(ACCOUNT_ID);
+    expect(stripe.accountLinks.create).not.toHaveBeenCalled();
+    expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.getCompanyCountry).not.toHaveBeenCalled();
+    expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
+    expect(repository.insertStripeAccount).not.toHaveBeenCalled();
+  });
+
   it("does not recover when account_invalid comes from onboarding-link creation", async () => {
     const invalidLink = Object.assign(new Error("Account is invalid for this platform"), {
       type: "StripePermissionError",
