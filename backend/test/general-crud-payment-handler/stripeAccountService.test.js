@@ -144,6 +144,7 @@ describe("StripeAccountService.createStripeAccount", () => {
     });
     expect(stripe.accounts.retrieve).toHaveBeenCalledWith(ACCOUNT_ID);
     expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.getCompanyCountry).not.toHaveBeenCalled();
     expect(repository.insertStripeAccount).not.toHaveBeenCalled();
   });
 
@@ -266,6 +267,27 @@ describe("StripeAccountService.createStripeAccount", () => {
         requestId: "req_invalid",
       })
     );
+  });
+
+  it("does not replace a legacy account when the host company country is missing", async () => {
+    enableLegacyRecovery();
+    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
+      type: "StripePermissionError",
+      code: "account_invalid",
+      statusCode: 403,
+    });
+    const { service, stripe, repository } = buildService({
+      existingAccount: { account_id: ACCOUNT_ID },
+      retrieveError: invalidAccount,
+      companyCountry: "",
+    });
+
+    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
+
+    expect(error.message).toContain("valid business country");
+    expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
+    expect(repository.insertStripeAccount).not.toHaveBeenCalled();
   });
 
   it("uses the same Stripe idempotency key when recovery is retried after a database failure", async () => {
