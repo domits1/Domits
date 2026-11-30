@@ -1,31 +1,14 @@
 import Stripe from "stripe";
-import countryList from "react-select-country-list";
 import { createHash, randomUUID } from "node:crypto";
 
 import StripeAccountRepository from "../../data/stripeAccountRepository.js";
 import AuthManager from "../../auth/authManager.js";
 import { NotFoundException } from "../../util/exception/NotFoundException.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
+import { toCountryCode } from "database/util/countryCode";
 
 const getAuth = (event) => event.headers.Authorization;
 const unixNow = () => Math.floor(Date.now() / 1000);
-
-const COUNTRIES = countryList();
-const COUNTRY_CODES_BY_LABEL = new Map(
-  COUNTRIES.getLabels().map((label) => [label.toLowerCase(), COUNTRIES.getValue(label)])
-);
-
-const toStripeCountryCode = (country) => {
-  if (typeof country !== "string" || !country.trim()) return null;
-
-  const value = country.trim();
-  if (/^[a-z]{2}$/i.test(value)) {
-    const countryCode = value.toUpperCase();
-    return COUNTRIES.getLabel(countryCode) ? countryCode : null;
-  }
-
-  return COUNTRY_CODES_BY_LABEL.get(value.toLowerCase()) ?? null;
-};
 
 const SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES = new Set([
   "AT", "BE", "BG", "CA", "CH", "CY", "CZ", "DE", "DK", "EE", "ES", "FI",
@@ -169,7 +152,7 @@ export default class StripeAccountService {
       );
     }
 
-    const countryCode = toStripeCountryCode(companyCountry);
+    const countryCode = toCountryCode(companyCountry);
     if (!countryCode) {
       throw createCountryError(
         "STRIPE_COMPANY_COUNTRY_INVALID",

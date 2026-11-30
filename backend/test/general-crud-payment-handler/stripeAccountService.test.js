@@ -57,6 +57,16 @@ const buildService = ({
   return { service, stripe, repository };
 };
 
+const createLegacyAccountInvalidError = (requestId) => Object.assign(
+  new Error("The account is invalid for this platform"),
+  {
+    type: "StripePermissionError",
+    code: "account_invalid",
+    statusCode: 403,
+    ...(requestId ? { requestId } : {}),
+  }
+);
+
 describe("StripeAccountService.createStripeAccount", () => {
   let consoleError;
   let consoleWarn;
@@ -133,12 +143,7 @@ describe("StripeAccountService.createStripeAccount", () => {
   });
 
   it("keeps an invalid legacy account unchanged while automatic recovery is disabled by default", async () => {
-    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
-      type: "StripePermissionError",
-      code: "account_invalid",
-      statusCode: 403,
-      requestId: "req_invalid",
-    });
+    const invalidAccount = createLegacyAccountInvalidError("req_invalid");
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       retrieveError: invalidAccount,
@@ -242,12 +247,7 @@ describe("StripeAccountService.createStripeAccount", () => {
 
   it("replaces a legacy saved account when Stripe rejects it as invalid for the current platform", async () => {
     enableLegacyRecovery();
-    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
-      type: "StripePermissionError",
-      code: "account_invalid",
-      statusCode: 403,
-      requestId: "req_invalid",
-    });
+    const invalidAccount = createLegacyAccountInvalidError("req_invalid");
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       retrieveError: invalidAccount,
@@ -295,25 +295,29 @@ describe("StripeAccountService.createStripeAccount", () => {
     );
   });
 
-  it("does not replace a legacy account when the host company country is missing", async () => {
+  it.each([
+    {
+      description: "missing",
+      companyCountry: "",
+      code: "STRIPE_COMPANY_COUNTRY_REQUIRED",
+    },
+    {
+      description: "outside the supported payout regions",
+      companyCountry: "Thailand",
+      code: "STRIPE_COUNTRY_NOT_SUPPORTED",
+    },
+  ])("does not replace a legacy account when the company country is $description", async ({ companyCountry, code }) => {
     enableLegacyRecovery();
-    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
-      type: "StripePermissionError",
-      code: "account_invalid",
-      statusCode: 403,
-    });
+    const invalidAccount = createLegacyAccountInvalidError();
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       retrieveError: invalidAccount,
-      companyCountry: "",
+      companyCountry,
     });
 
     const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
 
-    expect(error).toMatchObject({
-      statusCode: 400,
-      code: "STRIPE_COMPANY_COUNTRY_REQUIRED",
-    });
+    expect(error).toMatchObject({ statusCode: 400, code });
     expect(stripe.accounts.create).not.toHaveBeenCalled();
     expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
     expect(repository.insertStripeAccount).not.toHaveBeenCalled();
@@ -321,11 +325,7 @@ describe("StripeAccountService.createStripeAccount", () => {
 
   it("uses the same Stripe idempotency key when recovery is retried after a database failure", async () => {
     enableLegacyRecovery();
-    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
-      type: "StripePermissionError",
-      code: "account_invalid",
-      statusCode: 403,
-    });
+    const invalidAccount = createLegacyAccountInvalidError();
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       retrieveError: invalidAccount,
@@ -360,11 +360,7 @@ describe("StripeAccountService.createStripeAccount", () => {
 
   it("allows concurrent recovery requests to converge on the same Stripe account", async () => {
     enableLegacyRecovery();
-    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
-      type: "StripePermissionError",
-      code: "account_invalid",
-      statusCode: 403,
-    });
+    const invalidAccount = createLegacyAccountInvalidError();
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       retrieveError: invalidAccount,
@@ -392,11 +388,7 @@ describe("StripeAccountService.createStripeAccount", () => {
 
   it("returns a retryable response when Stripe reports another request is using the recovery key", async () => {
     enableLegacyRecovery();
-    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
-      type: "StripePermissionError",
-      code: "account_invalid",
-      statusCode: 403,
-    });
+    const invalidAccount = createLegacyAccountInvalidError();
     const { service, stripe } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       retrieveError: invalidAccount,
@@ -418,11 +410,7 @@ describe("StripeAccountService.createStripeAccount", () => {
 
   it("does not overwrite a mapping changed by another recovery operation", async () => {
     enableLegacyRecovery();
-    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
-      type: "StripePermissionError",
-      code: "account_invalid",
-      statusCode: 403,
-    });
+    const invalidAccount = createLegacyAccountInvalidError();
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       retrieveError: invalidAccount,
@@ -474,8 +462,8 @@ describe("StripeAccountService.createStripeAccount", () => {
     expect(repository.insertStripeAccount).toHaveBeenCalledTimes(1);
   });
 
-  it("uses the host's company country when creating a new Express account", async () => {
-    const { service, stripe } = buildService({ companyCountry: "Germany" });
+  it.each(["Germany", "germany"])("uses the host's company country (%s) when creating an Express account", async (companyCountry) => {
+    const { service, stripe } = buildService({ companyCountry });
 
     await service.createStripeAccount(EVENT);
 
@@ -484,69 +472,32 @@ describe("StripeAccountService.createStripeAccount", () => {
     );
   });
 
-  it("requires a company country before creating a new Express account", async () => {
-    const { service, stripe, repository } = buildService({ companyCountry: "" });
-
-    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
-
-    expect(error).toMatchObject({
-      statusCode: 400,
+  it.each([
+    {
+      description: "missing",
+      companyCountry: "",
       code: "STRIPE_COMPANY_COUNTRY_REQUIRED",
-    });
-    expect(stripe.accounts.create).not.toHaveBeenCalled();
-    expect(repository.insertStripeAccount).not.toHaveBeenCalled();
-  });
-
-  it("rejects an unrecognized company country without creating an account", async () => {
-    const { service, stripe, repository } = buildService({ companyCountry: "Narnia" });
-
-    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
-
-    expect(error).toMatchObject({
-      statusCode: 400,
+    },
+    {
+      description: "unrecognized",
+      companyCountry: "Narnia",
       code: "STRIPE_COMPANY_COUNTRY_INVALID",
-    });
-    expect(stripe.accounts.create).not.toHaveBeenCalled();
-    expect(repository.insertStripeAccount).not.toHaveBeenCalled();
-  });
-
-  it("normalizes lowercase country codes before applying the supported-country guard", async () => {
-    const { service, stripe, repository } = buildService({ companyCountry: "th" });
-
+    },
+    {
+      description: "unsupported lowercase ISO",
+      companyCountry: "th",
+      code: "STRIPE_COUNTRY_NOT_SUPPORTED",
+    },
+  ])("blocks new account creation for a $description country", async ({ companyCountry, code }) => {
+    const { service, stripe, repository } = buildService({ companyCountry });
     const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
 
-    expect(error).toMatchObject({
-      statusCode: 400,
-      code: "STRIPE_COUNTRY_NOT_SUPPORTED",
-    });
-    expect(error.message).toContain("payouts are not currently available");
+    expect(error).toMatchObject({ statusCode: 400, code });
     expect(stripe.accounts.create).not.toHaveBeenCalled();
     expect(repository.insertStripeAccount).not.toHaveBeenCalled();
-  });
-
-  it("does not replace a legacy account when its country is outside the self-serve payout regions", async () => {
-    enableLegacyRecovery();
-    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
-      type: "StripePermissionError",
-      code: "account_invalid",
-      statusCode: 403,
-    });
-    const { service, stripe, repository } = buildService({
-      existingAccount: { account_id: ACCOUNT_ID },
-      retrieveError: invalidAccount,
-      companyCountry: "Thailand",
-    });
-
-    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
-
-    expect(error).toMatchObject({
-      statusCode: 400,
-      code: "STRIPE_COUNTRY_NOT_SUPPORTED",
-    });
-    expect(stripe.accounts.retrieve).toHaveBeenCalledWith(ACCOUNT_ID);
-    expect(stripe.accounts.create).not.toHaveBeenCalled();
-    expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
-    expect(repository.insertStripeAccount).not.toHaveBeenCalled();
+    if (code === "STRIPE_COUNTRY_NOT_SUPPORTED") {
+      expect(error.message).toContain("payouts are not currently available");
+    }
   });
 
   it("creates and stores a new account only when no saved account exists", async () => {

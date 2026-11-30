@@ -83,31 +83,40 @@ describe("HostFinanceTab Stripe recovery messages", () => {
     expect(screen.queryByText("No FAQs found")).not.toBeInTheDocument();
   });
 
-  it("links hosts with a missing or invalid country to Company settings", async () => {
-    const message = "Add your country in Company settings before connecting Stripe.";
+  it.each([
+    {
+      description: "missing-country",
+      message: "Add your country in Company settings before connecting Stripe.",
+      code: "STRIPE_COMPANY_COUNTRY_REQUIRED",
+      showsSettingsLink: true,
+    },
+    {
+      description: "invalid-country",
+      message: "Choose a recognized country from the list in Company settings before connecting Stripe.",
+      code: "STRIPE_COMPANY_COUNTRY_INVALID",
+      showsSettingsLink: true,
+    },
+    {
+      description: "unsupported-country",
+      message: "Stripe payouts are not currently available in your country.",
+      code: "STRIPE_COUNTRY_NOT_SUPPORTED",
+      showsSettingsLink: false,
+    },
+  ])("handles a $description response with the appropriate next step", async ({ message, code, showsSettingsLink }) => {
     RefreshFunctions.mockReturnValue(buildFinanceState({
       stripeAccountError: message,
-      stripeAccountErrorCode: "STRIPE_COMPANY_COUNTRY_REQUIRED",
+      stripeAccountErrorCode: code,
     }));
 
     renderFinance();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(screen.getByRole("link", { name: "Update country in Company settings" }))
-      .toHaveAttribute("href", "/hostdashboard/settings/company");
-  });
-
-  it("shows unsupported-country payout restrictions without suggesting a profile edit", async () => {
-    const message = "Stripe payouts are not currently available in your country.";
-    RefreshFunctions.mockReturnValue(buildFinanceState({
-      stripeAccountError: message,
-      stripeAccountErrorCode: "STRIPE_COUNTRY_NOT_SUPPORTED",
-    }));
-
-    renderFinance();
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(screen.queryByRole("link", { name: "Update country in Company settings" })).not.toBeInTheDocument();
+    const settingsLink = screen.queryByRole("link", { name: "Update country in Company settings" });
+    if (showsSettingsLink) {
+      expect(settingsLink).toHaveAttribute("href", "/hostdashboard/settings/company");
+    } else {
+      expect(settingsLink).not.toBeInTheDocument();
+    }
   });
 
   it("keeps the Stripe action toast visible when finance sections are hidden", () => {
