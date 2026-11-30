@@ -3,12 +3,13 @@ import { ReviewService } from "../../functions/ReviewSystem/business/service/rev
 import { SeedHostReviewCategories20261123 } from "../../ORM/migrations/20261123_seed_host_review_categories.js";
 
 const categoriesByType = {
+  GUEST_TO_EXPERIENCE: { experience_quality: 5, service: 4, communication: 5, value: 4 },
   GUEST_TO_PROPERTY: { cleanliness: 4 },
   GUEST_TO_HOST: { communication: 5, responsiveness: 4, hospitality: 5 },
   GUEST_TO_RESERVATION: { booking_experience: 5, reservation_communication: 4, booking_accuracy: 5 },
 };
 
-describe.each(["GUEST_TO_HOST", "GUEST_TO_RESERVATION"])("%s reviews", (reviewType) => {
+describe.each(["GUEST_TO_HOST", "GUEST_TO_RESERVATION", "GUEST_TO_EXPERIENCE"])("%s reviews", (reviewType) => {
   const now = 1800000000000;
   const payload = { booking_id: "booking", review_type: reviewType, overall_rating: 5,
     title: "Helpful communication", public_review: "I received timely updates.",
@@ -91,7 +92,7 @@ describe.each(["GUEST_TO_HOST", "GUEST_TO_RESERVATION"])("%s reviews", (reviewTy
     await expect(service.createReview("", payload)).rejects.toMatchObject({ statusCode: 401 });
   });
 
-  it("allows all three types on one booking and rejects a duplicate of the submitted type", async () => {
+  it("allows all four types on one booking and rejects a duplicate of the submitted type", async () => {
     await service.createReview("guest", payload);
     for (const [type, ratings] of Object.entries(categoriesByType)) {
       if (type === reviewType) continue;

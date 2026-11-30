@@ -661,7 +661,7 @@ export class ReviewService {
           ...duplicateKey,
           property_id: booking.property_id,
           host_id: booking.hostid,
-          reviewee_user_id: reviewType === RESERVATION_REVIEW_TYPE ? null : booking.hostid,
+          reviewee_user_id: ["GUEST_TO_PROPERTY", "GUEST_TO_HOST"].includes(reviewType) ? booking.hostid : null,
           overall_rating: reviewData.overall_rating,
           title: reviewData.title.trim(),
           public_review: publicReview,

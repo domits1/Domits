@@ -6,7 +6,9 @@ import { UnauthorizedException } from "../../util/exception/unauthorizedExceptio
 
 export const isPublished = (review) => review.status === "PUBLISHED" && review.publication_status === "PUBLISHED";
 export const RESERVATION_REVIEW_TYPE = "GUEST_TO_RESERVATION";
-export const GUEST_REVIEW_TYPES = ["GUEST_TO_PROPERTY", "GUEST_TO_HOST", RESERVATION_REVIEW_TYPE];
+// Experience means the booked stay's overall experience; Booking is its participation record.
+export const EXPERIENCE_REVIEW_TYPE = "GUEST_TO_EXPERIENCE";
+export const GUEST_REVIEW_TYPES = ["GUEST_TO_PROPERTY", "GUEST_TO_HOST", RESERVATION_REVIEW_TYPE, EXPERIENCE_REVIEW_TYPE];
 
 // Validate that a reservation can legally receive a guest review.
 // This prevents invalid submissions and preserves the guest-only review authorization rules.

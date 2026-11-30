@@ -4,6 +4,7 @@ import { handler } from "../../functions/ReviewSystem/index.js";
 
 // Exercise the real route, authorization, controller and service; stub only persistence.
 const categories = {
+  GUEST_TO_EXPERIENCE: { experience_quality: 5, service: 4, communication: 5, value: 4 },
   GUEST_TO_PROPERTY: { cleanliness: 4 },
   GUEST_TO_HOST: { communication: 5, responsiveness: 4, hospitality: 5 },
   GUEST_TO_RESERVATION: { booking_experience: 5, reservation_communication: 4, booking_accuracy: 5 },
@@ -15,7 +16,7 @@ const repository = {
 };
 beforeAll(() => ReviewRepository.mockImplementation(() => repository));
 
-describe.each(["GUEST_TO_HOST", "GUEST_TO_RESERVATION"])("POST /reviews %s submission", (reviewType) => {
+describe.each(["GUEST_TO_HOST", "GUEST_TO_RESERVATION", "GUEST_TO_EXPERIENCE"])("POST /reviews %s submission", (reviewType) => {
   const now = Date.parse("2026-11-23T12:00:00Z");
   const payload = { booking_id: "booking", review_type: reviewType, overall_rating: 5,
     title: " Clear communication ", public_review: " I received timely updates. ",
@@ -112,9 +113,10 @@ describe.each(["GUEST_TO_HOST", "GUEST_TO_RESERVATION"])("POST /reviews %s submi
       .toMatchObject({ status: 201, body: { review_type: "GUEST_TO_PROPERTY",
         verification_status: "VERIFIED_STAY", status: "DRAFT", publication_status: "UNPUBLISHED" } });
     expect(await submit()).toMatchObject({ status: 201, body: { review_type: reviewType } });
-    const otherType = reviewType === "GUEST_TO_HOST" ? "GUEST_TO_RESERVATION" : "GUEST_TO_HOST";
-    expect(await submit({ ...payload, review_type: otherType, category_ratings: categories[otherType] }))
-      .toMatchObject({ status: 201, body: { review_type: otherType } });
+    for (const otherType of Object.keys(categories).filter(type => type !== reviewType && type !== "GUEST_TO_PROPERTY")) {
+      expect(await submit({ ...payload, review_type: otherType, category_ratings: categories[otherType] }))
+        .toMatchObject({ status: 201, body: { review_type: otherType } });
+    }
     expect(records.map((record) => record.review_type).sort()).toEqual(Object.keys(categories).sort());
     expect(await submit()).toMatchObject({ status: 409 });
   });
