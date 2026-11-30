@@ -45,6 +45,27 @@ const ERROR_CASES = [
     message: "Stripe onboarding link failed.",
   },
   {
+    name: "company country required",
+    code: "STRIPE_COMPANY_COUNTRY_REQUIRED",
+    expectedCode: "STRIPE_COMPANY_COUNTRY_REQUIRED",
+    statusCode: 400,
+    message: "Add your country in Company settings before connecting Stripe.",
+  },
+  {
+    name: "company country invalid",
+    code: "STRIPE_COMPANY_COUNTRY_INVALID",
+    expectedCode: "STRIPE_COMPANY_COUNTRY_INVALID",
+    statusCode: 400,
+    message: "Choose a recognized country from the list in Company settings before connecting Stripe.",
+  },
+  {
+    name: "country not supported for cross-border payouts",
+    code: "STRIPE_COUNTRY_NOT_SUPPORTED",
+    expectedCode: "STRIPE_COUNTRY_NOT_SUPPORTED",
+    statusCode: 400,
+    message: "Stripe payouts are not currently available in your country. Please contact Domits support for assistance.",
+  },
+  {
     name: "database error",
     code: "23505",
     expectedCode: null,
