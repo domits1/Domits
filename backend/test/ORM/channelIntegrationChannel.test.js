@@ -6,7 +6,8 @@ import { ChannelIntegrationChannel } from "database/models/unified/integrations/
 import { Tables } from "../../ORM/util/database/Tables.js";
 import { ChannelIntegrationChannel20261130 } from "../../ORM/migrations/20261130_channel_integration_channel.js";
 
-const read = (name) => readFileSync(path.join(process.cwd(), "ORM", "migrations", name), "utf8");
+// Windows checkouts with core.autocrlf get CRLF, and the column parser below splits on "\n".
+const read = (name) => readFileSync(path.join(process.cwd(), "ORM", "migrations", name), "utf8").replace(/\r\n/g, "\n");
 const MIGRATION = read("20261130_channel_integration_channel.sql");
 const ROLLBACK = read("20261130_channel_integration_channel_rollback.sql");
 
