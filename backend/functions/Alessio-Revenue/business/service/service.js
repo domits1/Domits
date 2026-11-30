@@ -36,6 +36,23 @@ export class Service {
     };
   }
 
+  async _fetchTotalRevenue(event) {
+    try {
+      const revenue = await this.paymentsService.getTotalHostRevenue(event);
+
+      if (revenue?.totalRevenue == null) {
+        return { totalRevenue: null, error: "Stripe not configured" };
+      }
+
+      return revenue;
+    } catch (err) {
+      return {
+        totalRevenue: null,
+        error: err?.message || "Failed to fetch revenue",
+      };
+    }
+  }
+
   async _fetchKpiBaseData(event, userId, start, end) {
     const [
       totalRevenue,
@@ -44,22 +61,7 @@ export class Service {
       propertyCount,
       averageLengthOfStay,
     ] = await Promise.all([
-      (async () => {
-        try {
-          const revenue = await this.paymentsService.getTotalHostRevenue(event);
-
-          if (revenue?.totalRevenue == null) {
-            return { totalRevenue: null, error: "Stripe not configured" };
-          }
-
-          return revenue;
-        } catch (err) {
-          return {
-            totalRevenue: null,
-            error: err?.message || "Failed to fetch revenue",
-          };
-        }
-      })(),
+      this._fetchTotalRevenue(event),
       this.repository.getBookedNights(userId, start, end),
       this.repository.getAvailableNights(userId, start, end),
       this.repository.getProperties(userId, start, end),
