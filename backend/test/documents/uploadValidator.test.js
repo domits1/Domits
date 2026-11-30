@@ -20,12 +20,28 @@ const refusalOf = (fileType, fileSize) => {
 };
 
 describe("the document upload validator", () => {
-  test.each(Object.entries(ALLOWED_DOCUMENT_TYPES))("accepts %s and names it .%s", (fileType, extension) => {
+  const CONFIRMED_TYPES = [
+    ["application/pdf", "pdf"],
+    ["application/msword", "doc"],
+    ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"],
+    ["text/plain", "txt"],
+    ["image/jpeg", "jpg"],
+    ["image/png", "png"],
+  ];
+
+  it("allows exactly the confirmed types, in order", () => {
+    expect(Object.entries(ALLOWED_DOCUMENT_TYPES)).toEqual(CONFIRMED_TYPES);
+  });
+
+  test.each(CONFIRMED_TYPES)("accepts %s and names it .%s", (fileType, extension) => {
     expect(validateUpload(fileType, VALID_SIZE)).toEqual({ contentType: fileType, contentLength: 4096, extension });
   });
 
   test.each([
     "image/gif",
+    "image/webp",
+    "image/heic",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "text/html",
     "application/x-msdownload",
     "APPLICATION/PDF",
@@ -44,9 +60,9 @@ describe("the document upload validator", () => {
   });
 
   it("names every accepted type in the refusal", () => {
-    const { message } = refusalOf("image/gif", VALID_SIZE);
-
-    Object.values(ALLOWED_DOCUMENT_TYPES).forEach((extension) => expect(message).toContain(extension.toUpperCase()));
+    expect(refusalOf("image/gif", VALID_SIZE).message).toBe(
+      "Only PDF, DOC, DOCX, TXT, JPG and PNG files can be uploaded. Choose a file of one of these types."
+    );
   });
 
   test.each([undefined, null, "", "abc", "1.5", "-1", "1e3", " 12", "12 ", "0x10", "1234567890123", 4096])(
@@ -63,12 +79,13 @@ describe("the document upload validator", () => {
     });
   });
 
-  it("accepts a file of exactly the limit and refuses one byte more", () => {
-    expect(validateUpload(VALID_TYPE, String(MAX_DOCUMENT_BYTES)).contentLength).toBe(MAX_DOCUMENT_BYTES);
+  it("accepts a file of exactly 5 MB and refuses one byte more", () => {
+    expect(validateUpload(VALID_TYPE, "5242880").contentLength).toBe(5242880);
 
-    const refusal = refusalOf(VALID_TYPE, String(MAX_DOCUMENT_BYTES + 1));
-    expect(refusal.statusCode).toBe(400);
-    expect(refusal.message).toMatch(/^A document can be at most \d+ MB\. Choose a smaller file\.$/);
+    expect(refusalOf(VALID_TYPE, "5242881")).toMatchObject({
+      statusCode: 400,
+      message: "A document can be at most 5 MB. Choose a smaller file.",
+    });
   });
 
   it("accepts every size from one byte up to the limit, as that number of bytes", () => {
