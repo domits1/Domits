@@ -27,6 +27,18 @@ const toStripeCountryCode = (country) => {
   return COUNTRY_CODES_BY_LABEL.get(value.toLowerCase()) ?? null;
 };
 
+const SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES = new Set([
+  "AT", "BE", "BG", "CA", "CH", "CY", "CZ", "DE", "DK", "EE", "ES", "FI",
+  "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT", "LI", "LT", "LU", "LV",
+  "MT", "NL", "NO", "PL", "PT", "RO", "SE", "SI", "SK", "US",
+]);
+
+const createCountryError = (code, message) => {
+  const error = new BadRequestException(message);
+  error.code = code;
+  return error;
+};
+
 const isLegacyAccountUnavailable = (error) =>
   error?.type === "StripePermissionError" && error?.code === "account_invalid" && error?.statusCode === 403;
 
@@ -150,10 +162,25 @@ export default class StripeAccountService {
     }
 
     const companyCountry = await this.stripeAccountRepository.getCompanyCountry(cognitoUserId);
+    if (typeof companyCountry !== "string" || !companyCountry.trim()) {
+      throw createCountryError(
+        "STRIPE_COMPANY_COUNTRY_REQUIRED",
+        "Add your country in Company settings before connecting Stripe."
+      );
+    }
+
     const countryCode = toStripeCountryCode(companyCountry);
     if (!countryCode) {
-      throw new BadRequestException(
-        "Please add a valid business country to your company profile before connecting Stripe."
+      throw createCountryError(
+        "STRIPE_COMPANY_COUNTRY_INVALID",
+        "Choose a recognized country from the list in Company settings before connecting Stripe."
+      );
+    }
+
+    if (!SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(countryCode)) {
+      throw createCountryError(
+        "STRIPE_COUNTRY_NOT_SUPPORTED",
+        "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
       );
     }
 
