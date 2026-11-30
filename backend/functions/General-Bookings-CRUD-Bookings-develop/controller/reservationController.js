@@ -380,6 +380,19 @@ class ReservationController {
       booking.refund_requested_amount !== null && booking.refund_requested_amount !== undefined
         ? Number(booking.refund_requested_amount)
         : refundAmountCents;
+    if (normalizeStoredRefundStatus(booking.refund_status) === REFUND_STATUS.REFUNDED) {
+      const storedRefundedAmount = Number(booking.refunded_amount);
+      return {
+        requestedAmount,
+        ...(Number.isSafeInteger(storedRefundedAmount) && storedRefundedAmount >= 0
+          ? { refundedAmount: storedRefundedAmount }
+          : {}),
+        stripeRefundId: booking.stripe_refund_id,
+        refundError: null,
+        refundStatus: REFUND_STATUS.REFUNDED,
+      };
+    }
+
     const stripeInstance = await this.getStripeInstance();
     const existingRefund = await stripeInstance?.refunds?.retrieve?.(booking.stripe_refund_id);
     if (!existingRefund) {
