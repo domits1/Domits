@@ -147,8 +147,9 @@ Create fresh link
 
 ## Performance
 
-- The normal legacy replacement path performs one conditional database update.
+- The normal replacement path performs one conditional mapping update and one audit insert inside the same DSQL transaction.
 - A second database read occurs only when the conditional update reports that no row was changed.
+- The package-local retry wrapper repeats the transaction up to three times only for DSQL serialization conflicts (`40001` / `OC001`); other errors propagate.
 - Hashing the host and previous account ID is constant-time for these short identifiers.
 - No broad scans, polling, or new external service calls are introduced.
 
