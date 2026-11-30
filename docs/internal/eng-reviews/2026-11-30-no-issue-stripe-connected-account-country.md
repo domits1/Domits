@@ -3,7 +3,7 @@
 Pull request: #4088
 Issue: N/A
 Reviewed commit: e42fb48
-Result: no blocking code findings; Thai live onboarding has an external Stripe funds-flow blocker to resolve before release
+Result: code guard added for the current self-serve cross-border payout regions; profile-data completeness still requires a production audit
 
 ## Findings
 
@@ -42,3 +42,44 @@ No blocking code findings.
 - [Stripe Accounts API — Create an account](https://docs.stripe.com/api/accounts/create): `country` is an ISO 3166-1 alpha-2 code and identifies the account holder's residence or the business's legal establishment.
 - [Stripe cross-border payouts](https://docs.stripe.com/connect/connect-cross-border-payouts): country and platform eligibility and supported funds flows.
 - [Stripe Thailand Connect marketplace guidance](https://support.stripe.com/questions/stripe-thailand-support-for-marketplaces?locale=en-GB): Thailand-specific Connect limitations.
+
+
+## Follow-up review (30 November 2026)
+
+The reviewer identified two rollout gaps. Both are now handled in the follow-up changes.
+
+### Company country collection and existing hosts
+
+- `company_profile.country` is nullable, and the repository does not establish that every existing host (including individual hosts) has a value. Production rows have not been audited from this code review, so completeness must not be assumed.
+- The Company Settings field was free text. It is now a country selector using `react-select-country-list`, matching the canonical labels used by host onboarding. Existing values that do not match a canonical label (for example, free-text variants such as `Holland` or `USA`) show a warning and require the host to select a valid country.
+- The field help text says to use the host's residence country for an individual or the country where the business is legally established for a company.
+- A missing or invalid country returns a structured HTTP 400 error. The Finance page shows the API message and links directly to `/hostdashboard/settings/company`.
+- Before rollout, Operations must audit existing Stripe-connected hosts with:
+
+```sql
+SELECT COUNT(*) AS connected_hosts_missing_company_country
+FROM main.stripe_connectedaccounts AS stripe_account
+LEFT JOIN main.company_profile AS company_profile
+  ON company_profile.host_id = stripe_account.user_id
+WHERE NULLIF(TRIM(company_profile.country), '') IS NULL;
+```
+
+This production-data count has not been run as part of the PR. Hosts counted by this query must complete Company Settings before attempting Connect Stripe.
+
+### Self-serve cross-border country guard
+
+- The payment handler now allows only connected-account countries in the regions Stripe documents for self-serve cross-border payouts: US, UK, EEA, Canada and Switzerland. The EEA country codes are represented explicitly in the allowlist; `GB` is used for the UK.
+- The guard applies both when creating a new or replacement Express account and when reusing an existing account whose retrieved Stripe country is outside the supported regions.
+- An unsupported country returns HTTP 400 with `STRIPE_COUNTRY_NOT_SUPPORTED` and the message: "Stripe payouts are not currently available in your country. Please contact Domits support for assistance." No Express account is created, no replacement mapping is written, and no onboarding/login link is issued.
+- For a legacy account replacement, the old Stripe account must first be retrieved to identify the precise `account_invalid` condition. If the company's country is missing, invalid or unsupported, the flow stops before `accounts.create` and before any mapping/audit write. Existing valid accounts still skip the company-country lookup.
+- Added service tests for missing country, `Narnia`, lowercase `th` normalization, unsupported Thailand on both new-account and existing-account paths, and no-create/no-write behavior. Controller tests verify the country responses are exposed as HTTP 400 with their structured codes.
+
+### Dependency packaging
+
+- `react-select-country-list` is present in the root `backend/package.json` dependency list.
+- The Lambda packaging script copies the root `node_modules` into the function directory before archiving it, so this dependency is included in the deployed Lambda bundle produced by that path.
+- The frontend country selector uses the same package and canonical labels as the backend resolver.
+
+### Current Stripe support boundary
+
+Stripe's current cross-border payout documentation lists platforms and connected accounts in the US, UK, EEA, Canada and Switzerland as the self-serve supported regions. Thailand is outside those regions and is blocked by the application before live Express account creation. Any future expansion to additional countries requires Operations/Stripe confirmation and a deliberate update to the supported-country policy.
