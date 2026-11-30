@@ -67,6 +67,30 @@ describe("PaymentService.create", () => {
     });
   });
 
+  test("cancels a competing PaymentIntent when another request already claimed the booking", async () => {
+    const stripeRepository = {
+      getStripeAccountId: jest.fn().mockResolvedValue("acct_host"),
+      createPaymentIntent: jest.fn().mockResolvedValue({
+        stripePaymentId: "pi_losing",
+        stripeClientSecret: "pi_losing_secret",
+        breakdown: { customerPays: 20_000 },
+      }),
+      updatePaymentId: jest.fn().mockResolvedValue(false),
+      addPaymentToTable: jest.fn(),
+      cancelPaymentIntent: jest.fn().mockResolvedValue(undefined),
+      clearPaymentId: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new PaymentService({ stripeRepository });
+
+    await expect(
+      service.create("host-1", "booking-1", "property-1", { arrivalDate: 1000, departureDate: 2000 })
+    ).rejects.toThrow("Another payment attempt already owns this booking.");
+
+    expect(stripeRepository.cancelPaymentIntent).toHaveBeenCalledWith("pi_losing");
+    expect(stripeRepository.clearPaymentId).toHaveBeenCalledWith("booking-1", "pi_losing");
+    expect(stripeRepository.addPaymentToTable).not.toHaveBeenCalled();
+  });
+
   test("cancels an unpersisted PaymentIntent when payment persistence fails", async () => {
     const stripeRepository = {
       getStripeAccountId: jest.fn().mockResolvedValue("acct_host"),
