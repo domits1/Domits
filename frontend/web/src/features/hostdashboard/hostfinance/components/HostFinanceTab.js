@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   Building2,
@@ -90,6 +90,7 @@ export default function HostFinanceTab() {
   const {
     toast,
     stripeAccountError,
+    stripeAccountErrorCode,
     payouts,
     charges,
     faqs,
@@ -111,6 +112,10 @@ export default function HostFinanceTab() {
     handlePayoutSchedule,
   } = RefreshFunctions();
 
+  const needsCompanyCountryUpdate = [
+    "STRIPE_COMPANY_COUNTRY_REQUIRED",
+    "STRIPE_COMPANY_COUNTRY_INVALID",
+  ].includes(stripeAccountErrorCode);
   const isAccountLoading = Boolean(loadingStates.account);
   const isBalanceLoading = Boolean(loadingStates.hostBalance);
   const isPayoutScheduleLoading = Boolean(loadingStates.getPayoutSchedule);
@@ -398,6 +403,14 @@ export default function HostFinanceTab() {
       {stripeAccountError && (
         <p className="finance-stripe-warning" role="alert">
           {stripeAccountError}
+          {needsCompanyCountryUpdate && (
+            <>
+              {" "}
+              <Link className="finance-country-settings-link" to="/hostdashboard/settings/company">
+                Update country in Company settings
+              </Link>
+            </>
+          )}
         </p>
       )}
 
