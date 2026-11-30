@@ -29,7 +29,6 @@ describe("loadChannexAccessState", () => {
 
   test.each([
     ["allowed: false", () => getChannexAdminAccess.mockResolvedValue({ allowed: false })],
-    ["a 401 answer", () => getChannexAdminAccess.mockRejectedValue(httpError(401))],
     ["a 403 answer", () => getChannexAdminAccess.mockRejectedValue(httpError(403))],
     ["a signed-out user", () => Auth.currentAuthenticatedUser.mockRejectedValue("The user is not authenticated")],
     ["a user without a sub", () => Auth.currentAuthenticatedUser.mockResolvedValue({ attributes: {} })],
@@ -42,6 +41,7 @@ describe("loadChannexAccessState", () => {
 
   test.each([
     ["a network failure", () => getChannexAdminAccess.mockRejectedValue(new Error("Network request failed"))],
+    ["a 401 answer (expired session)", () => getChannexAdminAccess.mockRejectedValue(httpError(401))],
     ["a 500 answer", () => getChannexAdminAccess.mockRejectedValue(httpError(500))],
     ["a 404 answer", () => getChannexAdminAccess.mockRejectedValue(httpError(404))],
     ["an empty answer", () => getChannexAdminAccess.mockResolvedValue(null)],

@@ -24,7 +24,7 @@ export const loadChannexAccess = async () => {
 
 export const CHANNEX_ACCESS_STATE = { ALLOWED: "allowed", DENIED: "denied", ERROR: "error" };
 
-const isDeniedStatus = (status) => status === 401 || status === 403;
+const isDeniedStatus = (status) => status === 403;
 
 // Unlike loadChannexAccess, a failed check is reported as ERROR instead of being read as "no access".
 export const loadChannexAccessState = async () => {
