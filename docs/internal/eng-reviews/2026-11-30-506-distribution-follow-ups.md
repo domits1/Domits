@@ -2,7 +2,7 @@
 
 Pull request: #<number>
 Issue: #506
-Reviewed commit: <short hash>
+Reviewed commit: 4154df882
 Result: no blocking findings
 
 Covers Enes's follow-up points 1 and 2. Point 3 (the off switch in real mode) is a separate pull request on top of #4007 and extends this file.
