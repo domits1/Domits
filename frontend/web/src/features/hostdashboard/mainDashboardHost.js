@@ -10,6 +10,8 @@ import HostReviews from "../review/views/HostReviews";
 import ReviewNotifications from "./notifications/ReviewNotifications";
 import HostTasks from "./hosttasks/pages/HostTasks";
 import HostOwners from "./hostowners/pages/HostOwners";
+import OwnerManagementLayout from "./hostowners/pages/OwnerManagementLayout";
+import HostOwnerStatements from "./hostowners/pages/HostOwnerStatements";
 import HostOwnerDetail from "./hostowners/pages/HostOwnerDetail";
 import HostFinanceTab from "./hostfinance/components/HostFinanceTab";
 import HostListings from "./HostListings";
@@ -176,7 +178,10 @@ function MainDashboardHost({ reviewAlerts = [], reviewAlertsLoading = false, rev
             }
           />
           <Route path="listings" element={<HostListings />} />
-          <Route path="owners" element={<HostOwners />} />
+          <Route path="owners" element={<OwnerManagementLayout />}>
+            <Route index element={<HostOwners />} />
+            <Route path="statements" element={<HostOwnerStatements />} />
+          </Route>
           <Route path="owners/:id" element={<HostOwnerDetail />} />
           <Route path="website" element={<WebsiteBuilderPage />} />
           <Route path="website/kpis" element={<WebsiteKpiDashboardPage />} />

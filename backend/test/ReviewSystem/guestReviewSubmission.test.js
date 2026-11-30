@@ -110,7 +110,7 @@ describe.each(["GUEST_TO_HOST", "GUEST_TO_RESERVATION"])("POST /reviews %s submi
   it.each([undefined, "GUEST_TO_PROPERTY"])("preserves property submission and coexistence: %s", async review_type => {
     expect(await submit({ ...payload, review_type, category_ratings: { cleanliness: 4 } }))
       .toMatchObject({ status: 201, body: { review_type: "GUEST_TO_PROPERTY",
-        verification_status: "UNVERIFIED", status: "DRAFT", publication_status: "UNPUBLISHED" } });
+        verification_status: "VERIFIED_STAY", status: "DRAFT", publication_status: "UNPUBLISHED" } });
     expect(await submit()).toMatchObject({ status: 201, body: { review_type: reviewType } });
     const otherType = reviewType === "GUEST_TO_HOST" ? "GUEST_TO_RESERVATION" : "GUEST_TO_HOST";
     expect(await submit({ ...payload, review_type: otherType, category_ratings: categories[otherType] }))

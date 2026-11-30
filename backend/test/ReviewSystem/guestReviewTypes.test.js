@@ -52,7 +52,7 @@ describe.each(["GUEST_TO_HOST", "GUEST_TO_RESERVATION"])("%s reviews", (reviewTy
 
   it.each([undefined, "GUEST_TO_PROPERTY"])("preserves property reviews with type %s", async (review_type) => {
     await expect(service.createReview("guest", { ...payload, review_type, category_ratings: { cleanliness: 4 } }))
-      .resolves.toMatchObject({ review_type: "GUEST_TO_PROPERTY", verification_status: "UNVERIFIED" });
+      .resolves.toMatchObject({ review_type: "GUEST_TO_PROPERTY", verification_status: "VERIFIED_STAY" });
   });
 
   it.each([null, "", "HOST_TO_GUEST", "INVALID"])("rejects unsupported review type %s", async (review_type) => {

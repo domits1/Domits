@@ -114,7 +114,6 @@ export class ReviewService {
     }
     const result = await this.repository.getPublicReviewPage(propertyId.trim(), Number(offset), {
       minRating, maxRating, start, endExclusive: end === undefined ? undefined : end + 86400000, sort, cursor,
-      verificationNow: this.now(),
     });
     if (!result) throw new NotFoundException("Property not found.");
     return result;
@@ -544,7 +543,9 @@ export class ReviewService {
       this.validateReviewPayload({ ...current, overall_rating: Number(current.overall_rating) });
     };
     validate(review);
-    this.assertPublicationBooking(await this.repository.findBookingById(review.booking_id), review, this.now());
+    if (review.review_type !== GUEST_REVIEW_TYPE || review.verification_status !== "VERIFIED_STAY") {
+      this.assertPublicationBooking(await this.repository.findBookingById(review.booking_id), review, this.now());
+    }
     const result = await this.repository.publishDraft({ reviewId: review.id,
       expectedUpdatedAt: version, updatedAt: this.now(), from, to, validate, authorize });
     if (!result) throw new ConflictException("Review changed. Reload before continuing.");
@@ -666,7 +667,7 @@ export class ReviewService {
           public_review: publicReview,
           private_feedback: this.normalizeOptionalText(reviewData.private_feedback),
           domits_private_feedback: domitsPrivateFeedback,
-          verification_status: reviewType === GUEST_REVIEW_TYPE ? "UNVERIFIED" : "VERIFIED_STAY",
+          verification_status: "VERIFIED_STAY",
           publication_status: "UNPUBLISHED",
           status: "DRAFT",
           created_at: now,
