@@ -14,6 +14,7 @@ import { sendFinanceNotification } from "../business/financeNotificationService.
 import responsejson from "../util/const/responseheader.json" with { type: "json" };
 import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/channexBookingChange.js";
 import { CHANNEX_ARI_OUTBOX_SOURCE } from "../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { STANDALONE_SITE_BOOKING_SOURCE } from "../util/directBookingCommission.js";
 const responseHeaderJSON = responsejson;
 const REFUND_CURRENCY = "eur";
 const STRIPE_REFUND_REASON = "requested_by_customer";
@@ -305,22 +306,30 @@ class ReservationController {
   }
 
   async acceptInquiry(bookingId, authToken) {
-    const result = await this.bookingService.acceptInquiry(bookingId, authToken);
+    const preparedAcceptance = await this.bookingService.prepareInquiryAcceptance(bookingId, authToken);
+    const paymentData = await this.paymentSerivce.create(
+      preparedAcceptance.hostId,
+      preparedAcceptance.bookingId,
+      preparedAcceptance.propertyId,
+      preparedAcceptance.dates,
+      preparedAcceptance.commission
+    );
+
     try {
-      const paymentData = await this.paymentSerivce.create(
-        result.hostId,
-        result.bookingId,
-        result.propertyId,
-        result.dates
-      );
+      const acceptedBooking = await this.bookingService.completeInquiryAcceptance(preparedAcceptance);
+      const { commission, ...response } = acceptedBooking;
       return {
         statusCode: 200,
         headers: responseHeaderJSON,
-        response: { ...result, stripeClientSecret: paymentData.stripeClientSecret },
+        response: { ...response, stripeClientSecret: paymentData.stripeClientSecret },
       };
-    } catch (stripeError) {
-      console.error("Stripe payment intent creation failed after accept:", stripeError);
-      return { statusCode: 200, headers: responseHeaderJSON, response: result };
+    } catch (error) {
+      try {
+        await this.paymentSerivce.cancel(paymentData.stripePaymentId, bookingId);
+      } catch (cleanupError) {
+        console.error("Failed to cancel payment intent after inquiry acceptance failed:", cleanupError);
+      }
+      throw error;
     }
   }
 
@@ -400,7 +409,9 @@ class ReservationController {
       };
     }
 
-    const refund = await this.createStripeRefund(booking.paymentid, refundAmountCents);
+    const refund = await this.createStripeRefund(booking.paymentid, refundAmountCents, {
+      reverseTransfer: booking.booking_source === STANDALONE_SITE_BOOKING_SOURCE,
+    });
     const refundStatus = resolveStripeRefundStatus(refund?.status);
     const refundContext = {
       hostId: booking.hostid,
@@ -548,7 +559,7 @@ class ReservationController {
     };
   }
 
-  async createStripeRefund(paymentIntentId, amountCents) {
+  async createStripeRefund(paymentIntentId, amountCents, { reverseTransfer = false } = {}) {
     const stripeInstance = await this.getStripeInstance();
     if (!stripeInstance) throw new Error("Stripe is not configured.");
 
@@ -561,16 +572,19 @@ class ReservationController {
       );
     }
 
-    return await stripeInstance.refunds.create(
-      {
-        payment_intent: paymentIntentId,
-        amount: amountCents,
-        reason: STRIPE_REFUND_REASON,
-      },
-      {
-        idempotencyKey: `refund-${paymentIntentId}-${amountCents}`,
-      }
-    );
+    const refundParameters = {
+      payment_intent: paymentIntentId,
+      amount: amountCents,
+      reason: STRIPE_REFUND_REASON,
+    };
+    if (reverseTransfer) {
+      refundParameters.reverse_transfer = true;
+      refundParameters.refund_application_fee = true;
+    }
+
+    return await stripeInstance.refunds.create(refundParameters, {
+      idempotencyKey: `refund-${paymentIntentId}-${amountCents}`,
+    });
   }
 
   // GET
