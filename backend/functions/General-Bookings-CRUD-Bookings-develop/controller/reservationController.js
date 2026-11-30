@@ -14,6 +14,7 @@ import { sendFinanceNotification } from "../business/financeNotificationService.
 import responsejson from "../util/const/responseheader.json" with { type: "json" };
 import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/channexBookingChange.js";
 import { CHANNEX_ARI_OUTBOX_SOURCE } from "../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { STANDALONE_SITE_BOOKING_SOURCE } from "../util/directBookingCommission.js";
 const responseHeaderJSON = responsejson;
 const REFUND_CURRENCY = "eur";
 const STRIPE_REFUND_REASON = "requested_by_customer";
@@ -397,7 +398,9 @@ class ReservationController {
       } else if (refundAmountCents > 0 && booking.paymentid) {
         const stripeInstance = await this.getStripeInstance();
         if (stripeInstance) {
-          const refund = await this.createStripeRefund(booking.paymentid, refundAmountCents);
+          const refund = await this.createStripeRefund(booking.paymentid, refundAmountCents, {
+            reverseTransfer: booking.booking_source === STANDALONE_SITE_BOOKING_SOURCE,
+          });
           stripeRefundId = refund.id;
           const refundContext = {
             hostId: booking.hostid,
@@ -432,7 +435,7 @@ class ReservationController {
     };
   }
 
-  async createStripeRefund(paymentIntentId, amountCents) {
+  async createStripeRefund(paymentIntentId, amountCents, { reverseTransfer = false } = {}) {
     const stripeInstance = await this.getStripeInstance();
     if (!stripeInstance) throw new Error("Stripe is not configured.");
 
@@ -445,14 +448,18 @@ class ReservationController {
       );
     }
 
+    const refundParameters = {
+      payment_intent: paymentIntentId,
+      amount: amountCents,
+      reason: STRIPE_REFUND_REASON,
+    };
+    if (reverseTransfer) {
+      refundParameters.reverse_transfer = true;
+      refundParameters.refund_application_fee = true;
+    }
+
     return await stripeInstance.refunds.create(
-      {
-        payment_intent: paymentIntentId,
-        amount: amountCents,
-        reason: STRIPE_REFUND_REASON,
-        reverse_transfer: true,
-        refund_application_fee: true,
-      },
+      refundParameters,
       {
         idempotencyKey: `refund-${paymentIntentId}-${amountCents}`,
       }
