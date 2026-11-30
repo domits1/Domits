@@ -22,6 +22,7 @@ export function RefreshFunctions() {
   const [hostBalance, setHostBalance] = useState({ available: [], pending: [] });
   const [accountId, setAccountId] = useState(null);
   const [stripeAccountError, setStripeAccountError] = useState(null);
+  const [stripeAccountErrorCode, setStripeAccountErrorCode] = useState(null);
   const [onboardingComplete, setOnboardingComplete] = useState(false);
   const [chargesEnabled, setChargesEnabled] = useState(true);
   const [payoutsEnabled, setPayoutsEnabled] = useState(true);
@@ -89,6 +90,7 @@ export function RefreshFunctions() {
         updateLoadingState("account", true);
         const details = await getStripeAccountDetails();
         setStripeAccountError(null);
+        setStripeAccountErrorCode(null);
         setAccountId(details?.accountId ?? null);
         setOnboardingComplete(!!details?.onboardingComplete);
         setChargesEnabled(details?.chargesEnabled ?? true);
@@ -96,6 +98,8 @@ export function RefreshFunctions() {
       } catch (error) {
         console.error("Error fetching user data or Stripe status:", error);
         setStripeAccountError(error.message || "We couldn't verify your saved Stripe connection. Please try again. If the problem continues, contact Domits support.");
+      setStripeAccountErrorCode(error.code || null);
+        setStripeAccountErrorCode(error.code || null);
       } finally {
         updateLoadingState("account", false);
       }
@@ -179,6 +183,7 @@ export function RefreshFunctions() {
       const details = await getStripeAccountDetails();
       if (!isMountedRef.current) return;
       setStripeAccountError(null);
+      setStripeAccountErrorCode(null);
       setAccountId(details?.accountId ?? null);
       setOnboardingComplete(!!details?.onboardingComplete);
       setChargesEnabled(details?.chargesEnabled ?? true);
@@ -321,6 +326,7 @@ export function RefreshFunctions() {
       setIsProcessing(true);
       setProcessingStep("working");
       setStripeAccountError(null);
+      setStripeAccountErrorCode(null);
 
       const details = await createStripeAccount();
       if (details.accountId) setAccountId(details.accountId);
@@ -339,6 +345,7 @@ export function RefreshFunctions() {
     } catch (error) {
       console.error("Error during Stripe action:", error);
       setStripeAccountError(error.message || "Unable to connect to Stripe. Please try again.");
+      setStripeAccountErrorCode(error.code || null);
       showToast(error.message || "Unable to connect to Stripe. Please try again.", "error");
       setProcessingStep(null);
       setIsProcessing(false);
@@ -348,6 +355,7 @@ export function RefreshFunctions() {
   return {
     toast,
     stripeAccountError,
+    stripeAccountErrorCode,
     payouts,
     charges,
     hostBalance,
