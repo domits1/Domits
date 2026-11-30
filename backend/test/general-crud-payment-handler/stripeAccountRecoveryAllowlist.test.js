@@ -29,7 +29,7 @@ const buildService = () => {
   };
   const repository = {
     getExistingStripeAccount: jest.fn(async () => ({ account_id: PREVIOUS_ACCOUNT_ID })),
-    getCompanyCountry: jest.fn(async () => "Thailand"),
+    getCompanyCountry: jest.fn(async () => "Netherlands"),
     replaceStripeAccount: jest.fn(async () => true),
     insertStripeAccount: jest.fn(),
   };
