@@ -25,12 +25,15 @@ class PaymentService {
       );
 
       const totalCents = paymentData?.breakdown?.customerPays ?? null;
-      await this.stripeRepository.updatePaymentId(
+      const paymentIdClaimed = await this.stripeRepository.updatePaymentId(
         bookingId,
         paymentData.stripePaymentId,
         totalCents,
         paymentData.commission || null
       );
+      if (paymentIdClaimed === false) {
+        throw new Error("Another payment attempt already owns this booking.");
+      }
 
       await this.stripeRepository.addPaymentToTable(paymentData);
     } catch (error) {
