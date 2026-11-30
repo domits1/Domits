@@ -265,8 +265,6 @@ describe("Refund Logic - 10 Test Scenarios", () => {
           payment_intent: "pi_test_123456",
           amount: 5000,
           reason: "requested_by_customer",
-          reverse_transfer: true,
-          refund_application_fee: true,
         },
         {
           idempotencyKey: "refund-pi_test_123456-5000",
@@ -302,6 +300,31 @@ describe("Refund Logic - 10 Test Scenarios", () => {
         refundError: null,
       });
       expect(result.statusCode).toBe(200);
+    });
+
+    it("reverses the transfer and application fee for a standalone-site booking refund", async () => {
+      const bookingId = "booking_standalone_refund";
+      mockBooking({
+        id: bookingId,
+        booking_source: "STANDALONE_SITE",
+        cancellation_policy: "moderate",
+        arrivaldate: arrivalDateHoursFromNow(72),
+      });
+
+      await controller.cancelBooking(bookingId, authEvent);
+
+      expect(mockStripe.refunds.create).toHaveBeenCalledWith(
+        {
+          payment_intent: "pi_test_123456",
+          amount: 5000,
+          reason: "requested_by_customer",
+          reverse_transfer: true,
+          refund_application_fee: true,
+        },
+        {
+          idempotencyKey: "refund-pi_test_123456-5000",
+        }
+      );
     });
 
     it("should not refund a non-EUR PaymentIntent", async () => {
