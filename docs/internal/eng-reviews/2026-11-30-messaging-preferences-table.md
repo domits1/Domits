@@ -17,3 +17,11 @@ Result: no blocking findings
 
 - The API that reads and saves the choices, the inbox filter and the settings screen. Each comes in its own pull request.
 - Applying the migration. It follows the runbook `docs/internal/tools/dsql_unified_inbox_channel_preference_runbook.md`.
+
+## Review fix: SonarCloud duplication
+
+SonarCloud failed the quality gate on new duplicated lines (4.5%, limit 3%): the `SOURCES` / `DROP_SOURCES` setup in the new entity test repeated the one in `documentRelationshipActivityEntity.test.js`.
+
+| Severity | Where | Finding | Decision |
+|---|---|---|---|
+| P3 (9/10) | unifiedInboxChannelPreferenceEntity.test.js:45-56 | 12 lines copied from the document relationship test. | Fixed: `migrationSources(migration, MigrationClass)` in `ormConsistencyTestHelpers.js` builds the sources; both tests use it. |

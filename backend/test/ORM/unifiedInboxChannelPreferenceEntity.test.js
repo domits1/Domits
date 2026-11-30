@@ -8,8 +8,7 @@ import {
   inserts,
   itCountsOnlySmokeRowsInFinalCheck,
   itEndsEveryTransactionInRollback,
-  readOrmFile,
-  recordQueries,
+  migrationSources,
   smokeBlocks,
 } from "./support/ormConsistencyTestHelpers.js";
 
@@ -37,21 +36,10 @@ const TABLES = [
   },
 ];
 
-const migrationFile = (suffix = "") => `${MIGRATION}${suffix}.sql`;
-const migrationSql = () => readOrmFile("migrations", migrationFile());
-const recordedMigration = (direction) => async () =>
-  recordQueries((runner) => new UnifiedInboxChannelPreference20261130()[direction](runner));
-
-const SOURCES = [
-  [migrationFile(), async () => migrationSql()],
-  ["schema.psql", async () => readOrmFile("schema.psql")],
-  [`${MIGRATION}.js up()`, recordedMigration("up")],
-];
-
-const DROP_SOURCES = [
-  [migrationFile("_rollback"), async () => readOrmFile("migrations", migrationFile("_rollback"))],
-  [`${MIGRATION}.js down()`, recordedMigration("down")],
-];
+const { migrationSql, sources: SOURCES, dropSources: DROP_SOURCES } = migrationSources(
+  MIGRATION,
+  UnifiedInboxChannelPreference20261130
+);
 
 describeOrmConsistency({ tables: TABLES, schemas: SCHEMAS, sources: SOURCES, dropSources: DROP_SOURCES });
 
