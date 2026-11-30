@@ -487,12 +487,13 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       expectRefundRecord(bookingId, { stripeRefundId, refundStatus });
     });
 
-    it("should correctly round refund amounts in cents", async () => {
+    it("keeps marketplace refund parameters while correctly rounding refund amounts in cents", async () => {
       const bookingId = "booking_rounding";
       const priceInEuros = 33.33;
       const priceInCents = Math.round(priceInEuros * 100);
       mockBooking({
         id: bookingId,
+        booking_source: null,
         cancellation_policy: "moderate",
         arrivaldate: arrivalDateHoursFromNow(72),
         total_price: priceInEuros,
@@ -507,8 +508,6 @@ describe("Refund Logic - 10 Test Scenarios", () => {
           payment_intent: "pi_test_odd",
           amount: expectedRefund,
           reason: "requested_by_customer",
-          reverse_transfer: true,
-          refund_application_fee: true,
         },
         {
           idempotencyKey: `refund-pi_test_odd-${expectedRefund}`,

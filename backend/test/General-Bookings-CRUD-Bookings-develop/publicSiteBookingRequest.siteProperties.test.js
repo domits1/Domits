@@ -237,7 +237,7 @@ const expectedRequoteEvent = (bodyFields) =>
     body: JSON.stringify({ siteId: SITE_ID, ...bodyFields, ...STAY, currency: "EUR", session: SESSION }),
   });
 
-const expectedRow = ({ propertyId, total, publicBookingRef, idempotencyKey = "idem-1" }) =>
+const expectedRow = ({ propertyId, total, commissionableAccommodationCents, publicBookingRef, idempotencyKey = "idem-1" }) =>
   JSON.stringify({
     id: "<id>",
     arrivaldate: ARRIVAL_MS,
@@ -253,6 +253,7 @@ const expectedRow = ({ propertyId, total, publicBookingRef, idempotencyKey = "id
     guestname: GUEST.name,
     hostname: "Amara Host",
     total_price: total / 100,
+    commissionable_accommodation_cents: commissionableAccommodationCents,
     cancellation_policy: POLICIES[propertyId],
     bookingtype: "inquiry",
     booking_source: "STANDALONE_SITE",
@@ -340,7 +341,7 @@ const expectMainBookingAsToday = (flow, response, quoteId) => {
   expect(response.statusCode).toBe(201);
   expect(response.body).toBe(expectedAnswer({ publicBookingRef, total: 81000 }));
   expect(flow.requoteEvents()).toEqual([["PropertyHandler", expectedRequoteEvent({})]]);
-  expect(storedRows(flow)).toEqual([expectedRow({ propertyId: MAIN, total: 81000, publicBookingRef })]);
+  expect(storedRows(flow)).toEqual([expectedRow({ propertyId: MAIN, total: 81000, commissionableAccommodationCents: 76000, publicBookingRef })]);
   expect(flow.bookingEvents()).toEqual([expectedBookingEvent({ quoteId, publicBookingRef })]);
   expect(flow.sentEmails()).toEqual(expectedEmails({ propertyName: TITLES[MAIN], publicBookingRef }));
 };
@@ -412,7 +413,7 @@ describe("booking another property of an Elite website", () => {
     expect(response.body).toBe(expectedAnswer({ publicBookingRef, total: 51000 }));
     expect(flow.requoteEvents()).toEqual([["PropertyHandler", expectedRequoteEvent({ propertyId: OWN })]]);
     expect(flow.ratePlanRepository.findCurrentByAccountId.mock.calls).toEqual([[HOST]]);
-    expect(storedRows(flow)).toEqual([expectedRow({ propertyId: OWN, total: 51000, publicBookingRef })]);
+    expect(storedRows(flow)).toEqual([expectedRow({ propertyId: OWN, total: 51000, commissionableAccommodationCents: 48000, publicBookingRef })]);
     expect(flow.bookingEvents()).toEqual([
       expectedBookingEvent({ quoteId, publicBookingRef, payloadFields: { propertyId: OWN } }),
     ]);
