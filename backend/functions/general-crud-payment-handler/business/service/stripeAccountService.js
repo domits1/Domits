@@ -310,6 +310,16 @@ export default class StripeAccountService {
       throw createStripeRequestError(error, "account_lookup");
     }
 
+    const connectedCountryCode = typeof account?.country === "string"
+      ? account.country.toUpperCase()
+      : null;
+    if (connectedCountryCode && !SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(connectedCountryCode)) {
+      throw createCountryError(
+        "STRIPE_COUNTRY_NOT_SUPPORTED",
+        "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
+      );
+    }
+
     onboardingComplete = account.details_submitted;
     chargesEnabled = account.charges_enabled;
     payoutsEnabled = account.payouts_enabled;
