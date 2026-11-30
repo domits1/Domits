@@ -65,6 +65,45 @@ describe("StripeRepository direct booking commission", () => {
     expect(aggregateQuery.andWhere).toHaveBeenCalledWith("booking.id <> :bookingId", { bookingId: "booking-1" });
   });
 
+  test("claims an unassigned booking payment id conditionally", async () => {
+    const updateBuilder = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ affected: 1 }),
+    };
+    const repository = new StripeRepository({
+      databaseProvider: async () => ({ createQueryBuilder: () => updateBuilder }),
+    });
+
+    await expect(repository.updatePaymentId("booking-1", "pi_winner", 12_000)).resolves.toBe(true);
+
+    expect(updateBuilder.set).toHaveBeenCalledWith({
+      paymentid: "pi_winner",
+      total_price: 120,
+    });
+    expect(updateBuilder.andWhere).toHaveBeenCalledWith(
+      "(paymentid IS NULL OR paymentid = :failedPaymentId)",
+      { failedPaymentId: "FAILED: " }
+    );
+  });
+
+  test("reports when another payment attempt already owns the booking", async () => {
+    const updateBuilder = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ affected: 0 }),
+    };
+    const repository = new StripeRepository({
+      databaseProvider: async () => ({ createQueryBuilder: () => updateBuilder }),
+    });
+
+    await expect(repository.updatePaymentId("booking-1", "pi_loser", 12_000)).resolves.toBe(false);
+  });
+
   test("requires Enterprise configuration before the booking is accepted", async () => {
     const { database } = buildDatabase(499_999_999);
     const repository = new StripeRepository({
