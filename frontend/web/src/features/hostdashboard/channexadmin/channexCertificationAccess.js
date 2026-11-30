@@ -24,15 +24,19 @@ export const loadChannexAccess = async () => {
 
 export const CHANNEX_ACCESS_STATE = { ALLOWED: "allowed", DENIED: "denied", ERROR: "error" };
 
+const SIGNED_OUT_REJECTION = "No current user";
+
 const isDeniedStatus = (status) => status === 403;
 
 // Unlike loadChannexAccess, a failed check is reported as ERROR instead of being read as "no access".
 export const loadChannexAccessState = async () => {
   let user;
   try {
-    user = await Auth.currentAuthenticatedUser();
-  } catch {
-    return CHANNEX_ACCESS_STATE.DENIED;
+    user = await Auth.currentUserPoolUser();
+  } catch (error) {
+    if (error === SIGNED_OUT_REJECTION) return CHANNEX_ACCESS_STATE.DENIED;
+    console.error("Failed to read the signed-in user for the Distribution access check:", error);
+    return CHANNEX_ACCESS_STATE.ERROR;
   }
   const userId = user?.attributes?.sub;
   if (!userId) return CHANNEX_ACCESS_STATE.DENIED;

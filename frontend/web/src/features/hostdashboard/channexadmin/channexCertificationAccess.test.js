@@ -2,7 +2,7 @@ import { Auth } from "aws-amplify";
 import { getChannexAdminAccess } from "../hostintegrations/channexApi";
 import { CHANNEX_ACCESS_STATE, loadChannexAccessState } from "./channexCertificationAccess";
 
-jest.mock("aws-amplify", () => ({ Auth: { currentAuthenticatedUser: jest.fn() } }));
+jest.mock("aws-amplify", () => ({ Auth: { currentUserPoolUser: jest.fn() } }));
 jest.mock("../hostintegrations/channexApi", () => ({ getChannexAdminAccess: jest.fn() }));
 
 const { ALLOWED, DENIED, ERROR } = CHANNEX_ACCESS_STATE;
@@ -13,7 +13,7 @@ describe("loadChannexAccessState", () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    Auth.currentAuthenticatedUser.mockResolvedValue({ attributes: { sub: "user-1" } });
+    Auth.currentUserPoolUser.mockResolvedValue({ attributes: { sub: "user-1" } });
     consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -30,8 +30,8 @@ describe("loadChannexAccessState", () => {
   test.each([
     ["allowed: false", () => getChannexAdminAccess.mockResolvedValue({ allowed: false })],
     ["a 403 answer", () => getChannexAdminAccess.mockRejectedValue(httpError(403))],
-    ["a signed-out user", () => Auth.currentAuthenticatedUser.mockRejectedValue("The user is not authenticated")],
-    ["a user without a sub", () => Auth.currentAuthenticatedUser.mockResolvedValue({ attributes: {} })],
+    ["a signed-out user", () => Auth.currentUserPoolUser.mockRejectedValue("No current user")],
+    ["a user without a sub", () => Auth.currentUserPoolUser.mockResolvedValue({ attributes: {} })],
   ])("is denied for %s, without logging", async (_name, arrange) => {
     arrange();
 
@@ -41,6 +41,12 @@ describe("loadChannexAccessState", () => {
 
   test.each([
     ["a network failure", () => getChannexAdminAccess.mockRejectedValue(new Error("Network request failed"))],
+    [
+      "a network failure while reading the signed-in user",
+      () =>
+        Auth.currentUserPoolUser.mockRejectedValue(Object.assign(new Error("Network error"), { code: "NetworkError" })),
+    ],
+    ["a user pool that is not configured", () => Auth.currentUserPoolUser.mockRejectedValue("No userPool")],
     ["a 401 answer (expired session)", () => getChannexAdminAccess.mockRejectedValue(httpError(401))],
     ["a 500 answer", () => getChannexAdminAccess.mockRejectedValue(httpError(500))],
     ["a 404 answer", () => getChannexAdminAccess.mockRejectedValue(httpError(404))],
