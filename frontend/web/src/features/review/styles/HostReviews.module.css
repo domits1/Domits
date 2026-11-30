@@ -81,3 +81,5 @@
 .propertyMenu { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
 .propertyMenu button { padding: 8px 12px; border: 1px solid #e3e8f1; border-radius: 7px; background: white; color: #172753; cursor: pointer; }
 .propertyMenu button[aria-pressed="true"] { border-color: #00a414; color: #00a414; }
+
+.eyebrow { display: block; font-size: 10px; font-weight: 750; letter-spacing: .14em; margin-bottom: 8px; }

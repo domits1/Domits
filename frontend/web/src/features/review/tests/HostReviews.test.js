@@ -42,3 +42,13 @@ test("switches between the three review views and shows only the selected conten
   expect(await screen.findByText("Received reviews (0)")).toBeInTheDocument();
   expect(screen.queryByText("Trends panel")).not.toBeInTheDocument();
 });
+
+
+test("opens experience feedback separately from property tools", async () => {
+  render(<MemoryRouter><HostReviews initialView="reviews" /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Experience Reviews", exact: true }));
+  expect(await screen.findByRole("heading", { name: "Experience Reviews" })).toBeInTheDocument();
+  expect(await screen.findByText(/published experience reviews yet/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Review performance over time" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Received reviews (0)")).not.toBeInTheDocument();
+});

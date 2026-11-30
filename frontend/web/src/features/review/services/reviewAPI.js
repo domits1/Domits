@@ -278,7 +278,7 @@ export const updateReview = async ({
 };
 
 // Fetch written or received reviews
-export const requestReview = async (method = "GET", query = {}, body) => {
+export const requestReview = async (method = "GET", query = {}, body, signal) => {
   const token = await getIdToken();
 
   const { reviewId, ...parameters } = query;
@@ -295,6 +295,7 @@ export const requestReview = async (method = "GET", query = {}, body) => {
     `${API_REVIEW_BASE}${path}${queryString}`,
     {
       method,
+      signal,
       headers: {
         Authorization: token,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),

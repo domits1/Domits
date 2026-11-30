@@ -1,0 +1,39 @@
+.experiences { color: #0c1234; min-width: 0; font-size: 13px; }
+.experiences select { max-width: 100%; width: 310px; padding: 9px 14px; border: 1px solid #e4eaf2; border-radius: 9px; color: inherit; background: white; font: inherit; }
+.summary { display: grid; grid-template-columns: 1.15fr repeat(4, 1fr); gap: 14px; margin: 12px 0 16px; }
+.metric { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 18px 12px; border: 1px solid #e5ebf3; border-radius: 10px; box-shadow: 0 2px 2px #1223440a; background: white; min-width: 0; }
+.metric:first-child { display: block; padding-left: 24px; }
+.metric h3 { display: flex; gap: 10px; align-items: center; font-size: 13px; margin: 0 0 5px; }
+.metric small { display: block; margin-top: 2px; }
+.icon, .thumbnail { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: #eaffea; color: #00a414; border-radius: 50%; width: 45px; height: 45px; }
+.score strong { display: block; font-size: 24px; }
+.overall { display: flex; align-items: center; gap: 16px; }
+.overall strong { font-size: 42px; line-height: 1; }
+.stars { display: inline-flex; color: #ffb800; white-space: nowrap; }
+.heading { font-size: 21px; margin: 14px 0; }
+.tableHeader, .experiences .row { display: grid; grid-template-columns: 1.4fr 2.4fr 2.4fr .65fr .65fr; gap: 14px; align-items: center; }
+.tableHeader { padding: 9px 12px; background: #eefbef; border-radius: 8px; font-weight: 700; font-size: 12px; }
+.experiences .row { margin: 0; padding: 15px 8px; border: 1px solid #e5ebf3; border-top: 0; border-radius: 0 0 10px 10px; background: white; }
+.subject { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.subject strong { overflow-wrap: anywhere; }
+.subject small { display: block; font-size: 11px; font-weight: 400; margin-top: 4px; }
+.thumbnail { border-radius: 7px; width: 58px; height: 46px; }
+.feedback { min-width: 0; overflow-wrap: anywhere; }
+.rating { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; font-size: 12px; }
+.verified { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: #007b10; background: #e6ffe6; padding: 3px 7px; border-radius: 20px; }
+.feedback h4 { font-size: 13px; margin: 4px 0 1px; }
+.feedback p { margin: 0; font-size: 12px; white-space: pre-wrap; }
+.categories { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; padding-left: 12px; border-left: 1px solid #e2e8f1; }
+.categories span { display: flex; gap: 4px; align-items: center; font-size: 10px; }
+.categories svg { color: #00a414; flex-shrink: 0; }
+.categories strong { display: block; margin: 3px 0 0 19px; font-size: 12px; }
+.row time, .unavailable { font-size: 11px; }
+.unavailable { color: #526077; }
+.pagination { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-top: 16px; font-size: 12px; }
+.pagination nav { display: flex; gap: 7px; }
+.experiences button { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 36px; border: 1px solid #e5ebf3; border-radius: 7px; background: white; color: inherit; cursor: pointer; }
+.pagination button[aria-current] { color: #008811; border-color: #00b916; background: #eaffea; }
+.pagination button:disabled { opacity: .4; cursor: default; }
+.experiences :focus-visible { outline: 2px solid #008811; outline-offset: 3px; }
+@media (max-width: 1200px) { .summary { grid-template-columns: repeat(3, 1fr); } .icon { display: none; } .tableHeader, .experiences .row { grid-template-columns: 1.2fr 2fr 2fr .7fr .7fr; gap: 9px; } }
+@media (max-width: 700px) { .summary { grid-template-columns: repeat(2, 1fr); } .metric:first-child { grid-column: 1 / -1; } .metric { justify-content: flex-start; } .tableHeader { display: none; } .experiences .row { grid-template-columns: 1fr; padding: 16px; gap: 12px; border: 1px solid #e5ebf3; border-radius: 10px; margin-bottom: 12px; } .categories { border-left: 0; padding: 0; } .pagination { flex-direction: column; align-items: flex-start; } .pagination button { min-width: 38px; min-height: 44px; } }

@@ -5,10 +5,12 @@ import { requestReview } from "../services/reviewAPI";
 import ReviewPerformance from "./ReviewPerformance";
 import DecliningPropertyRatings from "./DecliningPropertyRatings";
 import ReceivedReviews from "../components/ReceivedReviews";
+import ExperienceReviews from "../components/ExperienceReviews";
 import HostReputation from "../components/HostReputation";
 import styles from "../styles/HostReviews.module.css";
 
 const REVIEW_VIEWS = [
+  { key: "experience", label: "Experience Reviews" },
   { key: "host", label: "Host Reviews" },
   { key: "reviews", label: "Property Reviews" },
   { key: "performance", label: "Review performance over time" },
@@ -105,12 +107,13 @@ export default function HostReviews({ initialView = "host" }) {
   return (
     <main className={`page-body ${styles.page}`}>
       <header className={styles.pageHeading}>
-        <h2>{activeView === "host" ? "Host Reviews" : "Reviews"}</h2>
-        <p>{activeView === "host" ? "Your host reputation and guest feedback about your service, communication, and hospitality."
+        {activeView === "experience" && <small className={styles.eyebrow}>YOUR EXPERIENCES</small>}
+        <h2>{activeView === "experience" ? "Experience Reviews" : activeView === "host" ? "Host Reviews" : "Reviews"}</h2>
+        <p>{activeView === "experience" ? "Guest feedback and ratings for your experiences." : activeView === "host" ? "Your host reputation and guest feedback about your service, communication, and hospitality."
           : "Manage guest feedback, reply to reviews and track your property performance."}</p>
       </header>
       <nav className={styles.viewMenu} aria-label="Review views">
-        {REVIEW_VIEWS.slice(0, 2).map(({ key, label }) => (
+        {[REVIEW_VIEWS[0], REVIEW_VIEWS[2], REVIEW_VIEWS[1]].map(({ key, label }) => (
           <button
             key={key}
             type="button"
@@ -121,10 +124,11 @@ export default function HostReviews({ initialView = "host" }) {
           </button>
         ))}
       </nav>
-      {activeView !== "host" && <nav className={styles.propertyMenu} aria-label="Property review tools">
-        {REVIEW_VIEWS.slice(2).map(({ key, label }) => <button type="button" key={key} aria-pressed={activeView === key} onClick={() => setActiveView(key)}>{label}</button>)}
+      {["reviews", "performance", "trends"].includes(activeView) && <nav className={styles.propertyMenu} aria-label="Property review tools">
+        {REVIEW_VIEWS.slice(3).map(({ key, label }) => <button type="button" key={key} aria-pressed={activeView === key} onClick={() => setActiveView(key)}>{label}</button>)}
       </nav>}
       <div id="review-view" role="region" aria-label={REVIEW_VIEWS.find(({ key }) => key === activeView).label}>
+        {activeView === "experience" && userId && <ExperienceReviews key={userId} userId={userId} />}
         {activeView === "host" && userId && <HostReputation key={userId} userId={userId} />}
         {activeView === "performance" && userId && <ReviewPerformance userId={userId} />}
         {activeView === "trends" && userId && <DecliningPropertyRatings userId={userId} />}
