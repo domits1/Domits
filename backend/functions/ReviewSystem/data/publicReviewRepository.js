@@ -37,17 +37,30 @@ const toPublicReview = (review) => ({
 
 export class PublicReviewRepository {
   async getHostReviewPage(hostId, { limit, offset, now }) {
+    return this.getPublishedSubjectPage({ hostId }, { limit, offset, now });
+  }
+
+  async getExperienceReviewPage(bookingId, options) {
+    return this.getPublishedSubjectPage({ bookingId }, options);
+  }
+
+  async getPublishedSubjectPage({ hostId, bookingId }, { limit, offset, now }) {
+    const experience = bookingId !== undefined;
+    const reviewType = experience ? "GUEST_TO_EXPERIENCE" : "GUEST_TO_HOST";
+    const categoryKeys = experience ? ["experience_quality", "service", "communication", "value"]
+      : ["communication", "responsiveness", "hospitality"];
     const database = await Database.getInstance();
-    const eligible = () => applyCompletedStayConditions(eligibleReviewQuery(database, undefined, "GUEST_TO_HOST")
-      .andWhere("review.host_id = :hostId AND review.reviewee_user_id = :hostId", { hostId })
+    const eligible = () => applyCompletedStayConditions(eligibleReviewQuery(database, undefined, reviewType)
+      .andWhere(experience ? "review.booking_id = :bookingId" : "review.host_id = :hostId AND review.reviewee_user_id = :hostId",
+        experience ? { bookingId } : { hostId })
       .andWhere("review.verification_status = :verified", { verified: "VERIFIED_STAY" })
       .innerJoin(Booking, "stay", `stay.id = review.booking_id AND stay.guestid = review.reviewer_user_id
         AND stay.hostid = review.host_id AND stay.property_id = review.property_id
         AND stay.guestid <> stay.hostid`), now);
     const categories = query => query.innerJoin(Review_Rating, "rating", "rating.reviewId = review.id")
       .innerJoin(Review_Category, "category", `category.key = rating.category
-        AND category.reviewType = :hostType AND category.isActive = :active`, { hostType: "GUEST_TO_HOST", active: true })
-      .andWhere("rating.category IN (:...hostCategories)", { hostCategories: ["communication", "responsiveness", "hospitality"] })
+        AND category.reviewType = :categoryType AND category.isActive = :active`, { categoryType: reviewType, active: true })
+      .andWhere("rating.category IN (:...configuredCategories)", { configuredCategories: categoryKeys })
       .andWhere("rating.rating BETWEEN 1 AND 5")
       .andWhere("rating.rating * 2 = FLOOR(rating.rating * 2)");
     const summary = await eligible().select("AVG(review.overall_rating)", "score")
@@ -60,8 +73,9 @@ export class PublicReviewRepository {
     const ratings = ids.length ? await categories(eligible()).andWhere("review.id IN (:...ids)", { ids })
       .select("review.id", "review_id").addSelect("rating.category", "key").addSelect("rating.rating", "rating").getRawMany() : [];
     const number = value => value == null ? null : Number(value);
-    return { host_id: hostId, overall_score: number(summary?.score), review_count: Number(summary?.count ?? 0),
-      category_ratings: Object.fromEntries(["communication", "responsiveness", "hospitality"]
+    return { ...(experience ? { booking_id: bookingId } : { host_id: hostId }),
+      overall_score: number(summary?.score), review_count: Number(summary?.count ?? 0),
+      category_ratings: Object.fromEntries(categoryKeys
         .map(key => [key, number(averages.find(row => row.key === key)?.score)])),
       next_offset: rows.length > limit ? offset + limit : null,
       reviews: page.map(review => ({ id: review.id, overall_rating: Number(review.overall_rating),

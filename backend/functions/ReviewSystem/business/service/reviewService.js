@@ -49,6 +49,16 @@ const isDuplicateBookingReviewError = (error) => {
 };
 
 export class ReviewService {
+  async getExperienceReviews(query = {}) {
+    if (Object.keys(query).some(key => !["scope", "bookingId", "limit", "offset"].includes(key))) {
+      throw new BadRequestException("Unsupported experience review parameter.");
+    }
+    this.assertId(query.bookingId, "booking ID");
+    const pagination = this.parseReviewPagination(query);
+    if (pagination.offset > 100000) throw new BadRequestException("Invalid experience review offset.");
+    return this.repository.getExperienceReviewPage(query.bookingId.trim(), { ...pagination, now: this.now() });
+  }
+
   async getHostReviews(userId, query = {}) {
     const publicView = query.scope === "host-public";
     if (!publicView) this.assertCaller(userId);

@@ -2,7 +2,8 @@
 
 Pull request: not opened
 Issue: not supplied
-Reviewed base: `3d2d6df2d`; target: current branch diff and category seed additions
+Domain base: `3d2d6df2d`; retrieval follow-up base: `5dd9a98c7`.
+Targets: domain/submission changes and current published retrieval diff.
 Result: no blocking findings under the user-confirmed stay-experience meaning
 
 ## Scope and identity decision
@@ -138,9 +139,73 @@ performance; no disagreements. The reviewer inspected tests without executing th
 The full ReviewSystem execution result above includes these additional cases.
 Dedicated experience retrieval/history and frontend work remain outside submission scope.
 
+## Published experience retrieval follow-up
+
+### Architecture and API
+
+The experience is the individual booked stay, identified by Booking.id. Reuse
+`GET /reviews?scope=experience-public&bookingId=<booking-id>&limit=20&offset=0`.
+No new API Gateway resource is needed. Limit is 1-100; offset is 0-100000.
+Only these query fields are accepted; repeated parameters are rejected.
+The public result includes booking_id, overall_score, review_count, category_ratings,
+reviews and next_offset. Empty results have zero count, null averages and no next page.
+
+Decision: exact booking identity, rather than broad property/provider aggregation,
+keeps different stay experiences separate. Under existing uniqueness there is normally
+at most one guest experience review per booking. No activity identifier is invented.
+The same public data is available to providers and guests. Private feedback remains
+at the authenticated `/reviews/{id}/private-feedback` endpoint, restricted to its
+recorded provider/author. Internal Domits feedback is not included in the public feed.
+
+```text
+Existing GET /reviews (experience-public scope + bookingId)
+                         ▼
+Shared published-subject query + exact booking/type + verification + eligible stay
+                         ▼
+Overall average/count + active category averages + recent page + page ratings
+                         ▼
+Explicit public projection; private feedback uses separate existing authorization
+```
+
+### Code quality and reuse
+
+Extract the existing host aggregation body into getPublishedSubjectPage, keeping host
+and experience wrappers. Rename category query parameters to subject-neutral names.
+The host predicates/output remain unchanged. Property aggregation continues to use
+GUEST_TO_PROPERTY; host aggregation continues to use GUEST_TO_HOST.
+
+### Tests and failure modes
+
+| Failure/boundary | Handling and visible outcome | Coverage |
+|---|---|---|
+| Wrong experience identity or type | Exact booking/type predicates on every query | Generated SQL assertions |
+| Rejected/restricted/deleted/unpublished review | Both status and publication_status must be PUBLISHED | Generated SQL assertions |
+| Missing/mismatched/ineligible participation | Matching booking guest/host/property, paid/confirmed and completed stay required | Generated SQL assertions |
+| Invalid/repeated query or unbounded pagination | Clear 400 before database call | Controller tests |
+| Another provider requests private feedback | Existing authorization returns 403; anonymous returns 401 | Controller tests |
+| Private/internal fields present on stored entity | Explicit SQL selection and public output projection exclude them | SQL/output tests |
+| Empty subject | Empty page, null averages, zero count; skip page ratings query | Repository tests |
+| Database failure | Existing controller maps dependency errors to generic 500 | Existing controller coverage |
+
+Tests check AVG/COUNT construction, configuration-scoped category ratings, descending
+timestamp/ID ordering, pagination lookahead and unchanged host behavior. Database
+results are mocked; no live filtering or concurrency test is claimed.
+
+### Performance and engineering review
+
+Three bounded query operations for an empty result and four for a populated page;
+no per-review queries. Aggregates are unpaginated; page size is bounded. Existing
+booking/type uniqueness index supports subject selection. Separate queries can observe
+concurrent publication changes, matching the existing host consistency model.
+Independent engineering review found no blocking findings across all four passes;
+no disagreements. The independent reviewer inspected tests without running them.
+Validation: `npm test -- --runInBand test/ReviewSystem` passed all 43 suites and
+1,090 tests. Existing error-path/alert credential logs were emitted; command exited 0.
+`git diff --check` passed. No live database test or deployment was performed.
+
 ## Not in scope
 
 - Separately purchased activities: excluded by the confirmed stay-experience meaning.
-- Frontend UI, invitation scheduling and dedicated experience browsing/history: backend
-  type support follows the existing host submission scope; current history defaults stay intact.
+- Frontend UI, invitation scheduling and dedicated experience history: current history
+  defaults remain intact; public retrieval is included in the follow-up above.
 - Applying migrations, deployment, opening a PR or committing: not performed here.

@@ -92,8 +92,8 @@ describe("host review queries", () => {
     await retrieve();
     expect(queries[0].getQuery()).not.toContain("review_rating");
     for (const query of [queries[1], queries[3]]) {
-      expect(query.getParameters()).toMatchObject({ active: true, hostType: "GUEST_TO_HOST",
-        hostCategories: ["communication", "responsiveness", "hospitality"] });
+      expect(query.getParameters()).toMatchObject({ active: true, categoryType: "GUEST_TO_HOST",
+        configuredCategories: ["communication", "responsiveness", "hospitality"] });
       expect(query.getQuery()).toContain('"rating"."rating" BETWEEN 1 AND 5');
     }
     expect(queries[3].getParameters().ids).toEqual(["r3", "r2"]);

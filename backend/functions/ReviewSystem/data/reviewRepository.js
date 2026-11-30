@@ -48,6 +48,10 @@ const buildRatingRecords = (reviewId, categoryRatings, createdAt) =>
   }));
 
 export class ReviewRepository {
+  async getExperienceReviewPage(bookingId, options) {
+    return this.#publicReviews.getExperienceReviewPage(bookingId, options);
+  }
+
   async getHostReviewPage(hostId, options) {
     return this.#publicReviews.getHostReviewPage(hostId, options);
   }

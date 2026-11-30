@@ -113,6 +113,15 @@ export class Controller {
   }
 
   async getReviews(event) {
+    if (event.queryStringParameters?.scope === "experience-public") {
+      try {
+        if (event.multiValueQueryStringParameters &&
+          Object.values(event.multiValueQueryStringParameters).some(values => values.length !== 1)) {
+          throw new BadRequestException("Repeated query parameters are not supported.");
+        }
+        return this.jsonResponse(200, await this.service.getExperienceReviews(event.queryStringParameters));
+      } catch (error) { return this.handleError(error); }
+    }
     if (event.queryStringParameters?.scope === "host-public") {
       try { return this.jsonResponse(200, await this.service.getHostReviews(null, event.queryStringParameters)); }
       catch (error) { return this.handleError(error); }
