@@ -5,7 +5,7 @@ const GROUP_ATTRIBUTE = "custom:group";
 const MISSING_TOKEN_MESSAGE = "No authorization token provided.";
 const INVALID_TOKEN_MESSAGE = "Invalid or expired authorization token.";
 
-const REFUSED_TOKEN_ERRORS = new Set(["NotAuthorizedException", "UserNotFoundException"]);
+const REFUSED_TOKEN_ERRORS = new Set(["NotAuthorizedException", "UserNotFoundException", "InvalidParameterException"]);
 
 const readGroup = (attributes) =>
   (attributes ?? []).find((attribute) => attribute.Name === GROUP_ATTRIBUTE)?.Value ?? null;

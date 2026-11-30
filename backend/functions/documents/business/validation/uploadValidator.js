@@ -2,15 +2,14 @@ import { BadRequestException } from "../../util/exception/badRequestException.js
 
 export const ALLOWED_DOCUMENT_TYPES = Object.freeze({
   "application/pdf": "pdf",
+  "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "text/plain": "txt",
   "image/jpeg": "jpg",
   "image/png": "png",
-  "image/webp": "webp",
-  "image/heic": "heic",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
 });
 
-export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
+export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 const WHOLE_BYTES = /^\d{1,12}$/;
