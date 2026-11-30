@@ -4,8 +4,6 @@ const TIMEOUT_CODE = "CLIENT_TIMEOUT";
 
 export const isTimeoutError = (error) => error?.code === TIMEOUT_CODE;
 
-// Stops waiting for a request after `ms`. The request itself is not cancelled, so a caller that
-// gives up must also ignore its late answer.
 export function withTimeout(promise, ms) {
   let timer;
   const timeout = new Promise((_, reject) => {

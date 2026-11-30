@@ -51,8 +51,6 @@ const CHANNEL_STATES = {
 const UNKNOWN_CHANNEL_STATE = CHANNEL_STATES.UNKNOWN;
 const UNKNOWN_NOTE = "We couldn't check this connection. Click Refresh to try again.";
 
-// A listing with missing items shows what is missing, and one being set up shows that, each instead of
-// the cards. Missing items win: a listing that cannot be set up has nothing to resume yet.
 export function describeListingView(listing) {
   if (listing.distribution?.missing?.length) return LISTING_VIEW.NOT_READY;
   if (listing.distribution?.status === DISTRIBUTION_STATUS.PROVISIONING) return LISTING_VIEW.SETTING_UP;

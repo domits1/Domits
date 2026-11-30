@@ -175,3 +175,32 @@ Not done, on purpose:
 No critical gap.
 
 Tests: the distribution folder passes (399). In the whole web suite one file is red, `panoramaElitePagesPin.test.jsx` (4 snapshots), an accepted baseline that fails the same way on `acceptance` without these commits. `listingDetails2.test.js` did not fail in these runs.
+
+## Review update (Nov 30): comments moved
+
+The team rule is no comments in code, so the 36 comment lines this PR added were removed. The reasons that were worth keeping are here. Descriptive and test comments were dropped.
+
+`useConnectFlow`:
+
+- **Requests are numbered.** A late answer of a reset attempt must not act in a newer attempt.
+- **The step is also kept in a ref.** State alone lags a double click by one render, so handlers read the ref.
+- **Failure is stored with its listing id,** so it does not follow the host to another listing.
+- **Turned on but unreadable shows as setting up.** Turning on worked and only the read failed, which is not "we couldn't set up", so there is no error.
+- **A listing that is already READY goes straight to the session.** There is nothing to turn on.
+- **A retry has no platform and no checklist.** The host only wanted the listing set up, and the next attempt resumes (D2); the cards show next.
+- **A required choice with no options is an error.** It would otherwise be a dead modal.
+- **The timeout is longer than the session's,** because turning on provisions a listing at Channex.
+- **A reloaded section or a lost listing ends the step,** since no modals are left.
+
+`PlatformCardsSection`:
+
+- **Switches, picker and Refresh are locked while a flow is open.** A second flow cannot start under the first, and moving to a listing without cards would unmount the flow's modals.
+- **The modals sit outside the cards view,** so a Retry from the Setting up notice can show its dialogs.
+
+`withTimeout`: the request itself is not cancelled, so a caller that gives up must also ignore its late answer.
+
+`distributionStates`: missing items win over setting up, because a listing that cannot be set up has nothing to resume yet.
+
+`useHostDistribution`: the re-read returns the fresh listings (null when the read failed) so a caller can decide from them. A failed read keeps what the host sees and only reaches the console.
+
+`DistributionNotices` and `ConnectFlowLayer`: the connect flow reuses the notice wording while it turns a listing on, so the two never read differently. `showError` and `showEnabling` are off where another notice already says the same.

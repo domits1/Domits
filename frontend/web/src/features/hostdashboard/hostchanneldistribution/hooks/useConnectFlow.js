@@ -15,25 +15,18 @@ export const CONNECT_STEP = {
 };
 
 const SESSION_TIMEOUT_MS = 30000;
-// Longer than the session: turning on provisions a listing at Channex.
 const ENABLE_TIMEOUT_MS = 60000;
 
 const NO_ERROR = { message: "", propertyId: null };
 
 const IDLE_FLOW = { step: CONNECT_STEP.IDLE, platform: null, listing: null, url: null };
 
-// The connect flow behind a platform switch (design note #3954, D2, D4). Its state diagram is in
-// docs/internal/eng-reviews/2026-11-20-506-distribution-enable-flow.md.
 export function useConnectFlow({ refresh, rereadListings }) {
   const [flow, setFlow] = useState(IDLE_FLOW);
-  // The last failure and the listing it belongs to, so it does not follow the host to another one.
   const [error, setError] = useState(NO_ERROR);
-  // Turned on, but its state could not be read afterwards: shown as setting up.
   const [unconfirmedSetupPropertyId, setUnconfirmedSetupPropertyId] = useState(null);
-  // The step as handlers see it: state alone lags a double click by one render.
   const stepRef = useRef(CONNECT_STEP.IDLE);
   const mountedRef = useRef(true);
-  // Numbers the requests, so a late answer of a reset attempt cannot act in a newer one.
   const attemptRef = useRef(0);
 
   useEffect(() => {
@@ -71,7 +64,6 @@ export function useConnectFlow({ refresh, rereadListings }) {
       moveTo({ step: CONNECT_STEP.CONNECTING, platform, listing: null, url: null, propertyId });
       try {
         const { iframeUrl } = await withTimeout(createConnectSession({ propertyId }), SESSION_TIMEOUT_MS);
-        // A reset or a timeout ended this attempt.
         if (!isCurrent()) return;
         moveTo({ step: CONNECT_STEP.IFRAME, platform, listing: null, url: iframeUrl, propertyId });
       } catch (err) {
@@ -107,7 +99,6 @@ export function useConnectFlow({ refresh, rereadListings }) {
     async ({ platform, propertyId, timezone }) => {
       const attempt = ++attemptRef.current;
       moveTo({ step: CONNECT_STEP.ENABLING, platform, listing: null, url: null, propertyId });
-      // A reset, an unmount or a timeout ended this attempt.
       const isCurrent = () =>
         mountedRef.current && attemptRef.current === attempt && stepRef.current === CONNECT_STEP.ENABLING;
       let enabled;
@@ -117,9 +108,7 @@ export function useConnectFlow({ refresh, rereadListings }) {
           ENABLE_TIMEOUT_MS
         );
         if (!isCurrent()) return;
-        // The answer says nothing about the listing, so the listings are read again to see its state.
         const fresh = await rereadListings();
-        // Turning on worked, only the read failed: that is not "we couldn't set up", so no error.
         if (fresh === null && isCurrent()) {
           setUnconfirmedSetupPropertyId(propertyId);
           moveTo(IDLE_FLOW);
@@ -135,11 +124,9 @@ export function useConnectFlow({ refresh, rereadListings }) {
       if (!isCurrent()) return;
 
       if (enabled.distribution?.status !== DISTRIBUTION_STATUS.READY) {
-        // Still setting up: the listing says so and Retry turns it on again. No iframe yet.
         moveTo(IDLE_FLOW);
         return;
       }
-      // A retry has no platform: the host only wanted the listing set up, and the cards show next.
       if (!platform) {
         moveTo(IDLE_FLOW);
         return;
@@ -153,7 +140,6 @@ export function useConnectFlow({ refresh, rereadListings }) {
     async ({ platform, listing }) => {
       const { propertyId } = listing;
       if (listing.distribution?.timezone?.required) {
-        // A required choice with no options would be a dead modal, so it is an error instead.
         if (!listing.distribution.timezone.options?.length) {
           failEnable(new Error("The listing requires a timezone but offered no options."), propertyId);
           return;
@@ -171,7 +157,6 @@ export function useConnectFlow({ refresh, rereadListings }) {
     const { platform, listing } = flow;
     const { propertyId } = listing;
 
-    // A listing that is already READY has nothing to turn on: straight to the session.
     if (listing.distribution?.status === DISTRIBUTION_STATUS.READY) {
       await openSession({ platform, propertyId });
       return;
@@ -180,7 +165,6 @@ export function useConnectFlow({ refresh, rereadListings }) {
     await enableOrAskTimezone({ platform, listing });
   }, [enableOrAskTimezone, flow, openSession]);
 
-  // The Retry of a setup that did not finish (D2: the next attempt resumes): no checklist, no platform.
   const retry = useCallback(
     async ({ listing }) => {
       if (stepRef.current !== CONNECT_STEP.IDLE) return;
@@ -199,7 +183,6 @@ export function useConnectFlow({ refresh, rereadListings }) {
     [enableThenConnect, flow]
   );
 
-  // A reloaded section or a lost listing has no modals left, so the step ends with them.
   const reset = useCallback(() => {
     setUnconfirmedSetupPropertyId(null);
     if (stepRef.current === CONNECT_STEP.IDLE) return;

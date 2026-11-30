@@ -18,10 +18,8 @@ const NO_LISTINGS_MESSAGE = "You have no listings yet.";
 const LOAD_ERROR_MESSAGE = "We couldn't load your listings.";
 const REFRESHING_MESSAGE = "Refreshing…";
 const REFRESH_ERROR_MESSAGE = "We couldn't refresh your connections.";
-// A listing in any other state (setting up, or failed halfway) has its own card or notice instead.
 const STARTABLE_STATUSES = [DISTRIBUTION_STATUS.READY, DISTRIBUTION_STATUS.NOT_ENABLED];
 
-// The OTA cards of the picked listing (design note #3954, D7), or the notice that says why there are none.
 function PlatformCardsSection() {
   const { listings, loadState, reload, rereadListings, refresh, refreshingPropertyId, refreshFailedPropertyId } =
     useHostDistribution();
@@ -56,14 +54,11 @@ function PlatformCardsSection() {
 
   // Defaults to the first listing, and falls back to it if the picked one disappears.
   const selected = listings.find((listing) => listing.propertyId === pickedPropertyId) ?? listings[0];
-  // Turned on, state unreadable: shown as setting up until it is known.
   const setupUnconfirmed = connectFlow.unconfirmedSetupPropertyId === selected.propertyId;
   const baseView = describeListingView(selected);
   const listingView = setupUnconfirmed && baseView === LISTING_VIEW.CARDS ? LISTING_VIEW.SETTING_UP : baseView;
   const isRefreshing = refreshingPropertyId === selected.propertyId;
 
-  // While a flow is open the switches, the picker and Refresh are locked: a second flow cannot start under
-  // the first, and moving to a listing without cards would unmount the flow's modals.
   const canStartConnect = STARTABLE_STATUSES.includes(selected.distribution?.status) && !connectFlow.isActive;
   const handleToggle = ({ otaCode, turnOn }) => {
     if (!turnOn) return;
@@ -128,7 +123,6 @@ function PlatformCardsSection() {
         </>
       )}
 
-      {/* Outside the cards view, so a Retry from the Setting up notice can show its dialogs. */}
       <ConnectFlowLayer
         connectFlow={connectFlow}
         listingId={selected.propertyId}

@@ -20,10 +20,8 @@ NotReadyNotice.propTypes = {
   items: PropTypes.arrayOf(PropTypes.string).isRequired,
 };
 
-// Also what the connect flow says while it turns a listing on, so the two never read differently.
 export const SETTING_UP_MESSAGE = "Setting up your listing…";
 
-// Shown instead of the cards while a listing is being set up (D2); Retry turns it on again, which resumes it.
 export function SettingUpNotice({ onRetry, busy = false }) {
   return (
     <div className="host-chdist__empty">
