@@ -46,7 +46,6 @@ export class ReviewRepository {
       .andWhere("review.status <> :deletedStatus", { deletedStatus: "DELETED" })
       .andWhere("review.review_type = :reviewType", { reviewType: "GUEST_TO_PROPERTY" });
     if (id !== undefined) query.andWhere("review.id = :id", { id });
-    // A guest's own history includes rejected entries and properties no longer publicly active.
     const reviews = await query.orderBy("review.created_at", "DESC").addOrderBy("review.id", "DESC")
       .offset(offset).limit(id === undefined ? 11 : 1).getMany();
     if (!reviews.length) return [];
@@ -496,10 +495,6 @@ export class ReviewRepository {
       .execute();
   }
 
-  async deleteOwnReview(id, reviewerUserId, now) {
-    return this.softDelete(id, reviewerUserId, now);
-  }
-
   async createReviewFlag(flag) {
     try {
       return await runTransaction(async (manager) => {
@@ -613,6 +608,7 @@ export class ReviewRepository {
 
       const updates = {
         status: to,
+        verification_status: "VERIFIED_STAY",
         publication_status: to === "PUBLISHED" ? "PUBLISHED" : "UNPUBLISHED",
         updated_at: timestamp,
       };
@@ -653,6 +649,8 @@ export class ReviewRepository {
         "You cannot publish this review."
       );
     }
+
+    if (review.verification_status === "VERIFIED_STAY") return;
 
     const booking = await manager.getRepository(Booking).findOne({
       where: { id: review.booking_id },

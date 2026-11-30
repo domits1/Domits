@@ -1,0 +1,822 @@
+import React from "react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import PlatformCardsSection from "./PlatformCardsSection";
+import {
+  createConnectSession,
+  enableDistribution,
+  getHostListings,
+  refreshChannels,
+} from "../services/hostDistributionApi";
+
+jest.mock("../services/hostDistributionApi");
+
+const channel = (otaCode, label) => ({ otaCode, label });
+const listing = (propertyId, title, overrides = {}) => ({
+  propertyId,
+  title,
+  distribution: { status: "READY", missing: [] },
+  channels: [],
+  ...overrides,
+});
+
+const LIVE_LISTING = listing("p1", "Canal House", {
+  channels: [channel("BookingCom", "LIVE"), channel("Airbnb", "SYNCING")],
+});
+
+// A promise the test settles by hand, so "while the request is pending" can be asserted.
+const deferred = () => {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
+const cardFor = (name) => screen.getByText(name).closest(".chdist-card");
+
+describe("PlatformCardsSection", () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    getHostListings.mockResolvedValue({ listings: [LIVE_LISTING] });
+  });
+
+  test("shows a loading sentence, then the three OTA cards in a fixed order", async () => {
+    const pending = deferred();
+    getHostListings.mockReturnValue(pending.promise);
+
+    render(<PlatformCardsSection />);
+    expect(screen.getByText("Loading your listings…").tagName).toBe("OUTPUT");
+
+    pending.resolve({ listings: [LIVE_LISTING] });
+    await screen.findByText("Booking.com");
+
+    expect(screen.queryByText("Loading your listings…")).not.toBeInTheDocument();
+    const names = screen.getAllByRole("switch").map((control) => control.getAttribute("aria-label"));
+    expect(names).toEqual(["Booking.com distribution", "Airbnb distribution", "Vrbo distribution"]);
+  });
+
+  test("shows each card's own state", async () => {
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    expect(within(cardFor("Booking.com")).getByText("Live")).toBeInTheDocument();
+    expect(within(cardFor("Airbnb")).getByText("Syncing…")).toBeInTheDocument();
+    expect(within(cardFor("Vrbo")).getByText("Not connected")).toBeInTheDocument();
+  });
+
+  describe("connect flow", () => {
+    const URL_OK = "https://staging.channex.io/mock-connect?token=mock";
+    const switchOf = (name) => screen.getByRole("switch", { name: `${name} distribution` });
+
+    const openChecklist = async (user) => {
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+      await user.click(switchOf("Vrbo"));
+    };
+    const tickAll = async (user) => {
+      for (const box of screen.getAllByRole("checkbox")) await user.click(box);
+    };
+    const openIframe = async (user) => {
+      createConnectSession.mockResolvedValue({ iframeUrl: URL_OK });
+      refreshChannels.mockResolvedValue({ listing: LIVE_LISTING });
+      await openChecklist(user);
+      await tickAll(user);
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      await screen.findByTitle("Connect Vrbo through Channex");
+    };
+
+    test("on a ready listing only the switches that are off are usable, the ones that are on stay disabled", async () => {
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+
+      expect(switchOf("Booking.com")).toBeDisabled();
+      expect(switchOf("Airbnb")).toBeDisabled();
+      expect(switchOf("Vrbo")).toBeEnabled();
+    });
+
+    describe("a listing that is not turned on", () => {
+      const NOT_ENABLED = listing("p2", "City Loft", { distribution: { status: "NOT_ENABLED", missing: [] } });
+      const NEEDS_TIMEZONE = listing("p3", "Ubud Retreat", {
+        distribution: {
+          status: "NOT_ENABLED",
+          missing: [],
+          timezone: { required: true, options: ["Asia/Jakarta", "Asia/Makassar"] },
+        },
+      });
+      const ENABLED = listing("p2", "City Loft");
+
+      const openChecklistFor = async (user, notEnabledListing) => {
+        getHostListings.mockResolvedValue({ listings: [notEnabledListing] });
+        render(<PlatformCardsSection />);
+        await screen.findByText("Booking.com");
+        await user.click(switchOf("Vrbo"));
+      };
+
+      test("has usable switches, and a switch starts the checklist without any request", async () => {
+        const user = userEvent.setup();
+
+        await openChecklistFor(user, NOT_ENABLED);
+
+        expect(screen.getByRole("dialog", { name: "Connect Vrbo" })).toBeInTheDocument();
+        expect(enableDistribution).not.toHaveBeenCalled();
+        expect(createConnectSession).not.toHaveBeenCalled();
+      });
+
+      test("Continue turns it on with the listing id only, and only then asks for the session", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockResolvedValue({});
+        createConnectSession.mockResolvedValue({ iframeUrl: URL_OK });
+        await openChecklistFor(user, NOT_ENABLED);
+        getHostListings.mockResolvedValue({ listings: [ENABLED] });
+        await tickAll(user);
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        await screen.findByTitle("Connect Vrbo through Channex");
+        expect(enableDistribution).toHaveBeenCalledTimes(1);
+        expect(enableDistribution).toHaveBeenCalledWith({ propertyId: "p2" });
+        expect(createConnectSession).toHaveBeenCalledWith({ propertyId: "p2" });
+        expect(enableDistribution.mock.invocationCallOrder[0]).toBeLessThan(
+          createConnectSession.mock.invocationCallOrder[0]
+        );
+      });
+
+      test("says it is setting up while the request is pending, with all switches locked", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockReturnValue(deferred().promise);
+        await openChecklistFor(user, NOT_ENABLED);
+        await tickAll(user);
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(screen.getByText("Setting up your listing…").tagName).toBe("OUTPUT");
+        screen.getAllByRole("switch").forEach((control) => expect(control).toBeDisabled());
+      });
+
+      test("stops at the Setting up notice when the fresh listing is not READY, with no Channex screen", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockResolvedValue({});
+        await openChecklistFor(user, NOT_ENABLED);
+        getHostListings.mockResolvedValue({
+          listings: [listing("p2", "City Loft", { distribution: { status: "PROVISIONING", missing: [] } })],
+        });
+        await tickAll(user);
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+        expect(screen.getByText("Setting up your listing…")).toBeInTheDocument();
+        expect(createConnectSession).not.toHaveBeenCalled();
+        expect(screen.queryByTitle("Connect Vrbo through Channex")).not.toBeInTheDocument();
+        expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+      });
+
+      test("asks for the timezone after the checklist, without enabling, and enables with the picked zone", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockResolvedValue({});
+        createConnectSession.mockResolvedValue({ iframeUrl: URL_OK });
+        await openChecklistFor(user, NEEDS_TIMEZONE);
+        getHostListings.mockResolvedValue({ listings: [listing("p3", "Ubud Retreat")] });
+        await tickAll(user);
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(screen.getByRole("dialog", { name: "Choose a timezone" })).toBeInTheDocument();
+        expect(enableDistribution).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+
+        await user.selectOptions(screen.getByRole("combobox", { name: "Timezone" }), "Asia/Makassar");
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        await screen.findByTitle("Connect Vrbo through Channex");
+        expect(enableDistribution).toHaveBeenCalledWith({ propertyId: "p3", chosenTimezone: "Asia/Makassar" });
+      });
+
+      test("cancelling the timezone modal sends nothing and changes nothing", async () => {
+        const user = userEvent.setup();
+        await openChecklistFor(user, NEEDS_TIMEZONE);
+        await tickAll(user);
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(enableDistribution).not.toHaveBeenCalled();
+        expect(createConnectSession).not.toHaveBeenCalled();
+        expect(refreshChannels).not.toHaveBeenCalled();
+        expect(switchOf("Vrbo")).toBeEnabled();
+      });
+
+      test("turning on worked but reading the listing again failed: Setting up with Retry, no error, and Retry finishes it", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockResolvedValue({});
+        await openChecklistFor(user, NOT_ENABLED);
+        await tickAll(user);
+        getHostListings.mockRejectedValueOnce(new Error("network"));
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+        expect(screen.getByText("Setting up your listing…")).toBeInTheDocument();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(screen.queryByText("We couldn't set up this listing. Try again.")).not.toBeInTheDocument();
+        expect(createConnectSession).not.toHaveBeenCalled();
+
+        const pending = deferred();
+        enableDistribution.mockReturnValue(pending.promise);
+        getHostListings.mockResolvedValue({ listings: [ENABLED] });
+        await user.click(screen.getByRole("button", { name: "Retry" }));
+
+        expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
+        expect(screen.queryByText("Booking.com")).not.toBeInTheDocument();
+
+        pending.resolve({});
+        expect(await screen.findByText("Booking.com")).toBeInTheDocument();
+        expect(enableDistribution).toHaveBeenCalledTimes(2);
+        expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+      });
+
+      test("shows only the Setting up notice with Retry for a listing that is still setting up", async () => {
+        getHostListings.mockResolvedValue({
+          listings: [listing("p4", "Lighthouse Cabin", { distribution: { status: "PROVISIONING", missing: [] } })],
+        });
+
+        render(<PlatformCardsSection />);
+
+        expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+        expect(screen.getByText("Setting up your listing…").tagName).toBe("OUTPUT");
+        expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+      });
+    });
+
+    describe("when turning a listing on fails", () => {
+      const NOT_ENABLED = listing("p2", "City Loft", { distribution: { status: "NOT_ENABLED", missing: [] } });
+      const requestError = (status, errorCode) =>
+        Object.assign(new Error("failed"), { status, responseBody: { errorCode } });
+
+      const turnOnWithFresh = async (user, fresh = NOT_ENABLED) => {
+        getHostListings.mockResolvedValue({ listings: [NOT_ENABLED] });
+        render(<PlatformCardsSection />);
+        await screen.findByText("Booking.com");
+        await user.click(switchOf("Vrbo"));
+        await tickAll(user);
+        getHostListings.mockResolvedValue({ listings: [fresh] });
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+      };
+      const turnOn = (user) => turnOnWithFresh(user);
+
+      test("a 409 reads the listings again and the Setting up notice shows", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockRejectedValue(requestError(409, "DISTRIBUTION_ALREADY_IN_PROGRESS"));
+
+        await turnOnWithFresh(user, listing("p2", "City Loft", { distribution: { status: "PROVISIONING", missing: [] } }));
+
+        expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+        expect(getHostListings).toHaveBeenCalledTimes(2);
+        expect(refreshChannels).not.toHaveBeenCalled();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(createConnectSession).not.toHaveBeenCalled();
+      });
+
+      test("a 422 reads the listings again and shows what is missing instead of the cards", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockRejectedValue(requestError(422, "DISTRIBUTION_LISTING_NOT_READY"));
+
+        await turnOnWithFresh(
+          user,
+          listing("p2", "City Loft", { distribution: { status: "NOT_ENABLED", missing: ["MISSING_PRICE"] } })
+        );
+
+        expect(await screen.findByText("Add a price")).toBeInTheDocument();
+        expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+        expect(getHostListings).toHaveBeenCalledTimes(2);
+        expect(createConnectSession).not.toHaveBeenCalled();
+      });
+
+      test("a 400 timezone required says so, and the next try asks for the timezone", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockRejectedValue(requestError(422, "DISTRIBUTION_TIMEZONE_CHOICE_NEEDED"));
+
+        await turnOnWithFresh(
+          user,
+          listing("p2", "City Loft", {
+            distribution: {
+              status: "NOT_ENABLED",
+              missing: [],
+              timezone: { required: true, options: ["Asia/Jakarta"] },
+            },
+          })
+        );
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Choose a timezone to continue.");
+        await waitFor(() => expect(switchOf("Vrbo")).toBeEnabled());
+
+        await user.click(switchOf("Vrbo"));
+        await tickAll(user);
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(screen.getByRole("dialog", { name: "Choose a timezone" })).toBeInTheDocument();
+      });
+
+      test("a 503 try again says so on the cards and reads the listings again, so the host is never left without a message", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockRejectedValue(requestError(503, "DISTRIBUTION_TRY_AGAIN"));
+
+        await turnOn(user);
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Setting up didn't finish. Try again.");
+        await waitFor(() => expect(switchOf("Vrbo")).toBeEnabled());
+        expect(getHostListings).toHaveBeenCalledTimes(2);
+      });
+
+      test("a network error alerts and leaves the cards as they were, with no re-read", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockRejectedValue(new Error("Failed to fetch"));
+
+        await turnOn(user);
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't set up this listing. Try again.");
+        expect(getHostListings).toHaveBeenCalledTimes(1);
+        expect(createConnectSession).not.toHaveBeenCalled();
+        await waitFor(() => expect(switchOf("Vrbo")).toBeEnabled());
+      });
+    });
+
+    test("a listing that is already READY never calls enable, from the first click to the Channex screen", async () => {
+      const user = userEvent.setup();
+      createConnectSession.mockResolvedValue({ iframeUrl: URL_OK });
+      await openChecklist(user);
+      await tickAll(user);
+
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+
+      await screen.findByTitle("Connect Vrbo through Channex");
+      expect(enableDistribution).not.toHaveBeenCalled();
+    });
+
+    test("turning a switch on opens the checklist for that platform without any request", async () => {
+      const user = userEvent.setup();
+
+      await openChecklist(user);
+
+      expect(screen.getByRole("dialog", { name: "Connect Vrbo" })).toBeInTheDocument();
+      expect(createConnectSession).not.toHaveBeenCalled();
+      expect(refreshChannels).not.toHaveBeenCalled();
+    });
+
+    test("cancelling the checklist closes it with no request and no refresh", async () => {
+      const user = userEvent.setup();
+      await openChecklist(user);
+
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(createConnectSession).not.toHaveBeenCalled();
+      expect(refreshChannels).not.toHaveBeenCalled();
+    });
+
+    test("a connect error belongs to the listing it failed for, not to the one picked next", async () => {
+      const user = userEvent.setup();
+      getHostListings.mockResolvedValue({ listings: [LIVE_LISTING, listing("p2", "Beach Apartment")] });
+      createConnectSession.mockRejectedValue(new Error("boom"));
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+      await user.click(switchOf("Vrbo"));
+      await tickAll(user);
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't start the connection. Try again.");
+
+      await user.selectOptions(screen.getByRole("combobox", { name: "Property" }), "p2");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+      await user.selectOptions(screen.getByRole("combobox", { name: "Property" }), "p1");
+      expect(screen.getByRole("alert")).toHaveTextContent("We couldn't start the connection. Try again.");
+    });
+
+    test("Refresh is locked while a flow is open or a request of it runs, and usable again when it ends", async () => {
+      const user = userEvent.setup();
+      const pending = deferred();
+      createConnectSession.mockReturnValue(pending.promise);
+      await openChecklist(user);
+      const refreshButton = () => screen.getByRole("button", { name: "Refresh", hidden: true });
+
+      expect(refreshButton()).toBeDisabled();
+      await tickAll(user);
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      expect(await screen.findByText("Connecting…")).toBeInTheDocument();
+      expect(refreshButton()).toBeDisabled();
+
+      pending.reject(new Error("boom"));
+      await screen.findByRole("alert");
+      expect(refreshButton()).toBeEnabled();
+    });
+
+    test("Continue asks for a session with the listing id only and opens the Channex screen", async () => {
+      const user = userEvent.setup();
+      createConnectSession.mockResolvedValue({ iframeUrl: URL_OK });
+      await openChecklist(user);
+      await tickAll(user);
+
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+
+      const frame = await screen.findByTitle("Connect Vrbo through Channex");
+      expect(frame).toHaveAttribute("src", URL_OK);
+      expect(createConnectSession).toHaveBeenCalledTimes(1);
+      expect(createConnectSession).toHaveBeenCalledWith({ propertyId: "p1" });
+    });
+
+    test("a failed session shows an alert and never opens the Channex screen", async () => {
+      const user = userEvent.setup();
+      createConnectSession.mockRejectedValue(new Error("boom"));
+      await openChecklist(user);
+      await tickAll(user);
+
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't start the connection. Try again.");
+      expect(screen.queryByTitle("Connect Vrbo through Channex")).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(refreshChannels).not.toHaveBeenCalled();
+      expect(getHostListings).toHaveBeenCalledTimes(1);
+    });
+
+    test("a listing that is not turned on says so and the listings are read again without a loading flash", async () => {
+      const user = userEvent.setup();
+      const notTurnedOn = Object.assign(new Error("conflict"), {
+        status: 409,
+        responseBody: { errorCode: "DISTRIBUTION_NOT_TURNED_ON" },
+      });
+      createConnectSession.mockRejectedValue(notTurnedOn);
+      await openChecklist(user);
+      const secondRead = deferred();
+      getHostListings.mockReturnValue(secondRead.promise);
+      await tickAll(user);
+
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("This listing isn't turned on yet.");
+      await waitFor(() => expect(getHostListings).toHaveBeenCalledTimes(2));
+      expect(screen.queryByText("Loading your listings…")).not.toBeInTheDocument();
+      expect(within(cardFor("Booking.com")).getByText("Live")).toBeInTheDocument();
+
+      const notEnabled = { ...LIVE_LISTING, distribution: { status: "NOT_ENABLED", missing: [] }, channels: [] };
+      secondRead.resolve({ listings: [notEnabled] });
+      await waitFor(() => expect(within(cardFor("Booking.com")).getByText("Not connected")).toBeInTheDocument());
+    });
+
+    test.each([
+      ["the X button", (user) => user.click(screen.getByRole("button", { name: "Close" }))],
+      ["Escape", (user) => user.keyboard("{Escape}")],
+      ["the backdrop", (user) => user.click(screen.getByRole("button", { name: "Close backdrop" }))],
+      ["the Done button", (user) => user.click(screen.getByRole("button", { name: "Done" }))],
+    ])("closing the Channex screen with %s refreshes the listing exactly once", async (_name, dismiss) => {
+      const user = userEvent.setup();
+      await openIframe(user);
+
+      await dismiss(user);
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(screenSwitchesSettled()).toBe(true));
+      expect(refreshChannels).toHaveBeenCalledTimes(1);
+      expect(refreshChannels).toHaveBeenCalledWith({ propertyId: "p1" });
+    });
+
+    // Refresh puts the "Refreshing…" sentence up while it runs; once it is gone the close has finished.
+    const screenSwitchesSettled = () => screen.queryByText("Refreshing…") === null;
+
+    test("locks all three switches while the checklist is open", async () => {
+      const user = userEvent.setup();
+      await openChecklist(user);
+
+      screen.getAllByRole("switch").forEach((control) => expect(control).toBeDisabled());
+    });
+
+    test("locks all three switches while connecting", async () => {
+      const user = userEvent.setup();
+      createConnectSession.mockReturnValue(deferred().promise);
+      await openChecklist(user);
+      await tickAll(user);
+
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+
+      expect(screen.getByText("Connecting…").tagName).toBe("OUTPUT");
+      screen.getAllByRole("switch").forEach((control) => expect(control).toBeDisabled());
+    });
+
+    test("locks the property picker while connecting, so the flow cannot end up under another listing", async () => {
+      const user = userEvent.setup();
+      getHostListings.mockResolvedValue({
+        listings: [
+          LIVE_LISTING,
+          listing("p2", "Beach Apartment", { distribution: { status: "NOT_ENABLED", missing: ["MISSING_PRICE"] } }),
+        ],
+      });
+      createConnectSession.mockReturnValue(deferred().promise);
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+      await user.click(switchOf("Vrbo"));
+      await tickAll(user);
+
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+
+      expect(screen.getByRole("combobox", { name: "Property" })).toBeDisabled();
+    });
+
+    test("locks all three switches while the Channex screen is open, and unlocks them after it closes", async () => {
+      const user = userEvent.setup();
+      await openIframe(user);
+      screen.getAllByRole("switch").forEach((control) => expect(control).toBeDisabled());
+
+      await user.click(screen.getByRole("button", { name: "Done" }));
+
+      await waitFor(() => expect(switchOf("Vrbo")).toBeEnabled());
+    });
+  });
+
+  test("shows an error with Retry when the listings cannot be loaded, and Retry fetches again", async () => {
+    const user = userEvent.setup();
+    getHostListings.mockRejectedValueOnce(new Error("boom"));
+
+    render(<PlatformCardsSection />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't load your listings.");
+    expect(console.error).toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByText("Booking.com")).toBeInTheDocument();
+    expect(getHostListings).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  test("says so when the host has no listings", async () => {
+    getHostListings.mockResolvedValue({ listings: [] });
+
+    render(<PlatformCardsSection />);
+
+    expect(await screen.findByText("You have no listings yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  });
+
+  test("shows only the notice, without cards or Refresh, for a listing that is not ready", async () => {
+    getHostListings.mockResolvedValue({
+      listings: [
+        listing("p2", "Beach Apartment", {
+          distribution: { status: "NOT_ENABLED", missing: ["MISSING_ADDRESS", "MISSING_PRICE"] },
+        }),
+      ],
+    });
+
+    render(<PlatformCardsSection />);
+
+    expect(await screen.findByText("Add the address")).toBeInTheDocument();
+    expect(screen.getByText("Add a price")).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+  });
+
+  test("offers a picker only for several listings, and shows the picked listing's cards", async () => {
+    const user = userEvent.setup();
+    getHostListings.mockResolvedValue({
+      listings: [LIVE_LISTING, listing("p2", "Beach Apartment", { channels: [channel("Vrbo", "NEEDS_ATTENTION")] })],
+    });
+
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+    expect(within(cardFor("Vrbo")).getByText("Not connected")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Property" }), "p2");
+
+    expect(within(cardFor("Vrbo")).getByText("Needs attention")).toBeInTheDocument();
+    expect(within(cardFor("Booking.com")).getByText("Not connected")).toBeInTheDocument();
+  });
+
+  test("a channel Channex did not answer for shows a grey status, a locked switch and how to retry", async () => {
+    getHostListings.mockResolvedValue({
+      listings: [listing("p1", "Canal House", { channels: [channel("BookingCom", "UNKNOWN")] })],
+    });
+
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    const card = within(cardFor("Booking.com"));
+    expect(card.getByText("Status unknown")).toHaveClass("chdist-badge--neutral");
+    expect(card.queryByText("Live")).not.toBeInTheDocument();
+    expect(card.getByRole("switch")).toBeChecked();
+    expect(card.getByRole("switch")).toBeDisabled();
+    expect(card.getByText("We couldn't check this connection. Click Refresh to try again.")).toBeInTheDocument();
+  });
+
+  test("has no picker for a single listing", async () => {
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  test("Refresh asks for the picked listing's channels and updates its cards", async () => {
+    const user = userEvent.setup();
+    refreshChannels.mockResolvedValue({
+      listing: { ...LIVE_LISTING, channels: [channel("BookingCom", "LIVE"), channel("Airbnb", "LIVE")] },
+    });
+
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    await waitFor(() => expect(within(cardFor("Airbnb")).getByText("Live")).toBeInTheDocument());
+    expect(refreshChannels).toHaveBeenCalledWith({ propertyId: "p1" });
+  });
+
+  test("a refresh replaces the whole listing: its distribution status comes from the answer, not from the first read", async () => {
+    const user = userEvent.setup();
+    refreshChannels.mockResolvedValue({
+      listing: listing("p1", "Canal House", { distribution: { status: "PROVISIONING", missing: [] } }),
+    });
+
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(await screen.findByText("Setting up your listing…")).toBeInTheDocument();
+    expect(screen.queryByText("Booking.com")).not.toBeInTheDocument();
+  });
+
+  test("a refresh answer for another listing counts as failed and leaves every card as it was", async () => {
+    const user = userEvent.setup();
+    getHostListings.mockResolvedValue({ listings: [LIVE_LISTING, listing("p2", "Beach Apartment")] });
+    refreshChannels.mockResolvedValue({
+      listing: listing("p2", "Beach Apartment", { channels: [channel("Vrbo", "LIVE")] }),
+    });
+
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't refresh your connections.");
+    expect(within(cardFor("Booking.com")).getByText("Live")).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Property" }), "p2");
+    expect(within(cardFor("Vrbo")).getByText("Not connected")).toBeInTheDocument();
+  });
+
+  describe("Retry on a listing that is still setting up", () => {
+    const SETTING_UP = listing("p3", "Windmill Cottage", { distribution: { status: "PROVISIONING", missing: [] } });
+    const requestError = (status, errorCode) =>
+      Object.assign(new Error("failed"), { status, responseBody: { errorCode } });
+
+    const renderSettingUp = async (settingUp = SETTING_UP) => {
+      getHostListings.mockResolvedValue({ listings: [settingUp] });
+      render(<PlatformCardsSection />);
+      await screen.findByRole("button", { name: "Retry" });
+    };
+
+    test("turns it on again with the listing id, with no checklist and no Channex screen, and then the cards show", async () => {
+      const user = userEvent.setup();
+      enableDistribution.mockResolvedValue({ status: "PROVISIONED" });
+      await renderSettingUp();
+      getHostListings.mockResolvedValue({ listings: [listing("p3", "Windmill Cottage")] });
+
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+
+      expect(await screen.findByText("Booking.com")).toBeInTheDocument();
+      expect(enableDistribution).toHaveBeenCalledTimes(1);
+      expect(enableDistribution).toHaveBeenCalledWith({ propertyId: "p3" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(createConnectSession).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    });
+
+    test("is disabled while the request runs, and the sentence shows once", async () => {
+      const user = userEvent.setup();
+      enableDistribution.mockReturnValue(deferred().promise);
+      await renderSettingUp();
+
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+
+      expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
+      expect(screen.getAllByText("Setting up your listing…")).toHaveLength(1);
+    });
+
+    test("asks for the timezone first where the listing requires one, and turns on with the picked zone", async () => {
+      const user = userEvent.setup();
+      enableDistribution.mockResolvedValue({ status: "PROVISIONED" });
+      await renderSettingUp(
+        listing("p3", "Windmill Cottage", {
+          distribution: {
+            status: "PROVISIONING",
+            missing: [],
+            timezone: { required: true, options: ["Asia/Jakarta", "Asia/Makassar"] },
+          },
+        })
+      );
+
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+
+      expect(screen.getByRole("dialog", { name: "Choose a timezone" })).toBeInTheDocument();
+      expect(enableDistribution).not.toHaveBeenCalled();
+
+      getHostListings.mockResolvedValue({ listings: [listing("p3", "Windmill Cottage")] });
+      await user.selectOptions(screen.getByRole("combobox", { name: "Timezone" }), "Asia/Jakarta");
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+
+      expect(await screen.findByText("Booking.com")).toBeInTheDocument();
+      expect(enableDistribution).toHaveBeenCalledWith({ propertyId: "p3", chosenTimezone: "Asia/Jakarta" });
+    });
+
+    test("a try again keeps the notice with a single alert, and Retry works again", async () => {
+      const user = userEvent.setup();
+      enableDistribution.mockRejectedValueOnce(requestError(503, "DISTRIBUTION_TRY_AGAIN"));
+      enableDistribution.mockResolvedValue({ status: "PROVISIONED" });
+      await renderSettingUp();
+
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Setting up didn't finish. Try again.");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+      getHostListings.mockResolvedValue({ listings: [listing("p3", "Windmill Cottage")] });
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+
+      expect(await screen.findByText("Booking.com")).toBeInTheDocument();
+    });
+
+    test("a network error keeps the notice, with no re-read, and Retry is enabled again", async () => {
+      const user = userEvent.setup();
+      enableDistribution.mockRejectedValue(new Error("Failed to fetch"));
+      await renderSettingUp();
+
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't set up this listing. Try again.");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+      expect(getHostListings).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test("while refreshing, Refresh is disabled and a sentence says so", async () => {
+    const user = userEvent.setup();
+    const pending = deferred();
+    refreshChannels.mockReturnValue(pending.promise);
+
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+    expect(screen.getByText("Refreshing…").tagName).toBe("OUTPUT");
+
+    pending.resolve({ listing: LIVE_LISTING });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
+    expect(screen.queryByText("Refreshing…")).not.toBeInTheDocument();
+  });
+
+  test("a refresh answer without a listing counts as a failed refresh and keeps the cards", async () => {
+    const user = userEvent.setup();
+    refreshChannels.mockResolvedValue({});
+
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't refresh your connections.");
+    expect(within(cardFor("Booking.com")).getByText("Live")).toBeInTheDocument();
+  });
+
+  test("the refresh error belongs to the listing it failed for, not to the next one picked", async () => {
+    const user = userEvent.setup();
+    getHostListings.mockResolvedValue({ listings: [LIVE_LISTING, listing("p2", "Beach Apartment")] });
+    refreshChannels.mockRejectedValue(new Error("boom"));
+
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Property" }), "p2");
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  test("a failed refresh keeps the cards, says so, and the next successful refresh clears the message", async () => {
+    const user = userEvent.setup();
+    refreshChannels.mockRejectedValueOnce(new Error("boom"));
+    refreshChannels.mockResolvedValue({ listing: LIVE_LISTING });
+
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't refresh your connections.");
+    expect(within(cardFor("Booking.com")).getByText("Live")).toBeInTheDocument();
+    expect(console.error).toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+});

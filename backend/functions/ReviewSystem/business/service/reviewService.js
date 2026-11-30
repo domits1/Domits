@@ -13,7 +13,6 @@ import { completedStayError } from "../../util/verifiedStay.js";
 
 const REVIEW_MIN_LENGTH = 1;
 const REVIEW_MAX_LENGTH = 500;
-
 const GUEST_REVIEW_TYPE = "GUEST_TO_PROPERTY";
 const REVIEW_APPROVER_ROLES = [
   "Guest Experience Manager",
@@ -104,7 +103,6 @@ export class ReviewService {
     }
     const result = await this.repository.getPublicReviewPage(propertyId.trim(), Number(offset), {
       minRating, maxRating, start, endExclusive: end === undefined ? undefined : end + 86400000, sort, cursor,
-      verificationNow: this.now(),
     });
     if (!result) throw new NotFoundException("Property not found.");
     return result;
@@ -423,7 +421,9 @@ export class ReviewService {
       this.validateReviewPayload({ ...current, overall_rating: Number(current.overall_rating) });
     };
     validate(review);
-    this.assertPublicationBooking(await this.repository.findBookingById(review.booking_id), review, this.now());
+    if (review.verification_status !== "VERIFIED_STAY") {
+      this.assertPublicationBooking(await this.repository.findBookingById(review.booking_id), review, this.now());
+    }
     const result = await this.repository.publishDraft({ reviewId: review.id,
       expectedUpdatedAt: version, updatedAt: this.now(), from, to, validate, authorize });
     if (!result) throw new ConflictException("Review changed. Reload before continuing.");
@@ -480,7 +480,9 @@ export class ReviewService {
   }
 
   async createReview(callerUserId, reviewData) {
-    this.assertCaller(callerUserId);
+    if (typeof callerUserId !== "string" || !callerUserId.trim()) {
+      throw new UnauthorizedException("An authenticated caller is required.");
+    }
     const publicReview = this.validateReviewPayload(reviewData);
 
     const bookingId = reviewData.booking_id.trim();
@@ -515,22 +517,25 @@ export class ReviewService {
     }
 
     try {
-      return await this.repository.create({
-        id: randomUUID(),
-        ...duplicateKey,
-        property_id: booking.property_id,
-        host_id: booking.hostid,
-        reviewee_user_id: booking.hostid,
-        overall_rating: reviewData.overall_rating,
-        title: reviewData.title.trim(),
-        public_review: publicReview,
-        private_feedback: this.normalizeOptionalText(reviewData.private_feedback),
-        verification_status: "UNVERIFIED",
-        publication_status: "UNPUBLISHED",
-        status: "DRAFT",
-        created_at: now,
-        updated_at: now,
-      }, categoryRatings);
+      return await this.repository.create(
+        {
+          id: randomUUID(),
+          ...duplicateKey,
+          property_id: booking.property_id,
+          host_id: booking.hostid,
+          reviewee_user_id: booking.hostid,
+          overall_rating: reviewData.overall_rating,
+          title: reviewData.title.trim(),
+          public_review: publicReview,
+          private_feedback: this.normalizeOptionalText(reviewData.private_feedback),
+          verification_status: "VERIFIED_STAY",
+          publication_status: "UNPUBLISHED",
+          status: "DRAFT",
+          created_at: now,
+          updated_at: now,
+        },
+        categoryRatings
+      );
     } catch (error) {
       if (isDuplicateBookingReviewError(error)) {
         throw new ConflictException(
@@ -602,7 +607,6 @@ export class ReviewService {
     return text || null;
   }
 
-  // Map a guest's own review to history fields, including response and editability.
   guestHistoryItem(review, timestamp) {
     const deadline = this.editDeadline(review);
     return { id: review.id, property_id: review.property_id, property_name: review.property_name,
