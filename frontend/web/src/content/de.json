@@ -1637,7 +1637,9 @@
         "publicPhone": "Öffentliche Telefonnummer",
         "publicPhonePlaceholder": "+49 30 12345678",
         "country": "Land",
-        "countryPlaceholder": "Land eingeben"
+        "countryPlaceholder": "Land auswählen",
+        "countryNote": "Wähle dein Wohnsitzland, wenn du als Privatperson Gastgeber bist, oder das Land, in dem dein Unternehmen rechtlich ansässig ist. Für Stripe-Auszahlungen erforderlich.",
+        "countryInvalid": "Der gespeicherte Wert ist kein erkanntes Land. Bitte wähle ein Land aus der Liste aus."
       },
       "errors": {
         "website": "Gib eine gültige Website-URL ein.",
