@@ -320,7 +320,15 @@ class StripeRepository {
       updateObject.commission_year = commission.year;
     }
 
-    await client.createQueryBuilder().update(Booking).set(updateObject).where("id = :id", { id: bookingId }).execute();
+    const result = await client
+      .createQueryBuilder()
+      .update(Booking)
+      .set(updateObject)
+      .where("id = :id", { id: bookingId })
+      .andWhere("(paymentid IS NULL OR paymentid = :failedPaymentId)", { failedPaymentId: "FAILED: " })
+      .execute();
+
+    return Number(result?.affected || 0) > 0;
   }
 }
 
