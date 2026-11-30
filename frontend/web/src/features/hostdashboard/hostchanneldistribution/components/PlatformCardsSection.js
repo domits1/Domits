@@ -11,6 +11,7 @@ import { CONNECT_STEP, useConnectFlow } from "../hooks/useConnectFlow";
 import PlatformCard from "./PlatformCard";
 import ConnectChecklistModal from "./ConnectChecklistModal";
 import ChannexIframeModal from "./ChannexIframeModal";
+import { describeListingTitle } from "../utils/listingTitle";
 import { NotReadyNotice } from "./DistributionNotices";
 
 const LOADING_MESSAGE = "Loading your listings…";
@@ -85,7 +86,7 @@ function PlatformCardsSection() {
             onChange={(event) => setPickedPropertyId(event.target.value)}>
             {listings.map((listing) => (
               <option key={listing.propertyId} value={listing.propertyId}>
-                {listing.title || listing.propertyId}
+                {describeListingTitle(listing)}
               </option>
             ))}
           </select>
