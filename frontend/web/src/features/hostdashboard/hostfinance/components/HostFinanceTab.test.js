@@ -25,6 +25,7 @@ const buildFinanceState = (overrides = {}) => ({
   toast: null,
   stripeAccountError: null,
   stripeAccountErrorCode: null,
+  stripeAccountWarning: null,
   payouts: [],
   charges: [],
   faqs: [],
@@ -117,6 +118,24 @@ describe("HostFinanceTab Stripe recovery messages", () => {
     } else {
       expect(settingsLink).not.toBeInTheDocument();
     }
+  });
+
+  it("keeps existing finance details visible when an unsupported-country account has a warning", async () => {
+    const warning = "Your existing Stripe account is outside the current self-serve payout regions. You can still view its existing account details, balance and payouts; new account creation is unavailable for this country.";
+    RefreshFunctions.mockReturnValue(buildFinanceState({
+      stripeAccountWarning: warning,
+      accountId: "acct_existing",
+      onboardingComplete: true,
+      chargesEnabled: true,
+      payoutsEnabled: true,
+    }));
+
+    renderFinance();
+
+    expect(await screen.findByRole("status")).toHaveTextContent(warning);
+    expect(screen.getByText("Balance Details")).toBeInTheDocument();
+    expect(screen.getByText("Upcoming Payouts")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("keeps the Stripe action toast visible when finance sections are hidden", () => {

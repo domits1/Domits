@@ -10,6 +10,9 @@ import { toCountryCode } from "database/util/countryCode";
 const getAuth = (event) => event.headers.Authorization;
 const unixNow = () => Math.floor(Date.now() / 1000);
 
+// Stripe's current self-serve cross-border regions: US, UK, EEA, Canada and Switzerland.
+ // The platform and connected account must both be in these regions.
+ // https://docs.stripe.com/connect/connect-cross-border-payouts
 const SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES = new Set([
   "AT", "BE", "BG", "CA", "CH", "CY", "CZ", "DE", "DK", "EE", "ES", "FI",
   "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT", "LI", "LT", "LU", "LV",
@@ -296,12 +299,10 @@ export default class StripeAccountService {
     const connectedCountryCode = typeof account?.country === "string"
       ? account.country.toUpperCase()
       : null;
-    if (connectedCountryCode && !SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(connectedCountryCode)) {
-      throw createCountryError(
-        "STRIPE_COUNTRY_NOT_SUPPORTED",
-        "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
-      );
-    }
+    const countryWarning = connectedCountryCode
+      && !SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(connectedCountryCode)
+      ? "Your existing Stripe account is outside the current self-serve payout regions. You can still view its existing account details, balance and payouts; new account creation is unavailable for this country."
+      : null;
 
     onboardingComplete = account.details_submitted;
     chargesEnabled = account.charges_enabled;
@@ -328,6 +329,7 @@ export default class StripeAccountService {
       onboardingComplete,
       chargesEnabled,
       payoutsEnabled,
+      countryWarning,
     };
   }
 }

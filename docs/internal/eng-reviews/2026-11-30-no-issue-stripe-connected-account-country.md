@@ -68,11 +68,11 @@ This production-data count has not been run as part of the PR. Hosts counted by 
 
 ### Self-serve cross-border country guard
 
-- The payment handler now allows only connected-account countries in the regions Stripe documents for self-serve cross-border payouts: US, UK, EEA, Canada and Switzerland. The EEA country codes are represented explicitly in the allowlist; `GB` is used for the UK.
-- The guard applies both when creating a new or replacement Express account and when reusing an existing account whose retrieved Stripe country is outside the supported regions.
-- An unsupported country returns HTTP 400 with `STRIPE_COUNTRY_NOT_SUPPORTED` and the message: "Stripe payouts are not currently available in your country. Please contact Domits support for assistance." No Express account is created, no replacement mapping is written, and no onboarding/login link is issued.
-- For a legacy account replacement, the old Stripe account must first be retrieved to identify the precise `account_invalid` condition. If the company's country is missing, invalid or unsupported, the flow stops before `accounts.create` and before any mapping/audit write. Existing valid accounts still skip the company-country lookup.
-- Added service tests for missing country, `Narnia`, lowercase `th` normalization, unsupported Thailand on both new-account and existing-account paths, and no-create/no-write behavior. Controller tests verify the country responses are exposed as HTTP 400 with their structured codes.
+- The allowlist matches Stripe's current [self-serve cross-border payout regions](https://docs.stripe.com/connect/connect-cross-border-payouts): US, UK, EEA, Canada and Switzerland. The EEA country codes are represented explicitly; `GB` is used for the UK. Stripe requires both the platform and connected account to be in these regions.
+- The country guard applies only before creating a new or replacement Express account. Missing, invalid or unsupported company country stops before `accounts.create` and before any new mapping/audit write.
+- Existing mapped accounts are retrieved regardless of country. When Stripe reports a country outside the allowlist, the status response includes a non-blocking `countryWarning`; Finance keeps the connected account's details, balance and payouts visible instead of returning an error.
+- For a legacy account replacement, the old Stripe account must first be retrieved to identify the precise `account_invalid` condition. If the company's country is missing, invalid or unsupported, recovery stops before `accounts.create` and before any mapping/audit write. Existing accounts that can still be retrieved skip the company-country lookup.
+- Tests cover missing country, `Narnia`, lowercase `th` normalization, blocking unsupported Thailand for new/replacement account creation, and returning an existing Thailand account with a warning and its account details. Finance tests verify the balance and payout sections remain visible.
 
 ### Dependency packaging
 

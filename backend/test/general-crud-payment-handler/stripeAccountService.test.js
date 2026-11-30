@@ -94,26 +94,34 @@ describe("StripeAccountService.createStripeAccount", () => {
     process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED = "true";
   };
 
-  it("blocks an existing connected account whose country is outside the self-serve payout regions", async () => {
+  it("returns existing account details with a warning when its country is outside the self-serve payout regions", async () => {
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       account: {
         country: "TH",
-        details_submitted: false,
-        charges_enabled: false,
-        payouts_enabled: false,
-        external_accounts: { data: [] },
+        details_submitted: true,
+        charges_enabled: true,
+        payouts_enabled: true,
+        external_accounts: { data: [{ id: "ba_existing" }] },
       },
     });
 
-    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
+    const result = await service.createStripeAccount(EVENT);
 
-    expect(error).toMatchObject({
-      statusCode: 400,
-      code: "STRIPE_COUNTRY_NOT_SUPPORTED",
+    expect(result).toMatchObject({
+      statusCode: 200,
+      details: {
+        accountId: ACCOUNT_ID,
+        loginLinkUrl: "https://stripe.example/login",
+        onboardingComplete: true,
+        chargesEnabled: true,
+        payoutsEnabled: true,
+        bankDetailsProvided: true,
+        countryWarning: "Your existing Stripe account is outside the current self-serve payout regions. You can still view its existing account details, balance and payouts; new account creation is unavailable for this country.",
+      },
     });
     expect(stripe.accounts.retrieve).toHaveBeenCalledWith(ACCOUNT_ID);
-    expect(stripe.accountLinks.create).not.toHaveBeenCalled();
+    expect(stripe.accounts.createLoginLink).toHaveBeenCalledWith(ACCOUNT_ID);
     expect(stripe.accounts.create).not.toHaveBeenCalled();
     expect(repository.getCompanyCountry).not.toHaveBeenCalled();
     expect(repository.replaceStripeAccount).not.toHaveBeenCalled();

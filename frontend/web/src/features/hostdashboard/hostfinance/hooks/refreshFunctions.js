@@ -23,6 +23,7 @@ export function RefreshFunctions() {
   const [accountId, setAccountId] = useState(null);
   const [stripeAccountError, setStripeAccountError] = useState(null);
   const [stripeAccountErrorCode, setStripeAccountErrorCode] = useState(null);
+  const [stripeAccountWarning, setStripeAccountWarning] = useState(null);
   const [onboardingComplete, setOnboardingComplete] = useState(false);
   const [chargesEnabled, setChargesEnabled] = useState(true);
   const [payoutsEnabled, setPayoutsEnabled] = useState(true);
@@ -91,6 +92,7 @@ export function RefreshFunctions() {
         const details = await getStripeAccountDetails();
         setStripeAccountError(null);
         setStripeAccountErrorCode(null);
+        setStripeAccountWarning(details?.countryWarning ?? null);
         setAccountId(details?.accountId ?? null);
         setOnboardingComplete(!!details?.onboardingComplete);
         setChargesEnabled(details?.chargesEnabled ?? true);
@@ -99,6 +101,7 @@ export function RefreshFunctions() {
         console.error("Error fetching user data or Stripe status:", error);
         setStripeAccountError(error.message || "We couldn't verify your saved Stripe connection. Please try again. If the problem continues, contact Domits support.");
         setStripeAccountErrorCode(error.code || null);
+        setStripeAccountWarning(null);
       } finally {
         updateLoadingState("account", false);
       }
@@ -183,6 +186,7 @@ export function RefreshFunctions() {
       if (!isMountedRef.current) return;
       setStripeAccountError(null);
       setStripeAccountErrorCode(null);
+      setStripeAccountWarning(details?.countryWarning ?? null);
       setAccountId(details?.accountId ?? null);
       setOnboardingComplete(!!details?.onboardingComplete);
       setChargesEnabled(details?.chargesEnabled ?? true);
@@ -192,6 +196,7 @@ export function RefreshFunctions() {
       console.error("silent account refresh failed:", error);
       setStripeAccountError(error.message || "We couldn't verify your saved Stripe connection. Please try again. If the problem continues, contact Domits support.");
       setStripeAccountErrorCode(error.code || null);
+      setStripeAccountWarning(null);
     }
   }
   async function refreshChargesSilent() {
@@ -327,9 +332,11 @@ export function RefreshFunctions() {
       setProcessingStep("working");
       setStripeAccountError(null);
       setStripeAccountErrorCode(null);
+      setStripeAccountWarning(null);
 
       const details = await createStripeAccount();
       if (details.accountId) setAccountId(details.accountId);
+      setStripeAccountWarning(details.countryWarning ?? null);
       setOnboardingComplete(Boolean(details.onboardingComplete));
       setChargesEnabled(details.chargesEnabled ?? true);
       setPayoutsEnabled(details.payoutsEnabled ?? true);
@@ -347,6 +354,7 @@ export function RefreshFunctions() {
       console.error("Error during Stripe action:", error);
       setStripeAccountError(error.message || "Unable to connect to Stripe. Please try again.");
       setStripeAccountErrorCode(error.code || null);
+      setStripeAccountWarning(null);
       showToast(error.message || "Unable to connect to Stripe. Please try again.", "error");
       setProcessingStep(null);
       setIsProcessing(false);
@@ -357,6 +365,7 @@ export function RefreshFunctions() {
     toast,
     stripeAccountError,
     stripeAccountErrorCode,
+    stripeAccountWarning,
     payouts,
     charges,
     hostBalance,

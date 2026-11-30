@@ -91,6 +91,7 @@ export default function HostFinanceTab() {
     toast,
     stripeAccountError,
     stripeAccountErrorCode,
+    stripeAccountWarning,
     payouts,
     charges,
     faqs,
@@ -399,6 +400,12 @@ export default function HostFinanceTab() {
           </>
         )}
       </section>
+
+      {stripeAccountWarning && (
+        <p className="finance-stripe-warning" role="status">
+          {stripeAccountWarning}
+        </p>
+      )}
 
       {stripeAccountError && (
         <p className="finance-stripe-warning" role="alert">
