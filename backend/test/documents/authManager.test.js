@@ -48,7 +48,7 @@ describe("AuthManager.getUser", () => {
     await expect(manager.getUser("access-token-1")).resolves.toEqual({ userId: "cognito-user-1", role: null });
   });
 
-  test.each(["NotAuthorizedException", "UserNotFoundException"])(
+  test.each(["NotAuthorizedException", "UserNotFoundException", "InvalidParameterException"])(
     "answers 401 when Cognito refuses the token with %s",
     async (name) => {
       const { manager } = managerAnswering(() => Promise.reject(cognitoError(name)));
