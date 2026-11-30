@@ -225,7 +225,7 @@ describe("StripeAccountService.createStripeAccount", () => {
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       retrieveError: invalidAccount,
-      companyCountry: "Thailand",
+      companyCountry: "Netherlands",
     });
     service.authManager.authenticateUser.mockResolvedValue({
       sub: COGNITO_USER_ID,
@@ -235,7 +235,7 @@ describe("StripeAccountService.createStripeAccount", () => {
 
     expect(result.statusCode).toBe(202);
     expect(stripe.accounts.create.mock.calls[0][0]).not.toHaveProperty("email");
-    expect(stripe.accounts.create.mock.calls[0][0].country).toBe("TH");
+    expect(stripe.accounts.create.mock.calls[0][0].country).toBe("NL");
     expect(result.details).toMatchObject({
       accountId: "acct_new",
       onboardingUrl: "https://stripe.example/onboarding",
@@ -446,22 +446,77 @@ describe("StripeAccountService.createStripeAccount", () => {
   });
 
   it("uses the host's company country when creating a new Express account", async () => {
-    const { service, stripe } = buildService({ companyCountry: "Thailand" });
+    const { service, stripe } = buildService({ companyCountry: "Germany" });
 
     await service.createStripeAccount(EVENT);
 
     expect(stripe.accounts.create).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "express", country: "TH" })
+      expect.objectContaining({ type: "express", country: "DE" })
     );
   });
 
-  it("does not create an Express account when the company country is missing or invalid", async () => {
+  it("requires a company country before creating a new Express account", async () => {
     const { service, stripe, repository } = buildService({ companyCountry: "" });
 
     const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
 
-    expect(error.message).toContain("valid business country");
+    expect(error).toMatchObject({
+      statusCode: 400,
+      code: "STRIPE_COMPANY_COUNTRY_REQUIRED",
+    });
     expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.insertStripeAccount).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unrecognized company country without creating an account", async () => {
+    const { service, stripe, repository } = buildService({ companyCountry: "Narnia" });
+
+    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
+
+    expect(error).toMatchObject({
+      statusCode: 400,
+      code: "STRIPE_COMPANY_COUNTRY_INVALID",
+    });
+    expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.insertStripeAccount).not.toHaveBeenCalled();
+  });
+
+  it("normalizes lowercase country codes before applying the supported-country guard", async () => {
+    const { service, stripe, repository } = buildService({ companyCountry: "th" });
+
+    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
+
+    expect(error).toMatchObject({
+      statusCode: 400,
+      code: "STRIPE_COUNTRY_NOT_SUPPORTED",
+    });
+    expect(error.message).toContain("payouts are not currently available");
+    expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.insertStripeAccount).not.toHaveBeenCalled();
+  });
+
+  it("does not replace a legacy account when its country is outside the self-serve payout regions", async () => {
+    enableLegacyRecovery();
+    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
+      type: "StripePermissionError",
+      code: "account_invalid",
+      statusCode: 403,
+    });
+    const { service, stripe, repository } = buildService({
+      existingAccount: { account_id: ACCOUNT_ID },
+      retrieveError: invalidAccount,
+      companyCountry: "Thailand",
+    });
+
+    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
+
+    expect(error).toMatchObject({
+      statusCode: 400,
+      code: "STRIPE_COUNTRY_NOT_SUPPORTED",
+    });
+    expect(stripe.accounts.retrieve).toHaveBeenCalledWith(ACCOUNT_ID);
+    expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
     expect(repository.insertStripeAccount).not.toHaveBeenCalled();
   });
 
