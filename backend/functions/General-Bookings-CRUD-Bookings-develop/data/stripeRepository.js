@@ -71,8 +71,9 @@ class StripeRepository {
         .update(JSON.stringify(paymentIntentParameters))
         .digest("hex");
 
+      const retryWindow = Math.floor(Date.now() / 1000);
       const paymentIntent = await stripe.paymentIntents.create(paymentIntentParameters, {
-        idempotencyKey: "booking-payment-" + requestFingerprint,
+        idempotencyKey: "booking-payment-" + requestFingerprint + "-" + retryWindow,
       });
 
       return {
@@ -158,6 +159,16 @@ class StripeRepository {
       console.error(error);
       throw new NotFoundException("PaymentIntentNotFound.");
     }
+  }
+
+  async getPaymentIntentAmount(propertyId, dates) {
+    const { totalCents } = await CalculateTotalRate(propertyId, dates);
+    return Math.round(totalCents);
+  }
+
+  async cancelPaymentIntent(paymentId) {
+    const stripe = await stripePromise;
+    return stripe.paymentIntents.cancel(paymentId);
   }
 
   async updatePaymentId(bookingId, stripePaymentId, totalCents = null) {
