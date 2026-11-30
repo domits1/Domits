@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { LanguageContext } from "../../../context/LanguageContext";
 import LanguageIcon from "@mui/icons-material/Language";
 import HomeIcon from "@mui/icons-material/Home";
@@ -163,7 +163,6 @@ const getDraftDisplayTitle = (draft, contentOverrides = getDraftContentOverrides
   );
 };
 
-const buildWebsitePreviewPath = (draftId) => `/website-preview/${encodeURIComponent(draftId)}`;
 const getDraftPropertyId = (draft) => String(draft?.propertyId || "").trim();
 const getWebsiteDraftPreviewCacheKey = (draft) =>
   `${String(draft?.updatedAt || "").trim()}::${String(draft?.templateKey || "").trim()}`;
@@ -1182,6 +1181,16 @@ function WebsiteBuilderPage() {
     };
   }, [activeGalleryIndex, galleryImages.length, isGalleryOpen]);
 
+  const closeWebsiteDraftDeleteDialog = useCallback(() => {
+    if (isDeletingWebsiteDraft) {
+      return;
+    }
+
+    setWebsiteDraftPendingDelete(null);
+    setWebsiteDraftDeleteReasons([]);
+    setWebsiteDraftDeleteStep(DELETE_WEBSITE_DRAFT_STEP_REASON);
+  }, [isDeletingWebsiteDraft]);
+
   useEffect(() => {
     if (!websiteDraftPendingDelete) {
       return undefined;
@@ -1207,7 +1216,7 @@ function WebsiteBuilderPage() {
       }
       globalThis.removeEventListener("keydown", handleKeyDown);
     };
-  }, [websiteDraftPendingDelete, isDeletingWebsiteDraft]);
+  }, [websiteDraftPendingDelete, closeWebsiteDraftDeleteDialog]);
 
   const openGallery = (imageIndex = 0) => {
     if (!selectedProperty || galleryImages.length < 1) {
@@ -1288,15 +1297,7 @@ function WebsiteBuilderPage() {
     setWebsiteDraftDeleteStep(DELETE_WEBSITE_DRAFT_STEP_REASON);
   };
 
-  const closeWebsiteDraftDeleteDialog = () => {
-    if (isDeletingWebsiteDraft) {
-      return;
-    }
 
-    setWebsiteDraftPendingDelete(null);
-    setWebsiteDraftDeleteReasons([]);
-    setWebsiteDraftDeleteStep(DELETE_WEBSITE_DRAFT_STEP_REASON);
-  };
 
   const toggleWebsiteDraftDeleteReason = (reason) => {
     setWebsiteDraftDeleteReasons((currentReasons) =>

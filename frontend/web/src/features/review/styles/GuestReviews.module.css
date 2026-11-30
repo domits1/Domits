@@ -110,15 +110,3 @@
 @media (max-width:1250px) { .page { grid-template-columns:minmax(0,1fr) 290px; gap:22px; padding:24px 16px; } .aside { padding:26px 24px; } .aside h2 { font-size:26px; } .cardBody { gap:20px; } .thumbnail { width:130px; height:150px; } .content { font-size:17px; } .card h3 { font-size:21px; } .tabs button { font-size:17px; padding-inline:10px; } }
 @media (max-width:1100px) { .page { display:block; } .aside { display:block; margin-top:28px; } .header { margin-bottom:30px; } }
 @media (max-width:600px) { .page { padding:24px 14px; } .header h1 { font-size:32px; } .header p,.sectionHeading p { font-size:16px; } .summary { gap:10px; } .stat { padding:16px 12px; gap:12px; min-height:95px; } .statIcon { width:40px; height:40px; } .stat div > span { font-size:13px; } .stat strong { font-size:26px; } .tabs button { font-size:15px; padding-inline:6px; } .tabs button span { font-size:14px; } .sectionHeading h2 { font-size:23px; } .card { padding:16px; } .cardBody { flex-wrap:wrap; gap:16px; } .thumbnail { width:100%; height:190px; } .cardDetails { padding-right:0; } .cardTop { padding-right:45px; } .more { top:222px; right:16px; width:38px; height:38px; } .badge { font-size:14px; } .content { font-size:16px; } .date { font-size:15px; } .pagination { flex-wrap:wrap; font-size:14px; margin-top:24px; } .aside h2 { font-size:27px; } .aside > p { font-size:18px; } }
-
-@media (min-width:1024px) {
-  :global(.guest-reviews-layout) { --gd-sidebar-w:224px; gap:28px; padding:10px 0 0 13px; box-sizing:border-box; }
-  :global(.guest-reviews-layout .sidebar) { border-radius:24px; box-shadow:0 12px 30px #080b2705; }
-  :global(.guest-reviews-layout .sidebar .menu-content) { padding:23px 10px 27px; gap:20px; }
-  :global(.guest-reviews-layout .sidebar .sidebar-title) { color:#080b27; font-size:26px; margin:0 8px 3px; }
-  :global(.guest-reviews-layout .sidebar .menu-list) { gap:0; }
-  :global(.guest-reviews-layout .sidebar .menu-item) { min-height:60px; border:0; border-radius:11px; padding:12px 20px; gap:14px; color:#080b27; background:transparent; }
-  :global(.guest-reviews-layout .sidebar .menu-item.active) { background:#eaffea; box-shadow:none; font-weight:700; }
-  :global(.guest-reviews-layout .sidebar .menu-item.active .icon) { background:transparent; color:#080b27; }
-  :global(.guest-reviews-layout .sidebar .label) { font-size:20px; margin:0; }
-}

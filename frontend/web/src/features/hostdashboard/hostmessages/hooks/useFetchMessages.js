@@ -2,6 +2,8 @@ import { useState, useCallback, useRef, useEffect, useContext } from "react";
 import { WebSocketContext } from "../context/webSocketContext";
 import { getIdToken } from "../../../../services/getAccessToken";
 
+const EMPTY_MESSAGES = [];
+
 const UNIFIED_API = "https://54s3llwby8.execute-api.eu-north-1.amazonaws.com/default";
 const REFRESH_RETRY_DELAYS_MS = [1000, 3000, 6000];
 
@@ -174,7 +176,7 @@ const mergeHistoryWithStore = (history, storeMessages, recordedIds) => {
 
 export const useFetchMessages = (userId) => {
   const wsCtx = useContext(WebSocketContext);
-  const wsMessages = wsCtx?.messages || [];
+  const wsMessages = wsCtx?.messages || EMPTY_MESSAGES;
 
   const [messagesByRecipient, setMessagesByRecipient] = useState({});
   const [messagesByThread, setMessagesByThread] = useState({});

@@ -20,6 +20,8 @@ import {
   syncChannexRestrictions,
 } from "./channexApi";
 
+const EMPTY_SETUP_RESOURCES = [];
+
 const SECTION_TABS = [
   { key: "health", label: "Health" },
   { key: "overview", label: "Overview" },
@@ -1319,9 +1321,9 @@ function ChannexDiagnosticsPanel({ userId }) {
     }),
     [dateFrom, dateTo, domitsPropertyId, userId]
   );
-  const setupProperties = setupPropertiesState.data?.properties || [];
-  const setupRoomTypes = setupRoomTypesState.data?.roomTypes || [];
-  const setupRatePlans = setupRatePlansState.data?.ratePlans || [];
+  const setupProperties = setupPropertiesState.data?.properties || EMPTY_SETUP_RESOURCES;
+  const setupRoomTypes = setupRoomTypesState.data?.roomTypes || EMPTY_SETUP_RESOURCES;
+  const setupRatePlans = setupRatePlansState.data?.ratePlans || EMPTY_SETUP_RESOURCES;
   const selectedSetupProperty = useMemo(
     () => findById(setupProperties, "externalPropertyId", setupSelection.externalPropertyId),
     [setupProperties, setupSelection.externalPropertyId]

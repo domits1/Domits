@@ -4,7 +4,6 @@ import { Amplify, Auth } from 'aws-amplify';
 import awsExports from './aws-exports';
 import './styles/sass/app.scss';
 import App from './App';
-import { BrowserRouter } from 'react-router-dom';
 import reportWebVitals from './reportWebVitals';
 import './fonts/kanit/Kanit-Regular.ttf';
 import LanguageContextProvider from './context/LanguageContext.js'

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getStripeAccountDetails,
   createStripeAccount,
@@ -173,7 +173,7 @@ export function RefreshFunctions() {
     };
   }, [demoMode]);
 
-  async function refreshAccountSilent() {
+  const refreshAccountSilent = useCallback(async () => {
     if (demoMode) return;
     try {
       const details = await getStripeAccountDetails();
@@ -188,8 +188,8 @@ export function RefreshFunctions() {
       console.error("silent account refresh failed:", error);
       setStripeAccountError(error.message || "We couldn't verify your saved Stripe connection. Please try again. If the problem continues, contact Domits support.");
     }
-  }
-  async function refreshChargesSilent() {
+  }, [demoMode]);
+  const refreshChargesSilent = useCallback(async () => {
     if (demoMode) return;
     try {
       const details = await getCharges();
@@ -198,8 +198,8 @@ export function RefreshFunctions() {
     } catch (e) {
       console.error("silent charges refresh failed:", e);
     }
-  }
-  async function refreshPayoutsSilent() {
+  }, [demoMode]);
+  const refreshPayoutsSilent = useCallback(async () => {
     if (demoMode) return;
     try {
       const details = await getPayouts();
@@ -208,8 +208,8 @@ export function RefreshFunctions() {
     } catch (e) {
       console.error("silent payouts refresh failed:", e);
     }
-  }
-  async function refreshHostBalanceSilent() {
+  }, [demoMode]);
+  const refreshHostBalanceSilent = useCallback(async () => {
     if (demoMode) return;
     try {
       const details = await getHostBalance();
@@ -218,8 +218,8 @@ export function RefreshFunctions() {
     } catch (e) {
       console.error("silent balance refresh failed:", e);
     }
-  }
-  async function refreshScheduleSilent() {
+  }, [demoMode]);
+  const refreshScheduleSilent = useCallback(async () => {
     if (demoMode) return;
     try {
       const details = await getPayoutSchedule();
@@ -230,7 +230,7 @@ export function RefreshFunctions() {
     } catch (e) {
       console.error("silent schedule refresh failed:", e);
     }
-  }
+  }, [demoMode]);
 
   async function handlePayoutSchedule() {
     if (demoMode) {
@@ -284,7 +284,7 @@ export function RefreshFunctions() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [demoMode]);
+  }, [demoMode, refreshAccountSilent, refreshChargesSilent, refreshPayoutsSilent, refreshHostBalanceSilent, refreshScheduleSilent]);
 
   useEffect(() => {
     if (demoMode) return undefined;
@@ -296,7 +296,7 @@ export function RefreshFunctions() {
       refreshHostBalanceSilent();
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [demoMode]);
+  }, [demoMode, refreshAccountSilent, refreshChargesSilent, refreshPayoutsSilent, refreshHostBalanceSilent]);
 
   const balanceView = useMemo(() => {
     if (!hostBalance || !hostBalance.available || !hostBalance.pending) {

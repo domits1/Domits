@@ -14,6 +14,8 @@ import {
 import { getIdToken } from "../../services/getAccessToken";
 import { CHANNEX_GUEST_DISPLAY_NAME, CHANNEX_GUEST_ID_PREFIX } from "../../utils/channexGuest";
 
+const EMPTY_MESSAGES = [];
+
 const NEW_CONTACT_PLACEHOLDER_NAME = "New message";
 const PLACEHOLDER_NAMES = ["Unknown", NEW_CONTACT_PLACEHOLDER_NAME, CHANNEX_GUEST_DISPLAY_NAME];
 
@@ -238,7 +240,7 @@ const ContactList = ({
   const [selectedKey, setSelectedKey] = useState(null);
   const [tab, setTab] = useState("all");
   const socket = useContext(WebSocketContext);
-  const wsMessages = socket?.messages || [];
+  const wsMessages = socket?.messages || EMPTY_MESSAGES;
 
   const [searchTerm, setSearchTerm] = useState("");
   const [sortAlphabetically, setSortAlphabetically] = useState(false);

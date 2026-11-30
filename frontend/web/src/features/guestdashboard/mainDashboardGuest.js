@@ -77,7 +77,7 @@ const MainDashboardGuest = () => {
   };
 
   return (
-    <div className={`main-dashboard-guest${activeComponent === "Reviews" ? " guest-reviews-layout" : ""}`}>
+    <div className="main-dashboard-guest">
       <div className="main-dashboard-sidebar">
         <Pages />
       </div>

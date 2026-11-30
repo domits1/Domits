@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import Jobs from "./jobs.json";
 import { useNavigate, useParams } from 'react-router-dom';
 import { useNoindexMeta } from "../../features/seo/ownedHeadTags";
@@ -35,7 +35,7 @@ function JobDetails() {
                     </div>
                 </div>
                 <div class="right-container">
-                    <img src={office} alt="Office Image"/>
+                    <img src={office} alt="Domits office"/>
                 </div>
             </section>
 

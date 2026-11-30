@@ -2,7 +2,6 @@ import { getAccessToken } from "../../../../services/getAccessToken";
 import { getHouseNumberError } from "../../../../utils/houseNumber";
 import {
   MAX_PROPERTY_IMAGES,
-  POLICY_RULE_CONFIG,
   PRICING_MIN_NIGHTLY_RATE_FOR_SAVE,
   PROPERTY_API_BASE,
 } from "../constants";

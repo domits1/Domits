@@ -89,12 +89,10 @@ RegionBlock.propTypes = {
 };
 
 const Homepage = () => {
-  const [searchResults, setSearchResults] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [, setSearchResults] = useState([]);
+  const [, setLoading] = useState(false);
   const [propertyLoading, setPropertyLoading] = useState(false);
   const [allAccommodations, setAllAccommodations] = useState([]);
-  const [lastEvaluatedKeyCreatedAt, setLastEvaluatedKeyCreatedAt] = useState(null);
-  const [lastEvaluatedKeyId, setLastEvaluatedKeyId] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [group, setGroup] = useState("");
   const { language } = useContext(LanguageContext);
@@ -104,11 +102,8 @@ const Homepage = () => {
 
   const {
     countries,
-    smallCountries,
     asiaCountries,
-    smallAsiaCountries,
     caribbeanCountries,
-    smallCaribbeanCountries,
     skiCountries,
     seasons,
     interests,
@@ -167,11 +162,7 @@ const Homepage = () => {
     async function loadData() {
       setPropertyLoading(true);
       try {
-        const data = await FetchAllPropertyTypes(lastEvaluatedKeyCreatedAt, lastEvaluatedKeyId);
-        if (data.lastEvaluatedKey) {
-          setLastEvaluatedKeyCreatedAt(data.lastEvaluatedKey.createdAt);
-          setLastEvaluatedKeyId(data.lastEvaluatedKey.id);
-        }
+        const data = await FetchAllPropertyTypes(null, null);
         setAllAccommodations(data.properties.slice(0, 6));
       } catch (error) {
         console.error(error);
