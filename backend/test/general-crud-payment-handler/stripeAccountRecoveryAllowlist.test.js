@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import StripeAccountService from "../../functions/general-crud-payment-handler/business/service/stripeAccountService.js";
 
 const USER_ID = "cognito-host-1";
@@ -10,11 +10,9 @@ const INVALID_ACCOUNT = Object.assign(new Error("The account is invalid for this
   requestId: "req_invalid",
 });
 
-const originalEnvironment = {
-  stripeSecretKey: process.env.STRIPE_SECRET_KEY,
-  recoveryEnabled: process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED,
-  recoveryUserIds: process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS,
-};
+let originalEnvironment;
+let consoleError;
+let consoleWarn;
 
 const buildService = () => {
   const service = new StripeAccountService();
@@ -45,7 +43,19 @@ const buildService = () => {
 };
 
 describe("Stripe legacy recovery host allowlist", () => {
+  beforeEach(() => {
+    originalEnvironment = {
+      stripeSecretKey: process.env.STRIPE_SECRET_KEY,
+      recoveryEnabled: process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED,
+      recoveryUserIds: process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS,
+    };
+    consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+    consoleWarn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
   afterEach(() => {
+    consoleError.mockRestore();
+    consoleWarn.mockRestore();
     if (originalEnvironment.stripeSecretKey === undefined) delete process.env.STRIPE_SECRET_KEY;
     else process.env.STRIPE_SECRET_KEY = originalEnvironment.stripeSecretKey;
 
@@ -55,7 +65,6 @@ describe("Stripe legacy recovery host allowlist", () => {
     if (originalEnvironment.recoveryUserIds === undefined) delete process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS;
     else process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS = originalEnvironment.recoveryUserIds;
 
-    jest.restoreAllMocks();
   });
 
   it("creates and stores a fresh Express account for a specifically allowlisted Cognito user", async () => {
