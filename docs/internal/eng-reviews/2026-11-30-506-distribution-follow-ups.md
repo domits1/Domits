@@ -1,6 +1,6 @@
 # fix(distribution): show Untitled listing for a listing without a real title and drop the Per-channel toggles card
 
-Pull request: #<number>
+Pull request: #4082
 Issue: #506
 Reviewed commit: 4154df882
 Result: no blocking findings
