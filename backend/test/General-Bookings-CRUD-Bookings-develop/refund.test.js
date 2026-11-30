@@ -327,6 +327,31 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       );
     });
 
+    it("reverses the full transfer and application fee for a standalone-site booking refund", async () => {
+      const bookingId = "booking_standalone_full_refund";
+      mockBooking({
+        id: bookingId,
+        booking_source: "STANDALONE_SITE",
+        cancellation_policy: "flexible",
+        arrivaldate: arrivalDateHoursFromNow(25),
+      });
+
+      await controller.cancelBooking(bookingId, authEvent);
+
+      expect(mockStripe.refunds.create).toHaveBeenCalledWith(
+        {
+          payment_intent: "pi_test_123456",
+          amount: 10000,
+          reason: "requested_by_customer",
+          reverse_transfer: true,
+          refund_application_fee: true,
+        },
+        {
+          idempotencyKey: "refund-pi_test_123456-10000",
+        }
+      );
+    });
+
     it("should not refund a non-EUR PaymentIntent", async () => {
       const bookingId = "booking_usd_payment";
       mockBooking({ id: bookingId, paymentid: "pi_test_usd" });
