@@ -3,7 +3,7 @@
 Pull request: #4074
 Issue: No current issue linked; historical context is tracked in #1054
 Reviewed revision: 30 November 2026 follow-up on the acceptance-based branch
-Result: recovery is now restricted to the exact StripePermissionError / account_invalid / HTTP 403 response. A plain resource_missing remains a support error and cannot trigger account replacement. The audit warning records the authenticated user, previous account ID, replacement account ID, and original lookup error. The 24-hour Stripe idempotency retention boundary and deployed Stripe-mode verification remain explicit release considerations.
+Result: recovery remains restricted to the exact account_lookup / StripePermissionError / account_invalid / HTTP 403 response; resource_missing remains support-required. Automatic replacement is gated by STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED, which defaults off. The replacement account ID is logged before the mapping write, and the old/new account IDs plus user ID are persisted in an append-only audit row in the same transaction. The 24-hour Stripe idempotency boundary, manual DSQL migration and AWS credential verification remain release gates.
 
 ## Scope
 
@@ -55,7 +55,9 @@ Stripe references:
 - `getExistingStripeAccount(cognitoUserId)` reads the host's saved connected-account mapping.
 - `buildStatusForStripeAccount(accountId)` retrieves an existing account and creates a fresh onboarding or login link when that account remains accessible.
 - The POST flow reuses a valid saved account. Replacement is triggered only by the exact `StripePermissionError` / `account_invalid` / HTTP `403` combination. A plain `resource_missing` remains `STRIPE_ACCOUNT_NOT_FOUND` with support instructions and never changes the mapping.
-- The existing row is updated instead of inserting a second row for the same host.
+- Automatic recovery is disabled unless STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED is exactly true; an unset or false value preserves the mapping and returns STRIPE_ACCOUNT_RECOVERY_DISABLED.
+- The existing row is updated instead of inserting a second row for the same host. The old/new account IDs, authenticated user ID, Stripe request ID and timestamp are written to stripe_account_recovery_audit in the same transaction.
+- The audit table is append-only in application code and has no TTL or scheduled cleanup. Its rows remain available for the lifetime of the table unless a separately approved archive/retention operation removes them.
 - The GET/status path remains read-only and does not silently replace an account.
 
 ## Architecture decision
@@ -66,12 +68,15 @@ Stripe references:
 
 1. Generate a new idempotency key for every request. Rejected because every retry could create another connected account.
 2. Derive a stable key from the authenticated host and the previous connected-account ID, then conditionally update the mapping. Chosen for this bounded recovery flow.
-3. Add a durable recovery-operation table/state machine so the outcome can be reconciled after Stripe expires its idempotency key. Deferred because it requires a schema migration, deployment sequencing, and a separate recovery lifecycle.
+3. Gate recovery with an opt-in Lambda environment variable that defaults off. Chosen because a wrong platform or mode key can produce the same 403 and must not trigger fleet-wide replacement by default.
+4. Store every successful old/new account mapping in an append-only audit table in the same transaction. Chosen over relying on CloudWatch logs or a single previous_account_id column, which would be overwritten by a later recovery.
+5. Add a durable recovery-operation state machine to reconcile ambiguous Stripe create outcomes after Stripe expires its idempotency key. Deferred because it is a separate recovery lifecycle.
 
 **Chosen behavior:**
 
 - Existing mapping + retrievable account → reuse it and issue a fresh link.
-- Existing mapping + exact `StripePermissionError/account_invalid/403` → create/reuse one replacement under the stable idempotency key, then compare-and-swap the mapping.
+- Existing mapping + exact `StripePermissionError/account_invalid/403` + rollout flag disabled → return `STRIPE_ACCOUNT_RECOVERY_DISABLED`; preserve the old mapping and do not call `accounts.create`.
+- Existing mapping + exact `StripePermissionError/account_invalid/403` + rollout flag enabled → create/reuse one replacement under the stable idempotency key, log the new ID immediately, then compare-and-swap the mapping and insert an audit row in the same transaction.
 - Existing mapping + `resource_missing` or any other lookup response → preserve the saved mapping and return the existing support/error response; do not create a replacement.
 - Same replacement already stored → treat the concurrent update as success.
 - A different mapping is now stored → return a conflict; do not overwrite it.
@@ -127,12 +132,13 @@ Create fresh link       Derive stable idempotency key
 |---|---|---|---|
 | Saved account is valid | Reuse saved account; create a fresh link | Existing-account service tests | Stripe onboarding or dashboard |
 | Saved account returns `resource_missing` | Keep mapping unchanged and return `STRIPE_ACCOUNT_NOT_FOUND` | Service test | Contact Domits support |
-| Saved account returns `account_invalid` / 403 | Create replacement with stable idempotency key | Service test | Onboarding link |
+| Saved account returns `account_invalid` / 403 while the rollout flag is off | Preserve mapping; return `STRIPE_ACCOUNT_RECOVERY_DISABLED` | Service + controller tests | Contact Domits support; no replacement is created |
+| Saved account returns `account_invalid` / 403 while the rollout flag is on | Create replacement with stable idempotency key; log the new ID before the mapping write | Service test | Onboarding link |
 | Database update fails after Stripe create | Retry with the same idempotency key while Stripe retains it | Service test verifies stable key | Initial request fails; subsequent retry can reuse the created account |
 | Concurrent same-key request is still executing | Return `STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS` (409); retry with the same key | Service + controller tests | Clear retry message |
 | Another request already stored the same replacement ID | Conditional update misses; read current row and accept matching ID | Repository + service tests | Continue with onboarding |
 | Another operation stored a different account ID | Do not overwrite; return `STRIPE_ACCOUNT_MAPPING_CONFLICT` (409) | Repository + service + controller tests | Ask host to retry/contact support |
-| Mapping replacement succeeds | Log the authenticated user ID, previous account ID, replacement account ID, and lookup request context | Service test | Audit trail keeps the old account reference after the mapping changes |
+| Mapping replacement succeeds | Update mapping and insert an append-only audit row in one transaction; emit the account IDs before the write | Repository + service tests | Old/new IDs remain stored in stripe_account_recovery_audit for the table's lifetime |
 | Stripe has pruned the idempotency key after 24 hours | No automatic reconciliation in this PR | Not automated | Support must reconcile before another recovery attempt |
 | Onboarding-link creation fails after mapping update | Saved replacement remains available; next POST can reuse it and request a fresh link | Existing onboarding-link retry coverage | Retry the Connect action |
 
@@ -146,11 +152,12 @@ Create fresh link       Derive stable idempotency key
 ## Not in scope
 
 - **Old account funds and history:** replacing the Domits mapping does not move balances, payouts, disputes, or transaction history from the prior Stripe platform. Check outstanding balances and payout obligations before recovery.
-- **Stripe platform configuration:** both account-management and Finance code read `STRIPE_SECRET_KEY`, but repository source does not prove that the deployed Lambda environment values point to the same Stripe platform and mode. Verify the actual AWS configuration before rollout; otherwise the Finance Lambda may still reject the replacement account.
-- **Durable recovery beyond 24 hours:** a DB-backed recovery operation record and reconciliation process are deferred.
+- **Stripe platform configuration:** both account-management and Finance code read `STRIPE_SECRET_KEY`, but repository source does not prove that the deployed Lambda environment values point to the same Stripe platform and mode. Keep `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` unset/false until Operations verifies the deployed AWS key mode/platform and Support/Finance checks old-account balances for the hosts being recovered.
+- **Audit retention:** the new audit table is append-only and has no TTL or automated cleanup. Rows remain while the table exists; any archive or deletion must be a separately approved operation and must retain the financial reconciliation record.
+- **Durable recovery beyond 24 hours:** a DB-backed recovery-operation state machine and reconciliation process are deferred.
 - **Branch and commit history:** the follow-up branch is based directly on `acceptance` and uses a conventional commit. `main` remains the release branch.
 - **Historical finance data migration:** no financial records are migrated or rewritten by this code.
 
 ## Test status
 
-Regression tests were added for the service, repository, and controller paths described above. GitHub Actions run #2226 completed successfully: 516 suites passed, with 2 skipped; 7,475 tests passed, with 17 skipped and 1 todo. The setup, unit-test, and Lambda-validation jobs all succeeded. The runner reported an existing worker-process cleanup warning, but the job conclusion was success. No live Stripe account or AWS deployment was used as part of this source review.
+Regression tests cover the default-off rollout gate, enabled recovery, pre-write ID logging, atomic mapping-plus-audit persistence, idempotent concurrent retries, and controller error mapping. The migration/entity consistency test pins the audit columns, main schema snapshot, test/main DDL, rollback and smoke blocks. GitHub Actions run #2226 completed successfully: 516 suites passed, with 2 skipped; 7,475 tests passed, with 17 skipped and 1 todo. The setup, unit-test, and Lambda-validation jobs all succeeded. The runner reported an existing worker-process cleanup warning, but the job conclusion was success. No live Stripe account or AWS deployment was used as part of this source review.

@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import Database from "database";
 import { Stripe_Connected_Accounts } from "database/models/Stripe_Connected_Accounts";
+import { StripeAccountRecoveryAudit } from "database/models/StripeAccountRecoveryAudit";
 import StripeAccountRepository from "../../functions/general-crud-payment-handler/data/stripeAccountRepository.js";
 
 jest.mock("database", () => ({
@@ -15,47 +16,71 @@ const buildDatabase = ({ affected = 1, currentAccount = null } = {}) => {
     where: jest.fn().mockReturnThis(),
     execute: jest.fn().mockResolvedValue({ affected }),
   };
+  const auditInsertBuilder = {
+    insert: jest.fn().mockReturnThis(),
+    into: jest.fn().mockReturnThis(),
+    values: jest.fn().mockReturnThis(),
+    execute: jest.fn().mockResolvedValue({ identifiers: [{ id: "audit-id" }] }),
+  };
   const lookupBuilder = {
     where: jest.fn().mockReturnThis(),
     getOne: jest.fn().mockResolvedValue(currentAccount),
   };
-  const createQueryBuilder = jest.fn(() => updateBuilder);
+  const createQueryBuilder = jest.fn()
+    .mockReturnValueOnce(updateBuilder)
+    .mockReturnValueOnce(auditInsertBuilder);
   const selectQueryBuilder = jest.fn(() => lookupBuilder);
   const getRepository = jest.fn(() => ({ createQueryBuilder: selectQueryBuilder }));
+  const manager = { createQueryBuilder, getRepository };
+  const transaction = jest.fn(async (work) => work(manager));
 
-  Database.getInstance.mockResolvedValue({
+  Database.getInstance.mockResolvedValue({ transaction });
+
+  return {
+    updateBuilder,
+    auditInsertBuilder,
+    lookupBuilder,
     createQueryBuilder,
     getRepository,
-  });
-
-  return { updateBuilder, lookupBuilder, createQueryBuilder, getRepository };
+    transaction,
+  };
 };
 
 describe("StripeAccountRepository.replaceStripeAccount", () => {
-  it("only replaces the mapping when the saved account ID is still the expected previous ID", async () => {
-    const { updateBuilder } = buildDatabase();
+  it("conditionally replaces the mapping and writes its recovery audit in the same transaction", async () => {
+    const database = buildDatabase();
     const repository = new StripeAccountRepository();
 
     const result = await repository.replaceStripeAccount(
       "host-1",
       "acct_old",
       "acct_new",
-      1790000000
+      1790000000,
+      { stripeRequestId: "req_recovery", createdAt: 1790000000123 }
     );
 
     expect(result).toBe(true);
-    expect(updateBuilder.where).toHaveBeenCalledWith(
+    expect(database.transaction).toHaveBeenCalledTimes(1);
+    expect(database.updateBuilder.where).toHaveBeenCalledWith(
       "user_id = :user_id AND account_id = :previous_account_id",
       { user_id: "host-1", previous_account_id: "acct_old" }
     );
-    expect(updateBuilder.set).toHaveBeenCalledWith({
+    expect(database.updateBuilder.set).toHaveBeenCalledWith({
       account_id: "acct_new",
       updated_at: 1790000000,
     });
+    expect(database.auditInsertBuilder.into).toHaveBeenCalledWith(StripeAccountRecoveryAudit);
+    expect(database.auditInsertBuilder.values).toHaveBeenCalledWith({
+      user_id: "host-1",
+      previous_account_id: "acct_old",
+      new_account_id: "acct_new",
+      stripe_request_id: "req_recovery",
+      created_at: 1790000000123,
+    });
   });
 
-  it("treats a concurrent replacement with the same idempotent account as success", async () => {
-    const { updateBuilder, lookupBuilder, getRepository } = buildDatabase({
+  it("does not duplicate the audit row when a concurrent retry already stored the same account", async () => {
+    const database = buildDatabase({
       affected: 0,
       currentAccount: { account_id: "acct_new" },
     });
@@ -65,17 +90,18 @@ describe("StripeAccountRepository.replaceStripeAccount", () => {
       "host-1",
       "acct_old",
       "acct_new",
-      1790000000
+      1790000000,
+      { stripeRequestId: "req_recovery", createdAt: 1790000000123 }
     );
 
     expect(result).toBe(true);
-    expect(updateBuilder.execute).toHaveBeenCalledTimes(1);
-    expect(getRepository).toHaveBeenCalledWith(Stripe_Connected_Accounts);
-    expect(lookupBuilder.getOne).toHaveBeenCalledTimes(1);
+    expect(database.getRepository).toHaveBeenCalledWith(Stripe_Connected_Accounts);
+    expect(database.lookupBuilder.getOne).toHaveBeenCalledTimes(1);
+    expect(database.auditInsertBuilder.execute).not.toHaveBeenCalled();
   });
 
   it("rejects a stale replacement when the mapping now points to another account", async () => {
-    buildDatabase({
+    const database = buildDatabase({
       affected: 0,
       currentAccount: { account_id: "acct_other" },
     });
@@ -85,9 +111,28 @@ describe("StripeAccountRepository.replaceStripeAccount", () => {
       "host-1",
       "acct_old",
       "acct_new",
-      1790000000
+      1790000000,
+      { stripeRequestId: "req_recovery", createdAt: 1790000000123 }
     );
 
     expect(result).toBe(false);
+    expect(database.auditInsertBuilder.execute).not.toHaveBeenCalled();
+  });
+
+  it("propagates an audit insert failure so the mapping update rolls back", async () => {
+    const database = buildDatabase();
+    database.auditInsertBuilder.execute.mockRejectedValue(new Error("audit table unavailable"));
+    const repository = new StripeAccountRepository();
+
+    await expect(
+      repository.replaceStripeAccount(
+        "host-1",
+        "acct_old",
+        "acct_new",
+        1790000000,
+        { stripeRequestId: "req_recovery", createdAt: 1790000000123 }
+      )
+    ).rejects.toThrow("audit table unavailable");
+    expect(database.transaction).toHaveBeenCalledTimes(1);
   });
 });

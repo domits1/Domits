@@ -12,6 +12,8 @@ const unixNow = () => Math.floor(Date.now() / 1000);
 const isLegacyAccountUnavailable = (error) =>
   error?.type === "StripePermissionError" && error?.code === "account_invalid" && error?.statusCode === 403;
 
+const isLegacyAccountRecoveryEnabled = () => process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED === "true";
+
 const createLegacyAccountIdempotencyKey = (cognitoUserId, previousAccountId) => {
   const recoveryKey = createHash("sha256")
     .update(`${cognitoUserId}:${previousAccountId}`)
@@ -102,6 +104,15 @@ export default class StripeAccountService {
           throw error;
         }
 
+        if (!isLegacyAccountRecoveryEnabled()) {
+          const recoveryDisabled = new Error(
+            "Your saved Stripe connection needs manual review. Contact Domits support; automatic recovery is disabled."
+          );
+          recoveryDisabled.statusCode = 409;
+          recoveryDisabled.code = "STRIPE_ACCOUNT_RECOVERY_DISABLED";
+          throw recoveryDisabled;
+        }
+
         isLegacyAccountRecovery = true;
         legacyAccountLookupError = error.cause;
       }
@@ -134,19 +145,7 @@ export default class StripeAccountService {
     }
 
     if (isLegacyAccountRecovery) {
-      const mappingReplaced = await this.stripeAccountRepository.replaceStripeAccount(
-        cognitoUserId,
-        stripeAccount.account_id,
-        account.id,
-        unixNow()
-      );
-      if (!mappingReplaced) {
-        const error = new Error("The saved Stripe connection changed while it was being updated. Please retry Connect Stripe.");
-        error.statusCode = 409;
-        error.code = "STRIPE_ACCOUNT_MAPPING_CONFLICT";
-        throw error;
-      }
-      console.warn("Replaced legacy Stripe account mapping after an account_invalid response.", {
+      console.warn("Created replacement Stripe account for legacy recovery before updating the saved mapping.", {
         cognitoUserId,
         previousAccountId: stripeAccount.account_id,
         newAccountId: account.id,
@@ -155,6 +154,23 @@ export default class StripeAccountService {
         statusCode: legacyAccountLookupError?.statusCode,
         requestId: legacyAccountLookupError?.requestId,
       });
+
+      const mappingReplaced = await this.stripeAccountRepository.replaceStripeAccount(
+        cognitoUserId,
+        stripeAccount.account_id,
+        account.id,
+        unixNow(),
+        {
+          stripeRequestId: legacyAccountLookupError?.requestId || null,
+          createdAt: Date.now(),
+        }
+      );
+      if (!mappingReplaced) {
+        const error = new Error("The saved Stripe connection changed while it was being updated. Please retry Connect Stripe.");
+        error.statusCode = 409;
+        error.code = "STRIPE_ACCOUNT_MAPPING_CONFLICT";
+        throw error;
+      }
     } else {
       await this.stripeAccountRepository.insertStripeAccount(
         randomUUID(),

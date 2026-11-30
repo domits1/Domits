@@ -1,7 +1,9 @@
 import Database from "database";
 import { Stripe_Connected_Accounts } from "database/models/Stripe_Connected_Accounts";
+import { StripeAccountRecoveryAudit } from "database/models/StripeAccountRecoveryAudit";
+import { withDsqlRetry } from "../../.shared/dsqlRetry.js";
 import "dotenv/config";
-  
+
 export default class StripeAccountRepository {
   constructor() {}
 
@@ -32,21 +34,45 @@ export default class StripeAccountRepository {
       .execute();
   }
 
-  async replaceStripeAccount(cognitoUserId, previousAccountId, accountId, updatedAt) {
+  async replaceStripeAccount(cognitoUserId, previousAccountId, accountId, updatedAt, recoveryAudit) {
     const client = await Database.getInstance();
-    const result = await client
-      .createQueryBuilder()
-      .update(Stripe_Connected_Accounts)
-      .set({ account_id: accountId, updated_at: updatedAt })
-      .where("user_id = :user_id AND account_id = :previous_account_id", {
-        user_id: cognitoUserId,
-        previous_account_id: previousAccountId,
+
+    return withDsqlRetry(() =>
+      client.transaction(async (manager) => {
+        const result = await manager
+          .createQueryBuilder()
+          .update(Stripe_Connected_Accounts)
+          .set({ account_id: accountId, updated_at: updatedAt })
+          .where("user_id = :user_id AND account_id = :previous_account_id", {
+            user_id: cognitoUserId,
+            previous_account_id: previousAccountId,
+          })
+          .execute();
+
+        if (result.affected > 0) {
+          await manager
+            .createQueryBuilder()
+            .insert()
+            .into(StripeAccountRecoveryAudit)
+            .values({
+              user_id: cognitoUserId,
+              previous_account_id: previousAccountId,
+              new_account_id: accountId,
+              stripe_request_id: recoveryAudit?.stripeRequestId || null,
+              created_at: recoveryAudit?.createdAt || Date.now(),
+            })
+            .execute();
+          return true;
+        }
+
+        const currentAccount = await manager
+          .getRepository(Stripe_Connected_Accounts)
+          .createQueryBuilder("stripe_accounts")
+          .where("stripe_accounts.user_id = :user_id", { user_id: cognitoUserId })
+          .getOne();
+
+        return currentAccount?.account_id === accountId;
       })
-      .execute();
-
-    if (result.affected > 0) return true;
-
-    const currentAccount = await this.getExistingStripeAccount(cognitoUserId);
-    return currentAccount?.account_id === accountId;
+    );
   }
 }

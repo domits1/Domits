@@ -17,6 +17,13 @@ const ERROR_CASES = [
     message: "Stripe account lookup failed.",
   },
   {
+    name: "public Stripe recovery disabled",
+    code: "STRIPE_ACCOUNT_RECOVERY_DISABLED",
+    expectedCode: "STRIPE_ACCOUNT_RECOVERY_DISABLED",
+    statusCode: 409,
+    message: "Automatic Stripe account recovery is disabled.",
+  },
+  {
     name: "public Stripe recovery in progress",
     code: "STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS",
     expectedCode: "STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS",

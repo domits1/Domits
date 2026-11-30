@@ -58,8 +58,11 @@ const buildService = ({
 describe("StripeAccountService.createStripeAccount", () => {
   let consoleError;
   let consoleWarn;
+  let previousRecoveryFlag;
 
   beforeEach(() => {
+    previousRecoveryFlag = process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED;
+    delete process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED;
     process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
     consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
     consoleWarn = jest.spyOn(console, "warn").mockImplementation(() => {});
@@ -68,7 +71,16 @@ describe("StripeAccountService.createStripeAccount", () => {
   afterEach(() => {
     consoleError.mockRestore();
     consoleWarn.mockRestore();
+    if (previousRecoveryFlag === undefined) {
+      delete process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED;
+    } else {
+      process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED = previousRecoveryFlag;
+    }
   });
+
+  const enableLegacyRecovery = () => {
+    process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED = "true";
+  };
 
   it("does not recover when account_invalid comes from onboarding-link creation", async () => {
     const invalidLink = Object.assign(new Error("Account is invalid for this platform"), {
@@ -90,6 +102,29 @@ describe("StripeAccountService.createStripeAccount", () => {
     });
     expect(stripe.accounts.create).not.toHaveBeenCalled();
     expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
+  });
+
+  it("keeps an invalid legacy account unchanged while automatic recovery is disabled by default", async () => {
+    const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
+      type: "StripePermissionError",
+      code: "account_invalid",
+      statusCode: 403,
+      requestId: "req_invalid",
+    });
+    const { service, stripe, repository } = buildService({
+      existingAccount: { account_id: ACCOUNT_ID },
+      retrieveError: invalidAccount,
+    });
+
+    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
+
+    expect(error).toMatchObject({
+      statusCode: 409,
+      code: "STRIPE_ACCOUNT_RECOVERY_DISABLED",
+    });
+    expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
+    expect(repository.insertStripeAccount).not.toHaveBeenCalled();
   });
 
   it("reuses an existing account and creates a fresh onboarding link instead of returning 409", async () => {
@@ -177,6 +212,7 @@ describe("StripeAccountService.createStripeAccount", () => {
   });
 
   it("replaces a legacy saved account when Stripe rejects it as invalid for the current platform", async () => {
+    enableLegacyRecovery();
     const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
       type: "StripePermissionError",
       code: "account_invalid",
@@ -204,11 +240,18 @@ describe("StripeAccountService.createStripeAccount", () => {
       COGNITO_USER_ID,
       ACCOUNT_ID,
       "acct_new",
-      expect.any(Number)
+      expect.any(Number),
+      expect.objectContaining({
+        stripeRequestId: "req_invalid",
+        createdAt: expect.any(Number),
+      })
     );
     expect(repository.insertStripeAccount).not.toHaveBeenCalled();
+    expect(consoleWarn.mock.invocationCallOrder[0]).toBeLessThan(
+      repository.replaceStripeAccount.mock.invocationCallOrder[0]
+    );
     expect(consoleWarn).toHaveBeenCalledWith(
-      "Replaced legacy Stripe account mapping after an account_invalid response.",
+      "Created replacement Stripe account for legacy recovery before updating the saved mapping.",
       expect.objectContaining({
         cognitoUserId: COGNITO_USER_ID,
         previousAccountId: ACCOUNT_ID,
@@ -222,6 +265,7 @@ describe("StripeAccountService.createStripeAccount", () => {
   });
 
   it("uses the same Stripe idempotency key when recovery is retried after a database failure", async () => {
+    enableLegacyRecovery();
     const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
       type: "StripePermissionError",
       code: "account_invalid",
@@ -256,6 +300,7 @@ describe("StripeAccountService.createStripeAccount", () => {
   });
 
   it("allows concurrent recovery requests to converge on the same Stripe account", async () => {
+    enableLegacyRecovery();
     const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
       type: "StripePermissionError",
       code: "account_invalid",
@@ -287,6 +332,7 @@ describe("StripeAccountService.createStripeAccount", () => {
   });
 
   it("returns a retryable response when Stripe reports another request is using the recovery key", async () => {
+    enableLegacyRecovery();
     const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
       type: "StripePermissionError",
       code: "account_invalid",
@@ -312,6 +358,7 @@ describe("StripeAccountService.createStripeAccount", () => {
   });
 
   it("does not overwrite a mapping changed by another recovery operation", async () => {
+    enableLegacyRecovery();
     const invalidAccount = Object.assign(new Error("The account is invalid for this platform"), {
       type: "StripePermissionError",
       code: "account_invalid",
