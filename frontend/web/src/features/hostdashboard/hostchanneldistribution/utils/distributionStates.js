@@ -58,8 +58,6 @@ const TURNING_OFF = { label: "Turning off…", tone: "pending", switchOn: false,
 // D5: the worker finishes a disconnect about a minute after the request, and the tab never polls (D7).
 const DISCONNECTING_HINT = "This takes about a minute. Click Refresh to see the result.";
 
-// A listing with missing items shows what is missing, and one being set up shows that, each instead of
-// the cards. Missing items win: a listing that cannot be set up has nothing to resume yet.
 export function describeListingView(listing) {
   if (listing.distribution?.missing?.length) return LISTING_VIEW.NOT_READY;
   if (listing.distribution?.status === DISTRIBUTION_STATUS.PROVISIONING) return LISTING_VIEW.SETTING_UP;

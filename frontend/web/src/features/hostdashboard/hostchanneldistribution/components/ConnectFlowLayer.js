@@ -8,8 +8,6 @@ import { SETTING_UP_MESSAGE } from "./DistributionNotices";
 
 const CONNECTING_MESSAGE = "Connecting…";
 
-// What the connect flow puts on screen for its current step. showError and showEnabling are off where
-// another notice already says the same.
 function ConnectFlowLayer({ connectFlow, listingId, showError = true, showEnabling = true }) {
   const errorBelongsHere = connectFlow.errorPropertyId === listingId;
   return (

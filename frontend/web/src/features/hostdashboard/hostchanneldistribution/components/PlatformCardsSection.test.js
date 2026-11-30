@@ -235,7 +235,6 @@ describe("PlatformCardsSection", () => {
         getHostListings.mockResolvedValue({ listings: [ENABLED] });
         await user.click(screen.getByRole("button", { name: "Retry" }));
 
-        // While Retry runs the notice stays, with Retry disabled: the stale cards do not come back.
         expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
         expect(screen.queryByText("Booking.com")).not.toBeInTheDocument();
 
@@ -264,8 +263,6 @@ describe("PlatformCardsSection", () => {
       const requestError = (status, errorCode) =>
         Object.assign(new Error("failed"), { status, responseBody: { errorCode } });
 
-      // Opens the checklist for the not-turned-on listing and presses Continue, so enable is called.
-      // `fresh` is what the listings answer when they are read again after the failure.
       const turnOnWithFresh = async (user, fresh = NOT_ENABLED) => {
         getHostListings.mockResolvedValue({ listings: [NOT_ENABLED] });
         render(<PlatformCardsSection />);

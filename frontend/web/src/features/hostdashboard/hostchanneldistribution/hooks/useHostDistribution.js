@@ -56,8 +56,6 @@ export function useHostDistribution() {
   }, []);
 
   // Reads the listings again without the loading state, for an answer that says the listing may have
-  // changed, and returns them (null when the read failed) so a caller can decide from the fresh state.
-  // A failed read keeps what the host sees and only reaches the console.
   const rereadListings = useCallback(async () => {
     try {
       const { listings } = await getHostListings();
