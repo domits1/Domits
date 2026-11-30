@@ -28,7 +28,6 @@ const SIGNED_OUT_REJECTION = "No current user";
 
 const isDeniedStatus = (status) => status === 403;
 
-// Unlike loadChannexAccess, a failed check is reported as ERROR instead of being read as "no access".
 export const loadChannexAccessState = async () => {
   let user;
   try {
