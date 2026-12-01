@@ -274,6 +274,7 @@ class StripeRepository {
         stripepaymentid: paymentData.stripePaymentId,
         stripeclientsecret: paymentData.stripeClientSecret,
       })
+      .orIgnore()
       .execute();
 
     try {
@@ -326,15 +327,17 @@ class StripeRepository {
       updateObject.commission_year = commission.year;
     }
 
-    const allowedPaymentIds = ["paymentid IS NULL", "paymentid = :failedPaymentId", "paymentid = :stripePaymentId"];
+    const allowedPaymentIds = expectedPaymentId
+      ? ["paymentid = :expectedPaymentId", "paymentid = :stripePaymentId"]
+      : ["paymentid IS NULL", "paymentid = :failedPaymentId", "paymentid = :stripePaymentId"];
     const parameters = {
       id: bookingId,
-      failedPaymentId: "FAILED: ",
       stripePaymentId,
     };
     if (expectedPaymentId) {
-      allowedPaymentIds.push("paymentid = :expectedPaymentId");
       parameters.expectedPaymentId = expectedPaymentId;
+    } else {
+      parameters.failedPaymentId = "FAILED: ";
     }
 
     const result = await client
