@@ -126,3 +126,125 @@ production; an explicit acceptance or local URL retains existing override
 semantics. Requiring mandatory configuration or deferring the broken default was
 considered and not selected. No claim/delivery/retry policy changed, infrastructure
 deployed or real email sent. Changes remain uncommitted.
+
+
+## Re-review on 2026-12-01
+
+Reviewed commit: `87ee2cf33a29bc9552fd26106528b55bb6db04a4`.
+Baseline: `origin/acceptance` (`a8d90246b`); owner selected current branch diff.
+Result: one new P2, fixed in working tree following owner decision A. Previous sections are historical results.
+
+### Findings
+
+[P2] (confidence: 9/10) backend/functions/ReviewSystem/index.js:73-75:
+Scheduled failures are returned as HTTP 500 payloads rather than rejected Lambda
+invocations. Candidate-selection configuration/DB errors therefore do not trigger
+Lambda function-error metrics or asynchronous function-error retry handling.
+Console logging still exists.
+
+Verified evidence:
+
+- `index.js:37-40`: scheduled dispatch awaits
+  `scheduledService.processReviewRequests()` inside the HTTP try/catch.
+- `index.js:73-75`: `} catch (error) {`,
+  `console.error("ReviewSystem handler failed:", error);`, and
+  `return jsonResponse(500, "Internal Server Error");`.
+- `reviewService.js:174`: `const bookings = await this.repository.findReviewRequestCandidates(this.now());`.
+- `reviewRepository.js:29-30`: invalid configuration throws
+  `new Error("REVIEW_REQUEST_START_AT must be a positive epoch timestamp.")`.
+- AWS primary sources:
+  https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html
+  and https://docs.aws.amazon.com/lambda/latest/api/API_Invoke.html.
+  Application response payloads do not constitute function errors.
+
+Recommended decision: propagate scheduled errors while preserving HTTP responses;
+add a handler regression for batch-selection rejection. Alternative: accept
+log-only detection and explicitly document monitoring outside Lambda Errors.
+Owner selected A: propagate scheduled errors and add a regression. Scheduled
+dispatch now executes outside the HTTP try/catch; candidate-selection rejection
+propagates unchanged. Existing per-booking failure/claim handling remains intact.
+Two handler regressions cover configuration and DB selection errors.
+
+### Four passes / what already exists
+
+- Architecture: reuse ReviewSystem, existing request table/unique index, notification
+  Lambdas, publication transaction and login/MFA. IAM gates scheduler invocation;
+  existing HTTP caller authorization remains. Shared HTTP error envelope causes P2.
+- Code quality: claim, fresh eligibility/review lookup, delivery and acknowledgement
+  remain separated. Retained claims prevent automatic duplicate attempts. Safe
+  review return rejects other origins/paths. No other verified actionable defect.
+- Tests: preceding merge validation on this exact application tree passed backend
+  ReviewSystem: 21 suites, 500 tests. Scheduled happy path and invalid repository
+  configuration are covered; handler-level scheduled rejection is not covered.
+- Performance: 50 candidates and sequential dependency calls bound each batch;
+  no remaining-time budget or live SQL-plan/capacity validation. Timeout/throughput
+  remains a documented deployment limitation.
+
+### Failure modes
+
+| Path/failure | Handling and user/operator visibility | Coverage |
+|---|---|---|
+| Candidate config/DB failure | Log; HTTP 500 payload masks failed invocation: P2 | Config tests; handler failure regression missing |
+| Competing claim or claim DB failure | Skip or reconciliation result/log | Automated request tests |
+| Cancelled/mismatched booking or existing review | Cancelled claim; no email | Eligibility/review tests |
+| Missing email, dependency transport/function/non-2xx failure | FAILED retained claim and log; guest receives no invitation | Notifier/service tests |
+| Acknowledgement DB failure or concurrent publication | Reconciliation log; retained claim and completion | Acknowledgement/completion tests |
+| Runtime timeout/crash | SENDING persists for manual reconciliation | Documented; live timeout not tested |
+| Login/MFA required | Safe review destination preserved | Frontend review-return tests |
+
+No new failure with absent handling, tests AND visible symptom was found; no
+additional critical gap is claimed. Scheduler visibility remains P2.
+
+### Component data flow
+
+```text
+EventBridge -> handler -> candidate selection -> atomic claim
+                 | error                            |
+                 v                                  v
+          HTTP 500 payload                   fresh booking/review check
+          (invocation succeeds: P2)                 |
+                                                    v
+                                            user lookup -> email
+                                                    |
+                                                    v
+                                          SENT / FAILED / CANCELLED
+publication -> COMPLETED (claim retained; acknowledgement preserves completion)
+email link -> ReviewPage -> login / MFA -> safe review return
+```
+
+### Not in scope / decisions retained
+
+- Automatic retry of uncertain delivery: manual reconciliation avoids duplicates;
+  propagating batch-selection errors does not reset delivery claims.
+- Deployment, real email sending, live SQL/concurrency/load checks: not performed.
+- Production timeout/capacity/alarms: require deployment validation; not asserted.
+- Local email JSON artifacts: test inputs/responses, no new delivery executed.
+- Historical review-history UI changes: outside incremental branch scope.
+
+### Independent second opinion
+
+Separate read-only reviewer independently raised the same P2. Primary AWS docs
+confirmed its runtime premise. No disagreements or other verified findings.
+
+### Re-review validation
+
+- Frontend ReviewPage and LoginReviewReturn: 2 suites, 66 tests passed.
+- Backend ReviewSystem on reviewed commit during preceding merge: 21 suites,
+  500 tests passed; not redundantly rerun during this documentation-only review.
+- Review record whitespace check passed. No application edits, deployment or email.
+
+
+### Owner-approved P2 correction
+
+- Scheduled dispatch moved outside the HTTP response catch in `index.js`.
+- Handler regressions exercise real batch processing with rejected repository
+  selection for configuration and database failures. HTTP error-envelope tests
+  remain part of the validation command.
+- At-most-once email attempts remain enforced by retained atomic claims. Invocation
+  retries do not reset FAILED/SENDING/SENT records or resend their emails.
+- Changes remain uncommitted; no infrastructure deployment or real email sending.
+
+Validation after correction: `npm --prefix backend test -- --runInBand
+--runTestsByPath test/ReviewSystem/automatedReviewRequests.test.js
+test/ReviewSystem/handler.test.js --silent`: 2 suites, 53 tests passed.
+`git diff --check` passed. No remaining blocking finding from this review.

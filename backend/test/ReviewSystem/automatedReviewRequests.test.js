@@ -186,3 +186,15 @@ test.each([
     code: `GetUserInfo_${code}`, dependency: "GetUserInfo",
   });
 });
+
+
+test.each(["Invalid rollout configuration", "Database unavailable"])(
+  "rejects scheduled candidate selection failures: %s", async message => {
+    const error = new Error(message);
+    jest.spyOn(ReviewRepository.prototype, "findReviewRequestCandidates").mockRejectedValue(error);
+    await expect(handler({
+      source: "aws.events", "detail-type": "Scheduled Event",
+      resources: ["arn:aws:events:eu-north-1:123456789012:rule/domits-review-requests"],
+    })).rejects.toBe(error);
+  }
+);
