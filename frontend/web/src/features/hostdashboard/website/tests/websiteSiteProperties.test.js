@@ -11,6 +11,7 @@ import {
   readSitePropertyStayQuery,
   resolveSitePropertyPageTitle,
   resolveSitePropertyRoute,
+  withEveryListingPhoto,
 } from "../rendering/websiteSiteProperties";
 
 const VILLA_B_SNAPSHOT = {
@@ -232,6 +233,22 @@ describe("buildSitePropertyModel", () => {
 
     expect(resolveSitePropertyPageTitle(buildVillaB(siteModel))).toBe("Villa B");
     expect(resolveSitePropertyPageTitle({ ...siteModel, hero: { title: siteModel.site.title } })).toBe("");
+  });
+});
+
+describe("withEveryListingPhoto", () => {
+  const media = { galleryImages: ["chosen-a", "b"], listingGalleryImages: ["a", "b", "c", "d"] };
+
+  it("keeps the gallery slots as the site shows them and adds the other photos of the listing", () => {
+    expect(withEveryListingPhoto({ hero: {}, media }).media.galleryImages).toEqual(["chosen-a", "b", "c", "d"]);
+  });
+
+  it.each([
+    ["no more photos than slots", { galleryImages: ["a", "b"], listingGalleryImages: ["a", "b"] }],
+    ["no listing photos", { galleryImages: ["a"] }],
+  ])("leaves the model as it is with %s", (_, sameMedia) => {
+    const model = { media: sameMedia };
+    expect(withEveryListingPhoto(model)).toBe(model);
   });
 });
 
