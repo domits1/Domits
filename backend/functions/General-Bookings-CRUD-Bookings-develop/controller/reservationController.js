@@ -347,7 +347,7 @@ class ReservationController {
         booking.bookingId,
         booking.propertyId,
         booking.dates,
-        booking.paymentId
+        { existingPaymentId: booking.paymentId }
       );
 
       return {
