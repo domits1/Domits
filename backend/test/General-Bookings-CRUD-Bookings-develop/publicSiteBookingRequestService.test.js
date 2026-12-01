@@ -669,6 +669,63 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
         );
       }
     );
+
+    const findingRow = (acceptedAt) => ({
+      reservationRepository: {
+        getByIdempotencyKey: jest.fn().mockResolvedValue({ ...EXISTING_ROW, house_rules_accepted_at: acceptedAt }),
+        createPublicSiteBookingRequest: jest.fn(),
+        assertNoBookingConflict: jest.fn(),
+      },
+    });
+    const losingTheRaceTo = (acceptedAt) => ({
+      reservationRepository: {
+        getByIdempotencyKey: jest
+          .fn()
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ ...EXISTING_ROW, house_rules_accepted_at: acceptedAt }),
+        createPublicSiteBookingRequest: jest.fn().mockRejectedValue(uniqueViolation("booking_idempotency_key_unique")),
+        assertNoBookingConflict: jest.fn().mockResolvedValue(true),
+      },
+    });
+
+    it.each([
+      ["a request stored without the acceptance is retried without it", null, undefined],
+      ["a stored acceptance is sent again", NOW, true],
+    ])("replays the stored request when %s", async (_, acceptedAt, acceptsHouseRules) => {
+      const { service, deps } = buildService(findingRow(acceptedAt));
+
+      const result = await service.createBookingRequest({ ...REQUEST, acceptsHouseRules });
+
+      expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["the acceptance was added to a request stored without it", null, true],
+      ["the acceptance was left out of a request stored with it", NOW, false],
+    ])("answers idempotency_key_reused when %s after an unknown outcome", async (_, acceptedAt, acceptsHouseRules) => {
+      const { service, deps } = buildService(findingRow(acceptedAt));
+
+      await expectError(service.createBookingRequest({ ...REQUEST, acceptsHouseRules }), "idempotency_key_reused");
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["without the acceptance wins the insert race against one with it", null, true],
+      ["with the acceptance wins the insert race against one without it", NOW, undefined],
+    ])("answers idempotency_key_reused when a concurrent request %s", async (_, acceptedAt, acceptsHouseRules) => {
+      const { service } = buildService(losingTheRaceTo(acceptedAt));
+
+      await expectError(service.createBookingRequest({ ...REQUEST, acceptsHouseRules }), "idempotency_key_reused");
+    });
+
+    it("replays when a concurrent request with the same acceptance wins the insert race", async () => {
+      const { service } = buildService(losingTheRaceTo(NOW));
+
+      const result = await service.createBookingRequest({ ...REQUEST, acceptsHouseRules: true });
+
+      expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
+    });
   });
 
   describe("guest contact", () => {

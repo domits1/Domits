@@ -114,6 +114,7 @@ class PublicSiteBookingRequestService {
     const normalizedIdempotencyKey = this.validateIdempotencyKey(idempotencyKey);
     const contact = this.validateGuestContact(guest);
     const hostNote = readGuestNote({ phone: guest?.phone, message });
+    const houseRulesAccepted = acceptsHouseRules === true;
     const normalizedSiteId = cleanText(siteId);
     const sessionId = cleanText(session?.sessionId) || null;
 
@@ -122,7 +123,7 @@ class PublicSiteBookingRequestService {
     try {
       const existing = await this.reservationRepository.getByIdempotencyKey(normalizedIdempotencyKey);
       if (existing) {
-        return this.replayResponse(existing, stay, contact, hostNote);
+        return this.replayResponse(existing, stay, contact, hostNote, houseRulesAccepted);
       }
 
       const site = await this.loadPublishedSite(normalizedSiteId);
@@ -141,7 +142,7 @@ class PublicSiteBookingRequestService {
         cancellationPolicy,
         total,
         hostNote,
-        acceptsHouseRules: acceptsHouseRules === true,
+        acceptsHouseRules: houseRulesAccepted,
         idempotencyKey: normalizedIdempotencyKey,
       });
       if (booking.replayed) {
@@ -409,7 +410,7 @@ class PublicSiteBookingRequestService {
         if (isUniqueViolationOn(error, IDEMPOTENCY_KEY_CONSTRAINT_FRAGMENT)) {
           const winner = await this.reservationRepository.getByIdempotencyKey(idempotencyKey);
           if (winner) {
-            return { replayed: true, result: this.replayResponse(winner, stay, contact, hostNote) };
+            return { replayed: true, result: this.replayResponse(winner, stay, contact, hostNote, acceptsHouseRules) };
           }
           throw error;
         }
@@ -424,7 +425,9 @@ class PublicSiteBookingRequestService {
     throw new PublicBookingRequestError(CODES.BOOKING_SERVICE_UNAVAILABLE, MESSAGES.serviceUnavailable);
   }
 
-  replayResponse(existing, stay, contact, hostNote) {
+  replayResponse(existing, stay, contact, hostNote, acceptsHouseRules) {
+    const acceptanceStored =
+      existing.house_rules_accepted_at !== null && existing.house_rules_accepted_at !== undefined;
     const matchesRequest =
       cleanText(existing.site_id) === stay.siteId &&
       cleanText(existing.property_id) === stay.propertyId &&
@@ -434,7 +437,8 @@ class PublicSiteBookingRequestService {
       cleanText(existing.guestname) === contact.name &&
       cleanText(existing.guest_email) === contact.email &&
       (existing.guest_phone || null) === hostNote.phone &&
-      (existing.special_request || null) === hostNote.message;
+      (existing.special_request || null) === hostNote.message &&
+      acceptanceStored === acceptsHouseRules;
     if (!matchesRequest) {
       throw new PublicBookingRequestError(CODES.IDEMPOTENCY_KEY_REUSED, MESSAGES.idempotencyKeyReused);
     }
