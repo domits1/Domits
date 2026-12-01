@@ -271,7 +271,6 @@ export class ReviewRepository {
     const db = await Database.getInstance();
     const requests = db.getRepository(Review_Request);
     if (status === "SENT") {
-      // Publication may have completed the request while delivery was in flight.
       await requests.update({ id, status: In(["SENDING", "COMPLETED"]) }, { lastSentAt: now });
     }
     return requests.update({ id, status: "SENDING" }, { status, updatedAt: now });

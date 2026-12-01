@@ -212,7 +212,6 @@ export class ReviewService {
       status = "FAILED";
       this.logReviewRequestFailure("REVIEW_REQUEST_DELIVERY_FAILED", candidate.id, request.id, error);
     }
-    // Never resend a claimed request after an uncertain delivery or acknowledgement.
     await this.repository.finishReviewRequest(request.id, status, this.now());
     return { bookingId: candidate.id, requestId: request.id, status };
   }

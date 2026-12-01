@@ -33,7 +33,6 @@ const jsonResponse = (statusCode, message, extraHeaders = {}) => ({
 });
 
 export const handler = async (event) => {
-  // Scheduled failures must reject so Lambda can report and retry the invocation.
   if (event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event" &&
       event?.resources?.some(arn => arn.endsWith("/domits-review-requests"))) {
     scheduledService ??= new ReviewService();
