@@ -1062,6 +1062,18 @@ describe("the booking panel on the property page of an Elite website", () => {
     );
   });
 
+  it("quotes the request page with no more guests than the property takes", async () => {
+    globalThis.fetch = jest.fn().mockResolvedValue(quoteResponse("property-b"));
+    renderAppAt("/properties/villa-b/request?checkIn=2099-01-10&checkOut=2099-01-14&guests=9");
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+
+    expect(readQuoteBody().guests).toBe(4);
+    expect(lastTemplateProps().sitePropertyPage.stay.guests).toBe(4);
+    expect(lastTemplateProps().sitePropertyPage.propertyHref).toBe(
+      "/properties/villa-b?checkIn=2099-01-10&checkOut=2099-01-14&guests=4"
+    );
+  });
+
   it("quotes the next property afresh when the guest moves to it", async () => {
     fetchPublicWebsiteRenderModel.mockResolvedValue(withSiteProperties(SITE_HOST_PAYLOAD, [...SITE_PROPERTIES, VILLA_C]));
     globalThis.fetch = jest.fn(async (_, { body }) => quoteResponse(JSON.parse(body).propertyId));
