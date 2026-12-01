@@ -1,7 +1,7 @@
-# feat(messaging-preferences): leave switched-off channels out of the host's inbox
+# feat(messaging-preferences): leave switched-off channels out of the host's inbox (#2260)
 
-Pull request: to be opened (stacked on the API pull request)
-Issue: messaging preferences (scope: a host chooses which channels show in the Unified Inbox)
+Pull request: #4091 (stacked on #4079)
+Issue: #2260 (messaging preferences: a host chooses which channels show in the Unified Inbox)
 Reviewed commit: staged diff on feat/messaging-preferences-inbox-filter
 Result: no blocking findings
 
