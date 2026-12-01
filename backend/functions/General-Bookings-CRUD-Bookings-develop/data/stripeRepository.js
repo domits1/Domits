@@ -40,7 +40,7 @@ class StripeRepository {
     return stripePromise;
   }
 
-  async createPaymentIntent(account_id, propertyId, dates, bookingId) {
+  async createPaymentIntent(account_id, propertyId, dates, bookingId, { attemptId = randomUUID() } = {}) {
     try {
       if (!account_id || !propertyId || !dates) {
         console.error(`accountId ${account_id}, property_id ${propertyId}, or dates ${dates} are NaN.`);
@@ -73,7 +73,7 @@ class StripeRepository {
 
       const retryWindow = Math.floor(Date.now() / 1000);
       const paymentIntent = await stripe.paymentIntents.create(paymentIntentParameters, {
-        idempotencyKey: "booking-payment-" + requestFingerprint + "-" + retryWindow,
+        idempotencyKey: "booking-payment-" + requestFingerprint + "-" + attemptId,
       });
 
       return {
@@ -171,7 +171,7 @@ class StripeRepository {
     return stripe.paymentIntents.cancel(paymentId);
   }
 
-  async updatePaymentId(bookingId, stripePaymentId, totalCents = null) {
+  async updatePaymentId(bookingId, stripePaymentId, totalCents = null, { expectedPaymentId = null } = {}) {
     const client = await Database.getInstance();
     const updateObject = { paymentid: stripePaymentId };
 
@@ -179,7 +179,37 @@ class StripeRepository {
       updateObject.total_price = Math.round(totalCents) / 100;
     }
 
-    await client.createQueryBuilder().update(Booking).set(updateObject).where("id = :id", { id: bookingId }).execute();
+    const allowedPaymentIds = ["paymentid IS NULL", "paymentid = :failedPaymentId", "paymentid = :stripePaymentId"];
+    const parameters = {
+      id: bookingId,
+      failedPaymentId: "FAILED: ",
+      stripePaymentId,
+    };
+    if (expectedPaymentId) {
+      allowedPaymentIds.push("paymentid = :expectedPaymentId");
+      parameters.expectedPaymentId = expectedPaymentId;
+    }
+
+    const result = await client
+      .createQueryBuilder()
+      .update(Booking)
+      .set(updateObject)
+      .where("id = :id", { id: bookingId })
+      .andWhere("(" + allowedPaymentIds.join(" OR ") + ")", parameters)
+      .execute();
+
+    return Number(result?.affected || 0) > 0;
+  }
+
+  async clearPaymentId(bookingId, paymentId) {
+    const client = await Database.getInstance();
+    return client
+      .createQueryBuilder()
+      .update(Booking)
+      .set({ paymentid: "FAILED: " })
+      .where("id = :bookingId", { bookingId })
+      .andWhere("paymentid = :paymentId", { paymentId })
+      .execute();
   }
 }
 
