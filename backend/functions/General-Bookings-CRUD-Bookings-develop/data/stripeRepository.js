@@ -71,7 +71,6 @@ class StripeRepository {
         .update(JSON.stringify(paymentIntentParameters))
         .digest("hex");
 
-      const retryWindow = Math.floor(Date.now() / 1000);
       const paymentIntent = await stripe.paymentIntents.create(paymentIntentParameters, {
         idempotencyKey: "booking-payment-" + requestFingerprint + "-" + attemptId,
       });
