@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import renderPayload from "../../../../../../../backend/prerender/__fixtures__/renderPayload.json";
 import WebsitePublicSitePage from "../WebsitePublicSitePage";
@@ -9,13 +9,14 @@ jest.mock("../services/websitePublicSiteService", () => ({
   fetchPublicWebsiteRenderModel: jest.fn(),
 }));
 jest.mock("../services/websitePropertyService", () => ({
-  enrichWebsitePropertyDetails: async (propertySnapshot) => propertySnapshot,
+  enrichWebsitePropertyDetails: jest.fn(),
 }));
 jest.mock("../analytics/websiteAnalyticsService", () => ({
   recordPublicWebsiteAnalyticsEventSafely: async () => {},
 }));
 
 const { fetchPublicWebsiteRenderModel } = jest.requireMock("../services/websitePublicSiteService");
+const { enrichWebsitePropertyDetails } = jest.requireMock("../services/websitePropertyService");
 
 const SITE_ID = renderPayload.site.id;
 const MAIN_ID = renderPayload.site.propertyId;
@@ -112,6 +113,7 @@ const fillAndSend = async (extraFields = {}) => {
 };
 
 beforeEach(() => {
+  enrichWebsitePropertyDetails.mockImplementation(async (propertySnapshot) => propertySnapshot);
   globalThis.localStorage.clear();
   jest.spyOn(globalThis, "scrollTo").mockImplementation(() => {});
 });
@@ -391,6 +393,24 @@ describe("the details on the request to book page", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent)
     ).toEqual(["No smoking", "Check-in from 15:00", "Check-out by 11:00"]);
+  });
+
+  it("asks again to accept the house rules when the main property's details change a rule after the box was ticked", async () => {
+    answerWith({ quotes: [quoteAnswer({ propertyId: MAIN_ID })] });
+    let finishDetails;
+    enrichWebsitePropertyDetails.mockImplementationOnce(() => new Promise((resolve) => (finishDetails = resolve)));
+    const snapshot = (maxGuests) => ({ ...PAYLOAD.propertySnapshot, rules: [{ rule: "MaxGuests", value: maxGuests }] });
+    renderSiteAt(`/properties/villa-a/request?${STAY_QUERY}`, { ...PAYLOAD, propertySnapshot: snapshot(4) });
+    await findForm();
+    fireEvent.click(houseRulesBox());
+
+    await act(async () => finishDetails(snapshot(2)));
+
+    expect(await screen.findByText("Max guests limit: 2")).toBeInTheDocument();
+    expect(houseRulesBox()).not.toBeChecked();
+    await fillAndSend();
+    expect(houseRulesBox()).toHaveAccessibleDescription("Please accept the house rules to send your request.");
+    expect(sends()).toHaveLength(0);
   });
 
   it("asks to accept the check-in and check-out times of a listing without other house rules", async () => {

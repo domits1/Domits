@@ -146,6 +146,12 @@ export default function EliteSitePropertyRequestContent({
     () => listRequestHouseRules({ rules, checkInLabel, checkOutLabel }),
     [rules, checkInLabel, checkOutLabel]
   );
+  const houseRulesKey = JSON.stringify(houseRules);
+  const [shownHouseRulesKey, setShownHouseRulesKey] = useState(houseRulesKey);
+  if (shownHouseRulesKey !== houseRulesKey) {
+    setShownHouseRulesKey(houseRulesKey);
+    setDetails((currentDetails) => ({ ...currentDetails, acceptsHouseRules: false }));
+  }
   const [datesProblem, setDatesProblem] = useState("");
   const isSendingRef = useRef(false);
   const quoteView = deriveQuoteView(quoteState);
