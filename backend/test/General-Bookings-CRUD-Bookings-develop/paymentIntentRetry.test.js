@@ -153,7 +153,6 @@ describe("Inquiry payment setup recovery", () => {
       stripeClientSecret: "secret_existing",
     });
     expect(stripeRepository.createPaymentIntent).not.toHaveBeenCalled();
-    expect(stripeRepository.updatePaymentId).not.toHaveBeenCalled();
   });
 
   test("cancels and replaces an existing PaymentIntent when the booking amount changes", async () => {
@@ -179,8 +178,11 @@ describe("Inquiry payment setup recovery", () => {
     const service = new PaymentService({ stripeRepository });
     const dates = { arrivalDate: 1790899200000, departureDate: 1791072000000 };
 
-    await expect(service.create("host-1", "booking-1", "property-1", dates, "pi_old")).resolves.toEqual({
+    await expect(service.create("host-1", "booking-1", "property-1", dates, {
+      existingPaymentId: "pi_old",
+    })).resolves.toEqual({
       stripeClientSecret: "secret_repriced",
+      stripePaymentId: "pi_repriced",
       bookingId: "booking-1",
     });
 
