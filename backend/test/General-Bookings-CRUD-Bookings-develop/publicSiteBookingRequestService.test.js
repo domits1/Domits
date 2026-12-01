@@ -564,6 +564,32 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
       expect(elsewhere).not.toMatch(/12\.34|22:00/);
     });
 
+    it("keeps the phone and message out of the log when storing the request fails", async () => {
+      const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      const queryFailure = Object.assign(new Error("could not serialize access"), {
+        name: "QueryFailedError",
+        code: "40001",
+        query: "INSERT INTO booking ...",
+        parameters: [PHONE, "We arrive after 22:00."],
+      });
+      const { service } = buildService({
+        reservationRepository: {
+          getByIdempotencyKey: jest.fn().mockResolvedValue(null),
+          createPublicSiteBookingRequest: jest.fn().mockRejectedValue(queryFailure),
+          assertNoBookingConflict: jest.fn().mockResolvedValue(true),
+        },
+      });
+
+      await expectError(
+        service.createBookingRequest(withNote({ phone: PHONE }, "We arrive after 22:00.")),
+        "booking_service_unavailable"
+      );
+
+      const logged = JSON.stringify(errorSpy.mock.calls.map((args) => args.map((arg) => inspect(arg, { depth: 10 }))));
+      expect(logged).toContain("could not serialize access");
+      expect(logged).not.toMatch(/12\.34|22:00/);
+    });
+
     it.each([
       ["absent", undefined, undefined, { phone: null, message: null }],
       ["null", null, null, { phone: null, message: null }],

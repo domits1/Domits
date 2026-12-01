@@ -57,6 +57,13 @@ const MESSAGES = Object.freeze({
 
 const cleanText = (value) => String(value ?? "").trim();
 
+const describeFailure = (error) => ({
+  name: error?.name,
+  code: error?.code,
+  message: error?.message,
+  stack: error?.stack,
+});
+
 const isUniqueViolationOn = (error, constraintFragment) =>
   error?.code === UNIQUE_VIOLATION_CODE && String(error?.constraint || "").includes(constraintFragment);
 
@@ -156,7 +163,7 @@ class PublicSiteBookingRequestService {
       if (error instanceof PublicBookingRequestError) {
         throw error;
       }
-      console.error("Public site booking request failed.", error);
+      console.error("Public site booking request failed.", describeFailure(error));
       throw new PublicBookingRequestError(CODES.BOOKING_SERVICE_UNAVAILABLE, MESSAGES.serviceUnavailable);
     }
   }
