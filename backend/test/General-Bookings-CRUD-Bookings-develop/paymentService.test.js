@@ -43,7 +43,7 @@ describe("PaymentService.create", () => {
       "booking-1",
       "property-1",
       { arrivalDate: 1000, departureDate: 2000 },
-      commission
+      { commission }
     );
 
     expect(stripeRepository.createPaymentIntent).toHaveBeenCalledWith(
@@ -51,14 +51,16 @@ describe("PaymentService.create", () => {
       "property-1",
       { arrivalDate: 1000, departureDate: 2000 },
       "booking-1",
-      "host-1",
-      commission
+      { hostId: "host-1", commission, attemptId: expect.any(String) }
     );
     expect(stripeRepository.updatePaymentId).toHaveBeenCalledWith(
       "booking-1",
       "pi_test",
       20_000,
-      expect.objectContaining({ rate: 0.045, amountCents: 450, year: 2026 })
+      {
+        expectedPaymentId: null,
+        commission: expect.objectContaining({ rate: 0.045, amountCents: 450, year: 2026 }),
+      }
     );
     expect(result).toEqual({
       stripeClientSecret: "pi_test_secret",
