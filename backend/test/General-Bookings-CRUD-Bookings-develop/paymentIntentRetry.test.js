@@ -76,7 +76,7 @@ describe("Inquiry payment setup recovery", () => {
     );
   });
 
-  test("persists the payment record before replacing the booking placeholder", async () => {
+  test("claims the booking payment id before persisting the payment record", async () => {
     const stripeRepository = {
       getStripeAccountId: jest.fn().mockResolvedValue("acct_live"),
       createPaymentIntent: jest.fn().mockResolvedValue({
@@ -167,7 +167,8 @@ describe("Inquiry payment setup recovery", () => {
         breakdown: { customerPays: 12500 },
       }),
       addPaymentToTable: jest.fn().mockResolvedValue(undefined),
-      updatePaymentId: jest.fn().mockResolvedValue(undefined),
+      updatePaymentId: jest.fn().mockResolvedValue(true),
+      clearPaymentId: jest.fn().mockResolvedValue(undefined),
     };
     const service = new PaymentService({ stripeRepository });
     const dates = { arrivalDate: 1790899200000, departureDate: 1791072000000 };
@@ -178,8 +179,19 @@ describe("Inquiry payment setup recovery", () => {
     });
 
     expect(stripeRepository.cancelPaymentIntent).toHaveBeenCalledWith("pi_old");
-    expect(stripeRepository.createPaymentIntent).toHaveBeenCalledWith("acct_live", "property-1", dates, "booking-1");
-    expect(stripeRepository.updatePaymentId).toHaveBeenCalledWith("booking-1", "pi_repriced", 12500);
+    expect(stripeRepository.createPaymentIntent).toHaveBeenCalledWith(
+      "acct_live",
+      "property-1",
+      dates,
+      "booking-1",
+      expect.objectContaining({ hostId: "host-1", attemptId: expect.any(String) })
+    );
+    expect(stripeRepository.updatePaymentId).toHaveBeenCalledWith(
+      "booking-1",
+      "pi_repriced",
+      12500,
+      { expectedPaymentId: "pi_old", commission: null }
+    );
     expect(stripeRepository.addPaymentToTable).toHaveBeenCalledWith({
       stripePaymentId: "pi_repriced",
       stripeClientSecret: "secret_repriced",
