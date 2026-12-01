@@ -128,7 +128,7 @@ describe("Inquiry payment setup recovery", () => {
       addPaymentToTable: jest.fn().mockResolvedValue(undefined),
       getStripeAccountId: jest.fn(),
       createPaymentIntent: jest.fn(),
-      updatePaymentId: jest.fn(),
+      updatePaymentId: jest.fn().mockResolvedValue(true),
     };
     const service = new PaymentService({ stripeRepository });
 
@@ -142,6 +142,12 @@ describe("Inquiry payment setup recovery", () => {
     });
 
     expect(stripeRepository.getPaymentIntentByPaymentId).toHaveBeenCalledWith("pi_existing");
+    expect(stripeRepository.updatePaymentId).toHaveBeenCalledWith(
+      "booking-1",
+      "pi_existing",
+      null,
+      { expectedPaymentId: "pi_existing" }
+    );
     expect(stripeRepository.addPaymentToTable).toHaveBeenCalledWith({
       stripePaymentId: "pi_existing",
       stripeClientSecret: "secret_existing",
