@@ -95,6 +95,7 @@ describe("Inquiry payment setup recovery", () => {
       departureDate: 1791072000000,
     })).resolves.toEqual({
       stripeClientSecret: "secret_new",
+      stripePaymentId: "pi_new",
       bookingId: "booking-1",
     });
 
@@ -134,8 +135,9 @@ describe("Inquiry payment setup recovery", () => {
     await expect(service.create("host-1", "booking-1", "property-1", {
       arrivalDate: 1790899200000,
       departureDate: 1791072000000,
-    }, "pi_existing")).resolves.toEqual({
+    }, { existingPaymentId: "pi_existing" })).resolves.toEqual({
       stripeClientSecret: "secret_existing",
+      stripePaymentId: "pi_existing",
       bookingId: "booking-1",
     });
 
@@ -232,7 +234,7 @@ describe("Inquiry payment setup recovery", () => {
     await expect(service.create("host-1", "booking-1", "property-1", {
       arrivalDate: 1790899200000,
       departureDate: 1791072000000,
-    }, "pi_processing")).rejects.toThrow("The existing payment has progressed and cannot be replaced safely.");
+    }, { existingPaymentId: "pi_processing" })).rejects.toThrow("The existing payment has progressed and cannot be replaced safely.");
 
     expect(stripeRepository.cancelPaymentIntent).not.toHaveBeenCalled();
     expect(stripeRepository.createPaymentIntent).not.toHaveBeenCalled();
