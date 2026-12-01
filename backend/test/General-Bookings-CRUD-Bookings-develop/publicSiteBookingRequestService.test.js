@@ -328,6 +328,7 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
 
         expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
         expect(deps.reservationRepository.getByIdempotencyKey).toHaveBeenCalledTimes(2);
+        expect(deps.reservationRepository.getByIdempotencyKey).toHaveBeenNthCalledWith(2, REQUEST.idempotencyKey);
       });
 
       it("answers 422 idempotency_key_reused when the winner has another email", async () => {
