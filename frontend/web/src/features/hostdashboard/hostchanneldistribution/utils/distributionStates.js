@@ -12,11 +12,14 @@ export const PLATFORMS = [
 
 export const LISTING_VIEW = {
   NOT_READY: "NOT_READY",
+  SETTING_UP: "SETTING_UP",
   CARDS: "CARDS",
 };
 
-const DISTRIBUTION_STATUS = {
+export const DISTRIBUTION_STATUS = {
+  NOT_ENABLED: "NOT_ENABLED",
   PROVISIONING: "PROVISIONING",
+  READY: "READY",
 };
 
 const MISSING_ITEM_SENTENCES = {
@@ -48,11 +51,9 @@ const CHANNEL_STATES = {
 const UNKNOWN_CHANNEL_STATE = CHANNEL_STATES.UNKNOWN;
 const UNKNOWN_NOTE = "We couldn't check this connection. Click Refresh to try again.";
 
-const SETTING_UP = { label: "Setting up…", tone: "pending", switchOn: false, switchDisabled: true };
-
-// A listing with missing items shows what is missing instead of the cards.
 export function describeListingView(listing) {
   if (listing.distribution?.missing?.length) return LISTING_VIEW.NOT_READY;
+  if (listing.distribution?.status === DISTRIBUTION_STATUS.PROVISIONING) return LISTING_VIEW.SETTING_UP;
   return LISTING_VIEW.CARDS;
 }
 
@@ -66,8 +67,6 @@ const describeAttentionNote = (platformName) => `Something needs your attention 
 
 export function describePlatformCard(listing, otaCode) {
   const platformName = PLATFORMS.find((platform) => platform.otaCode === otaCode)?.name ?? otaCode;
-
-  if (listing.distribution?.status === DISTRIBUTION_STATUS.PROVISIONING) return { ...SETTING_UP, note: null };
 
   const channel = listing.channels?.find((candidate) => candidate.otaCode === otaCode);
   if (!channel) return { ...NOT_CONNECTED, note: null };

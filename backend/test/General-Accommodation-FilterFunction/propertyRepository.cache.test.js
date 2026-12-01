@@ -89,6 +89,28 @@ describe("upstream non-2xx responses", () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith("error fetching properties:", error.cause);
   });
 
+  const noPropertyFound = () => makeResponse("No property found.", { ok: false, status: 404 });
+
+  test("a 404 after the last page ends the walk and keeps the properties already fetched", async () => {
+    globalThis.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(firstPageWithCursor())
+      .mockResolvedValueOnce(noPropertyFound());
+    const { fetchAllProperties } = await import(REPO_PATH);
+
+    const catalog = await fetchAllProperties();
+
+    expect(catalog).toEqual([{ id: "a" }]);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test("a 404 on the first page still rejects, so a broken route is not read as an empty catalog", async () => {
+    globalThis.fetch = jest.fn().mockResolvedValue(noPropertyFound());
+    const { fetchAllProperties } = await import(REPO_PATH);
+
+    await expect(fetchAllProperties()).rejects.toThrow("failed to fetch properties");
+  });
+
   test("a 400 mid-walk rejects instead of returning the partial catalog", async () => {
     globalThis.fetch = jest
       .fn()

@@ -1,14 +1,70 @@
 import Stripe from "stripe";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import StripeAccountRepository from "../../data/stripeAccountRepository.js";
 import AuthManager from "../../auth/authManager.js";
 import { NotFoundException } from "../../util/exception/NotFoundException.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
-import { ConflictException } from "../../util/exception/conflictException.js";
 
 const getAuth = (event) =>  event.headers.Authorization;
 const unixNow = () => Math.floor(Date.now() / 1000);
+
+const isLegacyAccountUnavailable = (error) =>
+  error?.type === "StripePermissionError" && error?.code === "account_invalid" && error?.statusCode === 403;
+
+const isLegacyAccountRecoveryEnabled = (cognitoUserId) => {
+  if (process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED === "true") return true;
+
+  const allowlistedUserIds = (process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS || "")
+    .split(",")
+    .map((userId) => userId.trim())
+    .filter(Boolean);
+
+  return allowlistedUserIds.includes(cognitoUserId);
+};
+
+const createLegacyAccountIdempotencyKey = (cognitoUserId, previousAccountId) => {
+  const recoveryKey = createHash("sha256")
+    .update(`${cognitoUserId}:${previousAccountId}`)
+    .digest("hex");
+  return `stripe-legacy-recovery-${recoveryKey}`;
+};
+
+const createStripeRequestError = (error, operation) => {
+  const accountMissing = error?.code === "resource_missing";
+  let statusCode = 502;
+  let code = "STRIPE_ONBOARDING_LINK_FAILED";
+  let message = "We couldn't create a Stripe access link. Please try again. If the problem continues, contact Domits support.";
+
+  if (accountMissing) {
+    statusCode = 409;
+    code = "STRIPE_ACCOUNT_NOT_FOUND";
+    message = "The saved Stripe account could not be found in this Stripe platform. Please contact Domits support before reconnecting.";
+  } else if (operation === "account_lookup") {
+    code = "STRIPE_ACCOUNT_LOOKUP_FAILED";
+    message = "We couldn't verify your saved Stripe connection. Please try again. If the problem continues, contact Domits support.";
+  }
+
+  if (!accountMissing && error?.statusCode >= 500) {
+    statusCode = 503;
+  }
+
+  console.error("Stripe connected account request failed.", {
+    operation,
+    errorType: error?.type,
+    errorCode: error?.code,
+    statusCode: error?.statusCode,
+    requestId: error?.requestId,
+  });
+
+  const requestError = new Error(message);
+  requestError.name = "StripeAccountRequestError";
+  requestError.operation = operation;
+  requestError.statusCode = statusCode;
+  requestError.code = code;
+  requestError.cause = error;
+  return requestError;
+};
 
 export default class StripeAccountService {
   constructor() {
@@ -36,38 +92,119 @@ export default class StripeAccountService {
        sub: cognitoUserId 
       } = await this.authManager.authenticateUser(token);
 
-    if (!userEmail || !cognitoUserId) {
-      throw new BadRequestException("Missing required fields: userEmail or cognitoUserId");
+    if (!cognitoUserId) {
+      throw new BadRequestException("Missing required field: cognitoUserId");
     }
 
     const stripeAccount = await this.stripeAccountRepository.getExistingStripeAccount(cognitoUserId);
+    let isLegacyAccountRecovery = false;
+    let legacyAccountLookupError = null;
 
     if (stripeAccount?.account_id) {
-      throw new ConflictException("Stripe account already exists", { accountId: stripeAccount.account_id });
+      try {
+        const details = await this.buildStatusForStripeAccount(stripeAccount.account_id);
+        const message = details.onboardingComplete
+          ? "Existing Stripe account found. Redirecting to Stripe Express Dashboard."
+          : "Existing Stripe account found. Redirecting to Stripe onboarding.";
+
+        return { statusCode: 200, message, details };
+      } catch (error) {
+        if (error?.operation !== "account_lookup" || !isLegacyAccountUnavailable(error?.cause)) {
+          throw error;
+        }
+
+        if (!isLegacyAccountRecoveryEnabled(cognitoUserId)) {
+          const recoveryDisabled = new Error(
+            "Your saved Stripe connection needs manual review. Contact Domits support; recovery is not enabled for this host."
+          );
+          recoveryDisabled.statusCode = 409;
+          recoveryDisabled.code = "STRIPE_ACCOUNT_RECOVERY_DISABLED";
+          throw recoveryDisabled;
+        }
+
+        isLegacyAccountRecovery = true;
+        legacyAccountLookupError = error.cause;
+      }
     }
 
-    const account = await this.stripe.accounts.create({
+    if (!isLegacyAccountRecovery && !userEmail) {
+      throw new BadRequestException("Missing required field: userEmail");
+    }
+
+    const createAccountParams = {
       type: "express",
-      email: userEmail,
       capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-    });
+    };
+    if (!isLegacyAccountRecovery) createAccountParams.email = userEmail;
+    let account;
+    try {
+      account = isLegacyAccountRecovery
+        ? await this.stripe.accounts.create(createAccountParams, {
+          idempotencyKey: createLegacyAccountIdempotencyKey(cognitoUserId, stripeAccount.account_id),
+        })
+        : await this.stripe.accounts.create(createAccountParams);
+    } catch (error) {
+      if (isLegacyAccountRecovery && error?.statusCode === 409) {
+        const recoveryInProgress = new Error("A Stripe account recovery is already in progress. Please retry Connect Stripe in a moment.");
+        recoveryInProgress.statusCode = 409;
+        recoveryInProgress.code = "STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS";
+        throw recoveryInProgress;
+      }
+      throw error;
+    }
 
-    await this.stripeAccountRepository.insertStripeAccount(
-      randomUUID(),
-      account.id,
-      cognitoUserId,
-      unixNow(),
-      unixNow()
-    );
+    if (isLegacyAccountRecovery) {
+      console.warn("Created replacement Stripe account for legacy recovery before updating the saved mapping.", {
+        cognitoUserId,
+        previousAccountId: stripeAccount.account_id,
+        newAccountId: account.id,
+        errorType: legacyAccountLookupError?.type,
+        errorCode: legacyAccountLookupError?.code,
+        statusCode: legacyAccountLookupError?.statusCode,
+        requestId: legacyAccountLookupError?.requestId,
+      });
 
-    const onboardingUrl = await this.createOnboardingLink(account.id);
+      const mappingReplaced = await this.stripeAccountRepository.replaceStripeAccount(
+        cognitoUserId,
+        stripeAccount.account_id,
+        account.id,
+        unixNow(),
+        {
+          stripeRequestId: legacyAccountLookupError?.requestId || null,
+          createdAt: Date.now(),
+        }
+      );
+      if (!mappingReplaced) {
+        const error = new Error("The saved Stripe connection changed while it was being updated. Please retry Connect Stripe.");
+        error.statusCode = 409;
+        error.code = "STRIPE_ACCOUNT_MAPPING_CONFLICT";
+        throw error;
+      }
+    } else {
+      await this.stripeAccountRepository.insertStripeAccount(
+        randomUUID(),
+        account.id,
+        cognitoUserId,
+        unixNow(),
+        unixNow()
+      );
+    }
+
+    let onboardingUrl;
+    try {
+      onboardingUrl = await this.createOnboardingLink(account.id);
+    } catch (error) {
+      throw createStripeRequestError(error, "onboarding_link");
+    }
 
     return {
       statusCode: 202,
-      message: "New account created, redirecting to Stripe onboarding.",
+      message: stripeAccount?.account_id
+        ? "Legacy Stripe account replaced. Redirecting to onboarding."
+        : "New account created, redirecting to Stripe onboarding.",
       details: {
         accountId: account.id,
-        onboardingUrl: onboardingUrl,
+        onboardingUrl,
       },
     };
   }
@@ -112,14 +249,19 @@ export default class StripeAccountService {
     let loginLinkUrl = null;
     let onboardingUrl = null;
 
+    let account;
     try {
-      const account = await this.stripe.accounts.retrieve(accountId);
+      account = await this.stripe.accounts.retrieve(accountId);
+    } catch (error) {
+      throw createStripeRequestError(error, "account_lookup");
+    }
 
-      onboardingComplete = account.details_submitted;
-      chargesEnabled = account.charges_enabled;
-      payoutsEnabled = account.payouts_enabled;
-      bankDetailsProvided = (account.external_accounts?.data?.length || 0) > 0;
+    onboardingComplete = account.details_submitted;
+    chargesEnabled = account.charges_enabled;
+    payoutsEnabled = account.payouts_enabled;
+    bankDetailsProvided = (account.external_accounts?.data?.length || 0) > 0;
 
+    try {
       if (!onboardingComplete) {
         onboardingUrl = await this.createOnboardingLink(accountId);
       } else {
@@ -128,7 +270,7 @@ export default class StripeAccountService {
         onboardingUrl = links.onboardingUrl;
       }
     } catch (error) {
-      throw new NotFoundException("Stripe account could not be retrieved, please contact support.");
+      throw createStripeRequestError(error, "onboarding_link");
     }
 
     return {

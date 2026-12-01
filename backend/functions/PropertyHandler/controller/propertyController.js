@@ -34,7 +34,7 @@ import {
 } from "../business/service/websiteSitePropertySnapshots.js";
 import { randomUUID } from "node:crypto";
 import { PriceLabsCalendarNotifier } from "../business/service/priceLabsCalendarNotifier.js";
-import { CHANNEX_ARI_OUTBOX_SOURCE } from "../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 
 import responseHeaders from "../util/constant/responseHeader.json" with { type: "json" };
 import { HOST_REQUESTABLE_STATUSES } from "../util/propertyStatus.js";
@@ -42,6 +42,7 @@ import { NotFoundException } from "../util/exception/NotFoundException.js";
 import { Unauthorized } from "../util/exception/Unauthorized.js";
 import { Forbidden } from "../util/exception/Forbidden.js";
 import { TypeException } from "../util/exception/TypeException.js";
+import { getLocationLimitError } from "../util/locationLimits.js";
 import { WebsiteQuoteError, WEBSITE_QUOTE_ERROR_CODES } from "../util/exception/WebsiteQuoteError.js";
 import { WebsitePublishConflictError } from "../util/exception/WebsitePublishConflictError.js";
 import { WebsiteDeleteConflictError } from "../util/exception/WebsiteDeleteConflictError.js";
@@ -826,7 +827,7 @@ export class PropertyController {
                 changeTypes: [changeType],
                 dateFrom: this.calendarDateIntToIsoDate(first),
                 dateTo: this.calendarDateIntToIsoDate(last),
-                source: CHANNEX_ARI_OUTBOX_SOURCE.CALENDAR,
+                source: ARI_CHANGE_SOURCE.CALENDAR,
             }))
         );
     }
@@ -1442,6 +1443,11 @@ export class PropertyController {
             }
         }
 
+        const limitError = getLocationLimitError({ houseNumber, houseNumberExtension });
+        if (limitError) {
+            throw new Error(limitError);
+        }
+
         if (!street || !postalCode || !city || !country || !Number.isFinite(houseNumber)) {
             throw new Error("Location requires street, houseNumber, postalCode, city and country.");
         }
@@ -1476,9 +1482,6 @@ export class PropertyController {
         }
 
         const parsedHouseNumber = Number(normalizedValue.slice(0, digitEndIndex));
-        if (!Number.isFinite(parsedHouseNumber)) {
-            return null;
-        }
 
         return {
             houseNumber: Math.trunc(parsedHouseNumber),
