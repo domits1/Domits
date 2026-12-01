@@ -355,4 +355,36 @@ describe("Inquiry payment setup recovery", () => {
     consoleError.mockRestore();
   });
 
+  test("keeps a claimed PaymentIntent assigned when payment-row persistence fails so a retry can recover it", async () => {
+    const stripeRepository = {
+      getStripeAccountId: jest.fn().mockResolvedValue("acct_live"),
+      createPaymentIntent: jest.fn().mockResolvedValue({
+        stripePaymentId: "pi_claimed",
+        stripeClientSecret: "secret_claimed",
+        breakdown: { customerPays: 12500 },
+      }),
+      updatePaymentId: jest.fn().mockResolvedValue(true),
+      addPaymentToTable: jest.fn().mockRejectedValue(new Error("payment table unavailable")),
+      cancelPaymentIntent: jest.fn(),
+      clearPaymentId: jest.fn(),
+    };
+    const service = new PaymentService({ stripeRepository });
+
+    await expect(
+      service.create("host-1", "booking-1", "property-1", {
+        arrivalDate: 1790899200000,
+        departureDate: 1791072000000,
+      })
+    ).rejects.toThrow("payment table unavailable");
+
+    expect(stripeRepository.updatePaymentId).toHaveBeenCalledWith(
+      "booking-1",
+      "pi_claimed",
+      12500,
+      { expectedPaymentId: null, commission: null }
+    );
+    expect(stripeRepository.cancelPaymentIntent).not.toHaveBeenCalled();
+    expect(stripeRepository.clearPaymentId).not.toHaveBeenCalled();
+  });
+
 });
