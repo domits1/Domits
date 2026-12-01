@@ -312,7 +312,7 @@ class ReservationController {
       preparedAcceptance.bookingId,
       preparedAcceptance.propertyId,
       preparedAcceptance.dates,
-      preparedAcceptance.commission
+      { commission: preparedAcceptance.commission }
     );
 
     try {
