@@ -16,8 +16,7 @@ export const REQUEST_DETAIL_MESSAGES = Object.freeze({
   firstName: "Please enter your first name.",
   nameLength: `Your name can be at most ${MAX_GUEST_NAME_LENGTH} characters.`,
   email: "Please enter a valid email address.",
-  phone:
-    "Please enter a phone number of 6 to 15 digits, with only digits, spaces, brackets, dots, dashes and a leading +.",
+  phone: `Please enter a phone number of ${MIN_PHONE_DIGITS} to ${MAX_PHONE_DIGITS} digits and at most ${MAX_GUEST_PHONE_LENGTH} characters, with only digits, spaces, brackets, dots, dashes and a leading +.`,
   message: `Your message can be at most ${MAX_GUEST_MESSAGE_LENGTH} characters.`,
   houseRules: "Please accept the house rules to send your request.",
 });

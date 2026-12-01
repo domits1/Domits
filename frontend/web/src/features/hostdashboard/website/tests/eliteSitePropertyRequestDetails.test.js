@@ -81,6 +81,17 @@ describe("the details of a request to book", () => {
   });
 
   it.each([
+    [32, {}],
+    [33, { phone: expect.stringContaining("at most 32 characters") }],
+  ])("judges a phone of 11 digits in %i characters by the limit of 32, as the server does", (length, errors) => {
+    const phone = `+31 6${" ".repeat(length - 14)}1234 5678`;
+
+    expect(phone).toHaveLength(length);
+    expect(validateRequestDetails(details({ phone }), NO_RULES).errors).toEqual(errors);
+    expect(serverAccepts({ phone })).toBe(length === 32);
+  });
+
+  it.each([
     ["2000 characters", "x".repeat(2000)],
     ["2001 characters", "x".repeat(2001)],
     ["2000 characters inside spaces", ` ${"x".repeat(2000)} `],
