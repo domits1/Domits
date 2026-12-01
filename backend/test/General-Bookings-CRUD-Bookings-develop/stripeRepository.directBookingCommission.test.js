@@ -84,8 +84,8 @@ describe("StripeRepository direct booking commission", () => {
       total_price: 120,
     });
     expect(updateBuilder.andWhere).toHaveBeenCalledWith(
-      "(paymentid IS NULL OR paymentid = :failedPaymentId)",
-      { failedPaymentId: "FAILED: " }
+      "(paymentid IS NULL OR paymentid = :failedPaymentId OR paymentid = :stripePaymentId)",
+      { id: "booking-1", failedPaymentId: "FAILED: ", stripePaymentId: "pi_winner" }
     );
   });
 
@@ -135,8 +135,7 @@ describe("StripeRepository direct booking commission", () => {
       "property-1",
       { arrivalDate: 1000, departureDate: 2000 },
       "booking-1",
-      "host-1",
-      commission
+      { hostId: "host-1", commission, attemptId: "attempt-1" }
     );
 
     expect(createPaymentIntent).toHaveBeenCalledWith(expect.objectContaining({
