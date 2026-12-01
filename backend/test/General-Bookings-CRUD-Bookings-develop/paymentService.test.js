@@ -31,7 +31,7 @@ describe("PaymentService.create", () => {
           year: commission.year,
         },
       }),
-      updatePaymentId: jest.fn().mockResolvedValue(undefined),
+      updatePaymentId: jest.fn().mockResolvedValue(true),
       addPaymentToTable: jest.fn().mockResolvedValue(undefined),
       cancelPaymentIntent: jest.fn().mockResolvedValue(undefined),
       clearPaymentId: jest.fn().mockResolvedValue(undefined),
