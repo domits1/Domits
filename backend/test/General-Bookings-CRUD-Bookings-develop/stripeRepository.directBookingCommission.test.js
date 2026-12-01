@@ -150,7 +150,7 @@ describe("StripeRepository direct booking commission", () => {
         annualRevenueCents: "25009900",
         commissionYear: "2026",
       }),
-    }));
+    }), expect.objectContaining({ idempotencyKey: expect.any(String) }));
     expect(result.breakdown).toEqual({
       customerPays: 12_000,
       hostReceives: 11_550,
@@ -178,7 +178,7 @@ describe("StripeRepository direct booking commission", () => {
       "property-1",
       { arrivalDate: 1000, departureDate: 2000 },
       "booking-1",
-      "host-1"
+      { hostId: "host-1", attemptId: "attempt-invalid" }
     )).rejects.toThrow("Failed to create payment intent.");
     expect(createPaymentIntent).not.toHaveBeenCalled();
   });
