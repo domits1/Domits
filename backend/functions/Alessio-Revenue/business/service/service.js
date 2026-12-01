@@ -36,6 +36,23 @@ export class Service {
     };
   }
 
+  async _fetchTotalRevenue(event) {
+    try {
+      const revenue = await this.paymentsService.getTotalHostRevenue(event);
+
+      if (revenue?.totalRevenue == null) {
+        return { totalRevenue: null, error: "Stripe not configured" };
+      }
+
+      return revenue;
+    } catch (err) {
+      return {
+        totalRevenue: null,
+        error: err?.message || "Failed to fetch revenue",
+      };
+    }
+  }
+
   async _fetchKpiBaseData(event, userId, start, end) {
     const [
       totalRevenue,
@@ -44,22 +61,7 @@ export class Service {
       propertyCount,
       averageLengthOfStay,
     ] = await Promise.all([
-      (async () => {
-        try {
-          const revenue = await this.paymentsService.getTotalHostRevenue(event);
-
-          if (revenue?.totalRevenue == null) {
-            return { totalRevenue: null, error: "Stripe not configured" };
-          }
-
-          return revenue;
-        } catch (err) {
-          return {
-            totalRevenue: null,
-            error: err?.message || "Failed to fetch revenue",
-          };
-        }
-      })(),
+      this._fetchTotalRevenue(event),
       this.repository.getBookedNights(userId, start, end),
       this.repository.getAvailableNights(userId, start, end),
       this.repository.getProperties(userId, start, end),
@@ -171,6 +173,57 @@ export class Service {
       revenuePerAvailableRoom:
         calc.revenuePerAvailableRoom.toFixed(2),
     };
+  }
+
+  resolveTrendYear(rawYear) {
+    if (rawYear == null) return new Date().getFullYear();
+
+    const year = Number(rawYear);
+    const isSupportedYear = /^\d{4}$/.test(String(rawYear)) && year >= 2000 && year <= 2100;
+    if (!isSupportedYear) {
+      const error = new Error("year must be a four digit year between 2000 and 2100");
+      error.statusCode = 400;
+      throw error;
+    }
+    return year;
+  }
+
+  async getMonthlyTrend(event) {
+    const { userId } = await this._resolveContext(event);
+    const year = this.resolveTrendYear(event?.queryStringParameters?.year);
+
+    // Stripe revenue is not limited to a date range, so one lookup serves every month.
+    const totalRevenue = await this._fetchTotalRevenue(event);
+    const revenueValue = totalRevenue?.totalRevenue ?? 0;
+
+    const months = await Promise.all(
+      Array.from({ length: 12 }, async (_, monthIndex) => {
+        const start = new Date(year, monthIndex, 1);
+        const end = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
+
+        const [bookedNights, availableNights, averageLengthOfStay] = await Promise.all([
+          this.repository.getBookedNights(userId, start, end),
+          this.repository.getAvailableNights(userId, start, end),
+          this.repository.getAverageLengthOfStay(userId, start, end),
+        ]);
+
+        const bookedValue = bookedNights?.bookedNights ?? 0;
+        const availableValue = availableNights?.availableNights ?? 0;
+
+        return {
+          month: monthIndex + 1,
+          revenue: totalRevenue,
+          bookedNights,
+          availableNights,
+          averageLengthOfStay,
+          averageDailyRate: KpiCalculator.calculateADR(revenueValue, bookedValue).toFixed(2),
+          occupancyRate: KpiCalculator.calculateOccupancyRate(bookedValue, availableValue).toFixed(2),
+          revenuePerAvailableRoom: KpiCalculator.calculateRevPAR(revenueValue, bookedValue, availableValue).toFixed(2),
+        };
+      })
+    );
+
+    return { year, months };
   }
 
   getDateRange(filterType, startDate, endDate) {

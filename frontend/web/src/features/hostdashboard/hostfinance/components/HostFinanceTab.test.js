@@ -24,6 +24,8 @@ jest.mock("./MonthlyPayoutDayPicker", () => () => null);
 const buildFinanceState = (overrides = {}) => ({
   toast: null,
   stripeAccountError: null,
+  stripeAccountErrorCode: null,
+  stripeAccountWarning: null,
   payouts: [],
   charges: [],
   faqs: [],
@@ -80,6 +82,60 @@ describe("HostFinanceTab Stripe recovery messages", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(screen.queryByText("No FAQs found")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      description: "missing-country",
+      message: "Add your country in Company settings before connecting Stripe.",
+      code: "STRIPE_COMPANY_COUNTRY_REQUIRED",
+      showsSettingsLink: true,
+    },
+    {
+      description: "invalid-country",
+      message: "Choose a recognized country from the list in Company settings before connecting Stripe.",
+      code: "STRIPE_COMPANY_COUNTRY_INVALID",
+      showsSettingsLink: true,
+    },
+    {
+      description: "unsupported-country",
+      message: "Stripe payouts are not currently available in your country.",
+      code: "STRIPE_COUNTRY_NOT_SUPPORTED",
+      showsSettingsLink: false,
+    },
+  ])("handles a $description response with the appropriate next step", async ({ message, code, showsSettingsLink }) => {
+    RefreshFunctions.mockReturnValue(buildFinanceState({
+      stripeAccountError: message,
+      stripeAccountErrorCode: code,
+    }));
+
+    renderFinance();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    const settingsLink = screen.queryByRole("link", { name: "Update country in Company settings" });
+    if (showsSettingsLink) {
+      expect(settingsLink).toHaveAttribute("href", "/hostdashboard/settings/company");
+    } else {
+      expect(settingsLink).not.toBeInTheDocument();
+    }
+  });
+
+  it("keeps existing finance details visible when an unsupported-country account has a warning", async () => {
+    const warning = "Your existing Stripe account is outside the current self-serve payout regions. You can still view its existing account details, balance and payouts; new account creation is unavailable for this country.";
+    RefreshFunctions.mockReturnValue(buildFinanceState({
+      stripeAccountWarning: warning,
+      accountId: "acct_existing",
+      onboardingComplete: true,
+      chargesEnabled: true,
+      payoutsEnabled: true,
+    }));
+
+    renderFinance();
+
+    expect(await screen.findByRole("status")).toHaveTextContent(warning);
+    expect(screen.getByText("Balance Details")).toBeInTheDocument();
+    expect(screen.getByText("Upcoming Payouts")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("keeps the Stripe action toast visible when finance sections are hidden", () => {

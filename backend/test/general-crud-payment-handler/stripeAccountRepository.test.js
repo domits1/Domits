@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import Database from "database";
 import { Stripe_Connected_Accounts } from "database/models/Stripe_Connected_Accounts";
+import { Company_Profile } from "database/models/Company_Profile";
 import { StripeAccountRecoveryAudit } from "database/models/StripeAccountRecoveryAudit";
 import StripeAccountRepository from "../../functions/general-crud-payment-handler/data/stripeAccountRepository.js";
 
@@ -45,6 +46,32 @@ const buildDatabase = ({ affected = 1, currentAccount = null } = {}) => {
     transaction,
   };
 };
+
+describe("StripeAccountRepository.getCompanyCountry", () => {
+  it("returns the country saved in the authenticated host's company profile", async () => {
+    const findOne = jest.fn().mockResolvedValue({ country: "Thailand" });
+    const getRepository = jest.fn().mockReturnValue({ findOne });
+    Database.getInstance.mockResolvedValue({ getRepository });
+    const repository = new StripeAccountRepository();
+
+    await expect(repository.getCompanyCountry("host-1")).resolves.toBe("Thailand");
+
+    expect(getRepository).toHaveBeenCalledWith(Company_Profile);
+    expect(findOne).toHaveBeenCalledWith({
+      where: { host_id: "host-1" },
+      select: { country: true },
+    });
+  });
+
+  it("returns null when the host has no company country saved", async () => {
+    const findOne = jest.fn().mockResolvedValue(null);
+    const getRepository = jest.fn().mockReturnValue({ findOne });
+    Database.getInstance.mockResolvedValue({ getRepository });
+    const repository = new StripeAccountRepository();
+
+    await expect(repository.getCompanyCountry("host-1")).resolves.toBeNull();
+  });
+});
 
 describe("StripeAccountRepository.replaceStripeAccount", () => {
   it("conditionally replaces the mapping and writes its recovery audit in the same transaction", async () => {
