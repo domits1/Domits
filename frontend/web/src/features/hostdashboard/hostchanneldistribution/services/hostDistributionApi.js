@@ -9,7 +9,6 @@ import * as realApi from "./hostDistributionRealApi";
 //   enableDistribution({ propertyId, chosenTimezone })  POST /host/listings/{propertyId}/distribution
 //   createConnectSession({ propertyId })  POST /host/listings/{propertyId}/connect-session
 //   refreshChannels({ propertyId })  POST /host/listings/{propertyId}/channels/refresh
-//   disconnectChannel({ channelId })  POST /host/channels/{channelId}/disconnect   (NOT IN THE CONTRACT YET)
 
 // REACT_APP_REAL_DISTRIBUTION=true sends getHostListings, createConnectSession and refreshChannels to the
 // real routes and shows the platform cards. Unset (production, Jest) the tab stays off and Jest never
@@ -25,9 +24,6 @@ export const MOCK_HOST_DISTRIBUTION_ENABLED = USE_REAL_HOST_DISTRIBUTION_API;
 // "try-again" answers once, then the next turn-on resumes and succeeds, as in the contract.
 export const MOCK_ENABLE_OUTCOME = "success";
 
-// What disconnectChannel answers, the same way: "success" | "in-progress" | "not-found" | "failed".
-// "in-progress" stores DISCONNECTING, "not-found" removes the channel, and "failed" stores ERROR, so
-// the Refresh after the error shows what a backend would have left behind.
 export const MOCK_DISCONNECT_OUTCOME = "success";
 
 const MOCK_REQUEST_DELAY_MS = 300;
@@ -47,11 +43,7 @@ const MOCK_REQUEST_DELAY_MS = 300;
 //   channels: [{
 //     otaCode: "BookingCom" | "Airbnb" | "Vrbo",
 //     label: "LIVE" | "SYNCING" | "DISCONNECTED" | "UNKNOWN",  // UNKNOWN: Channex did not answer
-//     // NOT IN THE CONTRACT YET: disconnect has no route, so its mock also uses the labels DISCONNECTING and
-//     // NEEDS_ATTENTION and keeps these on every channel (see MOCK_ONLY_CHANNEL_FIELDS). They go when the
-//     // real disconnect route is wired.
-//     channelId, status: "ACTIVE" | "DISCONNECTING" | "DISCONNECTED" | "ERROR", lastErrorCode,
-//     disconnectedOutsideDomits, upcomingBookingCount,
+//            // DISCONNECTING and NEEDS_ATTENTION are not in the contract; only the mock of #4007 uses them
 //   }],
 // }
 // getHostListings  -> { listings: [listing] }
@@ -68,20 +60,12 @@ const MOCK_REQUEST_DELAY_MS = 300;
 //                                                          // ..._OWN_CHANNEX_ACCOUNT (no re-read),
 //                                                          // 503 DISTRIBUTION_TRY_AGAIN, ..._NOT_CONFIGURED,
 //                                                          // 502 DISTRIBUTION_CHANNEX_REFUSED (+ validationDetails)
-// disconnectChannel -> { listing }                       // NOT IN THE CONTRACT YET. Answers at once (D5): the channel
-//                                                          // is DISCONNECTING and a worker finishes it about a minute
-//                                                          // later, so Refresh later shows DISCONNECTED. Idempotent: a
-//                                                          // channel that is already DISCONNECTED comes back unchanged.
-//                                                          // Errors: 404 CHANNEL_NOT_FOUND, 409 DISCONNECT_IN_PROGRESS,
-//                                                          // 500 DISCONNECT_FAILED. The error codes are proposed.
 // createConnectSession -> { iframeUrl, expiresInSeconds }  // a one-time Channex screen address for this listing;
 //                                                          // errors: 404 DISTRIBUTION_LISTING_NOT_FOUND,
 //                                                          // 409 DISTRIBUTION_NOT_TURNED_ON
 // errors           -> thrown like requestChannex() throws: Error with .status, .responseBody { error, errorCode }
 // ---------------------------------------------------------------------------------------------
 
-// NOT IN THE CONTRACT YET. The contract sends a channel as { otaCode, label }. Disconnect has no route and
-// no channel id, so its mock needs these on every channel. They go when the real route is wired.
 export const MOCK_ONLY_CHANNEL_FIELDS = [
   "channelId",
   "status",
@@ -98,8 +82,6 @@ const MOCK_STATUS_BY_LABEL = {
   NEEDS_ATTENTION: "ERROR",
 };
 
-// The id is the same for an OTA in every listing unless a fixture gives its own, so a fixture that
-// shares an OTA with another one passes channelId.
 const channel = (otaCode, label, mockOnly = {}) => ({
   otaCode,
   label,
@@ -180,7 +162,6 @@ export const resetMockHostDistribution = () => {
   mockDisconnectOutcome = MOCK_DISCONNECT_OUTCOME;
 };
 
-// For tests: the outcome the next disconnectChannel calls answer with.
 export const setMockDisconnectOutcome = (outcome) => {
   mockDisconnectOutcome = outcome;
 };
@@ -220,8 +201,7 @@ const mockGetHostListings = async () => {
 };
 
 // The mock stands in for "read the channels from Channex": a syncing channel has caught up by the
-// time the host refreshes, and a channel that was being disconnected is done (the worker needs about a
-// minute, D5), so Refresh visibly does something in a preview.
+// time the host refreshes, so Refresh visibly does something in a preview.
 const finishPendingChannel = (candidate) => {
   if (candidate.label === "SYNCING") return { ...candidate, label: "LIVE" };
   if (candidate.label === "DISCONNECTING") return { ...candidate, status: "DISCONNECTED", label: "DISCONNECTED" };
@@ -320,7 +300,6 @@ const findChannel = (channelId) => {
   return null;
 };
 
-// Leaves behind what a real backend would, so the Refresh that follows an error shows it.
 const storeForcedDisconnectOutcome = ({ listing, channel: forced }) => {
   if (mockDisconnectOutcome === "in-progress") {
     Object.assign(forced, { status: "DISCONNECTING", label: "DISCONNECTING" });
@@ -333,9 +312,6 @@ const storeForcedDisconnectOutcome = ({ listing, channel: forced }) => {
   }
 };
 
-// Turns one OTA connection off (D5). Like the real route it answers at once with the channel
-// DISCONNECTING; a Refresh later shows it DISCONNECTED. A channel that is already off comes back
-// unchanged, so a double click or a second tab is harmless.
 export const disconnectChannel = async ({ channelId } = {}) => {
   await mockDelay();
 

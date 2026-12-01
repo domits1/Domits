@@ -42,7 +42,6 @@ function PlatformCardsSection() {
   const flowListingGone = flowActive && !hasListing(flowPropertyId);
   const disconnectListingGone = disconnectActive && !hasListing(disconnectPropertyId);
 
-  // A reload or a vanished listing unmounts the flows' modals, so the flows end with them.
   useEffect(() => {
     if (loadState !== HOST_DISTRIBUTION_STATE.LOADED || flowListingGone) resetFlow();
   }, [loadState, flowListingGone, resetFlow]);
@@ -76,8 +75,6 @@ function PlatformCardsSection() {
   const listingView = setupUnconfirmed && baseView === LISTING_VIEW.CARDS ? LISTING_VIEW.SETTING_UP : baseView;
   const isRefreshing = refreshingPropertyId === selected.propertyId;
 
-  // While a connect or disconnect flow is open the switches, the picker and Refresh are locked: two flows
-  // cannot run at once, and moving to a listing without cards would unmount a flow's modals.
   const flowBusy = connectFlow.isActive || disconnectFlow.isActive;
   const canToggle = STARTABLE_STATUSES.includes(selected.distribution?.status) && !flowBusy;
   const channelOf = (otaCode) => selected.channels?.find((candidate) => candidate.otaCode === otaCode);
@@ -152,7 +149,6 @@ function PlatformCardsSection() {
         </>
       )}
 
-      {/* Outside the cards view, so a Retry from the Setting up notice can show its dialogs. */}
       <DisconnectFlowLayer disconnectFlow={disconnectFlow} />
       <ConnectFlowLayer
         connectFlow={connectFlow}

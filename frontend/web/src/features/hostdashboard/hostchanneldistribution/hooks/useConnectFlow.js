@@ -41,7 +41,6 @@ export function useConnectFlow({ refresh, rereadListings }) {
     setFlow(next);
   }, []);
 
-  // For the section: a message from this flow must not stay on screen next to another flow's.
   const clearError = useCallback(() => setError(NO_ERROR), []);
 
   const start = useCallback(

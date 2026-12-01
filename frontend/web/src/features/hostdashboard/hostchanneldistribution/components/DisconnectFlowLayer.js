@@ -3,9 +3,6 @@ import PropTypes from "prop-types";
 import { DISCONNECT_STEP } from "../hooks/useDisconnectFlow";
 import DisconnectConfirmModal from "./DisconnectConfirmModal";
 
-// What the turn-off flow puts on screen for its current step: the message of the last failure, a
-// status sentence while the request runs (the card itself says "Turning off…"), and the confirm
-// dialog. All of it comes from the useDisconnectFlow result.
 function DisconnectFlowLayer({ disconnectFlow }) {
   const { step, platform, channel, errorMessage } = disconnectFlow;
 

@@ -13,8 +13,6 @@ import {
 
 jest.mock("../services/hostDistributionApi");
 
-// channelId, upcomingBookingCount and disconnectedOutsideDomits are the disconnect mock's fields, which are
-// not in the contract yet. A channel carries a default id so a test can name it.
 const channel = (otaCode, label, mockOnly = {}) => ({ channelId: `c-${otaCode}`, otaCode, label, ...mockOnly });
 const listing = (propertyId, title, overrides = {}) => ({
   propertyId,

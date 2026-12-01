@@ -3,8 +3,6 @@ import PropTypes from "prop-types";
 import ChannexModalShell from "./ChannexModalShell";
 import { describeDisconnectConfirm } from "../utils/disconnectConfirm";
 
-// The "Are you sure?" before one OTA is turned off (design note #3954, D5). Nothing is requested
-// from here: Turn off hands control to the caller, and every other way out closes the dialog.
 function DisconnectConfirmModal({
   platform,
   upcomingBookingCount,

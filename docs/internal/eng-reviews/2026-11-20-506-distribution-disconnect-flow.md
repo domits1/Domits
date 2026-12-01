@@ -158,3 +158,58 @@ For the pull request description.
 - A refresh that answers another listing, or no listing, counts as failed. This is the hook's behaviour and is tested for Refresh; the disconnect errors that read the listing again reach it through the same `refresh`, but no test drives a wrong answer through that path.
 
 Checks: the folder passes (493 tests, 30 suites), including the disconnect hook, the section and the mock. Deliberate breaks, each red and reverted: `applyListing` not exported (2 tests fail, so the disconnect flow depends on it); a refresh that merges only the channels; no `propertyId` check on the refresh answer. In the whole web suite one file is red, `panoramaElitePagesPin.test.jsx` (one snapshot), which fails the same way on the branch before these commits and is an accepted baseline. The `listingDetails2.test.js` failures listed above did not appear in these runs.
+
+## Review update (Dec 1): comments moved
+
+This PR added 80 comment lines to source and tests. They are removed from the code, and the reasons that still matter are kept here, by file. Paths are under `frontend/web/src/features/hostdashboard/hostchanneldistribution/`.
+
+### What is not in the contract yet (`services/hostDistributionApi.js`)
+
+- Disconnect has no real route. `disconnectChannel({ channelId })` is `POST /host/channels/{channelId}/disconnect` in the mock only, and `enableDistribution` is mock as well. The real API module exports neither.
+- The contract sends a channel as `{ otaCode, label }`. The mock adds `channelId`, `status` (`ACTIVE`, `DISCONNECTING`, `DISCONNECTED`, `ERROR`), `lastErrorCode`, `disconnectedOutsideDomits` and `upcomingBookingCount` to every channel (`MOCK_ONLY_CHANNEL_FIELDS`), and uses the labels `DISCONNECTING` and `NEEDS_ATTENTION`. All of that goes when the real route is wired.
+- The mock answers `{ listing }` at once with the channel `DISCONNECTING` (D5). A worker finishes it about a minute later, so a Refresh later shows `DISCONNECTED`. It is idempotent: a channel that is already `DISCONNECTED` comes back unchanged.
+- The error codes `404 CHANNEL_NOT_FOUND`, `409 DISCONNECT_IN_PROGRESS` and `500 DISCONNECT_FAILED` are proposed, to confirm with Enes. The frontend decides by status only.
+- `MOCK_DISCONNECT_OUTCOME` is `"success" | "in-progress" | "not-found" | "failed"`. `in-progress` stores `DISCONNECTING`, `not-found` removes the channel and `failed` stores `ERROR`, so the Refresh after the error shows what a backend would have left behind.
+- The mock refresh finishes a `DISCONNECTING` channel as well as a `SYNCING` one, because the worker needs about a minute (D5) and the preview must show Refresh doing something.
+- Fixture channels get the same id for an OTA in every listing unless a fixture passes its own `channelId`.
+
+### The turn-off flow (`hooks/useDisconnectFlow.js`)
+
+- States: `idle`, then `confirm`, then `disconnecting`, then `idle` again. Cancel returns from `confirm` to `idle`. An error returns to `idle` with a message, and a 404, 409 or 5xx also reads the listing again (see `utils/disconnectErrors.js`).
+- Nothing is requested before the host confirms. The backend answers at once with `DISCONNECTING`, so a successful answer is applied as it is and the card says "Disconnecting…" until the host clicks Refresh. `refresh` and `applyListing` are `useHostDistribution`'s.
+- The step ref and the mounted ref work as in `useConnectFlow`: state lags a double click by one render, so the ref stops a second request, and an answer after unmount must change nothing.
+- A start without a channel id is refused: the contract sends no id yet, and a request without one would go to `/host/channels/undefined`.
+- A reset or an unmount while the request runs ends that attempt, and its answer must change nothing.
+- The answer replaces the listing only if it is the same listing. An answer without one, or for another, must not put a wrong object in the list, so the host's listing is read again instead.
+- When the section reloads or loses the flow's listing, its modal is gone and the step goes with it. Otherwise the step would stay and keep every switch locked with nothing on screen.
+
+### Error handling (`utils/disconnectErrors.js`)
+
+- A 404 (the channel is gone) or a 409 (a disconnect is already running) means the listing changed on the other side. The caller reads it again and the refreshed card explains itself: "Not connected" or "Disconnecting…".
+- A 5xx may have left the channel in "Needs attention", so it also reads the listing again, and the host is told it failed.
+- Anything else (no answer at all, or a status that says nothing about the channel) leaves the card as it is and only tells the host.
+- The result is `{ refresh, message }`: whether to read the listing again, and the sentence for the host. The message is `""` when the refreshed card says enough.
+
+### Confirm dialog text (`utils/disconnectConfirm.js`, `components/DisconnectConfirmModal.js`)
+
+- Domits closes the dates first and then disconnects, so the host is told what happens to the listing, to existing bookings and to the dates they must reopen themselves. The text is a pure function so every sentence is table-tested.
+- Where the host reopens dates is per OTA. An OTA without an entry gets the plain name.
+- `disconnectedOutsideDomits` is a channel that is already off on the Channex side (a Vrbo password change, or Deactivate inside the Channex screen). There is nothing left to close, and the host is told to close their dates themselves.
+- The modal requests nothing. Turn off hands control to the caller, and every other way out closes the dialog.
+
+### Card and section behaviour
+
+- `components/DisconnectFlowLayer.js` shows the last failure message, a status sentence while the request runs (the card itself says "Turning off…") and the confirm dialog. All of it comes from the `useDisconnectFlow` result.
+- `components/PlatformCardsSection.js`: a reload or a vanished listing unmounts the flows' modals, so the flows end with them. While a connect or disconnect flow is open, the switches, the picker and Refresh are locked: two flows cannot run at once, and moving to a listing without cards would unmount a flow's modals. The flow layer sits outside the cards view so a Retry from the "Setting up" notice can show its dialogs.
+- `hooks/useConnectFlow.js` exposes a way to clear its message, so a message from one flow does not stay on screen next to another flow's.
+- `hooks/useHostDistribution.js`: `applyListing` replaces the one listing an answer carries, with no merge, because the answer is the whole listing. The refresh and the disconnect flow both end there, so there is one function and one meaning.
+- `utils/distributionStates.js`: while the turn-off request runs the switch is off and locked, so a second click cannot start another. After the answer the channel reads "Disconnecting…" (D7) until a Refresh finds it done. The tab never polls (D7). `turningOff` is true while this OTA's request runs.
+
+### Tests
+
+- `components/PlatformCardsSection.test.js`: `channelId`, `upcomingBookingCount` and `disconnectedOutsideDomits` are the disconnect mock's fields, not in the contract yet. A test channel carries a default id so a test can name it.
+
+### Test results after the Dec 1 merge and comment removal
+
+- The distribution folder: 33 suites, 524 tests, all passing.
+- The full web suite: 2 suites red, both accepted baselines. `panoramaElitePagesPin.test.jsx` has 4 failed snapshots. `src/components/base/SearchBar.calendar.test.jsx` has 1 failed test, "in November 2026, where the 1st is a Sunday and the 2nd a Monday". It is not from this PR: the PR touches nothing under `src/components/base`, and the test hard-codes November 2026 while today is 2026-12-01.
