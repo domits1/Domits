@@ -152,6 +152,7 @@ export const sitePropertyPagePropType = PropTypes.shape({
   title: PropTypes.string.isRequired,
   overviewHref: PropTypes.string.isRequired,
   propertyHref: PropTypes.string.isRequired,
+  photosHref: PropTypes.string.isRequired,
   sentHref: PropTypes.string.isRequired,
   contactHref: PropTypes.string.isRequired,
   navItems: PropTypes.arrayOf(PropTypes.shape({ href: PropTypes.string, label: PropTypes.string })).isRequired,
