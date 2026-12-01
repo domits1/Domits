@@ -47,7 +47,7 @@
 .thumbnail { width:166px; height:171px; flex-shrink:0; border-radius:17px; overflow:hidden; display:flex; align-items:center; justify-content:center; color:#007500; background:#edf7ed; }
 .thumbnail img { width:100%; height:100%; object-fit:cover; }
 .cardDetails { min-width:0; flex:1; padding-right:30px; }
-.cardTop { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; margin:0 0 12px; min-height:33px; }
+.cardTop { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 12px; min-height:33px; }
 .badge { color:#007500; background:#e8f9e7; font-size:16px; font-weight:700; padding:7px 13px; border-radius:10px; }
 .card h3 { overflow-wrap:anywhere; font-size:24px; font-weight:750; line-height:1.2; letter-spacing:-.6px; margin:0 0 9px; }
 .rating { align-items:center; font-weight:600; display:flex; gap:15px; font-size:18px; color:#080b27; margin-bottom:7px; }
@@ -63,7 +63,7 @@
 .aside > p { font-size:20px; color:#161616; line-height:1.35; }
 .tip { position:relative; padding-left:45px; margin-top:34px; }
 .tip > svg { position:absolute; top:0; left:0; color:#007500; }
-.tip strong { display:block; margin-bottom:4px; color:#080b27; font-size:16px; font-weight:700; margin:0 0 4px; }
+.tip strong { display:block; color:#080b27; font-size:16px; font-weight:700; margin:0 0 4px; }
 .tip p { color:#161616; font-size:16px; line-height:1.5; }
 .pagination { display:flex; justify-content:space-between; align-items:center; gap:20px; margin-top:35px; font-size:18px; }
 .pagination nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:9px; }
