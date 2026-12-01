@@ -28,8 +28,19 @@ class PaymentService {
       }
 
       if (existingIntent.amount === expectedAmount && existingIntent.status !== "canceled") {
+        const paymentIntentId = existingIntent.id || existingPaymentId;
+        const paymentIdClaimed = await this.stripeRepository.updatePaymentId(
+          bookingId,
+          paymentIntentId,
+          null,
+          { expectedPaymentId: existingPaymentId }
+        );
+        if (!paymentIdClaimed) {
+          throw new Error("The existing payment is no longer assigned to this booking.");
+        }
+
         const paymentData = {
-          stripePaymentId: existingIntent.id || existingPaymentId,
+          stripePaymentId: paymentIntentId,
           stripeClientSecret: existingIntent.client_secret,
         };
         await this.stripeRepository.addPaymentToTable(paymentData);
