@@ -2,6 +2,29 @@ import { getAccessToken } from "../../../../src/services/getAccessToken.js";
 
 const BASE_URL = "https://3biydcr59g.execute-api.eu-north-1.amazonaws.com/default/";
 
+const readKpiBody = async (response) => {
+  if (!response.ok) {
+    return undefined;
+  }
+
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    return undefined;
+  }
+
+  if (data?.body) {
+    try {
+      data = JSON.parse(data.body);
+    } catch {
+      return undefined;
+    }
+  }
+
+  return data;
+};
+
 export const HostKpiAllService = {
   async fetchAll(hostId, filterType, startDate, endDate) {
     if (!hostId) throw new Error("Host ID is missing");
@@ -24,23 +47,9 @@ export const HostKpiAllService = {
       headers: { Authorization: token },
     });
 
-    if (!response.ok) {
+    const data = await readKpiBody(response);
+    if (data === undefined) {
       return null;
-    }
-
-    let data;
-    try {
-      data = await response.json();
-    } catch {
-      return null;
-    }
-
-    if (data?.body) {
-      try {
-        data = JSON.parse(data.body);
-      } catch {
-        return null;
-      }
     }
 
     return data?.all ?? data ?? {};
