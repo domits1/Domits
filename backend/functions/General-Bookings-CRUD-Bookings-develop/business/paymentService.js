@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import StripeRepository from "../data/stripeRepository.js";
 import NotFoundException from "../util/exception/NotFoundException.js";
 
@@ -9,12 +10,13 @@ class PaymentService {
     this.stripeRepository = stripeRepository;
   }
 
-  async create(hostId, bookingId, propertyId, dates, existingPaymentId = null) {
+  async create(hostId, bookingId, propertyId, dates, { existingPaymentId = null, commission = null } = {}) {
     if (!hostId || !bookingId || !propertyId || !dates) {
       throw new NotFoundException("Missing required parameters: hostId, bookingId, propertyId, or dates.");
     }
 
-    if (isReadablePaymentId(existingPaymentId)) {
+    const hasExistingPayment = isReadablePaymentId(existingPaymentId);
+    if (hasExistingPayment) {
       const existingIntent = await this.stripeRepository.getPaymentIntentByPaymentId(existingPaymentId);
       if (!existingIntent?.client_secret) {
         throw new Error("The existing payment could not be recovered.");
@@ -25,7 +27,7 @@ class PaymentService {
         throw new Error("The current booking amount could not be verified.");
       }
 
-      if (existingIntent.amount === expectedAmount) {
+      if (existingIntent.amount === expectedAmount && existingIntent.status !== "canceled") {
         const paymentData = {
           stripePaymentId: existingIntent.id || existingPaymentId,
           stripeClientSecret: existingIntent.client_secret,
@@ -33,11 +35,11 @@ class PaymentService {
         await this.stripeRepository.addPaymentToTable(paymentData);
         return {
           stripeClientSecret: paymentData.stripeClientSecret,
+          stripePaymentId: paymentData.stripePaymentId,
           bookingId,
         };
       }
 
-      const existingPaymentIntentId = existingIntent.id || existingPaymentId;
       const cancellableStatuses = new Set([
         "requires_payment_method",
         "requires_confirmation",
@@ -48,20 +50,58 @@ class PaymentService {
         if (!cancellableStatuses.has(existingIntent.status)) {
           throw new Error("The existing payment has progressed and cannot be replaced safely.");
         }
-        await this.stripeRepository.cancelPaymentIntent(existingPaymentIntentId);
+        await this.stripeRepository.cancelPaymentIntent(existingIntent.id || existingPaymentId);
       }
     }
 
     const accountId = await this.stripeRepository.getStripeAccountId(hostId);
-    const paymentData = await this.stripeRepository.createPaymentIntent(accountId, propertyId, dates, bookingId);
-
-    await this.stripeRepository.addPaymentToTable(paymentData);
+    const attemptId = randomUUID();
+    const paymentData = await this.stripeRepository.createPaymentIntent(
+      accountId,
+      propertyId,
+      dates,
+      bookingId,
+      { hostId, commission, attemptId }
+    );
 
     const totalCents = paymentData?.breakdown?.customerPays ?? null;
-    await this.stripeRepository.updatePaymentId(bookingId, paymentData.stripePaymentId, totalCents);
+    let paymentIdClaimed = false;
+    try {
+      paymentIdClaimed = await this.stripeRepository.updatePaymentId(
+        bookingId,
+        paymentData.stripePaymentId,
+        totalCents,
+        {
+          expectedPaymentId: hasExistingPayment ? existingPaymentId : null,
+          commission: paymentData.commission || commission,
+        }
+      );
+      if (!paymentIdClaimed) {
+        throw new Error("Another payment attempt already owns this booking.");
+      }
+
+      await this.stripeRepository.addPaymentToTable(paymentData);
+    } catch (error) {
+      if (paymentData?.stripePaymentId) {
+        if (paymentIdClaimed) {
+          try {
+            await this.stripeRepository.clearPaymentId(bookingId, paymentData.stripePaymentId);
+          } catch (clearError) {
+            console.error("Failed to clear an incomplete booking payment claim:", clearError);
+          }
+        }
+        try {
+          await this.stripeRepository.cancelPaymentIntent(paymentData.stripePaymentId);
+        } catch (cleanupError) {
+          console.error("Failed to cancel an incomplete Stripe payment setup:", cleanupError);
+        }
+      }
+      throw error;
+    }
 
     return {
       stripeClientSecret: paymentData.stripeClientSecret,
+      stripePaymentId: paymentData.stripePaymentId,
       bookingId,
     };
   }
