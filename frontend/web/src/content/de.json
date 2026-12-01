@@ -1637,7 +1637,9 @@
         "publicPhone": "Öffentliche Telefonnummer",
         "publicPhonePlaceholder": "+49 30 12345678",
         "country": "Land",
-        "countryPlaceholder": "Land eingeben"
+        "countryPlaceholder": "Land auswählen",
+        "countryNote": "Wähle dein Wohnsitzland, wenn du als Privatperson Gastgeber bist, oder das Land, in dem dein Unternehmen rechtlich ansässig ist. Für Stripe-Auszahlungen erforderlich.",
+        "countryInvalid": "Der gespeicherte Wert ist kein erkanntes Land. Bitte wähle ein Land aus der Liste aus."
       },
       "errors": {
         "website": "Gib eine gültige Website-URL ein.",
@@ -2210,5 +2212,17 @@
       "remotelock": "Vereinfache den Zugang zu deiner Unterkunft mit vernetzten smarten Schlössern und automatischer Zugangsverwaltung.",
       "whatsapp": "Kommuniziere mit Gästen über WhatsApp als Teil der Verwaltung deiner Unterkunft."
     }
+  },
+  "ownerManagementNavigation": {
+    "label": "Eigentümerverwaltung",
+    "owners": "Eigentümer",
+    "statements": "Abrechnungen"
+  },
+  "hostOwnerStatements": {
+    "title": "Eigentümerabrechnungen",
+    "description": "Dieser Bereich wird vorbereitet. Die Erstellung von Eigentümerabrechnungen ist noch nicht verfügbar.",
+    "emptyTitle": "Noch keine Abrechnungen erstellt",
+    "emptyDescription": "Sobald die Erstellung von Abrechnungen verfügbar ist, werden hier je Eigentümer der Berichtszeitraum, Einnahmen, Abzüge, Nettoerlöse und offene Beträge angezeigt.",
+    "payoutNote": "Eine Abrechnung zeigt, welchen Betrag ein Eigentümer erhalten soll. Sie löst keine Banküberweisung aus und ersetzt keine erfassten Auszahlungen."
   }
 }
