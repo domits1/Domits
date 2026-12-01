@@ -155,7 +155,7 @@ Deactivating inside Channex's own screen: Channex confirmed (18 Nov) that the if
 
 - The connect checklist has one more checkbox for every OTA: "I will disconnect only with the switch on this page." Continue stays disabled until it is ticked.
 - Under the Channex screen: "To disconnect, use the switch on the Distribution page. If you deactivate here, your listing stays open for sale on [OTA] and you must close your dates there yourself."
-- Domits still detects it on the next refresh or reconciliation and shows "Needs attention: disconnected outside Domits", telling the host to close the dates in the OTA. Domits cannot close them once the channel is off.
+- On the next refresh the card shows Disconnected with the line "If you switched this off outside Domits, close your dates on [OTA] yourself." Domits cannot close them once the channel is off. Detecting it as "Needs attention: disconnected outside Domits" is the D7 follow-up.
 
 Whether the checkbox moves responsibility to the host legally is for the terms of service, not this design. If it happens in practice, the follow-up is our own screens on the Channel API, as Channex recommends.
 
@@ -167,7 +167,7 @@ With the iframe, the host types the Vrbo username, password and SMS code into Ch
 
 - An account that was linked to another PMS must first be converted back by Vrbo support.
 - Any iCal connection on the Vrbo listing must be removed first, including a Domits iCal export, because it can overwrite what Channex sends.
-- The connection drops when the host changes the Vrbo password. Domits shows this as "Disconnected outside Domits" (D7).
+- The connection drops when the host changes the Vrbo password. Domits shows it as Disconnected with the "switched off outside Domits" line; detecting it as such is the D7 follow-up.
 - Channex documents no Vrbo test account or sandbox, so the first Vrbo connection can only be tested with a real Vrbo listing.
 
 ### D7. State and what the host sees
@@ -182,7 +182,9 @@ Channex stays the source of truth for whether a channel is active. The tab reads
 | Live | Channel active and nothing waiting |
 | Disconnecting… | Row is `DISCONNECTING` |
 | Disconnected | Row is `DISCONNECTED` |
-| Needs attention | Row is `ERROR`, or Channex reports the channel inactive while our row says `ACTIVE` ("Disconnected outside Domits", for example after a Vrbo password change or the iframe's own deactivate button) |
+| Needs attention | Row is `ERROR` (deactivating kept failing) |
+
+A row exists only once a host switches a channel off in Domits, so a channel switched off outside Domits (a Vrbo password change, the deactivate button in the Channex screen) shows as Disconnected, not as Needs attention. Every Disconnected card therefore says: "If you switched this off outside Domits, close your dates on [OTA] yourself." (decided 1 Dec). Detecting it properly is a follow-up: write an `ACTIVE` row the first time a refresh sees a channel active, so a later inactive state with an `ACTIVE` row means "Disconnected outside Domits". Needed before the first real host connects a booking site.
 
 ### D8. One account row per host, all pointing to Domits' key
 
@@ -257,7 +259,7 @@ Base: `/integrations/channex/host`. The user is always the signed-in host from t
 - `readiness.missing`: `NOT_PUBLISHED`, `MISSING_ADDRESS`, `MISSING_GUESTS`, `MISSING_PRICE` (D3).
 - `distribution.status`: `NOT_ENABLED`, `PROVISIONING` (being set up), `READY` (turned on).
 - `timezone.required`: only true where the country has zones with different clock times (D4); send one of `options` as `chosenTimezone` when turning on.
-- `channels`: only for `READY`, read live from Channex. `otaCode`: `BookingCom`, `Airbnb`, `Vrbo`. `label`: `LIVE`, `SYNCING` (changes still on the way), `DISCONNECTED`, `UNKNOWN` (Channex gave no clear state).
+- `channels`: only for `READY`, read live from Channex. `otaCode`: `BookingCom`, `Airbnb`, `Vrbo`. `label`: `LIVE`, `SYNCING` (changes still on the way), `DISCONNECTING` (the host switched it off and Domits is closing and deactivating it), `DISCONNECTED`, `NEEDS_ATTENTION` (deactivating kept failing), `UNKNOWN` (Channex gave no clear state). A `DISCONNECTED` card always shows the line "If you switched this off outside Domits, close your dates on [OTA] yourself." (D7).
 - `channelsUnavailable`: present (and true) only when Channex could not be read; `channels` is then empty. Show the channels as unknown, never as live.
 
 | Route | Body | Success | Errors |
@@ -302,7 +304,7 @@ Suggested pages were shared in the group chat on 18 Nov; Ilan owns the final des
 
 - Unit tests per route: owner check; D3 readiness; idempotent provisioning, including two requests at the same time creating one Channex property; the disconnect confirm data with and without upcoming bookings; a failed step resumes; disconnect sets availability 0 and never deactivates directly; the worker holds the listing's ARI rows while a channel is `DISCONNECTING`, deactivates only rows older than the wait, then releases the rows and queues a full sync; a deactivate that fails past the retry limit sets `ERROR` and releases the hold; reconnect resets every row sharing the secret; a listing-details save writes one outbox row only when distribution is on.
 - D4 timezone: a single-zone country (Netherlands → `Europe/Amsterdam`); a multi-zone country without the host's choice is refused with "pick a timezone"; with the choice it is used; an unknown country is refused, not guessed.
-- D7 labels as one pure function (row status, Channex active, waiting rows in; label out), table-tested like `evaluateChannexHealth` in `channexHealthStatus.js`, including "Disconnected outside Domits".
+- D7 labels as one pure function (row status, Channex active, waiting rows in; label out), table-tested like `evaluateChannexHealth` in `channexHealthStatus.js` (built 1 Dec; "Disconnected outside Domits" comes with the D7 follow-up).
 - D9 reconciliation: a listing that is not live with an active channel goes to `DISCONNECTING`; a live listing is left alone; held rows are released once no channel of the listing is `DISCONNECTING`; the cap per run holds.
 - Before building D5: on the staging test property, with two test channels, set availability 0, wait a minute, deactivate one channel, run the full sync, and confirm the deactivated channel stays closed while the other reopens.
 - Before releasing the iframe (D1): request a one-time token for property A, change the property in the iframe URL to property B, and confirm Channex refuses it. Done on production on 26 Nov: a session for Villa The Rock with Wellness Villa Bisous in the URL opened an empty Properties page, so the token is limited to its own property.

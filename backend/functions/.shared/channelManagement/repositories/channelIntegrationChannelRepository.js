@@ -18,6 +18,15 @@ export default class ChannelIntegrationChannelRepository {
     return row ?? null;
   }
 
+  async listByDomitsPropertyId(domitsPropertyId) {
+    const client = await Database.getInstance();
+    return client
+      .getRepository(ChannelIntegrationChannel)
+      .createQueryBuilder("c")
+      .where("c.domitsPropertyId = :d", { d: domitsPropertyId })
+      .getMany();
+  }
+
   // Update first, insert only when the channel has no row yet: the unique index on channexChannelId
   // allows one row per channel, so a channel that was switched off before is reused.
   // disconnectRequestedAt stays empty until the worker has sent availability 0 (D5).

@@ -6,10 +6,11 @@ jest.mock("../../.shared/integrations/ORM/index.js", () => ({
 import Database from "../../.shared/integrations/ORM/index.js";
 import ChannelIntegrationChannelRepository from "../../.shared/channelManagement/repositories/channelIntegrationChannelRepository.js";
 
-const setup = ({ found = null, affected = 0 } = {}) => {
+const setup = ({ found = null, affected = 0, many = [] } = {}) => {
   const read = {
     where: jest.fn(() => read),
     getOne: jest.fn().mockResolvedValue(found),
+    getMany: jest.fn().mockResolvedValue(many),
   };
   const write = {
     insert: jest.fn(() => write),
@@ -49,6 +50,14 @@ describe("ChannelIntegrationChannelRepository", () => {
     setup({ found: undefined });
 
     await expect(new ChannelIntegrationChannelRepository().findByChannexChannelId("c1")).resolves.toBeNull();
+  });
+
+  // The Distribution tab reads one listing's rows to show "Disconnecting…" and "Needs attention" (D7).
+  test("lists the rows of a listing", async () => {
+    const { repository, read } = setup({ many: [{ id: "row-1" }] });
+
+    await expect(repository.listByDomitsPropertyId("listing-1")).resolves.toEqual([{ id: "row-1" }]);
+    expect(read.where).toHaveBeenCalledWith("c.domitsPropertyId = :d", { d: "listing-1" });
   });
 
   // disconnectRequestedAt stays empty: the worker sets it when availability 0 has been sent, and counts the wait from there.

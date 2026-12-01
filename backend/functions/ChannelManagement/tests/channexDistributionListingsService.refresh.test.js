@@ -21,6 +21,7 @@ const build = ({
   channels = null,
   waiting = false,
   secret = { apiKey: "key-1" },
+  rows = [],
 } = {}) => {
   const channex = {
     listChannels: jest.fn().mockResolvedValue(
@@ -40,6 +41,7 @@ const build = ({
     outbox: { hasWaitingRows: jest.fn().mockResolvedValue(waiting) },
     channex,
     credentialStore: { readSecretOrNull: jest.fn().mockResolvedValue(secret) },
+    channelRows: { listByDomitsPropertyId: jest.fn().mockResolvedValue(rows) },
   });
   return { service, channex };
 };
@@ -76,6 +78,38 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
     const { listing: answered } = (await refresh(service)).response;
 
     expect(answered.channels[0].label).toBe("SYNCING");
+  });
+
+  // D5 and D7: right after the host switches an OTA off, Channex still says active. Domits' own row
+  // decides, so a refresh shows "Disconnecting…" and not "Live" for the channel just switched off.
+  test("a channel being disconnected shows DISCONNECTING and a failed one NEEDS_ATTENTION", async () => {
+    const { service } = build({
+      rows: [
+        { channexChannelId: "c1", status: "DISCONNECTING" },
+        { channexChannelId: "c2", status: "ERROR" },
+      ],
+    });
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(service.channelRows.listByDomitsPropertyId).toHaveBeenCalledWith("listing-1");
+    expect(answered.channels).toEqual([
+      { channexChannelId: "c1", otaCode: "BookingCom", label: "DISCONNECTING" },
+      { channexChannelId: "c2", otaCode: "Airbnb", label: "NEEDS_ATTENTION" },
+    ]);
+  });
+
+  // Without the rows Domits could show "Live" for a channel being switched off, so it shows unknown.
+  test("when the channel rows cannot be read, the channels are unavailable instead of guessed", async () => {
+    const { service } = build();
+    service.channelRows.listByDomitsPropertyId.mockRejectedValue(new Error("database unreachable"));
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(answered.channelsUnavailable).toBe(true);
+    expect(answered.channels).toEqual([]);
+    log.mockRestore();
   });
 
   test.each([
