@@ -312,6 +312,27 @@ class StripeRepository {
     }
   }
 
+  async getPaymentIntentAmount(propertyId, dates, bookingId) {
+    if (bookingId) {
+      const database = await this.databaseProvider();
+      const booking = await database.getRepository(Booking).findOneBy({ id: bookingId });
+      if (
+        booking?.booking_source === STANDALONE_SITE_BOOKING_SOURCE &&
+        booking.commissionable_accommodation_cents !== null &&
+        booking.commissionable_accommodation_cents !== undefined
+      ) {
+        const totalCents = Math.round(Number(booking.total_price) * 100);
+        if (!Number.isSafeInteger(totalCents) || totalCents < 0) {
+          throw new Error("The current booking amount could not be verified.");
+        }
+        return totalCents;
+      }
+    }
+
+    const { totalCents } = await CalculateTotalRate(propertyId, dates);
+    return Math.round(totalCents);
+  }
+
   async updatePaymentId(bookingId, stripePaymentId, totalCents = null, { expectedPaymentId = null, commission = null } = {}) {
     const client = await this.databaseProvider();
     const updateObject = { paymentid: stripePaymentId };
