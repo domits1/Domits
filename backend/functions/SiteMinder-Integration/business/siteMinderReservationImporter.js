@@ -1,6 +1,6 @@
 import { buildDeterministicBookingId } from "../.shared/channelManagement/repositories/channexExternalBookingImportRepository.js";
 import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/channexBookingChange.js";
-import { CHANNEX_ARI_OUTBOX_SOURCE } from "../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 import { SITEMINDER_CHANNEL } from "../util/siteMinderConfig.js";
 import { RESERVATION_ERROR, planReservationBookings } from "../util/reservationBookings.js";
 
@@ -12,7 +12,7 @@ const BOOKING_CANCELLED = "Cancelled";
 const isActive = (row) => String(row?.status ?? "").toUpperCase() === ACTIVE;
 
 const nightsChange = (propertyId, arrivalMs, departureMs) =>
-  bookingAvailabilityChange(propertyId, CHANNEX_ARI_OUTBOX_SOURCE.SITEMINDER_IMPORT, {
+  bookingAvailabilityChange(propertyId, ARI_CHANGE_SOURCE.SITEMINDER_IMPORT, {
     arrivalMs: Number(arrivalMs),
     departureMs: Number(departureMs),
   });
