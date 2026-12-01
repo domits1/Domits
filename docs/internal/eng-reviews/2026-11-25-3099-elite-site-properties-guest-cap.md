@@ -2,7 +2,7 @@
 
 Branch: `elite-site-properties-guest-cap`, from `acceptance`. Issue: #3099. Reviewed before the commit, each guard broken on purpose (4 of 4 caught), then a second review, which found that the routing test did not check the request link and the booking key; it does now.
 
-`readSitePropertyStayQuery` reads 1 to 99 guests from the address. `buildSitePropertyPage` now passes that stay through `limitSitePropertyStayGuests` with `resolveGuestCapacity` of the property's own model, so the property page, its booking panel, its links and, once the request page is merged, the request page quote and show at most as many guests as the property takes.
+`readSitePropertyStayQuery` reads 1 to 99 guests from the address. `buildSitePropertyPage` now passes that stay through `limitSitePropertyStayGuests` with `resolveGuestCapacity` of the property's own model, so the property page, its booking panel, its links and the request page quote and show at most as many guests as the property takes.
 
 | Risk | Where it is closed |
 |---|---|
@@ -12,4 +12,4 @@ Branch: `elite-site-properties-guest-cap`, from `acceptance`. Issue: #3099. Revi
 
 Not closed: the guest is not told that the number was lowered; the page simply shows the lower number. The home search sends its own number to the property page, which is now lowered there too.
 
-With `elite-site-properties-request-page` merged in a throwaway tree, `/properties/<slug>/request?guests=9` quotes 4 guests for a property of 4. Merging both gives a one line conflict in `buildSitePropertyPage`: keep the parameters of the request page and the limited stay of this branch.
+After acceptance was merged in with the request page, the merge applied without conflicts, and a routing test checks that `/properties/<slug>/request?guests=9` quotes 4 guests for a property of 4 and links back with 4; lifting the limit on the request page alone fails it.
