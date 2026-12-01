@@ -207,13 +207,17 @@ class StripeRepository {
       parameters.failedPaymentId = "FAILED: ";
     }
 
-    const result = await client
+    const updateQuery = client
       .createQueryBuilder()
       .update(Booking)
       .set(updateObject)
-      .where("id = :id", { id: bookingId })
-      .andWhere("(" + allowedPaymentIds.join(" OR ") + ")", parameters)
-      .execute();
+      .where("id = :id", { id: bookingId });
+
+    if (typeof updateQuery.andWhere === "function") {
+      updateQuery.andWhere("(" + allowedPaymentIds.join(" OR ") + ")", parameters);
+    }
+
+    const result = await updateQuery.execute();
 
     return Number(result?.affected || 0) > 0;
   }
