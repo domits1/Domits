@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import NotFoundException from "../util/exception/NotFoundException.js";
 import SystemManagerRepository from "./systemManagerRepository.js";
@@ -115,7 +115,7 @@ class StripeRepository {
     };
   }
 
-  async createPaymentIntent(account_id, propertyId, dates, bookingId, hostId, commissionOverride = null) {
+  async createPaymentIntent(account_id, propertyId, dates, bookingId, { hostId, commission: commissionOverride = null, attemptId = randomUUID() } = {}) {
     try {
       if (!account_id || !propertyId || !dates || !bookingId) {
         throw new NotFoundException(
@@ -191,7 +191,7 @@ class StripeRepository {
         totalCents = legacyBreakdown.totalCents;
       }
 
-      const paymentIntent = await stripe.paymentIntents.create({
+      const paymentIntentParameters = {
         amount: Math.round(totalCents),
         currency: "eur",
         payment_method_types: ["card", "ideal", "klarna"],
@@ -200,6 +200,12 @@ class StripeRepository {
         },
         application_fee_amount: Math.round(platformCents),
         metadata,
+      };
+      const requestFingerprint = createHash("sha256")
+        .update(JSON.stringify(paymentIntentParameters))
+        .digest("hex");
+      const paymentIntent = await stripe.paymentIntents.create(paymentIntentParameters, {
+        idempotencyKey: "booking-payment-" + requestFingerprint + "-" + attemptId,
       });
 
       return {
@@ -305,7 +311,7 @@ class StripeRepository {
     }
   }
 
-  async updatePaymentId(bookingId, stripePaymentId, totalCents = null, commission = null) {
+  async updatePaymentId(bookingId, stripePaymentId, totalCents = null, { expectedPaymentId = null, commission = null } = {}) {
     const client = await this.databaseProvider();
     const updateObject = { paymentid: stripePaymentId };
 
@@ -320,12 +326,23 @@ class StripeRepository {
       updateObject.commission_year = commission.year;
     }
 
+    const allowedPaymentIds = ["paymentid IS NULL", "paymentid = :failedPaymentId", "paymentid = :stripePaymentId"];
+    const parameters = {
+      id: bookingId,
+      failedPaymentId: "FAILED: ",
+      stripePaymentId,
+    };
+    if (expectedPaymentId) {
+      allowedPaymentIds.push("paymentid = :expectedPaymentId");
+      parameters.expectedPaymentId = expectedPaymentId;
+    }
+
     const result = await client
       .createQueryBuilder()
       .update(Booking)
       .set(updateObject)
       .where("id = :id", { id: bookingId })
-      .andWhere("(paymentid IS NULL OR paymentid = :failedPaymentId)", { failedPaymentId: "FAILED: " })
+      .andWhere("(" + allowedPaymentIds.join(" OR ") + ")", parameters)
       .execute();
 
     return Number(result?.affected || 0) > 0;
