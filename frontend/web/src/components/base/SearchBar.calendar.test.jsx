@@ -39,22 +39,13 @@ describe('SearchBar date picker', () => {
 
             expect(dayCells.length).toBeGreaterThan(0);
 
-            const weekdayColumns = {
-                Monday: 0,
-                Tuesday: 1,
-                Wednesday: 2,
-                Thursday: 3,
-                Friday: 4,
-                Saturday: 5,
-                Sunday: 6,
-            };
-
             dayCells.forEach((cell) => {
-                const weekday = cell.getAttribute('aria-label').split(',')[0];
-                const expectedColumn = weekdayColumns[weekday];
+                const date = new Date(cell.getAttribute('aria-label'));
+                expect(Number.isNaN(date.getTime())).toBe(false);
+
+                const expectedColumn = (date.getDay() + 6) % 7;
                 const actualColumn = [...cell.parentElement.children].indexOf(cell);
 
-                expect(expectedColumn).toBeDefined();
                 expect(actualColumn).toBe(expectedColumn);
             });
         });
