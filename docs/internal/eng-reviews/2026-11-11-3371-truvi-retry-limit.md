@@ -1,11 +1,13 @@
 # feat: retry a Truvi screening at most five times #3371
 
-Pull request: not opened yet (branch `feature/3371-truvi-retry-limit`, on top of #3786 with `acceptance` merged in; it is opened once #3786 is merged)
+Pull request: not opened yet (branch `feature/3371-truvi-retry-limit-on-acceptance`, on top of the attempt counter #4095; it is opened against acceptance once #4095 is merged, so no approval is lost when the base changes)
 Issue: #3371
 Reviewed commit: 3af1e34d0
 Result: no blocking findings. Each commit was reviewed as a staged diff before it was made.
 
 The two points from the reviews of #3587 that had to be done before the schedule is enabled: Enes's retry limit for the screening run (the checkbox in the enablement steps of #3602) and Rakib's `TruviInputError`.
+
+The five commits of the first branch are cherry-picked unchanged onto #4095, without the old acceptance merge. They applied without conflicts. In `truviBookingScreener.js` the `#screen` catch now saves `SKIPPED` only for a `TruviInputError` and rethrows everything else. That replaces acceptance's `isProgrammingError` check with a stricter rule: a `TypeError` or `ReferenceError` still fails the run (the existing test for it passes unchanged), and so does any other error that is not about the booking data. All 246 Truvi and guest_risk_assessment tests pass.
 
 ## Findings
 
