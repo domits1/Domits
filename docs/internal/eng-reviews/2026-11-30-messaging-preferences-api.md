@@ -1,7 +1,7 @@
-# feat(messaging-preferences): read and save the host's inbox channels
+# feat(messaging-preferences): read and save the host's inbox channels (#2260)
 
-Pull request: to be opened (stacked on the table pull request)
-Issue: messaging preferences (scope: a host chooses which channels show in the Unified Inbox)
+Pull request: #4079 (stacked on #4078)
+Issue: #2260 (messaging preferences: a host chooses which channels show in the Unified Inbox)
 Reviewed commit: staged diff on feat/messaging-preferences-api
 Result: no blocking findings
 
@@ -16,3 +16,10 @@ Result: no blocking findings
 ## Not in scope
 
 - Filtering the inbox by these choices, and the settings screen. Each comes in its own pull request.
+
+## Review answers (#4079)
+
+- PATCH and CORS: `corsHeaders` in `index.js` already allows `GET,POST,PATCH,OPTIONS`.
+- `isHost` with a real token: `getAuthenticatedUser` reads `custom:group` (and Cognito groups). A real host token passed the AutomatedMessaging health check on 25 Nov, which checks the same claim.
+- Release order: #4078 merged and its migration applied, with both index jobs completed, before this pull request is merged.
+- Sonar issues (await in the migration loop, repeated check queries in the runbook SQL): intentional, DSQL runs one DDL statement at a time and the check queries are run by hand.
