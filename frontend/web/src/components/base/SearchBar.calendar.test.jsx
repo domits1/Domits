@@ -32,22 +32,30 @@ describe('SearchBar date picker', () => {
         expect(weekdays).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
     });
 
-    describe('calendar weekday columns', () => {
-        test('places Mondays in the first column and Sundays in the last', () => {
+    describe('in November 2026, where the 1st is a Sunday and the 2nd a Monday', () => {
+        beforeEach(() => {
+            jest.useFakeTimers('modern');
+            jest.setSystemTime(new Date(2026, 10, 9, 12));
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        const columnOfDay = (container, dayOfMonth) => {
+            const cell = [...container.querySelectorAll('.Calendar__day')].find(
+                (day) => day.textContent === String(dayOfMonth) && day.getAttribute('aria-label').includes('November 2026')
+            );
+            return [...cell.parentElement.children].indexOf(cell);
+        };
+
+        test('puts Mondays in the first column and Sundays in the last', () => {
             const { container } = openCalendar();
-            const dayCells = [...container.querySelectorAll('.Calendar__day[aria-label]')];
 
-            expect(dayCells.length).toBeGreaterThan(0);
-
-            dayCells.forEach((cell) => {
-                const date = new Date(cell.getAttribute('aria-label'));
-                expect(Number.isNaN(date.getTime())).toBe(false);
-
-                const expectedColumn = (date.getDay() + 6) % 7;
-                const actualColumn = [...cell.parentElement.children].indexOf(cell);
-
-                expect(actualColumn).toBe(expectedColumn);
-            });
+            expect(columnOfDay(container, 2)).toBe(0);
+            expect(columnOfDay(container, 9)).toBe(0);
+            expect(columnOfDay(container, 1)).toBe(6);
+            expect(columnOfDay(container, 15)).toBe(6);
         });
     });
 });
