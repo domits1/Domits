@@ -17,7 +17,10 @@ A change under `backend/ORM/` redeploys every Lambda, so merging puts the new mo
 
 Run the statements of the `.sql` file one at a time, without `BEGIN`, in this order. Stop at the first check that does not match.
 
-1. Column check: expect no rows. Two rows mean it already ran; one row needs a look first.
+1. Column check on both schemas: it lists every (schema, column) pair that exists, with type, length, nullability and default.
+   - No rows: go on with step 2.
+   - Exactly four rows, `main` and `test` each with `guest_phone` as `character varying`, length 32, and `house_rules_accepted_at` as `bigint`, all `is_nullable` `YES`, no default: it already ran. Run nothing; fill in the Status section if it is empty.
+   - Anything else stops here and needs a look before anything runs. Two rows of `test` alone mean an earlier run stopped after step 6; one to three rows, or a row with another type, length, nullability or default, mean a half or a different change.
 2. `sys.jobs` check: expect no running job.
 3. `ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS guest_phone VARCHAR(32);`
 4. `ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS house_rules_accepted_at BIGINT;`
