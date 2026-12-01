@@ -436,6 +436,9 @@ describe("the details on the request to book page", () => {
 
     await fillAndSend({ "First name": "", "Email address": "ana@" });
     expect(screen.getByLabelText("First name")).toHaveFocus();
+    screen.getByRole("button", { name: "Request to book" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Request to book" }));
+    expect(screen.getByLabelText("First name")).toHaveFocus();
 
     fillIn({ "First name": "Ana", "Email address": GUEST.email });
     fireEvent.click(screen.getByRole("button", { name: "Request to book" }));
