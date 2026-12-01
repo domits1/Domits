@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
 import useEffectiveHostId from "../../hooks/useEffectiveHostId";
 import { useNavigate } from "react-router-dom";
@@ -144,7 +144,14 @@ function HostListings() {
   const { liveEligibility, liveEligibilityError, liveEligibilityLoading, fetchLiveEligibility } =
     useSetLiveEligibility();
 
-  const fetchFromByHostId = useCallback(async (hostId) => {
+  useEffect(() => {
+    if (userId) {
+      fetchLiveEligibility();
+      fetchAccommodations();
+    }
+  }, [fetchLiveEligibility, userId, managedHostId, isPurelyPOM]);
+
+  const fetchFromByHostId = async (hostId) => {
     try {
       const response = await fetch(
         `https://wkmwpwurbc.execute-api.eu-north-1.amazonaws.com/default/property/hostDashboard/byHostId?hostId=${hostId}`,
@@ -156,9 +163,9 @@ function HostListings() {
     } catch {
       return [];
     }
-  }, []);
+  };
 
-  const fetchAccommodations = useCallback(async () => {
+  const fetchAccommodations = async () => {
     setIsLoading(true);
     try {
       let data = [];
@@ -192,14 +199,7 @@ function HostListings() {
     } finally {
       setIsLoading(false);
     }
-  }, [isPurelyPOM, userId, managedHostId, fetchFromByHostId]);
-
-  useEffect(() => {
-    if (userId) {
-      fetchLiveEligibility();
-      fetchAccommodations();
-    }
-  }, [fetchLiveEligibility, userId, fetchAccommodations]);
+  };
 
   const listingsByStatus = useMemo(() => {
     const grouped = {

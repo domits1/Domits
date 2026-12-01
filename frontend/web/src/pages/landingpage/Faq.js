@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import Helpdesk from '../helpdesk/Helpdesk';
 import { GUEST_FAQ_URL, HOST_FAQ_URL } from '../../constants/externalLinks';
 
 const FaqItem = ({ question, answer, toggleOpen, isOpen }) => {
@@ -25,6 +26,7 @@ const FaqItem = ({ question, answer, toggleOpen, isOpen }) => {
   );
 };
 
+  const Faq = ({ searchQuery = '' }) => {
   const faqData = {
     guest: {
       aboutDomits: [
@@ -489,7 +491,6 @@ const FaqItem = ({ question, answer, toggleOpen, isOpen }) => {
     }
   };
 
-const Faq = ({ searchQuery = '' }) => {
   const [category, setCategory] = useState('guest');
   const [faqs, setFaqs] = useState(faqData[category] || {});
 

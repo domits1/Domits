@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Auth } from 'aws-amplify';
 import { toast } from 'react-toastify';
 import useEffectiveHostId from '../../../../hooks/useEffectiveHostId';
@@ -103,6 +103,13 @@ const HostTasks = () => {
             })
             .catch(() => {});
     }, []);
+
+    useEffect(() => {
+        if (!isModalOpen) return;
+        const handler = (e) => { if (e.key === 'Escape') handleCancelModal(); };
+        document.addEventListener('keydown', handler);
+        return () => document.removeEventListener('keydown', handler);
+    }, [isModalOpen]);
 
     // Populates the draft checklist for the default/current Type as soon as the
     // create form opens, rather than waiting for an explicit Type change -- the
@@ -225,31 +232,9 @@ const HostTasks = () => {
         }
     };
 
-    const loadData = useCallback(async () => {
-        const requestId = ++loadRequestRef.current;
-        setIsLoading(true);
-        try {
-            const data = await fetchTasks({}, asHostId);
-            if (requestId !== loadRequestRef.current) return;
-            const todayStr = new Date().toISOString().split('T')[0];
-            const processedTasks = data.map(task => {
-                if (task.dueDate && task.dueDate < todayStr && task.status !== 'Completed' && task.status !== 'Cancelled') {
-                    return { ...task, status: 'Overdue', priority: 'Urgent' };
-                }
-                return task;
-            });
-            setTasks(processedTasks);
-        } catch {
-            if (requestId !== loadRequestRef.current) return;
-            setTasks([]);
-        } finally {
-            if (requestId === loadRequestRef.current) setIsLoading(false);
-        }
-    }, [asHostId]);
-
     useEffect(() => {
         void loadData();
-    }, [loadData]);
+    }, [asHostId]);
 
     useEffect(() => {
         setCurrentPage(1);
@@ -273,6 +258,28 @@ const HostTasks = () => {
         };
         setStats(newStats);
     }, [tasks]);
+
+    const loadData = async () => {
+        const requestId = ++loadRequestRef.current;
+        setIsLoading(true);
+        try {
+            const data = await fetchTasks({}, asHostId);
+            if (requestId !== loadRequestRef.current) return;
+            const todayStr = new Date().toISOString().split('T')[0];
+            const processedTasks = data.map(task => {
+                if (task.dueDate && task.dueDate < todayStr && task.status !== 'Completed' && task.status !== 'Cancelled') {
+                    return { ...task, status: 'Overdue', priority: 'Urgent' };
+                }
+                return task;
+            });
+            setTasks(processedTasks);
+        } catch {
+            if (requestId !== loadRequestRef.current) return;
+            setTasks([]);
+        } finally {
+            if (requestId === loadRequestRef.current) setIsLoading(false);
+        }
+    };
 
     const uploadAttachmentsOrWarn = async (files) => {
         try {
@@ -449,7 +456,7 @@ const HostTasks = () => {
         setNewTask({ ...DEFAULT_NEW_TASK });
     };
 
-    const handleCancelModal = useCallback(() => {
+    const handleCancelModal = () => {
         const hasUnsavedChanges = newTask.title || newTask.description || newTask.property || newTask.bookingRef || newTask.assignee || newTask.dueDate || newTask.priority !== 'Medium' || newTask.attachments;
         if (hasUnsavedChanges) {
             setConfirmDialog({
@@ -460,22 +467,15 @@ const HostTasks = () => {
                 cancelText: 'Keep Editing',
                 onConfirm: () => {
                     setIsModalOpen(false);
-                    setNewTask({ ...DEFAULT_NEW_TASK });
-                    setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                    resetForm();
+                    closeConfirmDialog();
                 }
             });
         } else {
             setIsModalOpen(false);
-            setNewTask({ ...DEFAULT_NEW_TASK });
+            resetForm();
         }
-    }, [newTask]);
-
-    useEffect(() => {
-        if (!isModalOpen) return;
-        const handler = (e) => { if (e.key === 'Escape') handleCancelModal(); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [isModalOpen, handleCancelModal]);
+    };
 
     // Builds an unsaved, locally-held checklist draft for the create-task form,
     // where there's no real task id yet to persist items against.

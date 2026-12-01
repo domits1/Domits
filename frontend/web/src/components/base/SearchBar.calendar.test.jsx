@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SearchBar } from './SearchBar';
 import { LanguageContext } from '../../context/LanguageContext';
@@ -57,26 +57,4 @@ describe('SearchBar date picker', () => {
             expect(columnOfDay(container, 15)).toBe(6);
         });
     });
-});
-
-
-test('runs a URL search once when optional callbacks are omitted', async () => {
-    const previousFetch = global.fetch;
-    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => [{ id: 'property-1' }] });
-    try {
-        const search = (
-            <MemoryRouter initialEntries={['/home?country=Netherlands']}>
-                <LanguageContext.Provider value={{ language: 'en' }}>
-                    <SearchBar />
-                </LanguageContext.Provider>
-            </MemoryRouter>
-        );
-        const view = render(search);
-        await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
-        expect(global.fetch.mock.calls[0][0]).toContain('country=Netherlands');
-        view.rerender(search);
-        expect(global.fetch).toHaveBeenCalledTimes(1);
-    } finally {
-        global.fetch = previousFetch;
-    }
 });

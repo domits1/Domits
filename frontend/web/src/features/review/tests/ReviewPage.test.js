@@ -402,9 +402,76 @@ it("paginates review history and resets the page when switching tabs", async () 
   expect(screen.getByText("Experience 6")).toBeTruthy();
   expect(screen.queryByText("Experience 1")).toBeNull();
   expect(screen.getByRole("button", { name: "Next page" }).disabled).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: /Received reviews/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /Received reviews/ }));
   await screen.findByText("A fresh start for feedback");
-  fireEvent.click(screen.getByRole("button", { name: /My reviews/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /My reviews/ }));
   expect(screen.getByText("Experience 1")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Previous page" }).disabled).toBe(true);
+});
+
+it.each(["written", "received"])("isolates a failed %s load and clears it after retry", async (scope) => {
+  let failed = true;
+  requestReview.mockImplementation(async (_method, query) => ({
+    ok: query.scope !== scope || !failed, status: 500, json: async () => [],
+  }));
+  render(<GuestReviews />);
+  await waitFor(() => expect(requestReview).toHaveBeenCalledWith("GET", { scope: "received" }));
+  const failedTab = scope === "written" ? /My reviews/ : /Received reviews/;
+  const healthyTab = scope === "written" ? /Received reviews/ : /My reviews/;
+  fireEvent.click(screen.getByRole("tab", { name: failedTab }));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/You haven't (written|received) any reviews yet/)).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: healthyTab }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: failedTab }));
+  failed = false;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText(/You haven't (written|received) any reviews yet/);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("preserves a failed deletion and clears the error after successful retry", async () => {
+  const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
+  let deleteFails = true;
+  requestReview.mockImplementation(async (method, query) => ({
+    ok: method !== "DELETE" || !deleteFails, status: 500,
+    json: async () => query.scope === "written" ? [{ id: "delete-1", title: "Memorable stay" }] : [],
+  }));
+  try {
+    render(<GuestReviews />);
+    await screen.findByText("Memorable stay");
+    fireEvent.click(screen.getByRole("button", { name: "Review actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete review" }));
+    await screen.findByRole("alert");
+    expect(screen.getByText("Memorable stay")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Received reviews/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /My reviews/ }));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    deleteFails = false;
+    fireEvent.click(screen.getByRole("button", { name: "Review actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete review" }));
+    await waitFor(() => expect(screen.queryByText("Memorable stay")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(requestReview).toHaveBeenCalledWith("DELETE", { reviewId: "delete-1" });
+  } finally { confirm.mockRestore(); }
+});
+
+it("supports keyboard review tabs with a labelled panel", async () => {
+  requestReview.mockResolvedValue({ ok: true, json: async () => [] });
+  render(<GuestReviews />);
+  await screen.findByText("Your story starts with a stay");
+  const written = screen.getByRole("tab", { name: /My reviews/ });
+  const received = screen.getByRole("tab", { name: /Received reviews/ });
+  written.focus();
+  fireEvent.keyDown(written, { key: "ArrowRight" });
+  expect(received).toHaveFocus();
+  expect(received.getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(received.id);
+  fireEvent.keyDown(received, { key: "Home" });
+  expect(written).toHaveFocus();
+  fireEvent.keyDown(written, { key: "End" });
+  expect(received).toHaveFocus();
+  fireEvent.keyDown(received, { key: "ArrowLeft" });
+  expect(written).toHaveFocus();
 });

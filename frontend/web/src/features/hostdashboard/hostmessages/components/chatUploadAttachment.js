@@ -12,6 +12,7 @@ const createLocalPreview = (file) => {
 };
 
 const ChatUploadAttachment = ({ onUploadComplete, onUploadError }) => {
+    const [files, setFiles] = useState([]);
     const [uploading, setUploading] = useState(false);
     const uploadingRef = useRef(false);
     const fileInputRef = useRef(null);
@@ -76,6 +77,7 @@ const ChatUploadAttachment = ({ onUploadComplete, onUploadError }) => {
             url: response.fileUrl,
             previewUrl: createLocalPreview(file),
         };
+        setFiles((prev) => [...prev, uploadedFile]);
         onUploadComplete(uploadedFile);
     };
 

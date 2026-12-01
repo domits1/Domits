@@ -119,7 +119,11 @@ function GuestReviews() {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoading2, setIsLoading2] = useState(true);
   const [userId, setUserId] = useState(null);
-  const [reviewError, setReviewError] = useState("");
+  const [writtenError, setWrittenError] = useState("");
+  const [receivedError, setReceivedError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [writtenAttempt, setWrittenAttempt] = useState(0);
+  const [receivedAttempt, setReceivedAttempt] = useState(0);
   const navigate = useNavigate();
 
   // Get user once & redirect if not logged in
@@ -142,13 +146,15 @@ function GuestReviews() {
 
     const retrieveReviews = async () => {
       setIsLoading(true);
+      setWrittenError("");
       try {
         const res = await requestReview("GET", { scope: "written" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        setReviews(Array.isArray(data) ? data : []);
+        if (!Array.isArray(data)) throw new Error("Invalid reviews response");
+        setReviews(data);
       } catch (e) {
-        setReviewError("Could not load your reviews. Please try again.");
+        setWrittenError("Could not load your reviews. Please try again.");
         setReviews([]);
       } finally {
         setIsLoading(false);
@@ -156,20 +162,22 @@ function GuestReviews() {
     };
 
     retrieveReviews();
-  }, [userId]);
+  }, [userId, writtenAttempt]);
 
   useEffect(() => {
     if (!userId) return;
 
     const retrieveReceivedReviews = async () => {
       setIsLoading2(true);
+      setReceivedError("");
       try {
         const res = await requestReview("GET", { scope: "received" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        setReceivedReviews(Array.isArray(data) ? data : []);
+        if (!Array.isArray(data)) throw new Error("Invalid reviews response");
+        setReceivedReviews(data);
       } catch (e) {
-        setReviewError("Could not load received reviews. Please try again.");
+        setReceivedError("Could not load received reviews. Please try again.");
         setReceivedReviews([]);
       } finally {
         setIsLoading2(false);
@@ -177,7 +185,7 @@ function GuestReviews() {
     };
 
     retrieveReceivedReviews();
-  }, [userId]);
+  }, [userId, receivedAttempt]);
 
   const asyncDeleteReview = async (review) => {
     if (!window.confirm("Are you sure you want to delete this review?")) return;
@@ -185,13 +193,14 @@ function GuestReviews() {
     const reviewId = review.id;
 
     setDeletingId(reviewId);
+    setDeleteError("");
     try {
       const res = await requestReview("DELETE", { reviewId });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       setReviews((prev) => prev.filter((r) => r.id !== reviewId));
     } catch (e) {
-      setReviewError("Could not delete your review. Please try again.");
+      setDeleteError("Could not delete your review. Please try again.");
     } finally {
       setDeletingId(null);
     }
@@ -203,6 +212,18 @@ function GuestReviews() {
   const currentPage = Math.min(page, pageCount);
   const visibleReviews = allReviews.slice((currentPage - 1) * 5, currentPage * 5);
   const loading = isWritten ? isLoading : isLoading2;
+  const loadError = isWritten ? writtenError : receivedError;
+  const reviewError = loadError || (isWritten ? deleteError : "");
+  const selectTab = (tab) => { setActiveTab(tab); setPage(1); };
+  const handleTabKeyDown = (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    let tab = isWritten ? "received" : "written";
+    if (event.key === "Home") tab = "written";
+    if (event.key === "End") tab = "received";
+    selectTab(tab);
+    document.getElementById(`review-tab-${tab}`).focus();
+  };
 
   return (
     <main className={`page-body ${styles.page}`}>
@@ -234,27 +255,31 @@ function GuestReviews() {
         ))}
       </div>
 
-      {reviewError && (
-        <div className={styles.error} role="alert">
-          {reviewError}
-        </div>
-      )}
-
       <div className={styles.layout}>
         <section className={styles.history} aria-label="Review history">
-          <div className={styles.tabs} role="group" aria-label="Review type">
+          <div className={styles.tabs} role="tablist" aria-label="Review type">
             <button
               type="button"
-              aria-pressed={isWritten}
+              role="tab"
+              id="review-tab-written"
+              aria-controls="review-panel"
+              aria-selected={isWritten}
+              tabIndex={isWritten ? 0 : -1}
+              onKeyDown={handleTabKeyDown}
               className={isWritten ? styles.active : ""}
-              onClick={() => { setActiveTab("written"); setPage(1); }}>
+              onClick={() => selectTab("written")}>
               My reviews <span>{isLoading ? "..." : reviews.length}</span>
             </button>
             <button
               type="button"
-              aria-pressed={!isWritten}
+              role="tab"
+              id="review-tab-received"
+              aria-controls="review-panel"
+              aria-selected={!isWritten}
+              tabIndex={isWritten ? -1 : 0}
+              onKeyDown={handleTabKeyDown}
               className={!isWritten ? styles.active : ""}
-              onClick={() => { setActiveTab("received"); setPage(1); }}>
+              onClick={() => selectTab("received")}>
               Received reviews <span>{isLoading2 ? "..." : receivedReviews.length}</span>
             </button>
           </div>
@@ -268,15 +293,19 @@ function GuestReviews() {
             </p>
           </div>
 
-          <div aria-busy={loading}>
-            <ReviewList
+          <div id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${activeTab}`} tabIndex={0} aria-busy={loading}>
+            {reviewError && <div className={styles.error} role="alert">
+              {reviewError}
+              {loadError && <button type="button" onClick={() => isWritten ? setWrittenAttempt((attempt) => attempt + 1) : setReceivedAttempt((attempt) => attempt + 1)}>Try again</button>}
+            </div>}
+            {!loadError && <ReviewList
               loading={loading}
               visibleReviews={visibleReviews}
               isWritten={isWritten}
               deletingId={deletingId}
               asyncDeleteReview={asyncDeleteReview}
               navigate={navigate}
-            />
+            />}
           </div>
           {!loading && allReviews.length > 0 && <div className={styles.pagination}>
             <span>Showing {(currentPage - 1) * 5 + 1}–{Math.min(currentPage * 5, allReviews.length)} of {allReviews.length} experience review{allReviews.length === 1 ? "" : "s"}</span>

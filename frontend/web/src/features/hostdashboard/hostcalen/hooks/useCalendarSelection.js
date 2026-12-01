@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getAccessToken } from "../../../../services/getAccessToken";
 import { PROPERTY_API_BASE } from "../../hostproperty/constants";
 
@@ -524,24 +524,24 @@ export const useCalendarSelection = ({
     [priceLabsIgnoredByPropertyId, selectedPropertyId]
   );
 
-  const getBasePriceForDateKey = useCallback((key) => {
+  const getBasePriceForDateKey = (key) => {
     const date = keyToUtcDate(key);
     if (!date) {
       return pricingSnapshot.nightlyRate;
     }
     const isWeekend = date.getUTCDay() === 0 || date.getUTCDay() === 6;
     return isWeekend ? pricingSnapshot.weekendRate : pricingSnapshot.nightlyRate;
-  }, [pricingSnapshot.nightlyRate, pricingSnapshot.weekendRate]);
+  };
 
-  const getDayPrice = useCallback((key) => {
+  const getDayPrice = (key) => {
     const override = Number(selectedPropertyPriceOverrides[key]);
     if (Number.isFinite(override) && override > 0) {
       return Math.trunc(override);
     }
     return getBasePriceForDateKey(key);
-  }, [selectedPropertyPriceOverrides, getBasePriceForDateKey]);
+  };
 
-  const isDateAvailable = useCallback((key) => {
+  const isDateAvailable = (key) => {
     if (externalBlockedDates.has(key) || bookedDateKeys.has(key)) {
       return false;
     }
@@ -560,7 +560,7 @@ export const useCalendarSelection = ({
     }
 
     return availabilityRanges.some((range) => dateNumber >= range.start && dateNumber <= range.end);
-  }, [externalBlockedDates, bookedDateKeys, availabilityOverrides, availabilityRanges]);
+  };
 
   const selectedAvailabilityStats = useMemo(() => {
     const keys = Array.isArray(selectedDateKeys) ? selectedDateKeys : [];
@@ -575,7 +575,7 @@ export const useCalendarSelection = ({
       available: availableCount,
       allAvailable: availableCount === keys.length,
     };
-  }, [selectedDateKeys, isDateAvailable]);
+  }, [selectedDateKeys, availabilityRanges, availabilityOverrides, externalBlockedDates, bookedDateKeys]);
 
   const parsedSelectionPriceInput = Number(selectionPriceInput);
   const canSaveSelectionPrice =
@@ -602,7 +602,7 @@ export const useCalendarSelection = ({
     const hasSamePrice = selectedDateKeys.every((key) => getDayPrice(key) === firstPrice);
     setSelectionPriceInput(hasSamePrice ? String(firstPrice) : "");
     setSelectionPriceDirty(false);
-  }, [selectedDateKeys, getDayPrice]);
+  }, [selectedDateKeys, selectedPropertyPriceOverrides, pricingSnapshot.nightlyRate, pricingSnapshot.weekendRate]);
 
   const selectedRestrictionSnapshot = useMemo(
     () => buildSelectionRestrictionSnapshot(selectedDateKeys, restrictionOverrides),

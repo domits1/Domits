@@ -74,9 +74,7 @@ function formatDateToEnglish(date) {
   return date.toLocaleDateString('en-US', options);
 }
 
-const noop = () => {};
-
-export const SearchBar = ({ setSearchResults = noop, setLoading = noop, toggleBar = noop }) => {
+export const SearchBar = ({ setSearchResults = () => {}, setLoading = () => {}, toggleBar = () => {} }) => {
   const [address, setAddress] = useState('');
   const [accommodation, setAccommodation] = useState('');
   const [adults, setAdults] = useState(0);
@@ -164,7 +162,28 @@ export const SearchBar = ({ setSearchResults = noop, setLoading = noop, toggleBa
     setAdults((prev) => (prev === 0 ? 1 : prev));
   };
 
-  const performSearch = useCallback(async (propertyType, destinationAddress, guestCount) => {
+  useEffect(() => {
+    if (location.state?.searchResults) {
+      setSearchResults(location.state.searchResults);
+      return;
+    }
+
+    const params = new URLSearchParams(location.search);
+    const country = params.get('country') || '';
+    const type = params.get('type') || '';
+    const guests = Number(params.get('guests')) || 0;
+
+    if (
+      (location.pathname === '/' || location.pathname === '/home') &&
+      (country || type || guests)
+    ) {
+      setAccommodation(type);
+      setAddress(country);
+      performSearch(type, country, guests);
+    }
+  }, [location]);
+
+  const performSearch = async (propertyType, destinationAddress, guestCount) => {
     if (setLoading) {
       setLoading(true);
     }
@@ -212,29 +231,8 @@ export const SearchBar = ({ setSearchResults = noop, setLoading = noop, toggleBa
         setLoading(false);
       }
     }
-  }, [setLoading, setSearchResults]);
+  };
   
-  useEffect(() => {
-    if (location.state?.searchResults) {
-      setSearchResults(location.state.searchResults);
-      return;
-    }
-
-    const params = new URLSearchParams(location.search);
-    const country = params.get('country') || '';
-    const type = params.get('type') || '';
-    const guests = Number(params.get('guests')) || 0;
-
-    if (
-      (location.pathname === '/' || location.pathname === '/home') &&
-      (country || type || guests)
-    ) {
-      setAccommodation(type);
-      setAddress(country);
-      performSearch(type, country, guests);
-    }
-  }, [location, performSearch, setSearchResults]);
-
   const handleSearch = () => {
     const params = new URLSearchParams();
     if (accommodation) params.set('type', accommodation);
