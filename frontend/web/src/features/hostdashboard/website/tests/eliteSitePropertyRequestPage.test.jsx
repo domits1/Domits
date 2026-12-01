@@ -430,6 +430,19 @@ describe("the details on the request to book page", () => {
     expect(sends()).toHaveLength(0);
   });
 
+  it("moves the focus to the first field to fix at each send", async () => {
+    answerWith();
+    renderSiteAt(REQUEST_URL, RULED_PAYLOAD);
+
+    await fillAndSend({ "First name": "", "Email address": "ana@" });
+    expect(screen.getByLabelText("First name")).toHaveFocus();
+
+    fillIn({ "First name": "Ana", "Email address": GUEST.email });
+    fireEvent.click(screen.getByRole("button", { name: "Request to book" }));
+    expect(houseRulesBox()).toHaveFocus();
+    expect(sends()).toHaveLength(0);
+  });
+
   it("shows a phone the server refuses at its field, with what the guest typed", async () => {
     const refusal = "Please enter a phone number of 6 to 15 digits.";
     answerWith({ sends: [errorAnswer("invalid_guest_phone", 400, refusal)] });
@@ -439,6 +452,7 @@ describe("the details on the request to book page", () => {
 
     expect(await screen.findByText(refusal)).toBeInTheDocument();
     expect(screen.getByLabelText("Phone (optional)")).toHaveAccessibleDescription(refusal);
+    expect(screen.getByLabelText("Phone (optional)")).toHaveFocus();
     expect(screen.getByLabelText("First name")).toHaveValue("Ana");
     expect(screen.queryByRole("alert")).toBeNull();
   });

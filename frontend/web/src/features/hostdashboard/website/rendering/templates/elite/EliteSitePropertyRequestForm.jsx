@@ -1,4 +1,4 @@
-import React, { useId } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import PropTypes from "prop-types";
 import styles from "./eliteSitePage.module.scss";
 import requestStyles from "./eliteSitePropertyRequest.module.scss";
@@ -25,9 +25,16 @@ export default function EliteSitePropertyRequestForm({
   houseRules,
   isSubmitting,
   fieldErrors,
+  errorFocusRequest,
   formError,
 }) {
   const idPrefix = useId();
+  const formRef = useRef(null);
+  useEffect(() => {
+    if (errorFocusRequest > 0) {
+      formRef.current?.querySelector('[aria-invalid="true"]')?.focus();
+    }
+  }, [errorFocusRequest]);
   const describe = (field) => (fieldErrors[field] ? `${idPrefix}-${field}-error` : undefined);
   const renderError = (field) =>
     fieldErrors[field] ? (
@@ -58,6 +65,7 @@ export default function EliteSitePropertyRequestForm({
 
   return (
     <form
+      ref={formRef}
       className={requestStyles.form}
       noValidate
       onSubmit={(event) => {
@@ -115,5 +123,6 @@ EliteSitePropertyRequestForm.propTypes = {
   houseRules: PropTypes.arrayOf(PropTypes.string).isRequired,
   isSubmitting: PropTypes.bool.isRequired,
   fieldErrors: PropTypes.objectOf(PropTypes.string).isRequired,
+  errorFocusRequest: PropTypes.number.isRequired,
   formError: PropTypes.string.isRequired,
 };

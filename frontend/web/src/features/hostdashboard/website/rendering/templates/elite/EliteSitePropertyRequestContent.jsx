@@ -141,6 +141,11 @@ export default function EliteSitePropertyRequestContent({
   const { submitBookingRequest, ...bookingState } = useWebsiteBookingRequest({ siteId, sessionId });
   const [details, setDetails] = useState(EMPTY_REQUEST_DETAILS);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [errorFocusRequest, setErrorFocusRequest] = useState(0);
+  const showFieldErrors = (errors) => {
+    setFieldErrors(errors);
+    setErrorFocusRequest((count) => count + 1);
+  };
   const { checkInLabel, checkOutLabel } = model.stay ?? {};
   const houseRules = useMemo(
     () => listRequestHouseRules({ rules, checkInLabel, checkOutLabel }),
@@ -172,10 +177,11 @@ export default function EliteSitePropertyRequestContent({
       return;
     }
     const { guest, message, errors } = validateRequestDetails(details, { hasHouseRules: houseRules.length > 0 });
-    setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
+      showFieldErrors(errors);
       return;
     }
+    setFieldErrors({});
     isSendingRef.current = true;
     const outcome = await submitBookingRequest({
       quote,
@@ -192,7 +198,7 @@ export default function EliteSitePropertyRequestContent({
     }
     if (outcome?.error) {
       recoverFromSendError(outcome.error, {
-        onFieldError: setFieldErrors,
+        onFieldError: showFieldErrors,
         onDatesTaken: setDatesProblem,
         onRequote: () => void quoteStay(),
         onRecheck: () => markStale(QUOTE_STALE_REASONS.REJECTED),
@@ -282,6 +288,7 @@ export default function EliteSitePropertyRequestContent({
             houseRules={houseRules}
             isSubmitting={bookingState.status === BOOKING_REQUEST_STATUS.SUBMITTING}
             fieldErrors={fieldErrors}
+            errorFocusRequest={errorFocusRequest}
             formError={sendError?.scope === SCOPES.CONTACT ? sendError.message : ""}
           />
         )}
