@@ -391,6 +391,23 @@ describe("the details on the request to book page", () => {
     ).toEqual(["No smoking", "Check-in from 15:00", "Check-out by 11:00"]);
   });
 
+  it("asks to accept the check-in and check-out times of a listing without other house rules", async () => {
+    answerWith({ quotes: [quoteAnswer({ propertyId: MAIN_ID })] });
+    const propertySnapshot = { ...PAYLOAD.propertySnapshot, rules: [] };
+    renderSiteAt(`/properties/villa-a/request?${STAY_QUERY}`, { ...PAYLOAD, propertySnapshot });
+
+    await fillAndSend();
+
+    const houseRules = screen.getByRole("group", { name: "House rules" });
+    expect(
+      within(houseRules)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent)
+    ).toEqual(["Check-in from 15:00", "Check-out by 11:00"]);
+    expect(houseRulesBox()).toHaveAccessibleDescription("Please accept the house rules to send your request.");
+    expect(sends()).toHaveLength(0);
+  });
+
   it("shows a phone the server refuses at its field, with what the guest typed", async () => {
     const refusal = "Please enter a phone number of 6 to 15 digits.";
     answerWith({ sends: [errorAnswer("invalid_guest_phone", 400, refusal)] });
