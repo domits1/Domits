@@ -7,6 +7,7 @@ import { buildWebsiteTemplateModel } from "../rendering/buildWebsiteTemplateMode
 import { applyWebsiteDraftContentOverrides } from "../rendering/websiteDraftContentOverrides";
 import { applyWebsiteDraftThemeOverrides } from "../rendering/websiteDraftThemeOverrides";
 import { WebsiteTemplateSurface } from "../rendering/WebsiteTemplatePreview";
+import { resolveAccommodationImageUrl } from "../../../../utils/accommodationImage";
 
 function mockPage(name) {
   return function MockPage() {
@@ -828,6 +829,28 @@ describe("property paths of an Elite website on its own domain", () => {
     await waitFor(() =>
       expect(document.querySelector(".overlay-main-image")?.getAttribute("src")).toContain("image-b7")
     );
+  });
+
+  it("shows each photo once when the main property's gallery holds a later photo in its first slot", async () => {
+    const images = Array.from({ length: 8 }, (_, index) => ({
+      image_id: `image-a${index}`,
+      sort_order: index,
+      status: "READY",
+      web_key: `images/property-a/image-a${index}/web.jpg`,
+    }));
+    const contentOverrides = {
+      ...SITE_HOST_PAYLOAD.contentOverrides,
+      galleryImages: [resolveAccommodationImageUrl(images[7], "web")],
+    };
+    const propertySnapshot = { ...SITE_HOST_PAYLOAD.propertySnapshot, images };
+    fetchPublicWebsiteRenderModel.mockResolvedValue(
+      withSiteProperties({ ...SITE_HOST_PAYLOAD, propertySnapshot, contentOverrides })
+    );
+    renderAppAt("/properties/villa-a/photos");
+    await waitForPropertyPage();
+
+    const photos = [...document.querySelectorAll("[data-gallery-layout] img")];
+    expect(photos.map((photo) => /image-a(\d)/.exec(photo.src)[1])).toEqual(["7", "1", "2", "3", "4", "5", "0", "6"]);
   });
 
   it("shows the request page of the other property on its request path", async () => {
