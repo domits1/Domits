@@ -5,9 +5,25 @@ import StripeAccountRepository from "../../data/stripeAccountRepository.js";
 import AuthManager from "../../auth/authManager.js";
 import { NotFoundException } from "../../util/exception/NotFoundException.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
+import { toCountryCode } from "database/util/countryCode";
 
-const getAuth = (event) =>  event.headers.Authorization;
+const getAuth = (event) => event.headers.Authorization;
 const unixNow = () => Math.floor(Date.now() / 1000);
+
+// Stripe's current self-serve cross-border regions: US, UK, EEA, Canada and Switzerland.
+ // The platform and connected account must both be in these regions.
+ // https://docs.stripe.com/connect/connect-cross-border-payouts
+const SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES = new Set([
+  "AT", "BE", "BG", "CA", "CH", "CY", "CZ", "DE", "DK", "EE", "ES", "FI",
+  "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT", "LI", "LT", "LU", "LV",
+  "MT", "NL", "NO", "PL", "PT", "RO", "SE", "SI", "SK", "US",
+]);
+
+const createCountryError = (code, message) => {
+  const error = new BadRequestException(message);
+  error.code = code;
+  return error;
+};
 
 const isLegacyAccountUnavailable = (error) =>
   error?.type === "StripePermissionError" && error?.code === "account_invalid" && error?.statusCode === 403;
@@ -131,8 +147,32 @@ export default class StripeAccountService {
       throw new BadRequestException("Missing required field: userEmail");
     }
 
+    const companyCountry = await this.stripeAccountRepository.getCompanyCountry(cognitoUserId);
+    if (typeof companyCountry !== "string" || !companyCountry.trim()) {
+      throw createCountryError(
+        "STRIPE_COMPANY_COUNTRY_REQUIRED",
+        "Add your country in Company settings before connecting Stripe."
+      );
+    }
+
+    const countryCode = toCountryCode(companyCountry);
+    if (!countryCode) {
+      throw createCountryError(
+        "STRIPE_COMPANY_COUNTRY_INVALID",
+        "Choose a recognized country from the list in Company settings before connecting Stripe."
+      );
+    }
+
+    if (!SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(countryCode)) {
+      throw createCountryError(
+        "STRIPE_COUNTRY_NOT_SUPPORTED",
+        "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
+      );
+    }
+
     const createAccountParams = {
       type: "express",
+      country: countryCode,
       capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
     };
     if (!isLegacyAccountRecovery) createAccountParams.email = userEmail;
@@ -256,6 +296,14 @@ export default class StripeAccountService {
       throw createStripeRequestError(error, "account_lookup");
     }
 
+    const connectedCountryCode = typeof account?.country === "string"
+      ? account.country.toUpperCase()
+      : null;
+    const countryWarning = connectedCountryCode
+      && !SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(connectedCountryCode)
+      ? "Your existing Stripe account is outside the current self-serve payout regions. You can still view its existing account details, balance and payouts; new account creation is unavailable for this country."
+      : null;
+
     onboardingComplete = account.details_submitted;
     chargesEnabled = account.charges_enabled;
     payoutsEnabled = account.payouts_enabled;
@@ -281,6 +329,7 @@ export default class StripeAccountService {
       onboardingComplete,
       chargesEnabled,
       payoutsEnabled,
+      countryWarning,
     };
   }
 }

@@ -1636,7 +1636,9 @@
         "publicPhone": "Public phone",
         "publicPhonePlaceholder": "+31 6 12345678",
         "country": "Country",
-        "countryPlaceholder": "Enter country"
+        "countryPlaceholder": "Select country",
+        "countryNote": "Use your country of residence if you host as an individual, or the country where your business is legally established. Required for Stripe payouts.",
+        "countryInvalid": "The saved value is not a recognized country. Please select a country from the list."
       },
       "errors": {
         "website": "Enter a valid website URL.",
