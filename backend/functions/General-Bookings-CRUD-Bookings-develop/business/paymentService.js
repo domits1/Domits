@@ -22,7 +22,7 @@ class PaymentService {
         throw new Error("The existing payment could not be recovered.");
       }
 
-      const expectedAmount = await this.stripeRepository.getPaymentIntentAmount(propertyId, dates);
+      const expectedAmount = await this.stripeRepository.getPaymentIntentAmount(propertyId, dates, bookingId);
       if (!Number.isSafeInteger(expectedAmount) || expectedAmount < 0) {
         throw new Error("The current booking amount could not be verified.");
       }
