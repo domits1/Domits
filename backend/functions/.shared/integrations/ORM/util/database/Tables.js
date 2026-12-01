@@ -19,6 +19,7 @@ import { IntegrationSyncState } from "database/models/unified/sync/IntegrationSy
 import { IntegrationSyncLog } from "database/models/unified/sync/IntegrationSyncLog";
 import { ChannexSyncEvidence } from "database/models/unified/sync/ChannexSyncEvidence";
 import { ChannexAriOutbox } from "database/models/channelManagement/ChannexAriOutbox";
+import { SiteMinderAriOutbox } from "database/models/channelManagement/SiteMinderAriOutbox";
 import { HomeAutomationDeviceAudit } from "database/models/homeAutomation/HomeAutomationDeviceAudit";
 
 export const Tables = [
@@ -44,5 +45,6 @@ export const Tables = [
   IntegrationSyncLog,
   ChannexSyncEvidence,
   ChannexAriOutbox,
+  SiteMinderAriOutbox,
   HomeAutomationDeviceAudit,
 ];

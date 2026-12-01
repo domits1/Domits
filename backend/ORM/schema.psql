@@ -546,6 +546,24 @@ CREATE UNIQUE INDEX ASYNC property_owner_property_open_unique ON main.property_o
 CREATE INDEX ASYNC property_owner_property_property_id_idx ON main.property_owner_property (property_id);
 CREATE INDEX ASYNC property_owner_property_host_id_idx ON main.property_owner_property (host_id);
 
+CREATE TABLE IF NOT EXISTS main.siteminder_ari_outbox (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  domitspropertyid VARCHAR(255) NOT NULL,
+  datefrom INTEGER NOT NULL,
+  dateto INTEGER NOT NULL,
+  source VARCHAR(30) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  attemptcount INTEGER NOT NULL DEFAULT 0,
+  nextattemptat BIGINT NULL,
+  failurereason TEXT NULL,
+  createdat BIGINT NOT NULL,
+  updatedat BIGINT NOT NULL,
+  processedat BIGINT NULL
+);
+CREATE INDEX ASYNC siteminder_ari_outbox_ready_idx ON main.siteminder_ari_outbox (status, domitspropertyid, createdat);
+CREATE INDEX ASYNC siteminder_ari_outbox_stale_idx ON main.siteminder_ari_outbox (status, updatedat);
+
+
 -- -----------------------------------------------------
 -- Table main.property_test_status
 -- -----------------------------------------------------
@@ -678,6 +696,24 @@ CREATE UNIQUE INDEX ASYNC property_owner_property_owner_property_from_unique_tes
 CREATE UNIQUE INDEX ASYNC property_owner_property_open_unique_test ON test.property_owner_property (owner_id, property_id) WHERE effective_to IS NULL;
 CREATE INDEX ASYNC property_owner_property_property_id_idx_test ON test.property_owner_property (property_id);
 CREATE INDEX ASYNC property_owner_property_host_id_idx_test ON test.property_owner_property (host_id);
+
+CREATE TABLE IF NOT EXISTS test.siteminder_ari_outbox (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  domitspropertyid VARCHAR(255) NOT NULL,
+  datefrom INTEGER NOT NULL,
+  dateto INTEGER NOT NULL,
+  source VARCHAR(30) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  attemptcount INTEGER NOT NULL DEFAULT 0,
+  nextattemptat BIGINT NULL,
+  failurereason TEXT NULL,
+  createdat BIGINT NOT NULL,
+  updatedat BIGINT NOT NULL,
+  processedat BIGINT NULL
+);
+CREATE INDEX ASYNC siteminder_ari_outbox_ready_idx_test ON test.siteminder_ari_outbox (status, domitspropertyid, createdat);
+CREATE INDEX ASYNC siteminder_ari_outbox_stale_idx_test ON test.siteminder_ari_outbox (status, updatedat);
+
 
 -- Review persistence
 CREATE TABLE IF NOT EXISTS test.review (
