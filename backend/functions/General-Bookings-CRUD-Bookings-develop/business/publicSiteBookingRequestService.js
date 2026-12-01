@@ -94,7 +94,16 @@ class PublicSiteBookingRequestService {
     this.quoteTokenSecretPromise = null;
   }
 
-  async createBookingRequest({ siteId, idempotencyKey, quoteToken, guest, message, session, requestId }) {
+  async createBookingRequest({
+    siteId,
+    idempotencyKey,
+    quoteToken,
+    guest,
+    message,
+    acceptsHouseRules,
+    session,
+    requestId,
+  }) {
     const normalizedIdempotencyKey = this.validateIdempotencyKey(idempotencyKey);
     const contact = this.validateGuestContact(guest);
     const hostNote = readGuestNote({ phone: guest?.phone, message });
@@ -124,6 +133,8 @@ class PublicSiteBookingRequestService {
         hostContact,
         cancellationPolicy,
         total,
+        hostNote,
+        acceptsHouseRules: acceptsHouseRules === true,
         idempotencyKey: normalizedIdempotencyKey,
       });
       if (booking.replayed) {
@@ -315,12 +326,24 @@ class PublicSiteBookingRequestService {
     }
   }
 
-  buildInsertValues({ stay, site, contact, hostContact, cancellationPolicy, total, idempotencyKey, publicBookingRef }) {
+  buildInsertValues({
+    stay,
+    site,
+    contact,
+    hostContact,
+    cancellationPolicy,
+    total,
+    hostNote,
+    acceptsHouseRules,
+    idempotencyKey,
+    publicBookingRef,
+  }) {
+    const createdAt = this.clock();
     return {
       id: randomUUID(),
       arrivaldate: stay.arrivalDateMs,
       departuredate: stay.departureDateMs,
-      createdat: this.clock(),
+      createdat: createdAt,
       guestid: `${GUEST_ID_PREFIX}${randomUUID()}`,
       guests: stay.guests,
       hostid: site.hostId,
@@ -337,12 +360,25 @@ class PublicSiteBookingRequestService {
       booking_source: BOOKING_SOURCE_STANDALONE_SITE,
       site_id: site.id,
       guest_email: contact.email,
+      guest_phone: hostNote.phone,
+      special_request: hostNote.message,
+      house_rules_accepted_at: acceptsHouseRules ? createdAt : null,
       public_booking_ref: publicBookingRef,
       idempotency_key: idempotencyKey,
     };
   }
 
-  async insertBookingRequest({ stay, site, contact, hostContact, cancellationPolicy, total, idempotencyKey }) {
+  async insertBookingRequest({
+    stay,
+    site,
+    contact,
+    hostContact,
+    cancellationPolicy,
+    total,
+    hostNote,
+    acceptsHouseRules,
+    idempotencyKey,
+  }) {
     let publicBookingRef = this.generatePublicBookingRef();
 
     for (let attempt = 1; attempt <= MAX_INSERT_ATTEMPTS; attempt += 1) {
@@ -355,6 +391,8 @@ class PublicSiteBookingRequestService {
             hostContact,
             cancellationPolicy,
             total,
+            hostNote,
+            acceptsHouseRules,
             idempotencyKey,
             publicBookingRef,
           })

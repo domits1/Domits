@@ -259,6 +259,9 @@ const expectedRow = ({ propertyId, total, publicBookingRef, idempotencyKey = "id
     booking_source: "STANDALONE_SITE",
     site_id: SITE_ID,
     guest_email: GUEST.email,
+    guest_phone: null,
+    special_request: null,
+    house_rules_accepted_at: null,
     public_booking_ref: publicBookingRef,
     idempotency_key: idempotencyKey,
   });

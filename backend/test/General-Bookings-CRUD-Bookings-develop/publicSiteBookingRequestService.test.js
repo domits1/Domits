@@ -485,7 +485,7 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
       jest.restoreAllMocks();
     });
 
-    it("gives the phone and message only to the host email, and keeps them out of the row, the event and the logs", async () => {
+    it("stores the phone and message with the request and mails them to the host, but keeps them out of the event and the logs", async () => {
       const consoleCalls = [jest.spyOn(console, "error"), jest.spyOn(console, "log")].map((spy) =>
         spy.mockImplementation(() => undefined)
       );
@@ -497,9 +497,11 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
 
       const [emailInput] = deps.sendBookingRequestEmails.mock.calls[0];
       expect(emailInput.hostNote).toEqual({ phone: PHONE, message: "We arrive\nafter 22:00." });
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ guest_phone: PHONE, special_request: "We arrive\nafter 22:00." })
+      );
       const elsewhere = JSON.stringify([
         emailInput.bookingInfo,
-        deps.reservationRepository.createPublicSiteBookingRequest.mock.calls,
         deps.standaloneSiteEventRepository.recordEvent.mock.calls,
         consoleCalls.map((spy) => spy.mock.calls.map((args) => args.map((arg) => inspect(arg, { depth: 10 })))),
       ]);
@@ -566,6 +568,26 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
       expect(deps.systemManagerRepository.getSystemManagerParameter).not.toHaveBeenCalled();
       expect(deps.standaloneSiteRepository.getSiteById).not.toHaveBeenCalled();
     });
+  });
+
+  describe("house rules acceptance", () => {
+    it.each([
+      ["accepted", true, NOW],
+      ["not sent", undefined, null],
+      ["refused", false, null],
+      ["sent as text", "true", null],
+    ])(
+      "stores the moment of the request when the house rules are %s, and nothing otherwise",
+      async (_, acceptsHouseRules, acceptedAt) => {
+        const { service, deps } = buildService();
+
+        await service.createBookingRequest({ ...REQUEST, acceptsHouseRules });
+
+        expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalledWith(
+          expect.objectContaining({ createdat: NOW, house_rules_accepted_at: acceptedAt })
+        );
+      }
+    );
   });
 
   describe("guest contact", () => {
