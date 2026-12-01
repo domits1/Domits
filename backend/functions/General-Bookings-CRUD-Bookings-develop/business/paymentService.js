@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import stripeRepository from "../data/stripeRepository.js";
 import NotFoundException from "../util/exception/NotFoundException.js";
 
@@ -6,22 +7,22 @@ class PaymentService {
     this.stripeRepository = repository;
   }
 
-  async create(hostId, bookingId, propertyId, dates, commission = null) {
+  async create(hostId, bookingId, propertyId, dates, { existingPaymentId = null, commission = null } = {}) {
     if (!hostId || !bookingId || !propertyId || !dates) {
       throw new NotFoundException("Missing required parameters: hostId, bookingId, propertyId, or dates.");
     }
 
-    const accountId = await this.stripeRepository.getStripeAccountId(hostId);
+    const attemptId = randomUUID();
     let paymentData;
 
     try {
+      const accountId = await this.stripeRepository.getStripeAccountId(hostId);
       paymentData = await this.stripeRepository.createPaymentIntent(
         accountId,
         propertyId,
         dates,
         bookingId,
-        hostId,
-        commission
+        { hostId, commission, attemptId }
       );
 
       const totalCents = paymentData?.breakdown?.customerPays ?? null;
@@ -29,7 +30,10 @@ class PaymentService {
         bookingId,
         paymentData.stripePaymentId,
         totalCents,
-        paymentData.commission || null
+        {
+          expectedPaymentId: existingPaymentId,
+          commission: paymentData.commission || commission,
+        }
       );
       if (paymentIdClaimed === false) {
         throw new Error("Another payment attempt already owns this booking.");
