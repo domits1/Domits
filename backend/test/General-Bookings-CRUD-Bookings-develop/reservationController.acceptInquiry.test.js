@@ -60,7 +60,7 @@ describe("ReservationController.acceptInquiry", () => {
       "booking-1",
       "property-1",
       { arrivalDate: 1000, departureDate: 2000 },
-      commission
+      { commission }
     );
     expect(paymentService.create.mock.invocationCallOrder[0]).toBeLessThan(
       bookingService.completeInquiryAcceptance.mock.invocationCallOrder[0]
