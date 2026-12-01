@@ -54,4 +54,17 @@ export const HostKpiAllService = {
 
     return data?.all ?? data ?? {};
   },
+
+  async fetchMonthlyTrend(year) {
+    const response = await fetch(`${BASE_URL}?metric=monthlyTrend&year=${year}`, {
+      headers: { Authorization: getAccessToken() },
+    });
+
+    const data = await readKpiBody(response);
+    if (!Array.isArray(data?.months)) {
+      return null;
+    }
+
+    return data;
+  },
 };
