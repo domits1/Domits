@@ -41,17 +41,37 @@ These are created by hand, once per environment:
 | OPTIONS | CORS preflight | No | `{baseUrl}` | [below](#options) |
 
 ## Planned
-The next pull request adds the routes that use the tables. Their names and formats are not final:
+The next pull requests add the routes that use the tables. Only the format of saving a document is set; the names and formats of the others are not final:
 
 | Capability | Status |
 | ---------- | ------ |
-| Save a document with its first version, after its upload | Planned |
+| Save a document with its first version, after its upload: `POST {baseUrl}?action=create`, see [POST create](./documents_create_format.md) | Planned. Its body and storage checks are in the code; the route arrives in the next PR |
 | List the caller's documents, and read one | Planned |
 | Add a new version of a document | Planned |
 | Get a link to view or download a version | Planned |
 | Archive a document | Planned |
 | Link a document to a property, an owner or another entity, and remove that link | Planned |
 | Read the activity log of a document | Planned |
+
+## Categories
+A document has exactly one category. The keys are stored in `document.category` and are the constant `DOCUMENT_CATEGORIES` in `util/constant/documentConstants.js`. The list is confirmed by product on 2026-11-30.
+
+| Key | Product label |
+| --- | ------------- |
+| `ownership_property` | Ownership & Property |
+| `agreements_contracts` | Agreements & Contracts |
+| `financial_documents` | Financial Documents |
+| `tax_legal` | Tax & Legal |
+| `insurance` | Insurance |
+| `maintenance_inspections` | Maintenance & Inspections |
+| `compliance_safety` | Compliance & Safety |
+| `identity_verification` | Identity & Verification |
+| `property_information` | Property Information |
+| `other_documents` | Other Documents |
+
+The labels belong to the web client, translated in `content/*.json`, as for the owner types. The API only stores and checks the keys.
+
+The fields of a document are confirmed by product on 2026-11-30 as well: `file_name` and `category` are required; `title` (defaults to `file_name`), `description`, `issue_date` and `expiration_date` are optional. Links to archived owners and inactive properties are allowed when they belong to the host.
 
 ## Security & Authorization
 Every route except `OPTIONS` starts with the same check in the controller:
@@ -89,6 +109,9 @@ The code holds no comments; these are the reasons behind its less obvious choice
 - **Region from the environment.** The Cognito and S3 clients are created without a region, so they take `AWS_REGION` from the Lambda. That is why the Lambda, the user pool and the bucket all have to be in `eu-north-1`.
 - **Which Cognito errors are a 401.** Only `NotAuthorizedException`, `UserNotFoundException` and `InvalidParameterException` (`REFUSED_TOKEN_ERRORS` in `authManager.js`) mean the token was refused. `GetUser` takes the access token as its only parameter, so `InvalidParameterException` always means a malformed token. Throttling or an outage is not the caller's fault, so it surfaces as a logged `500`, not as a `401` that would send the user to sign in again.
 - **Confirmed constants.** `ALLOWED_DOCUMENT_TYPES` (PDF, DOC, DOCX, TXT, JPG, PNG) and `MAX_DOCUMENT_BYTES` (5 MB) are confirmed by product on 2026-11-30. They are one constant each, so a later change is a one-line change; the refusal messages are built from them.
+- **The version id comes from the key.** A key is `documents/<host id>/<uuid>.<extension>`, and the uuid in it becomes `document_version.id` (`validateCreateDocument` returns it as `version_id`). A second save of the same key then collides with the primary key of `document_version` and answers `409`, so one upload can never become two documents, without a unique index on `storage_key` and without a schema change. The validator only accepts a key in the caller's own folder, with a lower-case uuid and an upload extension, which is exactly what upload-url hands out.
+- **The file is checked in storage, not taken from the body.** `confirmUploadedFile` asks S3 for the head of the key (`StorageRepository.findUploadedFile`, `HeadObjectCommand`) and takes `mime_type` and `file_size` from it. It reuses `validateUpload`, so the stored type and size pass the same rules and give the same messages as the upload link, and the stored type must have the extension of the key.
+- **"Not found" needs ListBucket.** S3 answers a head request for a missing key with `404 NotFound` only when the caller may list the bucket (`s3:ListBucket`); otherwise it answers `403`. `findUploadedFile` turns only `NotFound` or `404` into "not found" and passes every other error on, so a `403` is a logged `500`, never a misleading "upload it again". The shared role has `AmazonS3FullAccess`, which includes `s3:ListBucket`. A dedicated role for this Lambda must keep `s3:ListBucket` on the bucket next to `s3:GetObject`, or every missing file becomes a `500`.
 - **Dummy credentials in the signing test.** `storageRepository.signing.test.js` replaces `process.env` with example credentials, a region and a bucket name. The link is signed locally and never sent, so no real account is involved.
 
 ## Common responses
@@ -137,13 +160,25 @@ classDiagram
     }
     class StorageRepository {
         +createUploadUrl(key, contentType, contentLength)
+        +findUploadedFile(key) contentType, contentLength
+    }
+    class documentValidator {
+        +validateCreateDocument(body, hostId)
+    }
+    class uploadConfirmation {
+        +confirmUploadedFile(key, storageRepository) mimeType, fileSize
     }
     handler --> Controller
     Controller --> AuthManager
     Controller --> UploadService
     UploadService --> uploadValidator
     UploadService --> StorageRepository
+    documentValidator --> uploadValidator
+    uploadConfirmation --> uploadValidator
+    uploadConfirmation --> StorageRepository
 ```
+
+`documentValidator` and `uploadConfirmation` are not called by a route yet; the create route of the next PR connects them.
 
 ## Where the code is
 
@@ -152,12 +187,12 @@ classDiagram
 | Routing | `backend/functions/documents/index.js` |
 | Auth | `auth/authManager.js` |
 | Controller | `controller/controller.js` |
-| Business | `business/service/uploadService.js`, `business/validation/uploadValidator.js` |
+| Business | `business/service/uploadService.js`, `business/service/uploadConfirmation.js`, `business/validation/uploadValidator.js`, `business/validation/documentValidator.js` |
 | Data | `data/storageRepository.js` |
-| Util | `util/http/response.js`, `util/constant/responseHeader.json`, `util/exception/*` |
-| Tests | `backend/test/documents/index.test.js`, `controller.test.js`, `authManager.test.js`, `uploadValidator.test.js`, `storageRepository.signing.test.js` |
+| Util | `util/http/response.js`, `util/constant/responseHeader.json`, `util/constant/documentConstants.js`, `util/exception/*` |
+| Tests | `backend/test/documents/index.test.js`, `controller.test.js`, `authManager.test.js`, `uploadValidator.test.js`, `storageRepository.signing.test.js`, `documentValidator.test.js`, `storageRepository.uploadedFile.test.js`, `uploadConfirmation.test.js` |
 
 ## Todo & Improvements
-- Nothing confirms on the server that an upload arrived, or that its size matches. Saving a document (planned) has to check the object before it writes a version row.
+- `confirmUploadedFile` checks that an upload arrived, with its type and size, but no route calls it yet. The create route of the next PR calls it before it writes a version row.
 - A file that is uploaded but never saved as a document stays in storage.
 - There is no web client yet.

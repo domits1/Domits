@@ -14,6 +14,8 @@ export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 const WHOLE_BYTES = /^\d{1,12}$/;
 
+export const isAllowedExtension = (extension) => Object.values(ALLOWED_DOCUMENT_TYPES).includes(extension);
+
 const listTypeLabels = () => {
   const labels = Object.values(ALLOWED_DOCUMENT_TYPES).map((extension) => extension.toUpperCase());
   return `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
