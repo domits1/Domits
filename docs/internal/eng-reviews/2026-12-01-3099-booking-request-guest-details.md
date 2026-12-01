@@ -7,8 +7,8 @@ POST /public/sites/{siteId}/bookings  { guest: { name, email, phone? }, message?
         │  readGuestNote: phone trimmed, message cleaned, empty ▶ null
         ▼
 getByIdempotencyKey (addSelect guest_phone, house_rules_accepted_at)
-        │ found ──▶ same site, property, dates, guests, name, email, phone, message? ── yes ──▶ replay 201
-        │                                                                         └─ no ───▶ 409 idempotency_key_reused
+        │ found ──▶ same site, property, dates, guests, name, email, phone, message, acceptance? ── yes ──▶ replay 201
+        │                                                                                     └─ no ───▶ 409 idempotency_key_reused
         ▼ not found
 insert with named columns: guest_phone, special_request = message,
                            house_rules_accepted_at = createdat only for acceptsHouseRules === true
@@ -24,11 +24,12 @@ event and emails as before (phone and message only in the host email)
 | Two sends at the same time with different phones | The loser reads the winner's row, which differs, so it answers `idempotency_key_reused` and the client sends its own request. |
 | The quote panel of a single-property site | It sends no phone, no message and no acceptance; `null` equals `null`, so its replays and its rows are as before, with three empty columns. |
 | Old rows without phone or message | A retry without them replays as before. |
+| Two requests on one key, only one with the house rules accepted | The stored acceptance (set or empty) is compared with `acceptsHouseRules === true` on a replay and in the insert race, so a mismatch answers `idempotency_key_reused` like a changed phone; a row with an empty column still replays a request without the acceptance (found by a separate review). |
 | The acceptance stored by mistake | Only the boolean `true` stores it; `"true"`, `false` and absent store nothing. |
 | The phone or message in a log line | The event and the emails stay as before. A failed insert now logs only the name, code, message and stack of the error: a TypeORM error carries the SQL parameters, which hold phone and message (found by the second review). |
 
-Not closed: a request sent before the deploy with a phone or message, whose answer was lost and which is retried after the deploy, answers `idempotency_key_reused` and the client sends a second request; an empty column cannot tell "no phone" from "sent before the deploy". The acceptance is not compared on a replay. Refusing a request without the acceptance and a house rules box on the quote panel come in a later change. The host dashboard does not show the stored phone or acceptance yet. Truvi reads `guest_phone` in its mapper but selects its own columns, so it does not get the stored phone without a change there.
+Not closed: a request sent before the deploy with a phone, a message or the house rules accepted, whose answer was lost and which is retried after the deploy, answers `idempotency_key_reused` and the client sends a second request; an empty column cannot tell "no phone" from "sent before the deploy". Refusing a request without the acceptance and a house rules box on the quote panel come in a later change. The host dashboard does not show the stored phone or acceptance yet. Truvi reads `guest_phone` in its mapper but selects its own columns, so it does not get the stored phone without a change there.
 
-Guards broken on purpose: 4 of 4 for the model (each column read or inserted by default), 7 of 7 for storing, 5 of 5 for the replay comparison, and the log fix was red before it. A first round also found `update: false` protected nothing, so it was dropped.
+Guards broken on purpose: 4 of 4 for the model (each column read or inserted by default), 7 of 7 for storing, 5 of 5 for the replay comparison, 6 of 6 for the acceptance in that comparison (both paths, an empty column, the body value itself), and the log fix was red before it. A first round also found `update: false` protected nothing, so it was dropped.
 
 Backend `npm test`: green except five suites that are red on acceptance too (`lambdaRepository`, `builder-unit-unhappy-path`, `end-to-end`, `propertyRatingTrendsRepository`, `propertyReviewPerformanceRepository`, 26 tests).
