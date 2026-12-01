@@ -76,7 +76,7 @@ class PaymentService {
     );
 
     const totalCents = paymentData?.breakdown?.customerPays ?? null;
-    let paymentIdClaimed = false;
+    let paymentIdClaimed = null;
     try {
       paymentIdClaimed = await this.stripeRepository.updatePaymentId(
         bookingId,
@@ -93,18 +93,11 @@ class PaymentService {
 
       await this.stripeRepository.addPaymentToTable(paymentData);
     } catch (error) {
-      if (paymentData?.stripePaymentId) {
-        if (paymentIdClaimed) {
-          try {
-            await this.stripeRepository.clearPaymentId(bookingId, paymentData.stripePaymentId);
-          } catch (clearError) {
-            console.error("Failed to clear an incomplete booking payment claim:", clearError);
-          }
-        }
+      if (paymentData?.stripePaymentId && paymentIdClaimed === false) {
         try {
           await this.stripeRepository.cancelPaymentIntent(paymentData.stripePaymentId);
         } catch (cleanupError) {
-          console.error("Failed to cancel an incomplete Stripe payment setup:", cleanupError);
+          console.error("Failed to cancel a competing Stripe payment intent:", cleanupError);
         }
       }
       throw error;
