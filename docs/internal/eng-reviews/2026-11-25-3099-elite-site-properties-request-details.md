@@ -13,7 +13,7 @@ The request page shows the three steps (your details, host confirms, you pay) an
 | A listing without house rules | No box, and the request sends without it; also when the listing has only safety items, property rules or a cancellation policy. |
 | The quote panel of single-property sites | Phone and message are only added to the body when given; the old body is pinned. |
 
-Not closed: the server does not store the phone, the message or the acceptance of the house rules; it only mails phone and message to the host. Storing them is a backend change.
+Not closed: the server does not store the phone, the message or the acceptance of the house rules yet; it only mails phone and message to the host. Storing them and comparing phone and message on a retry is a separate backend change. The request already sends `acceptsHouseRules: true` when the guest ticked the box for real house rules (a listing whose only house rules are its check-in and check-out times counts, on purpose); the server ignores unknown fields until then. Refusing a request without it comes after that, together with a house rules box on the quote panel of single-property sites.
 
 
 Guards broken on purpose: 12 of 12 caught. Second review: the message was only trimmed before its length check, so a message the server accepts after joining blank lines was refused (fixed, the message is cleaned as on the server); ticking the house rules box left its error until the next send (fixed).
