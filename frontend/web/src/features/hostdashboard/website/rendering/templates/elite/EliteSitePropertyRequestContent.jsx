@@ -175,6 +175,7 @@ export default function EliteSitePropertyRequestContent({
       quote,
       guest,
       message,
+      acceptsHouseRules: houseRules.length > 0 && details.acceptsHouseRules,
       idempotencyScope: readIdempotencyScope(booking, quote),
     });
     isSendingRef.current = false;

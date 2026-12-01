@@ -313,6 +313,7 @@ describe("the details on the request to book page", () => {
         message: "We arrive late.",
       })
     );
+    expect(sends()[0]).not.toHaveProperty("acceptsHouseRules");
   });
 
   it("sends a guest with one name under that name alone", async () => {
@@ -360,6 +361,7 @@ describe("the details on the request to book page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Request to book" }));
     expect(await screen.findByText("DBW-7KQ2M")).toBeInTheDocument();
     expect(sends()).toHaveLength(2);
+    expect(sends().map((body) => body.acceptsHouseRules)).toEqual([true, true]);
   });
 
   it("has no house rules box for a listing with only safety items, property rules and a cancellation policy", async () => {

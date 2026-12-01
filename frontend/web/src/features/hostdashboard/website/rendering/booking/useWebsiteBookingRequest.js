@@ -31,7 +31,7 @@ export const useWebsiteBookingRequest = ({ siteId, sessionId }) => {
   const abortControllerRef = useRef(null);
 
   const submitBookingRequest = useCallback(
-    async ({ quote, guest, message = "", idempotencyScope = "" }) => {
+    async ({ quote, guest, message = "", acceptsHouseRules = false, idempotencyScope = "" }) => {
       const keyRecord = idempotencyScope
         ? { siteId: `${siteId} ${idempotencyScope}`, quoteId: idempotencyScope }
         : { siteId, quoteId: quote.quoteId };
@@ -46,6 +46,7 @@ export const useWebsiteBookingRequest = ({ siteId, sessionId }) => {
           quoteToken: quote.quoteToken,
           guest,
           message,
+          acceptsHouseRules,
           sessionId,
           idempotencyKey,
           signal: abortController.signal,
