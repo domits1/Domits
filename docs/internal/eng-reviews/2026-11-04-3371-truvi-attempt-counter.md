@@ -1,11 +1,17 @@
 # feat: stop retrying a Truvi request after three unexpected 400 answers #3371
 
-Pull request: not opened yet (branch `feature/3371-truvi-attempt-counter`, on top of #3781)
+Pull request: first #3786 (approved by Mehedi and Nishchal, merged into the stacked branch `feature/3371-truvi-follow-up`); now on its own against acceptance (branch `feature/3371-truvi-attempt-counter-on-acceptance`)
 Issue: #3371
 Reviewed commit: 40e310e37
 Result: 1 blocking finding, fixed before the pull request (commit ecd24458d). Each commit was reviewed as a staged diff before it was made, then the whole branch against `feature/3371-truvi-follow-up`.
 
 This is the attempt counter that the Truvi follow-up (#3781) left for its own pull request, because it needs a new column.
+
+## Why this pull request comes back
+
+#3786 was merged into `feature/3371-truvi-follow-up`, the stacked branch of #3781, on 16 November. That stack was then split up, and the follow-up reached acceptance on its own in #4058, so the attempt counter never did. It comes back now, unchanged.
+
+The only new thing to review is the merge with acceptance. It had no conflicts: the follow-up commit this branch was built on is already in acceptance through #4058. All 236 Truvi and guest_risk_assessment tests pass.
 
 ## Findings
 
