@@ -213,3 +213,8 @@ This PR added 80 comment lines to source and tests. They are removed from the co
 
 - The distribution folder: 33 suites, 524 tests, all passing.
 - The full web suite: 2 suites red, both accepted baselines. `panoramaElitePagesPin.test.jsx` has 4 failed snapshots. `src/components/base/SearchBar.calendar.test.jsx` has 1 failed test, "in November 2026, where the 1st is a Sunday and the 2nd a Monday". It is not from this PR: the PR touches nothing under `src/components/base`, and the test hard-codes November 2026 while today is 2026-12-01.
+
+### Test results: turning off in real mode
+
+- The distribution folder passed, 33 suites and 531 tests. Each of three deliberate breaks failed a test and was reverted: `DISCONNECT_AVAILABLE` dropped from `turnOffEnabled`, real-mode `disconnectChannel` falling through to the mock, and the "Turning off isn't available yet." note removed.
+- The full web suite: `panoramaElitePagesPin.test.jsx` (4 snapshots) and `SearchBar.calendar.test.jsx` are the accepted baselines. `websiteEditorPageSiteProperties.test.jsx` timed out once under full-suite load, passes alone (13 of 13), and is not from this PR.

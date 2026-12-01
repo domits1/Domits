@@ -109,6 +109,42 @@ describe("PlatformCard", () => {
     expect(screen.getByRole("switch")).toBeDisabled();
   });
 
+  test("says turning off isn't available yet for a switch that is on without turnOffEnabled", () => {
+    render(<PlatformCard platform={PLATFORM} state={state({ switchOn: true })} onToggle={jest.fn()} />);
+
+    expect(screen.getByText("Turning off isn't available yet.")).toBeInTheDocument();
+  });
+
+  test.each([
+    ["turnOffEnabled is set", { switchOn: true }, true],
+    ["the switch is off", { switchOn: false }, false],
+  ])("does not say turning off isn't available when %s", (_name, overrides, turnOffEnabled) => {
+    render(
+      <PlatformCard
+        platform={PLATFORM}
+        state={state(overrides)}
+        onToggle={jest.fn()}
+        turnOffEnabled={turnOffEnabled}
+      />
+    );
+
+    expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
+  });
+
+  test("keeps the state's own note and does not add the unavailable note next to it", () => {
+    const note = "We couldn't check this connection. Click Refresh to try again.";
+    render(
+      <PlatformCard
+        platform={PLATFORM}
+        state={state({ switchOn: true, switchDisabled: true, note })}
+        onToggle={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
+  });
+
   test("an off switch with a handler is enabled without turnOffEnabled", () => {
     render(<PlatformCard platform={PLATFORM} state={state({ switchOn: false })} onToggle={jest.fn()} />);
 

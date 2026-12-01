@@ -18,6 +18,8 @@ export const USE_REAL_HOST_DISTRIBUTION_API = process.env.REACT_APP_REAL_DISTRIB
 // While false, the Distribution tab shows none of this, so a real host never sees invented data.
 export const MOCK_HOST_DISTRIBUTION_ENABLED = USE_REAL_HOST_DISTRIBUTION_API;
 
+export const DISCONNECT_AVAILABLE = !USE_REAL_HOST_DISTRIBUTION_API;
+
 // What enableDistribution answers, to preview each error without a backend:
 // "success" | "in-progress" | "timezone-required" | "not-ready" | "try-again". Each error outcome
 // also stores the state a real backend would leave behind, so reading the listings again shows it.
@@ -313,6 +315,8 @@ const storeForcedDisconnectOutcome = ({ listing, channel: forced }) => {
 };
 
 export const disconnectChannel = async ({ channelId } = {}) => {
+  if (!DISCONNECT_AVAILABLE) throw new Error("Turning off isn't available yet.");
+
   await mockDelay();
 
   const endpoint = `/integrations/channex/host/channels/${channelId}/disconnect`;
