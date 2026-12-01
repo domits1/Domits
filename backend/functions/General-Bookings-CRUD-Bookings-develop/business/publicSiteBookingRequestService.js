@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { verifyWebsiteQuoteToken } from "../.shared/websiteQuoteToken.js";
+import { isDsqlConflict } from "../.shared/dsqlRetry.js";
 import ReservationRepository from "../data/reservationRepository.js";
 import PropertyRepository from "../data/propertyRepository.js";
 import StandaloneSiteRepository from "../data/standaloneSiteRepository.js";
@@ -407,7 +408,7 @@ class PublicSiteBookingRequestService {
         );
         return { replayed: false, publicBookingRef };
       } catch (error) {
-        if (isUniqueViolationOn(error, IDEMPOTENCY_KEY_CONSTRAINT_FRAGMENT)) {
+        if (isUniqueViolationOn(error, IDEMPOTENCY_KEY_CONSTRAINT_FRAGMENT) || isDsqlConflict(error)) {
           const winner = await this.reservationRepository.getByIdempotencyKey(idempotencyKey);
           if (winner) {
             return { replayed: true, result: this.replayResponse(winner, stay, contact, hostNote, acceptsHouseRules) };
