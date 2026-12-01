@@ -24,6 +24,7 @@ import ChannexSyncEvidenceRepository from "./repositories/channexSyncEvidenceRep
 import ChannexAriExecutionService from "./services/channexAriExecutionService.js";
 import ChannexAriOutboxWorker from "./services/channexAriOutboxWorker.js";
 import ChannexHealthService from "./services/channexHealthService.js";
+import ChannexChannelDisconnectService from "./services/channexChannelDisconnectService.js";
 import ChannexConnectSessionService from "./services/channexConnectSessionService.js";
 import ChannexDistributionListingsService from "./services/channexDistributionListingsService.js";
 import ChannexProvisioningService from "./services/channexProvisioningService.js";
@@ -255,6 +256,11 @@ export default class ChannelManagementApiService {
   async refreshDistributionListing({ userId, domitsPropertyId }) {
     this.channexDistributionListingsService ??= new ChannexDistributionListingsService();
     return this.channexDistributionListingsService.refreshListing({ userId, domitsPropertyId });
+  }
+
+  async disconnectDistributionChannel({ userId, domitsPropertyId, channexChannelId }) {
+    this.channexChannelDisconnectService ??= new ChannexChannelDisconnectService();
+    return this.channexChannelDisconnectService.requestDisconnect({ userId, domitsPropertyId, channexChannelId });
   }
 
   async verifyChannexBookingWebhookSecret(headers) {

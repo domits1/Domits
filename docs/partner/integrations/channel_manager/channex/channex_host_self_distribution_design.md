@@ -134,12 +134,14 @@ The flow:
 
 ```
 Toggle OFF ─▶ "Are you sure?" ─▶ yes
-   ▼ backend: row = DISCONNECTING, disconnectRequestedAt = now; availability 0 for the room type
-     (the request returns at once)
+   ▼ backend: checks, then row = DISCONNECTING, disconnectRequestedAt empty (the request returns at once)
    ▼ outbox worker holds this listing's ARI rows while any of its channels is DISCONNECTING
-   ▼ worker run ≥ 1 minute later: deactivate the channel, row = DISCONNECTED
+   ▼ worker: availability 0 for the room type (retried like any outbox push), then disconnectRequestedAt = now
+   ▼ worker run ≥ 1 minute after disconnectRequestedAt: deactivate the channel, row = DISCONNECTED
    ▼ release the held rows and queue a full sync: the other OTAs reopen with the real calendar
 ```
+
+The route does not call Channex's availability itself (decided 30 Nov): a failed push is then retried by the worker instead of failing the host's click, and the wait counts from the moment the close was really sent.
 
 Accepted cost: the listing's other OTAs are closed for about two minutes while a disconnect runs. That can lose a booking attempt, never cause a double booking. Holding the outbox matters: a price or calendar change in those minutes would otherwise reopen the dates before the channel is deactivated.
 
@@ -231,13 +233,13 @@ All under `/integrations/channex/host/...`, Cognito-authenticated. Every route c
 | POST | `/host/listings/{propertyId}/distribution` | Turn on: D3 check, provisioning (D2), account row (D8). Idempotent. Body carries the timezone only where D4 needs it |
 | POST | `/host/listings/{propertyId}/connect-session` | A one-time token and iframe URL for this listing's Channex property. The frontend calls `refresh` whenever the modal closes, whether or not Channex sends a message when the host finishes |
 | POST | `/host/listings/{propertyId}/channels/refresh` | After the iframe closes, and on Refresh: read the property's channels from Channex (`GET /channels?filter[property_id]=…`) and return the listing again. No channel rows are stored until disconnect (D5) needs them (D7) |
-| POST | `/host/channels/{channelId}/disconnect` | Toggle off (D5) |
+| POST | `/host/listings/{propertyId}/channels/{channelId}/disconnect` | Toggle off (D5). The listing in the path lets the owner check run first; the channel must be on that listing's Channex property |
 
 Responses never contain API keys or other hosts' data.
 
-### Contract (built: the first four routes)
+### Contract (built: all five routes; the disconnect worker step is not built yet)
 
-Base: `/integrations/channex/host`. The user is always the signed-in host from the Cognito token; a `userId` sent by the browser is replaced. Every error body is `{ error, errorCode }`. The frontend picks the text it shows by `errorCode`, so each screen can tell the host what to do next; `error` is a readable fallback. Disconnect (D5) is not built yet.
+Base: `/integrations/channex/host`. The user is always the signed-in host from the Cognito token; a `userId` sent by the browser is replaced. Every error body is `{ error, errorCode }`. The frontend picks the text it shows by `errorCode`, so each screen can tell the host what to do next; `error` is a readable fallback. The disconnect route is built; the worker step that closes and deactivates (D5) is not, so the route must not go live before it.
 
 **The listing object** (list and refresh return the same shape):
 
@@ -264,8 +266,11 @@ Base: `/integrations/channex/host`. The user is always the signed-in host from t
 | `POST /listings/{propertyId}/distribution` | `{ chosenTimezone? }` | 200 `{ status: "PROVISIONED", channexPropertyId, fullSyncQueued }` or `{ status: "ALREADY_CONNECTED", channexPropertyId }` | 404 `DISTRIBUTION_LISTING_NOT_FOUND`, 403 `DISTRIBUTION_LISTING_NOT_OWNED`, 422 `DISTRIBUTION_LISTING_NOT_READY` (+ `missing`), 422 `DISTRIBUTION_TIMEZONE_CHOICE_NEEDED` / `_INVALID_CHOICE` (+ `options`) / `_UNKNOWN_COUNTRY`, 409 `DISTRIBUTION_ALREADY_IN_PROGRESS`, 409 `DISTRIBUTION_OWN_CHANNEX_ACCOUNT`, 409 `DISTRIBUTION_NEEDS_ATTENTION`, 502 `DISTRIBUTION_CHANNEX_REFUSED` (+ `validationDetails`), 503 `DISTRIBUTION_TRY_AGAIN`, 503 `DISTRIBUTION_NOT_CONFIGURED` |
 | `POST /listings/{propertyId}/connect-session` | none | 200 `{ iframeUrl, expiresInSeconds: 900 }`; open the URL in the modal right away, it works once | 404, 403, 409 `DISTRIBUTION_NOT_TURNED_ON`, 502 `DISTRIBUTION_CONNECT_SESSION_FAILED`, 503 `DISTRIBUTION_NOT_CONFIGURED` |
 | `POST /listings/{propertyId}/channels/refresh` | none | 200 `{ listing }` | 404, 403 |
+| `POST /listings/{propertyId}/channels/{channexChannelId}/disconnect` | none | 202 `{ channel: { channexChannelId, otaCode, label: "DISCONNECTING" } }` (also for a channel that is already disconnecting, so a double click is harmless), or 200 with `label: "DISCONNECTED"` when Channex already reports the channel inactive | 404, 403, 409 `DISTRIBUTION_NOT_TURNED_ON`, 404 `DISTRIBUTION_CHANNEL_NOT_FOUND` (not on this listing: refresh the page), 503 `DISTRIBUTION_TRY_AGAIN` (nothing was changed), 503 `DISTRIBUTION_NOT_CONFIGURED` |
 
 Flow: open the tab (`GET /listings`) → switch on (`POST …/distribution`, again with `chosenTimezone` after a 422 with `options`) → open the Channex screen (`POST …/connect-session`) → the modal closes → `POST …/channels/refresh` and replace that card. `DISTRIBUTION_TRY_AGAIN` is safe to retry at once: the next attempt continues where the last one stopped. `DISTRIBUTION_ALREADY_IN_PROGRESS` means another attempt is still running; refresh the listing after a short wait instead of switching again (a stopped attempt is taken over after 60 seconds).
+
+Switching off: show the confirm (D5), then `POST …/channels/{channexChannelId}/disconnect` and show the card as "Disconnecting…". The worker closes the dates and deactivates the channel; refresh the listing to see it become Disconnected.
 
 ### Screens and states (for frontend and design)
 
