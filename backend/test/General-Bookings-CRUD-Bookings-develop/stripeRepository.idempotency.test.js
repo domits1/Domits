@@ -83,16 +83,15 @@ describe("StripeRepository PaymentIntent idempotency", () => {
     }
   });
 
-  test("uses a stable key for identical PaymentIntent request parameters within one retry window", async () => {
-    const timeSpy = jest.spyOn(Date, "now").mockReturnValue(1790899200000);
+  test("uses a stable key for duplicate processing of the same payment attempt", async () => {
     const repository = new StripeRepository();
     const dates = {
       arrivalDate: 1790899200000,
       departureDate: 1791072000000,
     };
 
-    const first = await repository.createPaymentIntent("acct_live", "property-1", dates, "booking-1");
-    const second = await repository.createPaymentIntent("acct_live", "property-1", dates, "booking-1");
+    const first = await repository.createPaymentIntent("acct_live", "property-1", dates, "booking-1", { attemptId: "attempt-1" });
+    const second = await repository.createPaymentIntent("acct_live", "property-1", dates, "booking-1", { attemptId: "attempt-1" });
 
     expect(first.stripePaymentId).toBe(second.stripePaymentId);
     expect(first.stripeClientSecret).toBe(second.stripeClientSecret);
@@ -101,11 +100,9 @@ describe("StripeRepository PaymentIntent idempotency", () => {
       stripePaymentIntentCreate.mock.calls[1][1].idempotencyKey
     );
     expect(getSystemManagerParameter).toHaveBeenCalledWith("/stripe/keys/secret/test");
-    timeSpy.mockRestore();
   });
 
-  test("uses a fresh key for a same-account retry after a cached Stripe failure", async () => {
-    const timeSpy = jest.spyOn(Date, "now").mockReturnValue(1790899200000);
+  test("uses a fresh key for an explicit same-account retry after a cached Stripe failure", async () => {
     const repository = new StripeRepository();
     const dates = {
       arrivalDate: 1790899200000,
@@ -113,18 +110,16 @@ describe("StripeRepository PaymentIntent idempotency", () => {
     };
 
     await expect(
-      repository.createPaymentIntent("acct_incomplete", "property-1", dates, "booking-1")
+      repository.createPaymentIntent("acct_incomplete", "property-1", dates, "booking-1", { attemptId: "attempt-failed" })
     ).rejects.toThrow("No such account: acct_incomplete");
     const failedKey = stripePaymentIntentCreate.mock.calls[0][1].idempotencyKey;
 
     rejectIncompleteAccount = false;
-    timeSpy.mockReturnValue(1790899201000);
-    const retried = await repository.createPaymentIntent("acct_incomplete", "property-1", dates, "booking-1");
+    const retried = await repository.createPaymentIntent("acct_incomplete", "property-1", dates, "booking-1", { attemptId: "attempt-retry" });
     const retryKey = stripePaymentIntentCreate.mock.calls[1][1].idempotencyKey;
 
     expect(retryKey).not.toBe(failedKey);
     expect(retried.stripePaymentId).toBeTruthy();
-    timeSpy.mockRestore();
   });
 
   test("uses a new key after the connected account changes and when the amount changes", async () => {
@@ -135,22 +130,22 @@ describe("StripeRepository PaymentIntent idempotency", () => {
     };
 
     await expect(
-      repository.createPaymentIntent("acct_incomplete", "property-1", dates, "booking-1")
+      repository.createPaymentIntent("acct_incomplete", "property-1", dates, "booking-1", { attemptId: "attempt-1" })
     ).rejects.toThrow("No such account: acct_incomplete");
     const failedKey = stripePaymentIntentCreate.mock.calls[0][1].idempotencyKey;
 
     await expect(
-      repository.createPaymentIntent("acct_incomplete", "property-1", dates, "booking-1")
+      repository.createPaymentIntent("acct_incomplete", "property-1", dates, "booking-1", { attemptId: "attempt-1" })
     ).rejects.toThrow("No such account: acct_incomplete");
     expect(stripePaymentIntentCreate.mock.calls[1][1].idempotencyKey).toBe(failedKey);
 
-    const repaired = await repository.createPaymentIntent("acct_reconnected", "property-1", dates, "booking-1");
+    const repaired = await repository.createPaymentIntent("acct_reconnected", "property-1", dates, "booking-1", { attemptId: "attempt-1" });
     const repairedKey = stripePaymentIntentCreate.mock.calls[2][1].idempotencyKey;
 
     expect(repairedKey).not.toBe(failedKey);
     expect(repaired.stripePaymentId).toBeTruthy();
 
-    const duplicate = await repository.createPaymentIntent("acct_reconnected", "property-1", dates, "booking-1");
+    const duplicate = await repository.createPaymentIntent("acct_reconnected", "property-1", dates, "booking-1", { attemptId: "attempt-1" });
     expect(stripePaymentIntentCreate.mock.calls[3][1].idempotencyKey).toBe(repairedKey);
     expect(duplicate.stripePaymentId).toBe(repaired.stripePaymentId);
 
@@ -159,7 +154,7 @@ describe("StripeRepository PaymentIntent idempotency", () => {
       platformCents: 1200,
       totalCents: 12000,
     };
-    const repriced = await repository.createPaymentIntent("acct_reconnected", "property-1", dates, "booking-1");
+    const repriced = await repository.createPaymentIntent("acct_reconnected", "property-1", dates, "booking-1", { attemptId: "attempt-1" });
     const repricedKey = stripePaymentIntentCreate.mock.calls[4][1].idempotencyKey;
 
     expect(repricedKey).not.toBe(repairedKey);
