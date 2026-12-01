@@ -338,6 +338,61 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
       expect(deps.reservationRepository.getByIdempotencyKey).toHaveBeenCalledTimes(2);
     });
 
+    describe("with a phone and a message", () => {
+      const PHONE = "+31 6 1234 5678";
+      const MESSAGE = "We arrive\nafter 22:00.";
+      const STORED_ROW = { ...EXISTING_ROW, guest_phone: PHONE, special_request: MESSAGE };
+      const retry = (guest, message) => ({ ...REQUEST, guest: { ...REQUEST.guest, ...guest }, message });
+      const findingRow = (row) => ({
+        reservationRepository: {
+          getByIdempotencyKey: jest.fn().mockResolvedValue(row),
+          createPublicSiteBookingRequest: jest.fn(),
+          assertNoBookingConflict: jest.fn(),
+        },
+      });
+
+      it("replays the stored request for the same phone and message written with other spaces and line breaks", async () => {
+        const { service, deps } = buildService(findingRow(STORED_ROW));
+
+        const result = await service.createBookingRequest(
+          retry({ phone: ` ${PHONE} ` }, "We arrive\r\nafter 22:00.  ")
+        );
+
+        expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
+        expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["the phone was changed", STORED_ROW, { phone: "+31 6 8765 4321" }, MESSAGE],
+        ["the phone was removed", STORED_ROW, { phone: "" }, MESSAGE],
+        ["the message was changed", STORED_ROW, { phone: PHONE }, "We arrive before noon."],
+        ["the message was removed", STORED_ROW, { phone: PHONE }, ""],
+        ["a phone was added to a request stored without one", EXISTING_ROW, { phone: PHONE }, undefined],
+      ])("answers idempotency_key_reused when %s after an unknown outcome", async (_, row, guest, message) => {
+        const { service, deps } = buildService(findingRow(row));
+
+        await expectError(service.createBookingRequest(retry(guest, message)), "idempotency_key_reused");
+        expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+      });
+
+      it("answers idempotency_key_reused when a concurrent request with another phone wins the insert race", async () => {
+        const { service } = buildService({
+          reservationRepository: {
+            getByIdempotencyKey: jest
+              .fn()
+              .mockResolvedValueOnce(null)
+              .mockResolvedValueOnce({ ...STORED_ROW, guest_phone: "+31 6 8765 4321" }),
+            createPublicSiteBookingRequest: jest
+              .fn()
+              .mockRejectedValue(uniqueViolation("booking_idempotency_key_unique")),
+            assertNoBookingConflict: jest.fn().mockResolvedValue(true),
+          },
+        });
+
+        await expectError(service.createBookingRequest(retry({ phone: PHONE }, MESSAGE)), "idempotency_key_reused");
+      });
+    });
+
     it("regenerates the public reference once when it collides", async () => {
       const { service, deps } = buildService({
         reservationRepository: {
