@@ -34,7 +34,7 @@ describe('SearchBar date picker', () => {
 
     describe('in November 2026, where the 1st is a Sunday and the 2nd a Monday', () => {
         beforeEach(() => {
-            jest.useFakeTimers('modern');
+            jest.useFakeTimers("modern");
             jest.setSystemTime(new Date(2026, 10, 9, 12));
         });
 
