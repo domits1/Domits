@@ -124,7 +124,7 @@ describe("the house rules of a request to book", () => {
 
     expect(listRequestHouseRules({ rules, checkInLabel: "15:00", checkOutLabel: "11:00" })).toEqual([
       "No smoking",
-      "No parties / events",
+      "No parties or events",
       "Quiet hours enforced",
       "Check-in from 15:00",
       "Check-out by 11:00",
@@ -143,5 +143,36 @@ describe("the house rules of a request to book", () => {
     ];
 
     expect(listRequestHouseRules({ rules, checkInLabel: "", checkOutLabel: "" })).toEqual([]);
+  });
+
+  const listOne = (name, value) =>
+    listRequestHouseRules({ rules: [rule(name, value)], checkInLabel: "", checkOutLabel: "" });
+  const RESTRICTIONS = [
+    ["SuitableForChildren", "Not suitable for children"],
+    ["SuitableForInfants", "Not suitable for infants"],
+    ["PetsAllowed", "No pets"],
+    ["SmokingAllowed", "No smoking"],
+    ["Parties/EventsAllowed", "No parties or events"],
+    ["CookingAllowed", "No cooking"],
+  ];
+
+  it.each(RESTRICTIONS.flatMap(([name, text]) => [false, "false", " FALSE "].map((value) => [name, value, text])))(
+    "lists %s set to %j as %s, in the words of the property page",
+    (name, value, text) => {
+      expect(listOne(name, value)).toEqual([text]);
+    }
+  );
+
+  it.each([
+    ["QuietHours", false, []],
+    ["QuietHours", "false", []],
+    ["MaxGuests", false, []],
+    ["MaxGuests", "false", []],
+    ["QuietHours", "true", ["Quiet hours enforced"]],
+    ["PetsAllowed", "true", []],
+    ["MaxGuests", 4, ["Max guests limit: 4"]],
+    ["PetsAllowed", "Small dogs only", ["Pets allowed: Small dogs only"]],
+  ])("lists %s set to %j as %j", (name, value, expected) => {
+    expect(listOne(name, value)).toEqual(expected);
   });
 });

@@ -1,5 +1,5 @@
 import { BOOKING_GUEST_EMAIL_PATTERN } from "../../booking/bookingRequestContact";
-import { parseHouseRules } from "../../../../../../utils/policyDisplayUtils";
+import { parseHouseRules, parsePropertyRules } from "../../../../../../utils/policyDisplayUtils";
 
 const MAX_GUEST_NAME_LENGTH = 255;
 const MAX_GUEST_PHONE_LENGTH = 32;
@@ -40,24 +40,42 @@ const cleanMessage = (value) =>
     .trim();
 
 const PERMISSION_SUFFIX = " allowed";
+const FLAG_BY_TEXT = new Map([
+  ["true", true],
+  ["false", false],
+]);
+const RESTRICTION_BY_PERMISSION = new Map([
+  ["Children allowed", "Not suitable for children"],
+  ["Infants allowed", "Not suitable for infants"],
+  ["Parties / Events allowed", "No parties or events"],
+]);
 
-const toGuestHouseRule = ({ label, value }) => {
-  if (label.endsWith(PERMISSION_SUFFIX)) {
-    return value === false ? `No ${label.slice(0, -PERMISSION_SUFFIX.length).toLowerCase()}` : "";
+const readFlag = (value) => (typeof value === "string" ? FLAG_BY_TEXT.get(value.trim().toLowerCase()) : value);
+const isPermission = ({ label }) => label.endsWith(PERMISSION_SUFFIX);
+
+const toGuestHouseRule = (houseRule) => {
+  const { label, value } = houseRule;
+  const flag = readFlag(value);
+  if (flag === false && isPermission(houseRule)) {
+    return RESTRICTION_BY_PERMISSION.get(label) || `No ${label.slice(0, -PERMISSION_SUFFIX.length).toLowerCase()}`;
   }
-  if (value === true) {
-    return label;
+  if (typeof flag === "boolean") {
+    return flag && !isPermission(houseRule) ? label : "";
   }
-  return typeof value === "number" || (typeof value === "string" && value.trim()) ? `${label}: ${value}` : "";
+  const text = typeof value === "number" || typeof value === "string" ? String(value).trim() : "";
+  return text ? `${label}: ${text}` : "";
 };
 
-export const listRequestHouseRules = ({ rules, checkInLabel, checkOutLabel }) => [
-  ...parseHouseRules(Array.isArray(rules) ? rules : [], {})
-    .map(toGuestHouseRule)
-    .filter(Boolean),
-  ...(checkInLabel ? [`Check-in from ${checkInLabel}`] : []),
-  ...(checkOutLabel ? [`Check-out by ${checkOutLabel}`] : []),
-];
+export const listRequestHouseRules = ({ rules, checkInLabel, checkOutLabel }) => {
+  const ruleList = Array.isArray(rules) ? rules : [];
+  return [
+    ...[...parseHouseRules(ruleList, {}), ...parsePropertyRules(ruleList, {}).filter(isPermission)]
+      .map(toGuestHouseRule)
+      .filter(Boolean),
+    ...(checkInLabel ? [`Check-in from ${checkInLabel}`] : []),
+    ...(checkOutLabel ? [`Check-out by ${checkOutLabel}`] : []),
+  ];
+};
 
 const isValidPhone = (phone) => {
   const digitCount = phone.replaceAll(/\D/g, "").length;
