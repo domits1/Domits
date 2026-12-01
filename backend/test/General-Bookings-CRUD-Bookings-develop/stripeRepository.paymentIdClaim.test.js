@@ -51,6 +51,7 @@ describe("StripeRepository payment ID claims", () => {
     expect(updateBuilder.set).toHaveBeenCalledWith({
       paymentid: "pi_new",
       total_price: 125,
+      total_price_minor: "12500",
     });
     expect(updateBuilder.where).toHaveBeenCalledWith("id = :id", { id: "booking-1" });
     expect(updateBuilder.andWhere).toHaveBeenCalledWith(
