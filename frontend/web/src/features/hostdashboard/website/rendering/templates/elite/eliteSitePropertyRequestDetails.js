@@ -65,12 +65,12 @@ const toGuestHouseRule = (houseRule) => {
   return text ? `${label}: ${text}` : "";
 };
 
+const readOneRule = (rule) => [...parseHouseRules([rule], {}), ...parsePropertyRules([rule], {}).filter(isPermission)];
+
 export const listRequestHouseRules = ({ rules, checkInLabel, checkOutLabel }) => {
   const ruleList = Array.isArray(rules) ? rules : [];
   return [
-    ...[...parseHouseRules(ruleList, {}), ...parsePropertyRules(ruleList, {}).filter(isPermission)]
-      .map(toGuestHouseRule)
-      .filter(Boolean),
+    ...new Set(ruleList.flatMap(readOneRule).map(toGuestHouseRule).filter(Boolean)),
     ...(checkInLabel ? [`Check-in from ${checkInLabel}`] : []),
     ...(checkOutLabel ? [`Check-out by ${checkOutLabel}`] : []),
   ];

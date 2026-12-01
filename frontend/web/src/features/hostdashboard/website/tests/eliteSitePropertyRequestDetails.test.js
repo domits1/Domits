@@ -186,4 +186,12 @@ describe("the house rules of a request to book", () => {
   ])("lists %s set to %j as %j", (name, value, expected) => {
     expect(listOne(name, value)).toEqual(expected);
   });
+
+  it.each([
+    [[rule("EventsAllowed", true), rule("Parties/EventsAllowed", false)], ["No parties or events"]],
+    [[rule("ChildrenAllowed", true), rule("SuitableForChildren", "false")], ["Not suitable for children"]],
+    [[rule("PetsAllowed", false), rule("PetsAllowed", "false")], ["No pets"]],
+  ])("lists a restriction that any of the rule's names sets, once: %j", (rules, expected) => {
+    expect(listRequestHouseRules({ rules, checkInLabel: "", checkOutLabel: "" })).toEqual(expected);
+  });
 });
