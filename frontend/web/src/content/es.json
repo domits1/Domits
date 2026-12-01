@@ -1637,7 +1637,9 @@
         "publicPhone": "Teléfono público",
         "publicPhonePlaceholder": "+34 612 345 678",
         "country": "País",
-        "countryPlaceholder": "Introduce el país"
+        "countryPlaceholder": "Selecciona un país",
+        "countryNote": "Usa tu país de residencia si eres anfitrión particular, o el país donde tu empresa está establecida legalmente. Es obligatorio para recibir pagos de Stripe.",
+        "countryInvalid": "El valor guardado no corresponde a un país reconocido. Selecciona un país de la lista."
       },
       "errors": {
         "website": "Introduce una URL de sitio web válida.",
