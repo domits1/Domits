@@ -15,6 +15,7 @@ const ACCOMMODATION_PAGE_KEY = "accommodation";
 const CONTACT_PAGE_KEY = "contact";
 const PANORAMA_TEMPLATE_ID = "panorama-landing";
 const OVERVIEW_NAV_LABEL = "Our properties";
+const LIGHT_HEADER_PAGE_KINDS = new Set([SITE_PROPERTY_PAGE_KINDS.request, SITE_PROPERTY_PAGE_KINDS.sent]);
 
 const buildAccommodationPageModel = (model, property) => ({
   ...model,
@@ -24,6 +25,15 @@ const buildAccommodationPageModel = (model, property) => ({
   },
   visibility: property.isMainProperty ? model.visibility : { ...model.visibility, availabilityCalendar: false },
 });
+
+export const buildSiteBookingHref = ({ property, quoteContext, model, pageBasePath, pageSearch }) => {
+  if (!property) {
+    return null;
+  }
+  return resolveQuotePanelSiteId({ quoteContext, model })
+    ? buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.request, pageSearch)
+    : "";
+};
 
 const buildSitePropertyNavItems = ({ sitePages, overviewHref, pageBasePath, pageSearch }) => {
   const contactPage = normalizeSitePages(sitePages)[CONTACT_PAGE_KEY];
@@ -42,12 +52,16 @@ const buildSitePropertyPage = ({ pageKind, model, property, quoteSiteId, pageBas
   const stay = readSitePropertyStayQuery(search);
   const staySearch = buildSitePropertyStayQuery(pageSearch, stay);
   const overviewHref = buildSiteHref(pageBasePath, [], pageSearch);
+  const hasContactPage = normalizeSitePages(model.sitePages)[CONTACT_PAGE_KEY].enabled;
 
   return {
     kind: pageKind,
     pageKey: ACCOMMODATION_PAGE_KEY,
     title: model.hero.title,
     overviewHref,
+    propertyHref: buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.property, staySearch),
+    sentHref: buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.sent, pageSearch),
+    contactHref: hasContactPage ? buildSitePageHref(pageBasePath, CONTACT_PAGE_KEY, pageSearch) : "",
     navItems: buildSitePropertyNavItems({ sitePages: model.sitePages, overviewHref, pageBasePath, pageSearch }),
     stay,
     booking: quoteSiteId
@@ -57,6 +71,7 @@ const buildSitePropertyPage = ({ pageKind, model, property, quoteSiteId, pageBas
           propertyId: property.isMainProperty ? "" : property.propertyId,
         }
       : null,
+    ...(LIGHT_HEADER_PAGE_KINDS.has(pageKind) ? { headerTone: "light" } : {}),
     buildRequestHref: (requestStay) =>
       buildSitePropertyHref(
         pageBasePath,
@@ -77,6 +92,7 @@ function SitePropertyAccommodationPage({
   pageSearch,
 }) {
   const pageModel = useMemo(() => buildAccommodationPageModel(model, property), [model, property]);
+  const bookingHref = buildSiteBookingHref({ property, quoteContext, model, pageBasePath, pageSearch });
 
   return (
     <WebsiteTemplateSurface
@@ -90,6 +106,7 @@ function SitePropertyAccommodationPage({
       pageBasePath={pageBasePath}
       pageSearch={pageSearch}
       currentPageHref={buildSitePropertyHref(pageBasePath, property.slug, pageKind, pageSearch)}
+      bookingHref={bookingHref}
     />
   );
 }
@@ -143,5 +160,6 @@ SitePropertyPage.propTypes = sitePropertyPagePropTypes;
 export const SITE_PROPERTY_PAGES = Object.freeze({
   [SITE_PROPERTY_PAGE_KINDS.property]: SitePropertyPage,
   [SITE_PROPERTY_PAGE_KINDS.photos]: SitePropertyAccommodationPage,
-  [SITE_PROPERTY_PAGE_KINDS.request]: SitePropertyAccommodationPage,
+  [SITE_PROPERTY_PAGE_KINDS.request]: SitePropertyPage,
+  [SITE_PROPERTY_PAGE_KINDS.sent]: SitePropertyPage,
 });
