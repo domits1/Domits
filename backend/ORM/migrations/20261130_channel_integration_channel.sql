@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS main.channel_integration_channel (
     status VARCHAR(20) NOT NULL,
     "lastErrorCode" TEXT NULL,
     "disconnectRequestedAt" BIGINT NULL,
+    "attemptCount" INTEGER NOT NULL DEFAULT 0,
     "createdAt" BIGINT NOT NULL,
     "updatedAt" BIGINT NOT NULL
 );

@@ -18,7 +18,7 @@ Connect as in [dsql_booking_columns_runbook.md](./dsql_booking_columns_runbook.m
 
 1. Pre-flight: the table must not exist yet (no rows). A row means it was already created; skip to block 3 to check it.
 2. `CREATE TABLE IF NOT EXISTS main.channel_integration_channel …` (DDL, alone).
-3. Check: 11 columns; `lastErrorCode` and `disconnectRequestedAt` are the only ones with `is_nullable = YES`.
+3. Check: 12 columns; `lastErrorCode` and `disconnectRequestedAt` are the only ones with `is_nullable = YES`; `attemptCount` is an integer with default 0.
 4. `CREATE UNIQUE INDEX ASYNC … channel_integration_channel_channex_channel_unique` (DDL, alone). Note the returned `job_id`.
 5. `CREATE INDEX ASYNC … channel_integration_channel_listing_status_idx` (DDL, alone). Note the returned `job_id`.
 6. Poll `sys.jobs` until both jobs read `completed`. `failed`: run the rollback and start again.

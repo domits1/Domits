@@ -25,6 +25,8 @@ const COLUMNS = {
   status: false,
   lastErrorCode: true,
   disconnectRequestedAt: true,
+  // D5 (2 Dec): Channex calls of a disconnect tried so far; ERROR after 8.
+  attemptCount: false,
   createdAt: false,
   updatedAt: false,
 };
