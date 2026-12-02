@@ -27,7 +27,7 @@ import {
   mergeWebsiteDraftThemeOverrides,
   resolveWebsiteBackgroundColor,
 } from "./rendering/websiteDraftThemeOverrides";
-import { getWebsiteTemplateById } from "./websiteTemplates";
+import { getWebsiteTemplateLabel } from "./websiteTemplates";
 import { announceWebsiteLiveSiteUpdate, announceWebsitePreviewUpdate } from "./services/websitePreviewSync";
 import { buildPublishedWebsiteHref } from "./websitePublicSiteLinks";
 import {
@@ -203,7 +203,6 @@ function WebsiteEditorPage() {
     setThemeValues,
   });
 
-  const draftTemplate = getWebsiteTemplateById(draftRecord?.templateKey);
   const commonTextFields = getCommonTextFields(draftRecord?.templateKey);
   const amenitiesTextFields = getAmenitiesTextFields(draftRecord?.templateKey);
   const calendarTextFields = getCalendarTextFields(draftRecord?.templateKey);
@@ -281,7 +280,8 @@ function WebsiteEditorPage() {
     setImagePickerState,
     setPreviewTargetId,
   });
-  const { has: hasWebsiteEntitlement } = useWebsiteEntitlements();
+  const { has: hasWebsiteEntitlement, knownPlan } = useWebsiteEntitlements();
+  const draftTemplateLabel = getWebsiteTemplateLabel(draftRecord?.templateKey, { plan: knownPlan });
   const sitePagesEditor = useWebsiteEditorSitePages({
     draftTemplateKey,
     hasEntitlement: hasWebsiteEntitlement,
@@ -1067,7 +1067,7 @@ function WebsiteEditorPage() {
     return <WebsiteEditorErrorState loadError={loadError} navigate={navigate} />;
   }
   const previewHeadingTitle =
-    previewModel?.site?.title || editorValues.common.siteTitle || draftTemplate?.name || "Website preview";
+    previewModel?.site?.title || editorValues.common.siteTitle || draftTemplateLabel || "Website preview";
   const hasPreviewRenderError = Boolean(previewLoadError || !baseModel || !previewModel);
   let previewPanelContent = <WebsitePreviewSkeleton viewport={previewViewport} />;
 
@@ -1258,7 +1258,7 @@ function WebsiteEditorPage() {
                 <div className={styles.previewPanelHeaderCopy}>
                   <div className={styles.previewPanelTitleRow}>
                     <h2 className={styles.panelTitle}>Website preview</h2>
-                    <span className={styles.metaPill}>{draftTemplate?.name || "Template"}</span>
+                    <span className={styles.metaPill}>{draftTemplateLabel || "Template"}</span>
                     <span className={styles.metaPill}>{draftRecord.status || "DRAFT"}</span>
                   </div>
                 </div>

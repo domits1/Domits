@@ -1,19 +1,34 @@
 {
   "websiteTemplatePicker": {
     "currentPick": "Plantilla seleccionada",
-    "availabilityHint": "Ya puedes usar Essentials. Elite estará disponible próximamente.",
     "selected": "Seleccionada",
-    "comingSoon": "Próximamente",
-    "title": "Elige una plantilla para tu sitio web",
+    "title": "Tu tipo de sitio web",
+    "stepDescription": "Tu plan decide el tipo de tu sitio web, así que la tarjeta de tu plan ya está elegida para ti.",
     "unsupportedPreview": "Aún no hay una vista previa disponible para esta plantilla.",
+    "neutralLabel": "Sitio web",
+    "includedInElite": "Incluido en tu plan Elite.",
+    "upgradeToElite": "Mejorar a Elite",
+    "checkingPlan": "Comprobando tu plan...",
+    "planUnavailable": "No se pudo comprobar tu plan.",
+    "retryPlan": "Reintentar",
+    "plans": {
+      "essentials": {
+        "name": "Essentials",
+        "description": "Sitio web de una sola página, personalización básica y funciones esenciales"
+      },
+      "elite": {
+        "name": "Elite",
+        "description": "Sitio web multifuncional, personalización avanzada y funciones exclusivas"
+      }
+    },
     "templates": {
       "panorama-landing": {
         "name": "Essentials",
         "description": "Sitio web de una sola página, personalización básica y funciones esenciales"
       },
       "trust-signals": {
-        "name": "Elite",
-        "description": "Sitio web multifuncional, personalización avanzada y funciones exclusivas"
+        "name": "Trust Signals",
+        "description": "Diseño anterior con tarjetas de confianza junto a la foto principal."
       }
     }
   },
