@@ -20,7 +20,6 @@ function DisconnectFlowLayer({ disconnectFlow }) {
         <DisconnectConfirmModal
           platform={platform}
           upcomingBookingCount={channel.upcomingBookingCount}
-          disconnectedOutsideDomits={Boolean(channel.disconnectedOutsideDomits)}
           onConfirm={disconnectFlow.confirm}
           onClose={disconnectFlow.cancel}
         />
@@ -36,7 +35,6 @@ DisconnectFlowLayer.propTypes = {
     platform: PropTypes.shape({ otaCode: PropTypes.string, name: PropTypes.string }),
     channel: PropTypes.shape({
       upcomingBookingCount: PropTypes.number,
-      disconnectedOutsideDomits: PropTypes.bool,
     }),
     confirm: PropTypes.func.isRequired,
     cancel: PropTypes.func.isRequired,

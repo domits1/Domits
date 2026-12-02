@@ -689,23 +689,34 @@ describe("PlatformCardsSection", () => {
       }
     );
 
-    test("a channel that was disconnected outside Domits gets its own confirm text, and a failing one the usual text", async () => {
+    test("Airbnb asks for the snooze checkbox: no request until it is ticked, then one request", async () => {
       const user = userEvent.setup();
-      await openConfirm(user, "Vrbo", [
-        listing("p1", "Canal House", {
-          channels: [
-            channel("Vrbo", "NEEDS_ATTENTION", { disconnectedOutsideDomits: true }),
-            channel("Airbnb", "NEEDS_ATTENTION"),
-          ],
-        }),
-      ]);
+      disconnectChannel.mockResolvedValue({
+        channel: { channexChannelId: "c-Airbnb", otaCode: "Airbnb", label: "DISCONNECTING" },
+      });
+      await openConfirm(user, "Airbnb");
+      expect(screen.getByText(/Snooze or unlist it on Airbnb first/)).toBeInTheDocument();
 
-      expect(screen.getByText(/already disconnected outside Domits/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Turn off" })).toBeDisabled();
+      expect(disconnectChannel).not.toHaveBeenCalled();
 
+      await user.click(screen.getByRole("checkbox", { name: "I have snoozed or unlisted this listing on Airbnb." }));
+      await confirmTurnOff(user);
+
+      expect(disconnectChannel).toHaveBeenCalledTimes(1);
+      expect(disconnectChannel).toHaveBeenCalledWith({ propertyId: "p1", channexChannelId: "c-Airbnb" });
+    });
+
+    test("the checkbox is empty again when the confirm is opened a second time", async () => {
+      const user = userEvent.setup();
+      await openConfirm(user, "Airbnb");
+      await user.click(screen.getByRole("checkbox"));
       await user.click(screen.getByRole("button", { name: "Cancel" }));
+
       await user.click(switchOf("Airbnb"));
 
-      expect(screen.getByText(/Airbnb will be disconnected/)).toBeInTheDocument();
+      expect(screen.getByRole("checkbox")).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "Turn off" })).toBeDisabled();
     });
 
     test("Turn off asks for the channel by listing and channel id only, and while it runs the card says Turning off…", async () => {
