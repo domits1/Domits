@@ -32,6 +32,13 @@ const ERROR_CASES = [
     message: "Your saved Stripe connection needs manual review. Contact Domits support; automatic recovery is disabled.",
   },
   {
+    name: "public Stripe country mismatch",
+    code: "STRIPE_ACCOUNT_COUNTRY_MISMATCH",
+    expectedCode: "STRIPE_ACCOUNT_COUNTRY_MISMATCH",
+    statusCode: 409,
+    message: "Your saved Stripe account was created in a different country. Contact Domits support so we can safely replace it.",
+  },
+  {
     name: "public Stripe recovery in progress",
     code: "STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS",
     expectedCode: "STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS",
