@@ -378,11 +378,19 @@ const getChannexWithTimeout = async ({ apiKey, url, requestTimeoutMs }) => {
 // Channel calls of the disconnect worker (D5): only what can pass on a later try is retryable.
 const isRetryableStatus = (status) => status === 429 || status >= 500;
 
-const channelCallFailure = (response, parsed, codePrefix) => ({
+const channelCallFailure = (response, parsed, codePrefix, label = "call") => ({
   success: false,
   retryable: isRetryableStatus(response.status),
   errorCode: parsed?.errors?.code || `${codePrefix}_${response.status}`,
-  errorMessage: parsed?.errors?.title || `Channex call failed with status ${response.status}.`,
+  errorMessage: parsed?.errors?.title || `Channex ${label} failed with status ${response.status}.`,
+});
+
+// No answer at all (timeout or network): Channex may not have seen the call, so it can be tried again.
+const channelRequestFailure = (error, codePrefix, label) => ({
+  success: false,
+  retryable: true,
+  errorCode: error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT" ? `${codePrefix}_TIMEOUT` : `${codePrefix}_REQUEST_FAILED`,
+  errorMessage: error?.message || `Channex ${label} request failed.`,
 });
 
 const toRatePlanMapping = (row) => ({
@@ -1004,13 +1012,7 @@ export default class ChannexProviderClient {
       });
       return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_CHANNEL_UPDATE");
     } catch (error) {
-      const timedOut = error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT";
-      return {
-        success: false,
-        retryable: true,
-        errorCode: timedOut ? "CHANNEX_CHANNEL_UPDATE_TIMEOUT" : "CHANNEX_CHANNEL_UPDATE_REQUEST_FAILED",
-        errorMessage: error?.message || "Channex channel update request failed.",
-      };
+      return channelRequestFailure(error, "CHANNEX_CHANNEL_UPDATE", "channel update");
     }
   }
 
@@ -1028,21 +1030,9 @@ export default class ChannexProviderClient {
         endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}/deactivate`,
         requestTimeoutMs,
       });
-      if (response.ok) return { success: true };
-      return {
-        success: false,
-        retryable: response.status === 429 || response.status >= 500,
-        errorCode: parsed?.errors?.code || `CHANNEX_DEACTIVATE_${response.status}`,
-        errorMessage: parsed?.errors?.title || `Channex deactivate failed with status ${response.status}.`,
-      };
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_DEACTIVATE", "deactivate");
     } catch (error) {
-      const timedOut = error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT";
-      return {
-        success: false,
-        retryable: true,
-        errorCode: timedOut ? "CHANNEX_DEACTIVATE_TIMEOUT" : "CHANNEX_DEACTIVATE_REQUEST_FAILED",
-        errorMessage: error?.message || "Channex deactivate request failed.",
-      };
+      return channelRequestFailure(error, "CHANNEX_DEACTIVATE", "deactivate");
     }
   }
 
@@ -1069,13 +1059,7 @@ export default class ChannexProviderClient {
       });
       return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_LOAD_RESERVATIONS");
     } catch (error) {
-      const timedOut = error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT";
-      return {
-        success: false,
-        retryable: true,
-        errorCode: timedOut ? "CHANNEX_LOAD_RESERVATIONS_TIMEOUT" : "CHANNEX_LOAD_RESERVATIONS_REQUEST_FAILED",
-        errorMessage: error?.message || "Channex load future reservations request failed.",
-      };
+      return channelRequestFailure(error, "CHANNEX_LOAD_RESERVATIONS", "load future reservations");
     }
   }
 
