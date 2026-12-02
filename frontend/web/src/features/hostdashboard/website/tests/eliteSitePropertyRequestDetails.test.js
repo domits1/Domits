@@ -183,6 +183,7 @@ describe("the house rules of a request to book", () => {
     ["PetsAllowed", "true", []],
     ["MaxGuests", 4, ["Max guests limit: 4"]],
     ["PetsAllowed", "Small dogs only", ["Pets allowed: Small dogs only"]],
+    [" PetsAllowed ", false, ["No pets"]],
   ])("lists %s set to %j as %j", (name, value, expected) => {
     expect(listOne(name, value)).toEqual(expected);
   });
