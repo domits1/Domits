@@ -18,6 +18,9 @@ const EXPECTED_COLUMNS = {
   previous_account_id: ["varchar", false, 255],
   new_account_id: ["varchar", false, 255],
   stripe_request_id: ["varchar", true, 255],
+  recovery_reason: ["varchar", false, 64],
+  previous_country: ["varchar", true, 2],
+  new_country: ["varchar", true, 2],
   created_at: ["bigint", false, null],
 };
 
