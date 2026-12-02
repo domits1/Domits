@@ -109,4 +109,9 @@ describe("Stripe account recovery audit schema and migration", () => {
 
   itEndsEveryTransactionInRollback(migrationSql);
   itCountsOnlySmokeRowsInFinalCheck(migrationSql, 2);
+  itEndsEveryTransactionInRollback(() => readOrmFile("migrations", "20261202_stripe_account_recovery_country_metadata.sql"));
+  itCountsOnlySmokeRowsInFinalCheck(
+    () => readOrmFile("migrations", "20261202_stripe_account_recovery_country_metadata.sql"),
+    2
+  );
 });
