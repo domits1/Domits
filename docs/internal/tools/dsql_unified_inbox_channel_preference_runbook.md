@@ -34,5 +34,5 @@ Run `20261130_unified_inbox_channel_preference_rollback.sql` statement by statem
 
 ## Status
 
-- `test` schema applied: Not applied (date: -, by: -)
-- `main` schema applied: Not applied (date: -, by: -)
+- `test` schema applied: Applied (date: 2026-12-01, by: Achraf)
+- `main` schema applied: Applied (date: 2026-12-01, by: Achraf)
