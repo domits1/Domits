@@ -1,6 +1,14 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import StripeAccountController from "../../functions/general-crud-payment-handler/controller/stripeAccountController.js";
 
+const countryErrorCase = (name, code, message) => ({
+  name,
+  code,
+  expectedCode: code,
+  statusCode: 400,
+  message,
+});
+
 const ERROR_CASES = [
   {
     name: "public Stripe account not found",
@@ -44,6 +52,21 @@ const ERROR_CASES = [
     statusCode: 502,
     message: "Stripe onboarding link failed.",
   },
+  countryErrorCase(
+    "company country required",
+    "STRIPE_COMPANY_COUNTRY_REQUIRED",
+    "Add your country in Company settings before connecting Stripe."
+  ),
+  countryErrorCase(
+    "company country invalid",
+    "STRIPE_COMPANY_COUNTRY_INVALID",
+    "Choose a recognized country from the list in Company settings before connecting Stripe."
+  ),
+  countryErrorCase(
+    "country not supported for cross-border payouts",
+    "STRIPE_COUNTRY_NOT_SUPPORTED",
+    "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
+  ),
   {
     name: "database error",
     code: "23505",

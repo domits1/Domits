@@ -33,6 +33,7 @@ Channex answer (all calls 2xx)
    ├─ a call with a warning and no task ──▶ FAILED  CHANNEX_WARNING <field>: <message>
    │                                          ▼
    │                                 log CHANNEX_ARI_OUTBOX_ROWS_FAILED ▶ alarm ▶ banner Down
+   │                                 (Down while the alarm is on, then Degraded for 24 h)
    │
    └─ otherwise (no warnings, or a warning with a task) ──▶ PROCESSED   (unchanged)
 
@@ -55,7 +56,7 @@ any call 401 / 403 / 4xx / 429 / 5xx ──▶ existing handling, checked before
 
 | Path | Failure | Test | Handling | Visible |
 |---|---|---|---|---|
-| Change for an unknown property or rate plan | 200, warning, no task | Yes | `FAILED`, `CHANNEX_WARNING …` | Alarm email, banner Down, reason in `failurereason` |
+| Change for an unknown property or rate plan | 200, warning, no task | Yes | `FAILED`, `CHANNEX_WARNING …` | Alarm email, banner Down while the alarm is on, then Degraded for 24 h, reason in `failurereason` |
 | Change accepted with a remark | 200, warning, task | Yes | `PROCESSED` | Not shown (as designed) |
 | Warning and a rate limit in one answer | Mixed | Yes | `RETRY` | Retried later |
 | Warning as plain text | Unknown shape | Yes | Reason keeps the text | Readable reason |
@@ -66,7 +67,19 @@ Full backend suite before the commit: 28 failed tests in 7 suites, the same as t
 
 ## Live check after deploy
 
-Set Emerald Estate's price for 12 Jan 2027 back to 15,000 (the same change as the test). Expected: the outbox row `FAILED` with `CHANNEX_WARNING property_id: Not found property for this change`, an alarm email from `channex-alerts`, the health banner Down. Then archive Emerald Estate's mapping (`status = 'ARCHIVED'`).
+Done on 30 Nov 2026 after deploy run 46407421748. Emerald Estate's price for 12 Jan 2027 was set back to 15,000, the same kind of change as the morning test.
+
+| Check | Expected | Result |
+|---|---|---|
+| Outbox row | `FAILED` with the warning as reason | `FAILED`, attempt 1, `CHANNEX_WARNING property_id: Not found property for this change` (13:06 UTC) |
+| Alarm | Email from `channex-alerts` | `channex-outbox-rows-failed` OK → ALARM at 13:09 UTC, back to OK at 13:14 UTC when nothing new failed |
+| Health page | Banner Down | Degraded, "1 failed change in the last 24 hours" |
+
+The outbox query shows the before and after in one result: the morning change (08:42 UTC) was `PROCESSED` with `{"taskIds":[],"calls":1}`, the same change after the fix is `FAILED`.
+
+The banner showed Degraded instead of Down because the page was opened after the alarm had already returned to OK. That is the designed state (a failure in the last 24 hours, alarm cleared), not a defect.
+
+Afterwards Emerald Estate's mapping to the staging property was set to `ARCHIVED` (1 row), so its changes are now skipped as `NOT_MAPPED` instead of failing again. The listing itself is untouched. Two more `ACTIVE` mappings to the same staging property were archived (2 rows): typing mistakes from the manual mapping form in September (a URL and the Channex id saved as the Domits listing id), with no existing listing behind them. They counted as mapped properties on the health page. The mapping routes now check that the listing exists and belongs to the host (`checkPropertyOwner`), so this cannot recur.
 
 ## Not in scope
 

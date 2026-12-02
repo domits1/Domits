@@ -204,3 +204,26 @@ The team rule is no comments in code, so the 36 comment lines this PR added were
 `useHostDistribution`: the re-read returns the fresh listings (null when the read failed) so a caller can decide from them. A failed read keeps what the host sees and only reaches the console.
 
 `DistributionNotices` and `ConnectFlowLayer`: the connect flow reuses the notice wording while it turns a listing on, so the two never read differently. `showError` and `showEnabling` are off where another notice already says the same.
+
+## Review update (Dec 1)
+
+### A second turn-on while the first is still running is safe
+
+The connect flow times the turn-on request out after 60 seconds. The timeout only stops the frontend waiting; it does not cancel the request, so the first turn-on may still be running on the backend when the host clicks Retry and a second one starts. That is safe because the backend claims the listing, as Enes asked:
+
+- While the first turn-on holds the claim, the second one gets `409 DISTRIBUTION_ALREADY_IN_PROGRESS`. The frontend reads the listings again and shows the Setting up notice, or the cards if the first one has finished by then. It does not start a second setup.
+- If the first turn-on has died and left the listing `PROVISIONING`, the second one resumes it, as the contract says for a listing in that state.
+- A listing that is already `READY` answers `ALREADY_CONNECTED`.
+
+The frontend does not claim or lock anything itself. Retry is disabled while a flow is running, and the backend claim covers the case where two requests overlap.
+
+### "Setting up" cannot stay after a Refresh reads the listing as READY
+
+Enes's concern from #3984: after a failed re-read, a manual Refresh that reads the listing as `READY` leaves `unconfirmedSetupPropertyId` set, so the card keeps saying "Setting up…". This cannot happen in the current screen:
+
+- In the Setting up view the Refresh button is hidden. It lives in the cards block, which the Setting up notice replaces. Only Retry shows.
+- Retry reads the listings again and clears the flag. Both ways out of it do: `failEnable` on an error, and the success path once the fresh read arrives.
+- Starting any new flow clears the flag.
+- A reload resets the flow, which ends the flag with it.
+
+A derived guard (`setupUnconfirmed` false once the selected listing is `READY`) was tried. Its mutation check could not fail: the test passed with the guard removed, because no path in the screen reaches the state it covers. A test that passes when the behaviour is broken is a defect, so the guard was not added. If a way to reach the stuck state turns up, the guard is one condition in `PlatformCardsSection`.

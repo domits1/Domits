@@ -164,6 +164,24 @@ export const Booking = new EntitySchema({
       name: "special_request",
       nullable: true,
     },
+    guest_phone: {
+      type: "varchar",
+      name: "guest_phone",
+      nullable: true,
+      select: false,
+      insert: false,
+    },
+    house_rules_accepted_at: {
+      type: "bigint",
+      name: "house_rules_accepted_at",
+      transformer: {
+        from: (value) => value !== null && value !== undefined ? Number(value) : null,
+        to: (value) => value,
+      },
+      nullable: true,
+      select: false,
+      insert: false,
+    },
     cancelled_at: {
       type: "bigint",
       name: "cancelled_at",

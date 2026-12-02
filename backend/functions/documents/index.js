@@ -6,6 +6,7 @@ const METHOD_NOT_ALLOWED_MESSAGE = "Method not allowed.";
 
 const ROUTES = Object.freeze({
   GET: Object.freeze({ "upload-url": "getUploadUrl" }),
+  POST: Object.freeze({ create: "createDocument" }),
 });
 
 let controller = null;

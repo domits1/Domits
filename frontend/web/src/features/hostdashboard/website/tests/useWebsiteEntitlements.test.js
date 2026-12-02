@@ -1,7 +1,16 @@
 import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { WEBSITE_ENTITLEMENTS_STATUS, useWebsiteEntitlements } from "../hooks/useWebsiteEntitlements";
-import { WEBSITE_ENTITLEMENT_UNLIMITED_PAGES, getWebsiteEntitlements } from "../services/websitePlanService";
+import {
+  WEBSITE_ENTITLEMENTS_STATUS,
+  WEBSITE_PLANS,
+  WEBSITE_PLAN_REFRESH_INTERVAL_MS,
+  useWebsiteEntitlements,
+} from "../hooks/useWebsiteEntitlements";
+import {
+  WEBSITE_ENTITLEMENT_MULTI_PROPERTY,
+  WEBSITE_ENTITLEMENT_UNLIMITED_PAGES,
+  getWebsiteEntitlements,
+} from "../services/websitePlanService";
 import { WebsiteConnectionError, WebsiteSessionExpiredError } from "../services/websiteSession";
 
 jest.mock("../services/websitePlanService", () => ({
@@ -66,6 +75,126 @@ describe("useWebsiteEntitlements", () => {
     await waitFor(() => expect(result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.UNAVAILABLE));
     expect(result.current.has(WEBSITE_ENTITLEMENT_UNLIMITED_PAGES)).toBe(false);
     expect(result.current.has("website.basic")).toBe(false);
+  });
+
+  it("reads the plan again on a retry after a failure, and is checking while it reads", async () => {
+    const secondRead = deferred();
+    getWebsiteEntitlements
+      .mockRejectedValueOnce(new Error("Website entitlements request failed (503)."))
+      .mockImplementationOnce(() => secondRead.promise);
+    const { result } = renderHook(() => useWebsiteEntitlements());
+    await waitFor(() => expect(result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.UNAVAILABLE));
+
+    act(() => result.current.retry());
+
+    expect(result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.LOADING);
+    await act(async () => {
+      secondRead.resolve([...ELITE_ENTITLEMENTS, WEBSITE_ENTITLEMENT_MULTI_PROPERTY]);
+    });
+    expect(result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.READY);
+    expect(result.current.isElitePlan).toBe(true);
+    expect(getWebsiteEntitlements).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["while the plan is read", () => deferred().promise, false],
+    ["when the plan cannot be read", () => Promise.reject(new Error("503")), false],
+    ["for a plan without several properties", () => Promise.resolve(ELITE_ENTITLEMENTS), false],
+    ["for a plan with several properties", () => Promise.resolve([WEBSITE_ENTITLEMENT_MULTI_PROPERTY]), true],
+  ])("tells an Elite plan %s as %s", async (_, read, isElitePlan) => {
+    getWebsiteEntitlements.mockImplementation(read);
+    const { result } = renderHook(() => useWebsiteEntitlements());
+    await act(async () => {});
+
+    expect(result.current.isElitePlan).toBe(isElitePlan);
+  });
+
+  describe("on a return to the tab", () => {
+    const START = 1_000_000;
+    let now;
+    const setVisibility = (state) =>
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    const readyWith = async (entitlements) => {
+      getWebsiteEntitlements.mockResolvedValueOnce(entitlements);
+      const rendered = renderHook(() => useWebsiteEntitlements());
+      await waitFor(() => expect(rendered.result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.READY));
+      return rendered;
+    };
+
+    beforeEach(() => {
+      now = jest.spyOn(Date, "now").mockReturnValue(START);
+      setVisibility("visible");
+    });
+
+    afterEach(() => {
+      now.mockRestore();
+      setVisibility("visible");
+    });
+
+    it("reads the plan again once for a visible tab and a focus together, without showing it as loading", async () => {
+      const { result } = await readyWith([WEBSITE_ENTITLEMENT_MULTI_PROPERTY]);
+      const secondRead = deferred();
+      getWebsiteEntitlements.mockImplementationOnce(() => secondRead.promise);
+      now.mockReturnValue(START + WEBSITE_PLAN_REFRESH_INTERVAL_MS);
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      });
+
+      expect(getWebsiteEntitlements).toHaveBeenCalledTimes(2);
+      expect(result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.READY);
+      expect(result.current.isElitePlan).toBe(true);
+      await act(async () => secondRead.resolve(ESSENTIALS_ENTITLEMENTS));
+      expect(result.current.knownPlan).toBe(WEBSITE_PLANS.ESSENTIALS);
+    });
+
+    it.each([
+      ["within ten seconds of the last read", () => now.mockReturnValue(START + WEBSITE_PLAN_REFRESH_INTERVAL_MS - 1)],
+      [
+        "while the tab is hidden",
+        () => {
+          now.mockReturnValue(START + WEBSITE_PLAN_REFRESH_INTERVAL_MS);
+          setVisibility("hidden");
+        },
+      ],
+    ])("does not read the plan again %s", async (_, arrange) => {
+      await readyWith(ELITE_ENTITLEMENTS);
+      arrange();
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      });
+
+      expect(getWebsiteEntitlements).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the plan it knows when that read fails", async () => {
+      const { result } = await readyWith([WEBSITE_ENTITLEMENT_MULTI_PROPERTY]);
+      getWebsiteEntitlements.mockRejectedValueOnce(new Error("503"));
+      now.mockReturnValue(START + WEBSITE_PLAN_REFRESH_INTERVAL_MS);
+
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+
+      expect(result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.READY);
+      expect(result.current.knownPlan).toBe(WEBSITE_PLANS.ELITE);
+    });
+  });
+
+  it.each([
+    ["while the plan is read", () => deferred().promise, null],
+    ["when the plan cannot be read", () => Promise.reject(new Error("503")), null],
+    ["for an Essentials plan", () => Promise.resolve(ESSENTIALS_ENTITLEMENTS), "essentials"],
+    ["for an Elite plan", () => Promise.resolve([WEBSITE_ENTITLEMENT_MULTI_PROPERTY]), "elite"],
+  ])("knows the plan %s as %s", async (_, read, knownPlan) => {
+    getWebsiteEntitlements.mockImplementation(read);
+    const { result } = renderHook(() => useWebsiteEntitlements());
+    await act(async () => {});
+
+    expect(result.current.knownPlan).toBe(knownPlan);
   });
 
   it("reads the plan once per mount and keeps the same check across renders", async () => {

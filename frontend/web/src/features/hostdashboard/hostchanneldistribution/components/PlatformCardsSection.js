@@ -9,8 +9,12 @@ import {
   describePlatformCard,
 } from "../utils/distributionStates";
 import { useConnectFlow } from "../hooks/useConnectFlow";
+import { DISCONNECT_STEP, useDisconnectFlow } from "../hooks/useDisconnectFlow";
+import { DISCONNECT_AVAILABLE } from "../services/hostDistributionApi";
 import PlatformCard from "./PlatformCard";
 import ConnectFlowLayer from "./ConnectFlowLayer";
+import DisconnectFlowLayer from "./DisconnectFlowLayer";
+import { describeListingTitle } from "../utils/listingTitle";
 import { NotReadyNotice, SettingUpNotice } from "./DistributionNotices";
 
 const LOADING_MESSAGE = "Loading your listings…";
@@ -21,17 +25,31 @@ const REFRESH_ERROR_MESSAGE = "We couldn't refresh your connections.";
 const STARTABLE_STATUSES = [DISTRIBUTION_STATUS.READY, DISTRIBUTION_STATUS.NOT_ENABLED];
 
 function PlatformCardsSection() {
-  const { listings, loadState, reload, rereadListings, refresh, refreshingPropertyId, refreshFailedPropertyId } =
-    useHostDistribution();
+  const {
+    listings,
+    loadState,
+    reload,
+    rereadListings,
+    refresh,
+    applyListing,
+    refreshingPropertyId,
+    refreshFailedPropertyId,
+  } = useHostDistribution();
   const [pickedPropertyId, setPickedPropertyId] = useState("");
   const connectFlow = useConnectFlow({ refresh, rereadListings });
+  const disconnectFlow = useDisconnectFlow({ refresh, applyListing });
   const { isActive: flowActive, propertyId: flowPropertyId, reset: resetFlow } = connectFlow;
-  const flowListingGone = flowActive && !listings.some((listing) => listing.propertyId === flowPropertyId);
+  const { isActive: disconnectActive, propertyId: disconnectPropertyId, reset: resetDisconnect } = disconnectFlow;
+  const hasListing = (propertyId) => listings.some((listing) => listing.propertyId === propertyId);
+  const flowListingGone = flowActive && !hasListing(flowPropertyId);
+  const disconnectListingGone = disconnectActive && !hasListing(disconnectPropertyId);
 
-  // A reload or a vanished listing unmounts the flow's modals, so the flow ends with them.
   useEffect(() => {
     if (loadState !== HOST_DISTRIBUTION_STATE.LOADED || flowListingGone) resetFlow();
   }, [loadState, flowListingGone, resetFlow]);
+  useEffect(() => {
+    if (loadState !== HOST_DISTRIBUTION_STATE.LOADED || disconnectListingGone) resetDisconnect();
+  }, [loadState, disconnectListingGone, resetDisconnect]);
 
   if (loadState === HOST_DISTRIBUTION_STATE.LOADING) {
     return <output className="host-chdist__empty-text">{LOADING_MESSAGE}</output>;
@@ -59,14 +77,23 @@ function PlatformCardsSection() {
   const listingView = setupUnconfirmed && baseView === LISTING_VIEW.CARDS ? LISTING_VIEW.SETTING_UP : baseView;
   const isRefreshing = refreshingPropertyId === selected.propertyId;
 
-  const canStartConnect = STARTABLE_STATUSES.includes(selected.distribution?.status) && !connectFlow.isActive;
+  const flowBusy = connectFlow.isActive || disconnectFlow.isActive;
+  const canToggle = STARTABLE_STATUSES.includes(selected.distribution?.status) && !flowBusy;
+  const channelOf = (otaCode) => selected.channels?.find((candidate) => candidate.otaCode === otaCode);
   const handleToggle = ({ otaCode, turnOn }) => {
-    if (!turnOn) return;
-    connectFlow.start({
-      platform: PLATFORMS.find((platform) => platform.otaCode === otaCode),
-      listing: selected,
-    });
+    const platform = PLATFORMS.find((candidate) => candidate.otaCode === otaCode);
+    if (turnOn) {
+      disconnectFlow.clearError();
+      connectFlow.start({ platform, listing: selected });
+      return;
+    }
+    const channel = channelOf(otaCode);
+    if (!channel) return;
+    connectFlow.clearError();
+    disconnectFlow.start({ platform, propertyId: selected.propertyId, channel });
   };
+  const isTurningOff = (otaCode) =>
+    disconnectFlow.step === DISCONNECT_STEP.DISCONNECTING && disconnectFlow.platform?.otaCode === otaCode;
 
   return (
     <div className="chdist-card-list">
@@ -76,11 +103,11 @@ function PlatformCardsSection() {
           <select
             className="host-chdist__picker-select"
             value={selected.propertyId}
-            disabled={connectFlow.isActive}
+            disabled={flowBusy}
             onChange={(event) => setPickedPropertyId(event.target.value)}>
             {listings.map((listing) => (
               <option key={listing.propertyId} value={listing.propertyId}>
-                {listing.title || listing.propertyId}
+                {describeListingTitle(listing)}
               </option>
             ))}
           </select>
@@ -101,15 +128,16 @@ function PlatformCardsSection() {
             <PlatformCard
               key={platform.otaCode}
               platform={platform}
-              state={describePlatformCard(selected, platform.otaCode)}
-              onToggle={canStartConnect ? handleToggle : undefined}
+              state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
+              onToggle={canToggle ? handleToggle : undefined}
+              turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channelId)}
             />
           ))}
           <div className="chdist-card__row">
             <button
               type="button"
               className="chdist-btn chdist-btn--secondary"
-              disabled={isRefreshing || connectFlow.isActive}
+              disabled={isRefreshing || flowBusy}
               onClick={() => refresh(selected.propertyId)}>
               Refresh
             </button>
@@ -123,6 +151,7 @@ function PlatformCardsSection() {
         </>
       )}
 
+      <DisconnectFlowLayer disconnectFlow={disconnectFlow} />
       <ConnectFlowLayer
         connectFlow={connectFlow}
         listingId={selected.propertyId}

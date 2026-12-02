@@ -35,6 +35,8 @@ const CATALOG_COLUMNS = [
   "currency",
   "total_price_minor",
   "refund_requested_amount",
+  "guest_phone",
+  "house_rules_accepted_at",
 ];
 
 const CATALOG_NOT_NULL_COLUMNS = [
@@ -152,10 +154,48 @@ describe("booking column migrations", () => {
     ["20261113_booking_currency.sql", "currency VARCHAR(3)"],
     ["20261124_booking_money_fields.sql", "total_price_minor BIGINT"],
     ["20261124_booking_money_fields.sql", "refund_requested_amount BIGINT"],
+    ["20261201_booking_request_guest_details.sql", "guest_phone VARCHAR(32)"],
+    ["20261201_booking_request_guest_details.sql", "house_rules_accepted_at BIGINT"],
   ])("%s adds %s to both booking schemas", (fileName, columnDefinition) => {
     const sql = loadMigrationSql(fileName);
     ["test", "main"].forEach((schema) => {
       expect(sql).toContain(`ALTER TABLE ${schema}.booking ADD COLUMN IF NOT EXISTS ${columnDefinition};`);
+    });
+  });
+});
+
+describe("the booking request columns before their migration", () => {
+  const REQUEST_COLUMNS = /guest_phone|house_rules_accepted_at/;
+  const loadDataSource = async () => {
+    const dataSource = new DataSource({ type: "postgres", entities: [Booking] });
+    await dataSource.buildMetadatas();
+    return dataSource;
+  };
+
+  it("stays out of every ordinary read and insert of a booking", async () => {
+    const dataSource = await loadDataSource();
+    const values = { id: "booking-1", guest_phone: "+31 6 1234 5678", house_rules_accepted_at: 1792281600000 };
+
+    expect(dataSource.getRepository(Booking).createQueryBuilder("booking").getQuery()).not.toMatch(REQUEST_COLUMNS);
+    expect(dataSource.createQueryBuilder().insert().into(Booking).values(values).getQuery()).not.toMatch(REQUEST_COLUMNS);
+    expect(
+      dataSource.createQueryBuilder().update(Booking).set({ status: "Accepted" }).where("id = :id", values).getQuery()
+    ).not.toMatch(REQUEST_COLUMNS);
+  });
+
+  it("is read and written only where a query names it", async () => {
+    const dataSource = await loadDataSource();
+    const values = { id: "booking-1", guest_phone: "+31 6 1234 5678", house_rules_accepted_at: 1792281600000 };
+    const read = dataSource
+      .getRepository(Booking)
+      .createQueryBuilder("booking")
+      .addSelect(["booking.guest_phone", "booking.house_rules_accepted_at"])
+      .getQuery();
+    const insert = dataSource.createQueryBuilder().insert().into(Booking, Object.keys(values)).values(values).getQuery();
+
+    [read, insert].forEach((sql) => {
+      expect(sql).toContain("guest_phone");
+      expect(sql).toContain("house_rules_accepted_at");
     });
   });
 });

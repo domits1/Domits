@@ -473,7 +473,7 @@ class ReservationRepository {
 
   async createPublicSiteBookingRequest(values) {
     const client = await Database.getInstance();
-    await client.createQueryBuilder().insert().into(Booking).values(values).execute();
+    await client.createQueryBuilder().insert().into(Booking, Object.keys(values)).values(values).execute();
     return values;
   }
 
@@ -482,6 +482,7 @@ class ReservationRepository {
     const booking = await client
       .getRepository(Booking)
       .createQueryBuilder("booking")
+      .addSelect(["booking.guest_phone", "booking.house_rules_accepted_at"])
       .where("booking.idempotency_key = :idempotencyKey", { idempotencyKey })
       .getOne();
     return booking || null;

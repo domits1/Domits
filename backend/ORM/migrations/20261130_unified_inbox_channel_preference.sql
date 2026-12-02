@@ -70,6 +70,15 @@ WHERE host_id = 'smoke-host';
 SELECT enabled AS channex_should_be_false
 FROM test.unified_inbox_channel_preference
 WHERE host_id = 'smoke-host' AND platform = 'CHANNEX';
+INSERT INTO test.unified_inbox_channel_preference (id, host_id, platform, enabled, updated_at)
+VALUES ('aaaaaaaa-0000-4000-8000-000000000004', 'smoke-host', 'WHATSAPP', false, 1790000000002)
+ON CONFLICT (host_id, platform) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = EXCLUDED.updated_at;
+SELECT count(*) AS preferences_should_still_be_two
+FROM test.unified_inbox_channel_preference
+WHERE host_id = 'smoke-host';
+SELECT enabled AS whatsapp_should_be_false
+FROM test.unified_inbox_channel_preference
+WHERE host_id = 'smoke-host' AND platform = 'WHATSAPP';
 ROLLBACK;
 
 BEGIN;
@@ -86,9 +95,18 @@ WHERE host_id = 'smoke-host';
 SELECT enabled AS channex_should_be_false
 FROM main.unified_inbox_channel_preference
 WHERE host_id = 'smoke-host' AND platform = 'CHANNEX';
+INSERT INTO main.unified_inbox_channel_preference (id, host_id, platform, enabled, updated_at)
+VALUES ('aaaaaaaa-0000-4000-8000-000000000004', 'smoke-host', 'WHATSAPP', false, 1790000000002)
+ON CONFLICT (host_id, platform) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = EXCLUDED.updated_at;
+SELECT count(*) AS preferences_should_still_be_two
+FROM main.unified_inbox_channel_preference
+WHERE host_id = 'smoke-host';
+SELECT enabled AS whatsapp_should_be_false
+FROM main.unified_inbox_channel_preference
+WHERE host_id = 'smoke-host' AND platform = 'WHATSAPP';
 ROLLBACK;
 
-WITH smoke_ids (id) AS (VALUES ('aaaaaaaa-0000-4000-8000-000000000001'::uuid), ('aaaaaaaa-0000-4000-8000-000000000002'::uuid), ('aaaaaaaa-0000-4000-8000-000000000003'::uuid))
+WITH smoke_ids (id) AS (VALUES ('aaaaaaaa-0000-4000-8000-000000000001'::uuid), ('aaaaaaaa-0000-4000-8000-000000000002'::uuid), ('aaaaaaaa-0000-4000-8000-000000000003'::uuid), ('aaaaaaaa-0000-4000-8000-000000000004'::uuid))
 SELECT 'test' AS schema_name,
        (SELECT count(*) FROM test.unified_inbox_channel_preference WHERE id IN (SELECT id FROM smoke_ids)) AS preferences_should_be_zero
 UNION ALL
