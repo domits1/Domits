@@ -918,6 +918,38 @@ export default class ChannexProviderClient {
     }
   }
 
+  // Design note D5: switches an OTA off. Deactivating an inactive channel succeeds without changes (Channex
+  // docs), so a retry after a timeout is safe. A 4xx other than 429 fails the same way every time.
+  async deactivateChannel(credentials, channexChannelId, { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}/deactivate`,
+        requestTimeoutMs,
+      });
+      if (response.ok) return { success: true };
+      return {
+        success: false,
+        retryable: response.status === 429 || response.status >= 500,
+        errorCode: parsed?.errors?.code || `CHANNEX_DEACTIVATE_${response.status}`,
+        errorMessage: parsed?.errors?.title || `Channex deactivate failed with status ${response.status}.`,
+      };
+    } catch (error) {
+      const timedOut = error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT";
+      return {
+        success: false,
+        retryable: true,
+        errorCode: timedOut ? "CHANNEX_DEACTIVATE_TIMEOUT" : "CHANNEX_DEACTIVATE_REQUEST_FAILED",
+        errorMessage: error?.message || "Channex deactivate request failed.",
+      };
+    }
+  }
+
   async pushAvailability(credentials, groupedAvailabilityPayloads, options = {}) {
     const apiKey = requireStr(credentials?.apiKey);
     const groups = Array.isArray(groupedAvailabilityPayloads) ? groupedAvailabilityPayloads : [];
