@@ -448,6 +448,9 @@ CREATE TABLE IF NOT EXISTS main.stripe_account_recovery_audit (
   previous_account_id VARCHAR(255) NOT NULL,
   new_account_id VARCHAR(255) NOT NULL,
   stripe_request_id VARCHAR(255) NULL,
+  recovery_reason VARCHAR(64) NOT NULL,
+  previous_country VARCHAR(2) NULL,
+  new_country VARCHAR(2) NULL,
   created_at BIGINT NOT NULL
 );
 
