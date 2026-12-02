@@ -25,6 +25,35 @@ const createCountryError = (code, message) => {
   return error;
 };
 
+const getCompanyCountryCode = async (repository, cognitoUserId) => {
+  const companyCountry = await repository.getCompanyCountry(cognitoUserId);
+  if (typeof companyCountry !== "string" || !companyCountry.trim()) {
+    throw createCountryError(
+      "STRIPE_COMPANY_COUNTRY_REQUIRED",
+      "Add your country in Company settings before connecting Stripe."
+    );
+  }
+
+  const countryCode = toCountryCode(companyCountry);
+  if (!countryCode) {
+    throw createCountryError(
+      "STRIPE_COMPANY_COUNTRY_INVALID",
+      "Choose a recognized country from the list in Company settings before connecting Stripe."
+    );
+  }
+
+  return countryCode;
+};
+
+const requireSupportedPayoutCountry = (countryCode) => {
+  if (!SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(countryCode)) {
+    throw createCountryError(
+      "STRIPE_COUNTRY_NOT_SUPPORTED",
+      "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
+    );
+  }
+};
+
 const isLegacyAccountUnavailable = (error) =>
   error?.type === "StripePermissionError" && error?.code === "account_invalid" && error?.statusCode === 403;
 
@@ -165,29 +194,13 @@ export default class StripeAccountService {
           includeLinks: false,
         });
         if (isHostAllowlistedForCountryMismatchRecovery(cognitoUserId)) {
-          const companyCountry = await this.stripeAccountRepository.getCompanyCountry(cognitoUserId);
-          if (typeof companyCountry !== "string" || !companyCountry.trim()) {
-            throw createCountryError(
-              "STRIPE_COMPANY_COUNTRY_REQUIRED",
-              "Add your country in Company settings before connecting Stripe."
-            );
-          }
-
-          const countryCode = toCountryCode(companyCountry);
-          if (!countryCode) {
-            throw createCountryError(
-              "STRIPE_COMPANY_COUNTRY_INVALID",
-              "Choose a recognized country from the list in Company settings before connecting Stripe."
-            );
-          }
+          const countryCode = await getCompanyCountryCode(
+            this.stripeAccountRepository,
+            cognitoUserId
+          );
 
           if (statusDetails.stripeCountryCode !== countryCode) {
-            if (!SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(countryCode)) {
-              throw createCountryError(
-                "STRIPE_COUNTRY_NOT_SUPPORTED",
-                "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
-              );
-            }
+            requireSupportedPayoutCountry(countryCode);
 
             return await this.replaceCountryMismatchedAccount({
               cognitoUserId,
@@ -233,28 +246,11 @@ export default class StripeAccountService {
       throw new BadRequestException("Missing required field: userEmail");
     }
 
-    const companyCountry = await this.stripeAccountRepository.getCompanyCountry(cognitoUserId);
-    if (typeof companyCountry !== "string" || !companyCountry.trim()) {
-      throw createCountryError(
-        "STRIPE_COMPANY_COUNTRY_REQUIRED",
-        "Add your country in Company settings before connecting Stripe."
-      );
-    }
-
-    const countryCode = toCountryCode(companyCountry);
-    if (!countryCode) {
-      throw createCountryError(
-        "STRIPE_COMPANY_COUNTRY_INVALID",
-        "Choose a recognized country from the list in Company settings before connecting Stripe."
-      );
-    }
-
-    if (!SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(countryCode)) {
-      throw createCountryError(
-        "STRIPE_COUNTRY_NOT_SUPPORTED",
-        "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
-      );
-    }
+    const countryCode = await getCompanyCountryCode(
+      this.stripeAccountRepository,
+      cognitoUserId
+    );
+    requireSupportedPayoutCountry(countryCode);
 
     const createAccountParams = createExpressAccountParams(
       countryCode,
