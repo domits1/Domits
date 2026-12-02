@@ -71,10 +71,33 @@ Decisions taken before the code (2026-12-02): both body messages stay as in the 
 - The link check is handed in by the service, as `property-owners` hands in `assertWritable`, so the rule stays in the business layer and only the repository calls `Database`.
 - `validateCreateDocument` and `confirmUploadedFile` from #4100 are used unchanged.
 
+## Live check 2026-12-02
+
+Done on 2 Dec 2026 on acceptance, after #4110 was merged and deployed, from the browser as a logged-in host, with a 16-byte `text/plain` file and no links.
+
+| Check | Expected | Result |
+|---|---|---|
+| `GET ?action=upload-url` | `200` with a signed URL and a key | `200` |
+| `PUT` to the signed URL | `200` | `200` |
+| `POST ?action=create` | `201` with the stored rows | `201`, see below |
+| `POST ?action=create` again with the same key | `409` | `409` `This file is already saved as a document.` |
+| `document_activity` (psql, schema `main`) | One `DOCUMENT_CREATED` row | Exactly one row, `action` `DOCUMENT_CREATED`, `details` `null`, `created_at` equal to the document's and the version's |
+
+The `201` body had:
+
+- `status` `active` and `visibility` `internal`, from the database via `RETURNING`. This settles the open point of the P4 on `documentRepository.js:42-49` for a save without links.
+- `current_version_id` equal to `version.id`, and the version id equal to the UUID in the storage key.
+- `version_number` `1`; `mime_type` `text/plain` and `file_size` `16`, read from S3.
+- `host_id`, `created_by` and `uploaded_by` from the token.
+- `title` defaulted to the file name.
+- One clock value for `created_at` and `updated_at` on every row.
+
+Not covered yet: a save with links, so the locked property and owner lookup (`SELECT … FOR UPDATE` with `In(...)`) and the `document_relationship` rows have not run on DSQL. Check them with the next save that links a property and an owner.
+
 ## Not in scope
 
 - Listing and reading documents: D2b.
-- A live check against DSQL: after the deploy, see the P4 above.
+- A live check of a save with links against DSQL: see the live check above.
 - The Lambda timeout and memory: a cold create now reads SSM, signs a DSQL token, connects and calls HeadObject. Compare the setting with `property-owners` in the console; not visible in the repository.
 - Moving `parseBody` to `backend/functions/.shared/`: a change there redeploys every Lambda.
 - Deleting the stored file when the save fails: an uploaded file that is never saved already stays in storage (Todo in documents.md).
