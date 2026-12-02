@@ -22,7 +22,12 @@ describe("describeListingView", () => {
       listing({ distribution: { status: "NOT_ENABLED", missing: ["MISSING_PRICE"] } }),
       LISTING_VIEW.NOT_READY,
     ],
-    ["a listing that is being set up", listing({ distribution: { status: "PROVISIONING" } }), LISTING_VIEW.CARDS],
+    ["a listing that is being set up", listing({ distribution: { status: "PROVISIONING" } }), LISTING_VIEW.SETTING_UP],
+    [
+      "a listing with missing items that is also being set up",
+      listing({ distribution: { status: "PROVISIONING", missing: ["MISSING_PRICE"] } }),
+      LISTING_VIEW.NOT_READY,
+    ],
     ["a listing not turned on yet", listing({ distribution: { status: "NOT_ENABLED" } }), LISTING_VIEW.CARDS],
   ])("%s", (_name, input, expected) => {
     expect(describeListingView(input)).toBe(expected);
@@ -34,7 +39,6 @@ describe("describePlatformCard", () => {
 
   test.each([
     ["not turned on", listing({ distribution: { status: "NOT_ENABLED" } }), "Not connected", "neutral", false, false],
-    ["being set up", listing({ distribution: { status: "PROVISIONING" } }), "Setting up…", "pending", false, true],
     ["turned on, no channel for this OTA", listing(), "Not connected", "neutral", false, false],
     ["channel syncing", listing({ channels: [channel("BookingCom", "SYNCING")] }), "Syncing…", "pending", true, false],
     ["channel live", listing({ channels: [channel("BookingCom", "LIVE")] }), "Live", "success", true, false],
@@ -99,6 +103,36 @@ describe("describePlatformCard", () => {
 
   test("has no note in the states that need none", () => {
     expect(booking(listing({ channels: [channel("BookingCom", "LIVE")] })).note).toBeNull();
+  });
+
+  test("tells the host a disconnect takes about a minute and where to see the result", () => {
+    const state = booking(listing({ channels: [channel("BookingCom", "DISCONNECTING")] }));
+
+    expect(state.note).toBe("This takes about a minute. Click Refresh to see the result.");
+    expect(state.tone).toBe("pending");
+  });
+
+  describe("while the turn-off request runs", () => {
+    test.each([
+      ["a live channel", listing({ channels: [channel("BookingCom", "LIVE")] })],
+      ["a channel needing attention", listing({ channels: [channel("BookingCom", "NEEDS_ATTENTION")] })],
+      ["a channel that is not there", listing()],
+    ])("%s reads Turning off…, off and locked, with no note", (_name, input) => {
+      expect(describePlatformCard(input, "BookingCom", { turningOff: true })).toEqual({
+        label: "Turning off…",
+        tone: "pending",
+        switchOn: false,
+        switchDisabled: true,
+        note: null,
+      });
+    });
+
+    test("only for the OTA being turned off: the others read as they do", () => {
+      const input = listing({ channels: [channel("BookingCom", "LIVE"), channel("Airbnb", "LIVE")] });
+
+      expect(describePlatformCard(input, "Airbnb").label).toBe("Live");
+      expect(describePlatformCard(input, "Airbnb", { turningOff: false }).label).toBe("Live");
+    });
   });
 });
 

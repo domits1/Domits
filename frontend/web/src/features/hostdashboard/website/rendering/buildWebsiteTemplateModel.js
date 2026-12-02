@@ -573,6 +573,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
         buildAccommodationImageAssetFromUrl(placeholderImage),
       galleryImages,
       galleryImageAssets,
+      listingGalleryImages: galleryImages,
       imageRotation: normalizeWebsiteImageRotationSettings(),
       previewImages,
       featuredGalleryImages,

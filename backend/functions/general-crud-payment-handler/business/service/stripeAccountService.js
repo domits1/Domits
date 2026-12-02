@@ -1,13 +1,50 @@
 import Stripe from "stripe";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import StripeAccountRepository from "../../data/stripeAccountRepository.js";
 import AuthManager from "../../auth/authManager.js";
 import { NotFoundException } from "../../util/exception/NotFoundException.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
+import { toCountryCode } from "database/util/countryCode";
 
-const getAuth = (event) =>  event.headers.Authorization;
+const getAuth = (event) => event.headers.Authorization;
 const unixNow = () => Math.floor(Date.now() / 1000);
+
+// Stripe's current self-serve cross-border regions: US, UK, EEA, Canada and Switzerland.
+ // The platform and connected account must both be in these regions.
+ // https://docs.stripe.com/connect/connect-cross-border-payouts
+const SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES = new Set([
+  "AT", "BE", "BG", "CA", "CH", "CY", "CZ", "DE", "DK", "EE", "ES", "FI",
+  "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT", "LI", "LT", "LU", "LV",
+  "MT", "NL", "NO", "PL", "PT", "RO", "SE", "SI", "SK", "US",
+]);
+
+const createCountryError = (code, message) => {
+  const error = new BadRequestException(message);
+  error.code = code;
+  return error;
+};
+
+const isLegacyAccountUnavailable = (error) =>
+  error?.type === "StripePermissionError" && error?.code === "account_invalid" && error?.statusCode === 403;
+
+const isLegacyAccountRecoveryEnabled = (cognitoUserId) => {
+  if (process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED === "true") return true;
+
+  const allowlistedUserIds = (process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS || "")
+    .split(",")
+    .map((userId) => userId.trim())
+    .filter(Boolean);
+
+  return allowlistedUserIds.includes(cognitoUserId);
+};
+
+const createLegacyAccountIdempotencyKey = (cognitoUserId, previousAccountId) => {
+  const recoveryKey = createHash("sha256")
+    .update(`${cognitoUserId}:${previousAccountId}`)
+    .digest("hex");
+  return `stripe-legacy-recovery-${recoveryKey}`;
+};
 
 const createStripeRequestError = (error, operation) => {
   const accountMissing = error?.code === "resource_missing";
@@ -38,6 +75,7 @@ const createStripeRequestError = (error, operation) => {
 
   const requestError = new Error(message);
   requestError.name = "StripeAccountRequestError";
+  requestError.operation = operation;
   requestError.statusCode = statusCode;
   requestError.code = code;
   requestError.cause = error;
@@ -75,33 +113,122 @@ export default class StripeAccountService {
     }
 
     const stripeAccount = await this.stripeAccountRepository.getExistingStripeAccount(cognitoUserId);
+    let isLegacyAccountRecovery = false;
+    let legacyAccountLookupError = null;
 
     if (stripeAccount?.account_id) {
-      const details = await this.buildStatusForStripeAccount(stripeAccount.account_id);
-      const message = details.onboardingComplete
-        ? "Existing Stripe account found. Redirecting to Stripe Express Dashboard."
-        : "Existing Stripe account found. Redirecting to Stripe onboarding.";
+      try {
+        const details = await this.buildStatusForStripeAccount(stripeAccount.account_id);
+        const message = details.onboardingComplete
+          ? "Existing Stripe account found. Redirecting to Stripe Express Dashboard."
+          : "Existing Stripe account found. Redirecting to Stripe onboarding.";
 
-      return { statusCode: 200, message, details };
+        return { statusCode: 200, message, details };
+      } catch (error) {
+        if (error?.operation !== "account_lookup" || !isLegacyAccountUnavailable(error?.cause)) {
+          throw error;
+        }
+
+        if (!isLegacyAccountRecoveryEnabled(cognitoUserId)) {
+          const recoveryDisabled = new Error(
+            "Your saved Stripe connection needs manual review. Contact Domits support; recovery is not enabled for this host."
+          );
+          recoveryDisabled.statusCode = 409;
+          recoveryDisabled.code = "STRIPE_ACCOUNT_RECOVERY_DISABLED";
+          throw recoveryDisabled;
+        }
+
+        isLegacyAccountRecovery = true;
+        legacyAccountLookupError = error.cause;
+      }
     }
 
-    if (!userEmail) {
+    if (!isLegacyAccountRecovery && !userEmail) {
       throw new BadRequestException("Missing required field: userEmail");
     }
 
-    const account = await this.stripe.accounts.create({
-      type: "express",
-      email: userEmail,
-      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-    });
+    const companyCountry = await this.stripeAccountRepository.getCompanyCountry(cognitoUserId);
+    if (typeof companyCountry !== "string" || !companyCountry.trim()) {
+      throw createCountryError(
+        "STRIPE_COMPANY_COUNTRY_REQUIRED",
+        "Add your country in Company settings before connecting Stripe."
+      );
+    }
 
-    await this.stripeAccountRepository.insertStripeAccount(
-      randomUUID(),
-      account.id,
-      cognitoUserId,
-      unixNow(),
-      unixNow()
-    );
+    const countryCode = toCountryCode(companyCountry);
+    if (!countryCode) {
+      throw createCountryError(
+        "STRIPE_COMPANY_COUNTRY_INVALID",
+        "Choose a recognized country from the list in Company settings before connecting Stripe."
+      );
+    }
+
+    if (!SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(countryCode)) {
+      throw createCountryError(
+        "STRIPE_COUNTRY_NOT_SUPPORTED",
+        "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
+      );
+    }
+
+    const createAccountParams = {
+      type: "express",
+      country: countryCode,
+      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
+    };
+    if (!isLegacyAccountRecovery) createAccountParams.email = userEmail;
+    let account;
+    try {
+      account = isLegacyAccountRecovery
+        ? await this.stripe.accounts.create(createAccountParams, {
+          idempotencyKey: createLegacyAccountIdempotencyKey(cognitoUserId, stripeAccount.account_id),
+        })
+        : await this.stripe.accounts.create(createAccountParams);
+    } catch (error) {
+      if (isLegacyAccountRecovery && error?.statusCode === 409) {
+        const recoveryInProgress = new Error("A Stripe account recovery is already in progress. Please retry Connect Stripe in a moment.");
+        recoveryInProgress.statusCode = 409;
+        recoveryInProgress.code = "STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS";
+        throw recoveryInProgress;
+      }
+      throw error;
+    }
+
+    if (isLegacyAccountRecovery) {
+      console.warn("Created replacement Stripe account for legacy recovery before updating the saved mapping.", {
+        cognitoUserId,
+        previousAccountId: stripeAccount.account_id,
+        newAccountId: account.id,
+        errorType: legacyAccountLookupError?.type,
+        errorCode: legacyAccountLookupError?.code,
+        statusCode: legacyAccountLookupError?.statusCode,
+        requestId: legacyAccountLookupError?.requestId,
+      });
+
+      const mappingReplaced = await this.stripeAccountRepository.replaceStripeAccount(
+        cognitoUserId,
+        stripeAccount.account_id,
+        account.id,
+        unixNow(),
+        {
+          stripeRequestId: legacyAccountLookupError?.requestId || null,
+          createdAt: Date.now(),
+        }
+      );
+      if (!mappingReplaced) {
+        const error = new Error("The saved Stripe connection changed while it was being updated. Please retry Connect Stripe.");
+        error.statusCode = 409;
+        error.code = "STRIPE_ACCOUNT_MAPPING_CONFLICT";
+        throw error;
+      }
+    } else {
+      await this.stripeAccountRepository.insertStripeAccount(
+        randomUUID(),
+        account.id,
+        cognitoUserId,
+        unixNow(),
+        unixNow()
+      );
+    }
 
     let onboardingUrl;
     try {
@@ -112,10 +239,12 @@ export default class StripeAccountService {
 
     return {
       statusCode: 202,
-      message: "New account created, redirecting to Stripe onboarding.",
+      message: stripeAccount?.account_id
+        ? "Legacy Stripe account replaced. Redirecting to onboarding."
+        : "New account created, redirecting to Stripe onboarding.",
       details: {
         accountId: account.id,
-        onboardingUrl: onboardingUrl,
+        onboardingUrl,
       },
     };
   }
@@ -167,6 +296,14 @@ export default class StripeAccountService {
       throw createStripeRequestError(error, "account_lookup");
     }
 
+    const connectedCountryCode = typeof account?.country === "string"
+      ? account.country.toUpperCase()
+      : null;
+    const countryWarning = connectedCountryCode
+      && !SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(connectedCountryCode)
+      ? "Your existing Stripe account is outside the current self-serve payout regions. You can still view its existing account details, balance and payouts; new account creation is unavailable for this country."
+      : null;
+
     onboardingComplete = account.details_submitted;
     chargesEnabled = account.charges_enabled;
     payoutsEnabled = account.payouts_enabled;
@@ -192,6 +329,7 @@ export default class StripeAccountService {
       onboardingComplete,
       chargesEnabled,
       payoutsEnabled,
+      countryWarning,
     };
   }
 }
