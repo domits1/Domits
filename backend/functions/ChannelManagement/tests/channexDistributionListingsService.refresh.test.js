@@ -22,6 +22,7 @@ const build = ({
   waiting = false,
   secret = { apiKey: "key-1" },
   rows = [],
+  bookingCounts = [],
 } = {}) => {
   const channex = {
     listChannels: jest.fn().mockResolvedValue(
@@ -42,6 +43,7 @@ const build = ({
     channex,
     credentialStore: { readSecretOrNull: jest.fn().mockResolvedValue(secret) },
     channelRows: { listByDomitsPropertyId: jest.fn().mockResolvedValue(rows) },
+    bookings: { countUpcomingBookingsBySource: jest.fn().mockResolvedValue(bookingCounts) },
   });
   return { service, channex };
 };
@@ -64,12 +66,43 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
           readiness: { ready: true, missing: [] },
           distribution: { status: "READY" },
           channels: [
-            { channexChannelId: "c1", otaCode: "BookingCom", label: "LIVE" },
-            { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED" },
+            { channexChannelId: "c1", otaCode: "BookingCom", label: "LIVE", upcomingBookingCount: 0 },
+            { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", upcomingBookingCount: 0 },
           ],
         }),
       },
     });
+  });
+
+  // D5: the switch-off dialog says "You have N upcoming bookings from [OTA]".
+  test("every channel carries the listing's upcoming bookings from that OTA", async () => {
+    const { service } = build({
+      bookingCounts: [
+        { bookingSource: "BookingCom", count: 2 },
+        { bookingSource: "DIRECT", count: 7 },
+      ],
+    });
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(service.bookings.countUpcomingBookingsBySource).toHaveBeenCalledWith("listing-1", expect.any(Number));
+    expect(answered.channels.map((channel) => channel.upcomingBookingCount)).toEqual([2, 0]);
+  });
+
+  // The count only adds a line to a dialog; it must never hide the labels.
+  test("a count that cannot be read is null and the labels still show", async () => {
+    const { service } = build();
+    service.bookings.countUpcomingBookingsBySource.mockRejectedValue(new Error("database down"));
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(answered.channels).toEqual([
+      { channexChannelId: "c1", otaCode: "BookingCom", label: "LIVE", upcomingBookingCount: null },
+      { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", upcomingBookingCount: null },
+    ]);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 
   test("an active OTA shows SYNCING while the listing still has outbox rows waiting", async () => {
@@ -94,8 +127,8 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
 
     expect(service.channelRows.listByDomitsPropertyId).toHaveBeenCalledWith("listing-1");
     expect(answered.channels).toEqual([
-      { channexChannelId: "c1", otaCode: "BookingCom", label: "DISCONNECTING" },
-      { channexChannelId: "c2", otaCode: "Airbnb", label: "NEEDS_ATTENTION" },
+      { channexChannelId: "c1", otaCode: "BookingCom", label: "DISCONNECTING", upcomingBookingCount: 0 },
+      { channexChannelId: "c2", otaCode: "Airbnb", label: "NEEDS_ATTENTION", upcomingBookingCount: 0 },
     ]);
   });
 

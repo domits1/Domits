@@ -161,7 +161,7 @@ When the channel's property list is empty, or does not contain the listing while
 
 A disconnect that keeps failing must not keep the other OTAs closed: when a Channex call still fails after 8 attempts (one per worker run), or fails in a way a retry cannot fix (a 4xx other than 429), the row goes to `ERROR` ("Needs attention"), which ends the hold, and the full sync reopens the other OTAs.
 
-The confirm text: "Booking.com will be disconnected. Your listing there will be closed for new bookings. Existing bookings stay valid, but changes to them will not reach Domits. To keep selling on Booking.com yourself, reopen your dates in the Booking.com extranet." For Vrbo the last sentence says "in your Vrbo calendar". Airbnb gets its own text and the required checkbox above, because the listing reopens there by itself. When the listing has upcoming bookings from that OTA (`booking_source`), the dialog adds "You have N upcoming bookings from Booking.com."
+The confirm text: "Booking.com will be disconnected. Your listing there will be closed for new bookings. Existing bookings stay valid, but changes to them will not reach Domits. To keep selling on Booking.com yourself, reopen your dates in the Booking.com extranet." For Vrbo the last sentence says "in your Vrbo calendar". Airbnb gets its own text and the required checkbox above, because the listing reopens there by itself. When the listing has upcoming bookings from that OTA (`booking_source`), the dialog adds "You have N upcoming bookings from Booking.com." (`upcomingBookingCount` per channel).
 
 Deactivating inside Channex's own screen: Channex confirmed (18 Nov) that the iframe cannot hide its Deactivate button. A host who uses it skips the close step, so that OTA keeps selling the last calendar. Accepted, and the host is told before and during the connection:
 
@@ -264,9 +264,11 @@ Base: `/integrations/channex/host`. The user is always the signed-in host from t
   "readiness": { "ready": false, "missing": ["MISSING_ADDRESS"] },
   "distribution": { "status": "NOT_ENABLED" },
   "timezone": { "required": true, "options": ["Europe/Madrid", "Atlantic/Canary"] },
-  "channels": [{ "channexChannelId": "uuid", "otaCode": "BookingCom", "label": "LIVE" }]
+  "channels": [{ "channexChannelId": "uuid", "otaCode": "BookingCom", "label": "LIVE", "upcomingBookingCount": 2 }]
 }
 ```
+
+`upcomingBookingCount`: the listing's bookings from that OTA that are paid or awaiting payment and have not ended yet, for the switch-off dialog (D5). `null` when it could not be read; the dialog then leaves the line out.
 
 - `readiness.missing`: `NOT_PUBLISHED`, `MISSING_ADDRESS`, `MISSING_GUESTS`, `MISSING_PRICE` (D3).
 - `distribution.status`: `NOT_ENABLED`, `PROVISIONING` (being set up), `READY` (turned on).
