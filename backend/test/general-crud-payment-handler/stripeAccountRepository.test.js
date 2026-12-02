@@ -102,6 +102,9 @@ describe("StripeAccountRepository.replaceStripeAccount", () => {
       previous_account_id: "acct_old",
       new_account_id: "acct_new",
       stripe_request_id: "req_recovery",
+      recovery_reason: "account_invalid",
+      previous_country: null,
+      new_country: null,
       created_at: 1790000000123,
     });
   });
