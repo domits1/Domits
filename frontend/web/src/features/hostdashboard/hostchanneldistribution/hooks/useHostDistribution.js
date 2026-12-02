@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getHostListings, refreshChannels } from "../services/hostDistributionApi";
+import { withTimeout } from "../utils/withTimeout";
+
+export const READ_TIMEOUT_MS = 30000;
 
 export const HOST_DISTRIBUTION_STATE = {
   LOADING: "loading",
@@ -29,7 +32,7 @@ export function useHostDistribution() {
   useEffect(() => {
     let cancelled = false;
     setResult({ listings: [], loadState: HOST_DISTRIBUTION_STATE.LOADING });
-    getHostListings()
+    withTimeout(getHostListings(), READ_TIMEOUT_MS)
       .then(({ listings }) => {
         if (!cancelled) {
           setResult({ listings: Array.isArray(listings) ? listings : [], loadState: HOST_DISTRIBUTION_STATE.LOADED });
@@ -59,7 +62,7 @@ export function useHostDistribution() {
   // Reads the listings again without the loading state, for an answer that says the listing may have
   const rereadListings = useCallback(async () => {
     try {
-      const { listings } = await getHostListings();
+      const { listings } = await withTimeout(getHostListings(), READ_TIMEOUT_MS);
       if (!Array.isArray(listings)) throw new Error("The listings answer did not contain a list.");
       if (!mountedRef.current) return null;
       setResult({ listings, loadState: HOST_DISTRIBUTION_STATE.LOADED });
@@ -79,7 +82,7 @@ export function useHostDistribution() {
     setRefreshingPropertyId(propertyId);
     setRefreshFailedPropertyId(null);
     try {
-      const { listing } = await refreshChannels({ propertyId });
+      const { listing } = await withTimeout(refreshChannels({ propertyId }), READ_TIMEOUT_MS);
       // An answer without a listing, or for another listing, must not replace this card or any other.
       if (listing?.propertyId !== propertyId) throw new Error("The refresh response did not contain this listing.");
       if (!mountedRef.current) return;

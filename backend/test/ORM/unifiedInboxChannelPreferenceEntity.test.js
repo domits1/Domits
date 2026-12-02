@@ -10,6 +10,7 @@ import {
   itEndsEveryTransactionInRollback,
   migrationSources,
   smokeBlocks,
+  statements,
 } from "./support/ormConsistencyTestHelpers.js";
 
 const MIGRATION = "20261130_unified_inbox_channel_preference";
@@ -61,6 +62,19 @@ describe("smoke blocks of the migration SQL", () => {
       ["WHATSAPP", "true", false],
       ["CHANNEX", "true", true],
     ]);
+  });
+});
+
+describe("upsert smoke statement of the migration SQL", () => {
+  const upsertIn = (schema) =>
+    smokeBlocks(migrationSql())
+      .flatMap(statements)
+      .find((statement) => statement.startsWith(`INSERT INTO ${schema}.${TABLE}`) && statement.includes("DO UPDATE"));
+
+  it.each(SCHEMAS)("updates the stored row on the host and platform key, as the repository does, in $schema", ({ schema }) => {
+    expect(upsertIn(schema)).toMatch(
+      /'WHATSAPP', false, \d+\) ON CONFLICT \(host_id, platform\) DO UPDATE SET enabled = EXCLUDED\.enabled, updated_at = EXCLUDED\.updated_at$/
+    );
   });
 });
 
