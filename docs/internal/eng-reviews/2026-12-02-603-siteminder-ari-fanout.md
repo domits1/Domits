@@ -20,6 +20,14 @@ Step 3 of sending Domits availability to SiteMinder, as agreed with Enes on 23 N
  an error from either writer goes to the caller, so the booking or calendar change rolls back with it
 ```
 
+## Rollout order
+
+The SiteMinder writer runs inside the caller's transaction. Once the switch is on, any failure there (the room type read, or a missing table) rolls back the host's whole save, the Channex row included. So the order is (Enes, on #4094):
+
+1. Apply `20261201_siteminder_ari_outbox.sql` on `test` and `main` (runbook `docs/internal/tools/dsql_siteminder_ari_outbox_runbook.md`).
+2. Deploy this pull request. With the switch off, nothing changes.
+3. Turn on `SITEMINDER_AVAILABILITY_ENABLED` in all five Lambdas listed below, together with the worker of step 4.
+
 `propertyPricingRepository.js`, `propertyAvailabilityRestrictionRepository.js` and `channexMappingService.js` keep the Channex writer: they send rates, restrictions or the Channex full sync, and SiteMinder gets those later.
 
 ## Findings
@@ -36,11 +44,11 @@ Step 3 of sending Domits availability to SiteMinder, as agreed with Enes on 23 N
 | Code path | Realistic failure | Test | Handling | Visible to the user |
 |---|---|---|---|---|
 | fan-out | the Channex writer fails | yes, `ariChangeFanout.test.js` | SiteMinder is not called, the error goes to the caller, the transaction rolls back | yes, the caller gets the error |
-| fan-out | the SiteMinder writer fails | yes | the error goes to the caller, the Channex row rolls back with the change | yes, the caller gets the error |
+| fan-out | the SiteMinder writer fails | yes, in `ariChangeFanout.test.js` and, for the host's calendar save with the real fan-out and writer and the switch on, in `calendar-overrides-outbox.test.js` (the room type read fails, the table is missing) | the error goes to the caller, the transaction rolls back with the Channex row, and the save returns nothing | yes, the host gets the save error |
 | write sites | a site still calls the old Channex writer | yes, the five write site tests inject the fan-out; with the old writer 12 of them failed | the build fails | no, it never ships |
 | SiteMinder import | a booking that came from SiteMinder writes a SiteMinder row | no, by design | the worker (step 4) sends the new availability back, which SiteMinder expects after every reservation | no |
 
-Mutation checks on the fan-out, each applied, red, then restored: SiteMinder before Channex, a swallowed SiteMinder error, SiteMinder skipped, a swallowed Channex error. Four of four caught.
+Mutation checks on the fan-out, each applied, red, then restored: SiteMinder before Channex, a swallowed SiteMinder error, SiteMinder skipped, a swallowed Channex error. Four of four caught. For the calendar save failure path: the fan-out swallowing the SiteMinder error, the writer swallowing the room type read error, the writer swallowing the insert error, and the calendar save ignoring the outbox error. Four of four caught.
 
 ## What already exists
 
