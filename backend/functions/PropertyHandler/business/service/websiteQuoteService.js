@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { signWebsiteQuoteToken } from "../../.shared/websiteQuoteToken.js";
+import { hasGuestHouseRules } from "./websiteGuestHouseRules.js";
 import {
   WebsiteQuoteError,
   WEBSITE_QUOTE_ERROR_CODES,
@@ -310,7 +311,7 @@ export class WebsiteQuoteService {
     this.clock = clock;
   }
 
-  async createQuote({ siteId, propertyId, checkIn, checkOut, guests, currency }) {
+  async createQuote({ siteId, propertyId, checkIn, checkOut, guests, currency, houseRules }) {
     if (currency !== undefined && currency !== null && currency !== "EUR") {
       // D14: the platform prices in EUR only; there is no currency column anywhere.
       throw new WebsiteQuoteError(WEBSITE_QUOTE_ERROR_CODES.QUOTE_UNAVAILABLE, "Only EUR quotes are supported.");
@@ -372,6 +373,7 @@ export class WebsiteQuoteService {
         guests,
         priceBreakdown,
         expiresAt,
+        ...(hasGuestHouseRules(houseRules) ? { requiresHouseRules: true } : {}),
       },
       await this.quoteTokenSecretProvider()
     );

@@ -448,9 +448,10 @@ describe("quoting another property of an Elite website", () => {
 
     const served = await flow.controller
       .getWebsiteSitePropertySnapshots()
-      .listServedOtherPropertyIds({ site: flow.store.site, propertyIds: [MAIN, CABIN] });
+      .listServedOtherProperties({ site: flow.store.site, propertyIds: [MAIN, CABIN] });
 
-    expect(served).toEqual(new Set([OWN]));
+    expect([...served.keys()]).toEqual([OWN]);
+    expect(served.get(OWN).property).toMatchObject({ id: OWN, title: "Beach house" });
   });
 
   it.each([
@@ -703,5 +704,64 @@ describe("quoting several properties of a website in one request", () => {
       },
     });
     expect(flow.controller.directBookingWebsiteSiteRepository.getSiteById).not.toHaveBeenCalled();
+  });
+});
+
+describe("asking the guest to accept the house rules the website shows", () => {
+  const PETS_BANNED = Object.freeze([{ rule: "PetsAllowed", value: false }]);
+  const tokenOf = (quote) => verifyWebsiteQuoteToken(quote.quoteToken, SECRET, { now: NOW });
+  const withPublishedRules = (rules) => ({
+    ...EXISTING_SITE,
+    publishedPropertySnapshot: { ...EXISTING_SITE.publishedPropertySnapshot, rules },
+  });
+  const giveListingRules = (flow, propertyId, rules) =>
+    replaceRead(flow, "getFullPropertyAttributes", async (id, read) =>
+      id === propertyId ? { ...(await read(id)), rules } : read(id)
+    );
+
+  it.each([
+    ["a ban", PETS_BANNED, true],
+    ["only what the guest may do", [{ rule: "PetsAllowed", value: true }], undefined],
+    ["no house rules", [{ rule: "SmokeDetector", value: true }], undefined],
+  ])(
+    "signs in the quote of the site's own property whether its published listing has %s",
+    async (_, rules, requires) => {
+      const flow = buildQuoteFlow({ site: withPublishedRules(rules) });
+
+      const quote = JSON.parse((await flow.quote()).body);
+
+      expect(tokenOf(quote).requiresHouseRules).toBe(requires);
+    }
+  );
+
+  it("takes the house rules of another property from its published listing, not from its live data", async () => {
+    const flow = buildQuoteFlow();
+    giveListingRules(flow, OWN, PETS_BANNED);
+    await flow.publishList(LIST_OF_THREE);
+    giveListingRules(flow, OWN, []);
+    giveListingRules(flow, CABIN, PETS_BANNED);
+
+    const own = JSON.parse((await flow.quote({ propertyId: OWN })).body);
+    const cabin = JSON.parse((await flow.quote({ propertyId: CABIN })).body);
+    const main = JSON.parse((await flow.quote()).body);
+
+    expect([own, cabin, main].map((quote) => tokenOf(quote).requiresHouseRules)).toEqual([true, undefined, undefined]);
+  });
+
+  it("signs the house rules of each property in a batch from the published listings read once", async () => {
+    const flow = buildQuoteFlow();
+    giveListingRules(flow, CABIN, PETS_BANNED);
+    await flow.publishList(LIST_OF_THREE);
+
+    const entries = entriesOf(await flow.quote({ propertyIds: [CABIN, MAIN, OWN] }));
+
+    expect(entries.map(({ propertyId, quote }) => [propertyId, tokenOf(quote).requiresHouseRules])).toEqual([
+      [CABIN, true],
+      [MAIN, undefined],
+      [OWN, undefined],
+    ]);
+    expect(flow.controller.directBookingWebsiteSiteRepository.getPublishedSitePropertySnapshots).toHaveBeenCalledTimes(
+      1
+    );
   });
 });
