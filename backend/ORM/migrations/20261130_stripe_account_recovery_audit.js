@@ -10,7 +10,7 @@ export class StripeAccountRecoveryAudit20261130 {
           previous_account_id VARCHAR(255) NOT NULL,
           new_account_id VARCHAR(255) NOT NULL,
           stripe_request_id VARCHAR(255) NULL,
-          recovery_reason VARCHAR(64) NOT NULL,
+          recovery_reason VARCHAR(64) NOT NULL DEFAULT 'account_invalid',
           previous_country VARCHAR(2) NULL,
           new_country VARCHAR(2) NULL,
           created_at BIGINT NOT NULL
