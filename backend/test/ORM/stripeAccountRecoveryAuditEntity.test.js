@@ -3,6 +3,7 @@ import { DataSource } from "typeorm";
 import { StripeAccountRecoveryAudit } from "database/models/StripeAccountRecoveryAudit";
 import { Tables } from "../../ORM/util/database/Tables.js";
 import { StripeAccountRecoveryAudit20261130 } from "../../ORM/migrations/20261130_stripe_account_recovery_audit.js";
+import { StripeAccountRecoveryCountryMetadata20261202 } from "../../ORM/migrations/20261202_stripe_account_recovery_country_metadata.js";
 import {
   columnDefinitions,
   itCountsOnlySmokeRowsInFinalCheck,
@@ -27,6 +28,8 @@ const EXPECTED_COLUMNS = {
 const migrationSql = () => readOrmFile("migrations", `${MIGRATION}.sql`);
 const recordedMigration = (direction) => () =>
   recordQueries((runner) => new StripeAccountRecoveryAudit20261130()[direction](runner));
+const recordedCountryMetadataMigration = (direction) => () =>
+  recordQueries((runner) => new StripeAccountRecoveryCountryMetadata20261202()[direction](runner));
 
 describe("StripeAccountRecoveryAudit entity", () => {
   it("maps the audit columns and keeps the table append-only", async () => {
@@ -77,6 +80,31 @@ describe("Stripe account recovery audit schema and migration", () => {
     expect(recorded.indexOf("DROP TABLE IF EXISTS main.stripe_account_recovery_audit")).toBeLessThan(
       recorded.indexOf("DROP TABLE IF EXISTS test.stripe_account_recovery_audit")
     );
+  });
+
+  it("adds the country metadata columns to both existing audit tables", async () => {
+    const recorded = (await recordedCountryMetadataMigration("up")()).join("\n");
+    const sql = readOrmFile("migrations", "20261202_stripe_account_recovery_country_metadata.sql");
+
+    for (const schema of ["test", "main"]) {
+      expect(recorded).toContain(`ALTER TABLE ${schema}.stripe_account_recovery_audit ADD COLUMN IF NOT EXISTS recovery_reason`);
+      expect(recorded).toContain(`ALTER TABLE ${schema}.stripe_account_recovery_audit ADD COLUMN IF NOT EXISTS previous_country`);
+      expect(recorded).toContain(`ALTER TABLE ${schema}.stripe_account_recovery_audit ADD COLUMN IF NOT EXISTS new_country`);
+      expect(sql).toContain(`ALTER TABLE ${schema}.stripe_account_recovery_audit`);
+    }
+    expect(recorded).toContain("DEFAULT 'account_invalid'");
+  });
+
+  it("rolls back only the added country metadata columns", async () => {
+    const recorded = (await recordedCountryMetadataMigration("down")()).join("\n");
+    const rollback = readOrmFile("migrations", "20261202_stripe_account_recovery_country_metadata_rollback.sql");
+
+    for (const schema of ["main", "test"]) {
+      expect(recorded).toContain(`ALTER TABLE ${schema}.stripe_account_recovery_audit DROP COLUMN IF EXISTS new_country`);
+      expect(recorded).toContain(`ALTER TABLE ${schema}.stripe_account_recovery_audit DROP COLUMN IF EXISTS previous_country`);
+      expect(recorded).toContain(`ALTER TABLE ${schema}.stripe_account_recovery_audit DROP COLUMN IF EXISTS recovery_reason`);
+      expect(rollback).toContain(`ALTER TABLE ${schema}.stripe_account_recovery_audit DROP COLUMN IF EXISTS new_country`);
+    }
   });
 
   itEndsEveryTransactionInRollback(migrationSql);
