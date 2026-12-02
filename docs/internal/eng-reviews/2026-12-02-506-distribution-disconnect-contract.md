@@ -1,6 +1,6 @@
 # feat(distribution): turn-off follows the backend disconnect contract (#506)
 
-Pull request: not opened yet
+Pull request: #4118
 Issue: #506
 Reviewed commits: a38ac34ff, 3967cbcb0, ec70dc741, ae38fca66 (one review per commit, on the staged diff)
 Result: no blocking findings
