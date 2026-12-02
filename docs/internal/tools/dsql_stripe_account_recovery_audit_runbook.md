@@ -11,7 +11,10 @@ The JavaScript file records the same DDL for the ORM migration interface. The SQ
 - `user_id`: authenticated Cognito subject
 - `previous_account_id`: the connected account ID that was replaced
 - `new_account_id`: the replacement Express account ID
-- `stripe_request_id`: Stripe's request ID for the failed account lookup, when returned
+- `stripe_request_id`: Stripe's request ID for an `account_invalid` lookup failure, when returned; null for a country-mismatch replacement
+- `recovery_reason`: `account_invalid` or `country_mismatch`
+- `previous_country`: previous Stripe account country for country-mismatch recovery, if known
+- `new_country`: country assigned to the replacement Express account
 - `created_at`: epoch milliseconds when the mapping and audit row were committed
 
 The table is append-only in application code. There is no TTL or scheduled cleanup. Rows are retained for the lifetime of the table unless a separately approved data-retention/archive operation removes them. CloudWatch log retention is not relied on to preserve the account identifiers.
@@ -35,13 +38,30 @@ The table is append-only in application code. There is no TTL or scheduled clean
 
 The repository updates `stripe_connectedaccounts.account_id` and inserts the audit row inside the same DSQL transaction. If the audit insert fails, the mapping update rolls back. A concurrent retry that finds the same replacement already mapped does not insert a duplicate audit row.
 
+The audit row records both the legacy `account_invalid` recovery and an explicitly allowlisted country-mismatch replacement. For the latter, `stripe_request_id` is null and `recovery_reason`, `previous_country` and `new_country` identify why the mapping changed.
+
 The audit table has no secondary indexes. It is expected to remain a small operational history table; support queries can filter by `user_id`, `previous_account_id` or `new_account_id` without adding another online write path.
+
+## Country-mismatch recovery
+
+A Stripe connected account's country is fixed at creation. When a host's saved `company_profile.country` differs from the country returned by Stripe for the mapped account, the Connect Stripe POST flow does not silently reuse or replace the account.
+
+A replacement is allowed only when all of the following are true:
+
+- The host's company country is present, canonical and in the supported self-serve payout regions.
+- Operations has verified the exact current and target countries.
+- The authenticated Cognito subject is temporarily present in `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS`. The fleet-wide `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` switch does not authorize country-mismatch replacement.
+- Support/Finance has confirmed the previous account's available and pending balances, payouts, disputes, refunds and other obligations.
+
+The host must explicitly click **Connect Stripe** after Operations has added the exact Cognito subject. The replacement is created with the company's country, then the saved mapping and audit record are updated in one DSQL transaction. The new account uses a country-specific idempotency key. A mismatch without the host allowlist returns `STRIPE_ACCOUNT_COUNTRY_MISMATCH` and does not create an account.
+
+**A replacement does not transfer funds, payouts, disputes, refunds, chargebacks or transaction history.** Do not allowlist or replace an account until Support/Finance has confirmed that outstanding obligations on the old account have been reconciled.
 
 ## Rollout gate
 
-`STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` is opt-in and must remain unset or `false` by default. It must not be set to `true` in AWS until Operations has confirmed that the deployed `STRIPE_SECRET_KEY` points to the intended Stripe platform and mode, and Support/Finance has reconciled outstanding balances and obligations for the hosts being recovered. The repository alone cannot verify AWS environment values.
+`STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` is opt-in and must remain unset or `false` by default. It authorizes only the strict `account_invalid` recovery path. Country-mismatch recovery always requires the host-scoped `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS` allowlist. Neither path should be enabled in AWS until Operations has confirmed that the deployed `STRIPE_SECRET_KEY` points to the intended Stripe platform and mode, the audit schema is present in both environments, and Support/Finance has reconciled outstanding balances and obligations for the affected host. The repository alone cannot verify AWS environment values.
 
-After verification, enable the flag deliberately on the `general-crud-payment-handler` Lambda. Disabling it immediately blocks further automatic replacements; existing mappings and audit rows remain intact.
+After verification, add only the exact Cognito subject to the `general-crud-payment-handler` Lambda allowlist. The host must initiate Connect Stripe once. Verify the new Stripe account country, saved mapping and audit row, then remove the subject from the allowlist. Disabling the allowlist immediately blocks further host-scoped replacements; existing mappings and audit rows remain intact.
 
 ## Rollback
 
