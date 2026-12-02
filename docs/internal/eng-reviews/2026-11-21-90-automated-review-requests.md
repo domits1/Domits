@@ -427,3 +427,91 @@ No design disagreement on bounded retry, uncertain-send protection or completion
 - [x] Engineering review skill applied; findings fixed or explained.
 - [x] Findings, independent review, deployment evidence and limits recorded here.
 - [ ] Full-batch runtime capacity validation (operational prerequisite, not performed).
+
+
+## Final reviewer feedback on 2026-12-02
+
+Scope: requested FRONTEND_URL follow-up on feat/automated-review-requests, PR #3646,
+against 627fdaaa7. Applied .claude/skills/eng-review/SKILL.md before the PR description
+update; owner explicitly authorized the fixes. Earlier sections are historical.
+
+### Verified finding and correction
+
+[P2] (confidence: 10/10) backend/functions/ReviewSystem/business/service/reviewRequestNotifier.js:11
+at 627fdaaa7: `url = new URL("/review", process.env.FRONTEND_URL || "https://domits.com");`
+ran after the request was claimed. A configured relative value such as domits.com
+therefore failed as a per-booking preparation error, consuming retry attempts instead
+of failing the invocation. The same baseline reviewService.js selected candidates
+at the beginning of processReviewRequests without frontend configuration validation.
+
+Fixed: reviewService.reviewRequestFrontendUrl validates an absolute HTTP/HTTPS URL
+once at batch entry, before candidate selection or any claim. Missing/empty values
+retain https://domits.com. The configuration-only error propagates through the
+existing scheduled controller/handler path, allowing Lambda Errors monitoring.
+The validated URL is passed through processing to the notifier; each invitation
+constructs a fresh /review URL, preserving separate booking IDs. Standalone request
+processing also validates before claiming. No accepted retry, completion, attempt
+count or dependency invocation behavior changed.
+
+### Four passes / what already exists
+
+- Architecture: reuse existing controller/handler rejection, notifier injection and
+  URL construction. Validation belongs to the batch service before persistence.
+- Code quality: accept absolute HTTP/HTTPS only, retain production fallback and
+  acceptance override, avoid configuration content in error messages and avoid
+  mutable environment dependence after the batch begins.
+- Tests: invalid domits.com, relative/protocol-relative values, FTP/JavaScript,
+  malformed HTTPS and missing authority fail before selection/claim/send. Valid
+  production/acceptance/local URLs and empty/missing fallback keep correct links.
+  Tests mutate configuration after validation to prove reuse, verify one validation
+  per batch, verify handler rejection, and restore both relevant environment vars.
+- Performance: one URL validation per batch adds negligible work; candidate bound,
+  time budgets, atomic claims and concurrent completion remain unchanged.
+
+### Failure modes
+
+| Path | Handling and visibility | Coverage |
+|---|---|---|
+| Invalid configured URL | Invocation rejects before selecting/claiming; Lambda Errors can alarm; no attempts consumed | Invalid-value and scheduled-handler tests |
+| Missing/empty configuration | Production fallback; explicit acceptance URL still honored | Batch-origin and notifier-origin tests |
+| Configuration changes after validation | Validated URL reused for both bookings; no shared query mutation | Two-booking environment-mutation regression |
+| Delivery/acknowledgement uncertainty or publication race | Existing retained claims and completion protections unchanged | Existing full ReviewSystem suite |
+
+No critical gap with absent handling, tests and visible symptom found.
+
+```text
+configuration -> validate once -> select -> claim -> notifier(validated URL)
+                       |
+                       v
+                invocation error (before attempts)
+```
+
+### PR description and merge checks
+
+GitHub head 627fdaaa7: **1,470 additions + 12 deletions = 1,482 changed lines**.
+Classification by changed-file path: **574 test lines**, **525 documentation lines**
+and **383 implementation/infrastructure lines**. Documentation includes .md files;
+tests include backend/test, frontend tests and .test files. The requested older
+510-test-line estimate was corrected using these measured counts. Local follow-up
+changes are excluded from this remote snapshot and remain to be committed/pushed.
+The size checklist must classify the overall PR as over 1,000 lines while explaining
+that implementation remains under 1,000.
+
+The remote final changed-file list contains neither review-email-test.json nor
+review-email-response.json. Removed artifacts may remain in branch history;
+**squash merge only after required approvals**, never normal/rebase merge. GitHub
+reports REVIEW_REQUIRED; no merge/auto-merge was performed or enabled.
+
+### Independent review / validation / scope
+
+A separate read-only reviewer found no verified actionable issues in this final
+diff. No disagreement. Backend `npm --prefix backend test -- --runInBand
+test/ReviewSystem --silent`: **22 suites, 557 tests passed**. `git diff --check`
+passed. Dependencies remain mocked; no deployed capacity or real email delivery
+claim is made. Full-batch capacity validation remains pending.
+
+Deployment, infrastructure activation, real emails, schema changes, unrelated
+refactoring and merging before approval are outside scope and were not performed.
+
+- [x] Engineering review skill applied before PR description update.
+- [x] Findings, corrections, independent review and verification recorded here.

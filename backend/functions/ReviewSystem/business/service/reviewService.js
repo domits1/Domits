@@ -171,14 +171,26 @@ export class ReviewService {
     return this.#domitsAdminReviewService.getPrivateFeedback(userId, reviewId);
   }
 
+  reviewRequestFrontendUrl() {
+    try {
+      const configured = process.env.FRONTEND_URL || "https://domits.com";
+      const url = new URL(configured);
+      if (!/^https?:\/\//i.test(configured) || !["http:", "https:"].includes(url.protocol)) throw new Error();
+      return url;
+    } catch {
+      throw new Error("FRONTEND_URL must be an absolute HTTP or HTTPS URL.");
+    }
+  }
+
   async processReviewRequests(context) {
+    const frontendUrl = this.reviewRequestFrontendUrl();
     const bookings = await this.repository.findReviewRequestCandidates(this.now());
     const results = [];
     for (const booking of bookings) {
       try {
         const result = await this.processReviewRequest(booking, context, {
           processedCount: results.length, unprocessedCandidateCount: bookings.length - results.length,
-        });
+        }, frontendUrl);
         if (result.status === "TIME_BUDGET_EXHAUSTED") break;
         results.push(result);
       } catch (error) {
@@ -195,7 +207,8 @@ export class ReviewService {
       dependency: error?.dependency, requiresReconciliation: true }));
   }
 
-  async processReviewRequest(candidate, context, progress = { processedCount: 0, unprocessedCandidateCount: 1 }) {
+  async processReviewRequest(candidate, context, progress = { processedCount: 0, unprocessedCandidateCount: 1 },
+    frontendUrl = this.reviewRequestFrontendUrl()) {
     const remainingTimeMs = context?.getRemainingTimeInMillis?.();
     if (remainingTimeMs < 30000) {
       console.warn(JSON.stringify({ event: "REVIEW_REQUEST_TIME_BUDGET_EXHAUSTED", remainingTimeMs, ...progress }));
@@ -219,7 +232,7 @@ export class ReviewService {
             throw Object.assign(new Error("Insufficient review request time budget."), { code: "TIME_BUDGET_EXHAUSTED" });
           }
           deliveryStarted = true;
-          await this.notifier.send(booking);
+          await this.notifier.send(booking, frontendUrl);
           status = "SENT";
         }
       }

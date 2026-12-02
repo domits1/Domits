@@ -9,6 +9,8 @@ import { ReviewRepository } from "../../functions/ReviewSystem/data/reviewReposi
 import { handler } from "../../functions/ReviewSystem/index.js";
 import { ReviewNotificationRepository } from "../../functions/ReviewSystem/data/reviewNotificationRepository.js";
 import { ReviewRequestNotifier } from "../../functions/ReviewSystem/business/service/reviewRequestNotifier.js";
+const originalFrontendUrl = process.env.FRONTEND_URL;
+const originalStartAt = process.env.REVIEW_REQUEST_START_AT;
 const now = 1800000000000;
 const booking = { id: "b1", guestid: "12345678-1234-1234-1234-123456789abc", hostid: "h1", property_id: "p1", departuredate: now - 1, status: "paid" };
 
@@ -40,6 +42,7 @@ test.each([
 
 let repository, notifier, service;
 beforeEach(() => {
+  delete process.env.FRONTEND_URL;
   process.env.REVIEW_REQUEST_START_AT = String(now - 1000);
   repository = {
     findReviewRequestCandidates: jest.fn().mockResolvedValue([booking]),
@@ -51,11 +54,17 @@ beforeEach(() => {
   notifier = { send: jest.fn().mockResolvedValue(undefined) };
   service = new ReviewService({ repository, notifier, now: () => now });
 });
-afterEach(() => { delete process.env.REVIEW_REQUEST_START_AT; jest.restoreAllMocks(); });
+afterEach(() => {
+  if (originalFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+  else process.env.FRONTEND_URL = originalFrontendUrl;
+  if (originalStartAt === undefined) delete process.env.REVIEW_REQUEST_START_AT;
+  else process.env.REVIEW_REQUEST_START_AT = originalStartAt;
+  jest.restoreAllMocks();
+});
 test.each(["paid", "confirmed"])("sends for completed %s bookings", async status => {
   repository.findBookingById.mockResolvedValue({ ...booking, status });
   expect((await service.processReviewRequests())[0].status).toBe("SENT");
-  expect(notifier.send).toHaveBeenCalledWith({ ...booking, status });
+  expect(notifier.send).toHaveBeenCalledWith({ ...booking, status }, expect.any(URL));
   expect(repository.findReviewByBookingTypeAndReviewer).toHaveBeenCalledWith({
     booking_id: "b1", reviewer_user_id: "12345678-1234-1234-1234-123456789abc", review_type: "GUEST_TO_PROPERTY",
   });
@@ -459,4 +468,58 @@ test("a terminal failure cannot overwrite concurrent publication completion", as
   } }) });
   await new ReviewRepository().finishReviewRequest("r1", "FAILED", now);
   expect(record).toEqual({ status: "COMPLETED", completedAt: now, sendCount: 1 });
+});
+
+
+test.each(["domits.com", "/review", "//domits.com", "ftp://domits.com", "javascript:alert(1)", "https://", "https:domits.com"])(
+  "fails before selection or claiming with invalid FRONTEND_URL %s", async frontendUrl => {
+    process.env.FRONTEND_URL = frontendUrl;
+    await expect(service.processReviewRequests()).rejects.toThrow("FRONTEND_URL must be an absolute HTTP or HTTPS URL");
+    expect(repository.findReviewRequestCandidates).not.toHaveBeenCalled();
+    expect(repository.claimReviewRequest).not.toHaveBeenCalled();
+    expect(repository.finishReviewRequest).not.toHaveBeenCalled();
+    expect(notifier.send).not.toHaveBeenCalled();
+  }
+);
+
+test.each([
+  [undefined, "https://domits.com"],
+  ["", "https://domits.com"],
+  ["https://domits.com", "https://domits.com"],
+  ["https://acceptance.domits.com", "https://acceptance.domits.com"],
+  ["http://localhost:3000", "http://localhost:3000"],
+])("validates FRONTEND_URL %s once per batch and reuses it for links", async (frontendUrl, origin) => {
+  if (frontendUrl === undefined) delete process.env.FRONTEND_URL;
+  else process.env.FRONTEND_URL = frontendUrl;
+  const validate = jest.spyOn(service, "reviewRequestFrontendUrl");
+  const notificationRepository = {
+    getGuest: jest.fn().mockResolvedValue([{ Attributes: [{ Name: "email", Value: "guest@example.com" }] }]),
+    sendEmail: jest.fn().mockResolvedValue(undefined),
+  };
+  service.notifier = new ReviewRequestNotifier({ repository: notificationRepository });
+  repository.findReviewRequestCandidates.mockImplementation(async () => {
+    process.env.FRONTEND_URL = "invalid-after-validation";
+    return [booking, { ...booking, id: "b2" }];
+  });
+  repository.findBookingById.mockImplementation(async id => ({ ...booking, id }));
+  expect((await service.processReviewRequests()).map(row => row.status)).toEqual(["SENT", "SENT"]);
+  expect(validate).toHaveBeenCalledTimes(1);
+  expect(notificationRepository.sendEmail).toHaveBeenCalledTimes(2);
+  const links = notificationRepository.sendEmail.mock.calls.map(([body]) => new URL(body.body.split("\n").pop()));
+  expect(links.map(link => link.origin)).toEqual([origin, origin]);
+  expect(links.map(link => link.pathname)).toEqual(["/review", "/review"]);
+  expect(links.map(link => link.searchParams.get("bookingId"))).toEqual(["b1", "b2"]);
+});
+
+test("propagates invalid frontend configuration through the scheduled Lambda handler", async () => {
+  process.env.FRONTEND_URL = "domits.com";
+  const select = jest.spyOn(ReviewRepository.prototype, "findReviewRequestCandidates");
+  const claim = jest.spyOn(ReviewRepository.prototype, "claimReviewRequest");
+  const send = jest.spyOn(ReviewRequestNotifier.prototype, "send");
+  await expect(handler({ source: "aws.events", "detail-type": "Scheduled Event",
+    resources: ["arn:aws:events:eu-north-1:123456789012:rule/domits-review-requests"] }))
+    .rejects.toThrow("FRONTEND_URL must be an absolute HTTP or HTTPS URL");
+  expect(select).not.toHaveBeenCalled();
+  expect(claim).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
 });

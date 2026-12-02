@@ -5,10 +5,10 @@ export class ReviewRequestNotifier {
     this.repository = repository;
   }
 
-  async send(booking) {
+  async send(booking, frontendUrl = process.env.FRONTEND_URL || "https://domits.com") {
     let email, url;
     try {
-      url = new URL("/review", process.env.FRONTEND_URL || "https://domits.com");
+      url = new URL("/review", frontendUrl);
       url.searchParams.set("bookingId", booking.id);
       const body = await this.repository.getGuest(booking.guestid);
       let users;
