@@ -22,10 +22,21 @@ The page now follows the live inbox instead of a plain list: a rounded card with
 | P3 (6/10) | MessagingPreferencesPage.jsx `CHANNEL_TEXT.CHANNEX.pills` | The Booking.com pill is fixed text. When Airbnb or Expedia is connected through Channex, the row still only names Booking.com. | Accepted: Booking.com is the only connected platform; the per-platform split changes this row. |
 | P3 (5/10) | MessagingPreferencesPage.jsx locked row | Domits no longer has a switch, so a screen reader hears "Domits ... Always on" instead of a disabled switch. | Accepted: clearer than a switch that cannot be used. Test changed to check there is no Domits switch. |
 | P3 (5/10) | messagingPreferences.scss mobile rules | Below 600px the switch moves under the text, lined up with it. Checked with the rendered mock-up, not on a phone. | Accepted: to be checked on mobile, tablet and desktop for the PR's Responsiveness list. |
-| Size | whole pull request | +565 lines, most of it SCSS for the new design. Over the 300-line aim, under the 1000-line limit. | Accepted: the page, its styles and its tests belong together; the inbox preview was moved out to keep it smaller. |
+| Size | whole pull request | +568 lines, most of it SCSS for the new design. Over the 300-line aim, under the 1000-line limit. | Accepted: the page, its styles and its tests belong together; the inbox preview was moved out to keep it smaller. |
+
+## Third change: a card per platform, like Distribution
+
+The list becomes a grid of cards in the style of the Distribution page: the platform logo top left (the same images as Distribution), a status badge top right, the name, one line of text and the switch bottom right. There is a card for Domits, Booking.com, Airbnb, Vrbo, Expedia and WhatsApp. Booking.com uses the CHANNEX choice. Airbnb, Vrbo and Expedia are not connected yet: they show "Not connected" and a disabled switch, the same way Distribution shows a platform that is not connected. While a save runs, that card's badge says "Saving...".
+
+| Severity | Where | Finding | Decision |
+|---|---|---|---|
+| P2 (7/10) | MessagingPreferencesPage.jsx `CHANNEL_CARDS` BOOKING_COM | The Booking.com switch saves CHANNEX, which covers every platform that comes in through Channex. Once Airbnb or Expedia is connected through Channex, switching Booking.com off would also hide those guests. | Accepted for now: Booking.com is the only connected platform. Splitting CHANNEX per platform in the backend is the next step before a second platform is connected; the Airbnb, Vrbo and Expedia switches stay disabled until then. |
+| P3 (6/10) | MessagingPreferencesPage.jsx not connected cards | The cards say "Not connected" for every host, even a host who connected Airbnb or Vrbo in Distribution. | Accepted: their messages arrive as CHANNEX and show under Booking.com's switch. The card text changes with the per-platform split. |
+| P3 (5/10) | messagingPreferences.scss | The card look repeats parts of HostChannelDistribution.css instead of using its `chdist-` classes. | Accepted: those classes belong to the Distribution feature; sharing them would tie the two pages together. |
+| P3 (4/10) | messagingPreferences.scss grid | Three columns above 1100px, two below, one below 640px. Checked with the rendered page at 1160px only. | To check on mobile, tablet and desktop for the PR's Responsiveness list. |
 
 ## Not in scope
 
 - Refreshing an open inbox tab after a change; the inbox loads its threads again when the host opens it.
-- Per-platform switches for Airbnb, Booking.com and Expedia separately. Threads store CHANNEX, and the booking source is only known through the linked booking. Only Booking.com is connected today; the split comes with the backend change when a second platform is added.
+- Making the Airbnb, Vrbo and Expedia switches work. Threads store CHANNEX, and the booking source is only known through the linked booking; the backend split comes when a second platform is connected.
 - An inbox preview next to the channels, as in the design mock-up. It needs the host's threads on this page; it gets its own pull request.
