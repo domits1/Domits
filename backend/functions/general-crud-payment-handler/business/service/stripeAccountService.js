@@ -44,19 +44,23 @@ const isLegacyAccountRecoveryEnabled = (cognitoUserId) =>
   process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED === "true"
   || isHostAllowlistedForLegacyRecovery(cognitoUserId);
 
-const createLegacyAccountIdempotencyKey = (cognitoUserId, previousAccountId) => {
-  const recoveryKey = createHash("sha256")
-    .update(`${cognitoUserId}:${previousAccountId}`)
-    .digest("hex");
-  return `stripe-legacy-recovery-${recoveryKey}`;
+const createRecoveryIdempotencyKey = (prefix, ...parts) => {
+  const recoveryKey = createHash("sha256").update(parts.join(":")).digest("hex");
+  return `${prefix}-${recoveryKey}`;
 };
 
-const createCountryMismatchRecoveryIdempotencyKey = (cognitoUserId, previousAccountId, countryCode) => {
-  const recoveryKey = createHash("sha256")
-    .update(`${cognitoUserId}:${previousAccountId}:${countryCode}`)
-    .digest("hex");
-  return `stripe-country-recovery-${recoveryKey}`;
-};
+const createLegacyAccountIdempotencyKey = (cognitoUserId, previousAccountId) =>
+  createRecoveryIdempotencyKey("stripe-legacy-recovery", cognitoUserId, previousAccountId);
+
+const createCountryMismatchRecoveryIdempotencyKey = (cognitoUserId, previousAccountId, countryCode) =>
+  createRecoveryIdempotencyKey("stripe-country-recovery", cognitoUserId, previousAccountId, countryCode);
+
+const createExpressAccountParams = (countryCode, email) => ({
+  type: "express",
+  country: countryCode,
+  capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
+  ...(email ? { email } : {}),
+});
 
 const createStripeRequestError = (error, operation) => {
   const accountMissing = error?.code === "resource_missing";
@@ -111,6 +115,14 @@ export default class StripeAccountService {
       type: "account_onboarding",
     });
     return link.url;
+  }
+
+  async createOnboardingUrl(accountId) {
+    try {
+      return await this.createOnboardingLink(accountId);
+    } catch (error) {
+      throw createStripeRequestError(error, "onboarding_link");
+    }
   }
 
   async createStripeAccountLinks(accountId, onboardingComplete) {
@@ -244,12 +256,10 @@ export default class StripeAccountService {
       );
     }
 
-    const createAccountParams = {
-      type: "express",
-      country: countryCode,
-      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-    };
-    if (!isLegacyAccountRecovery) createAccountParams.email = userEmail;
+    const createAccountParams = createExpressAccountParams(
+      countryCode,
+      isLegacyAccountRecovery ? null : userEmail
+    );
 
     if (isLegacyAccountRecovery) {
       return this.replaceExistingStripeAccount({
@@ -284,12 +294,7 @@ export default class StripeAccountService {
       unixNow()
     );
 
-    let onboardingUrl;
-    try {
-      onboardingUrl = await this.createOnboardingLink(account.id);
-    } catch (error) {
-      throw createStripeRequestError(error, "onboarding_link");
-    }
+    const onboardingUrl = await this.createOnboardingUrl(account.id);
 
     return {
       statusCode: 202,
@@ -305,11 +310,7 @@ export default class StripeAccountService {
     return this.replaceExistingStripeAccount({
       cognitoUserId,
       stripeAccount,
-      createAccountParams: {
-        type: "express",
-        country: countryCode,
-        capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-      },
+      createAccountParams: createExpressAccountParams(countryCode),
       idempotencyKey: createCountryMismatchRecoveryIdempotencyKey(
         cognitoUserId,
         stripeAccount.account_id,
@@ -375,12 +376,7 @@ export default class StripeAccountService {
       throw error;
     }
 
-    let onboardingUrl;
-    try {
-      onboardingUrl = await this.createOnboardingLink(account.id);
-    } catch (error) {
-      throw createStripeRequestError(error, "onboarding_link");
-    }
+    const onboardingUrl = await this.createOnboardingUrl(account.id);
 
     return {
       statusCode: 202,
