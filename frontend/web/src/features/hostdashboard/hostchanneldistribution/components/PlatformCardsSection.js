@@ -14,6 +14,7 @@ import { DISCONNECT_AVAILABLE } from "../services/hostDistributionApi";
 import PlatformCard from "./PlatformCard";
 import ConnectFlowLayer from "./ConnectFlowLayer";
 import DisconnectFlowLayer from "./DisconnectFlowLayer";
+import { describeListingTitle } from "../utils/listingTitle";
 import { NotReadyNotice, SettingUpNotice } from "./DistributionNotices";
 
 const LOADING_MESSAGE = "Loading your listings…";
@@ -106,7 +107,7 @@ function PlatformCardsSection() {
             onChange={(event) => setPickedPropertyId(event.target.value)}>
             {listings.map((listing) => (
               <option key={listing.propertyId} value={listing.propertyId}>
-                {listing.title || listing.propertyId}
+                {describeListingTitle(listing)}
               </option>
             ))}
           </select>
