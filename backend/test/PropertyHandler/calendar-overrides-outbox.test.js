@@ -22,17 +22,17 @@ const channexChange = {
 };
 
 const buildRepository = () => {
-  const channexAriOutboxWriter = { enqueueChannexAriChange: jest.fn().mockResolvedValue(true) };
-  const repository = new PropertyCalendarOverrideRepository(null, { channexAriOutboxWriter });
+  const ariChangeFanout = { enqueueAriChange: jest.fn().mockResolvedValue(true) };
+  const repository = new PropertyCalendarOverrideRepository(null, { ariChangeFanout });
   repository.getOverridesByPropertyId = jest.fn().mockResolvedValue([]);
-  return { repository, channexAriOutboxWriter };
+  return { repository, ariChangeFanout };
 };
 
 describe("PropertyCalendarOverrideRepository outbox row", () => {
   beforeEach(() => jest.clearAllMocks());
 
   it("writes the Channex outbox row in the same transaction as the overrides", async () => {
-    const { repository, channexAriOutboxWriter } = buildRepository();
+    const { repository, ariChangeFanout } = buildRepository();
 
     const laterRun = { ...channexChange, dateFrom: "2026-10-20", dateTo: "2026-10-20" };
     await repository.upsertOverridesByPropertyId(
@@ -43,16 +43,16 @@ describe("PropertyCalendarOverrideRepository outbox row", () => {
     );
 
     expect(mockTransactionManager.query).toHaveBeenCalled();
-    expect(channexAriOutboxWriter.enqueueChannexAriChange).toHaveBeenCalledWith(mockTransactionManager, channexChange);
-    expect(channexAriOutboxWriter.enqueueChannexAriChange).toHaveBeenCalledWith(mockTransactionManager, laterRun);
+    expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(mockTransactionManager, channexChange);
+    expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(mockTransactionManager, laterRun);
   });
 
   it("writes no outbox row when the save changes nothing Channex cares about", async () => {
-    const { repository, channexAriOutboxWriter } = buildRepository();
+    const { repository, ariChangeFanout } = buildRepository();
 
     await repository.upsertOverridesByPropertyId("property-1", [{ date: 20261005, priceLabsIgnored: true }], {}, []);
 
-    expect(channexAriOutboxWriter.enqueueChannexAriChange).not.toHaveBeenCalled();
+    expect(ariChangeFanout.enqueueAriChange).not.toHaveBeenCalled();
   });
 
   it("runs the whole save again when DSQL reports a commit conflict", async () => {

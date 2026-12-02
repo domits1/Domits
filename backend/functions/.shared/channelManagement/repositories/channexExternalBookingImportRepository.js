@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import Database from "../../integrations/ORM/index.js";
 import { withDsqlRetry } from "../../dsqlRetry.js";
-import ChannexAriOutboxWriter from "../services/channexAriOutboxWriter.js";
+import AriChangeFanout from "../services/ariChangeFanout.js";
 
 export const CHANNEX_BOOKING_PROFILE = Object.freeze({
   channel: "CHANNEX",
@@ -67,12 +67,12 @@ const normalizeBookingRow = (row) => {
 };
 
 class ChannexExternalBookingImportRepository {
-  constructor({ channexAriOutboxWriter = new ChannexAriOutboxWriter(), profile = CHANNEX_BOOKING_PROFILE } = {}) {
-    this.channexAriOutboxWriter = channexAriOutboxWriter;
+  constructor({ ariChangeFanout = new AriChangeFanout(), profile = CHANNEX_BOOKING_PROFILE } = {}) {
+    this.ariChangeFanout = ariChangeFanout;
     this.profile = requireProfile(profile);
   }
 
-  // An imported booking change that opens or closes nights must reach Channex, so its
+  // An imported booking change that opens or closes nights must reach Channex and SiteMinder, so their
   // outbox rows are saved in the same transaction (design D8). Without a change the write runs as before.
   async #saveWithOutbox(client, channexChanges, work) {
     const changes = channexChanges.filter(Boolean);
@@ -81,7 +81,7 @@ class ChannexExternalBookingImportRepository {
       client.transaction(async (manager) => {
         const result = await work(manager);
         for (const change of changes) {
-          await this.channexAriOutboxWriter.enqueueChannexAriChange(manager, change);
+          await this.ariChangeFanout.enqueueAriChange(manager, change);
         }
         return result;
       })
