@@ -43,7 +43,7 @@ export const listRequestHouseRules = ({ rules, checkInLabel, checkOutLabel }) =>
   return [
     ...new Set(
       ruleList
-        .flatMap(readGuestHouseRules)
+        .flatMap((rule) => readGuestHouseRules(rule))
         .map(({ text }) => text)
         .filter(Boolean)
     ),

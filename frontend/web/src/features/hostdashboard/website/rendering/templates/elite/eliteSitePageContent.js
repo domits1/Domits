@@ -200,7 +200,7 @@ const toPageListingRule = (ruleEntry) => {
 
 export const listEliteHouseRules = (policies = {}) => {
   const ruleEntries = Array.isArray(policies?.rules) ? policies.rules : [];
-  const guestHouseRules = ruleEntries.map(readGuestHouseRules);
+  const guestHouseRules = ruleEntries.map((ruleEntry) => readGuestHouseRules(ruleEntry));
   const restrictedPermissions = new Set(
     guestHouseRules
       .flat()
