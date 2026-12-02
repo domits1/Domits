@@ -745,7 +745,7 @@ describe("PlatformCardsSection", () => {
 
       await waitFor(() => expect(within(cardFor("Booking.com")).getByText("Disconnecting…")).toBeInTheDocument());
       expect(
-        within(cardFor("Booking.com")).getByText("This takes about a minute. Click Refresh to see the result.")
+        within(cardFor("Booking.com")).getByText("Click Refresh in a few minutes to see the result.")
       ).toBeInTheDocument();
       expect(refreshChannels).toHaveBeenCalledTimes(1);
       expect(refreshChannels).toHaveBeenCalledWith({ propertyId: "p1" });
@@ -771,13 +771,18 @@ describe("PlatformCardsSection", () => {
       await user.click(screen.getByRole("button", { name: "Refresh" }));
 
       await waitFor(() => expect(within(cardFor("Booking.com")).getByText("Disconnected")).toBeInTheDocument());
+      expect(
+        within(cardFor("Booking.com")).getByText(
+          "If you switched this off outside Domits, close your dates on Booking.com yourself."
+        )
+      ).toBeInTheDocument();
       expect(switchOf("Booking.com")).toBeEnabled();
     });
 
     test("a listing that is already disconnecting shows the hint when the tab opens", async () => {
       await renderListings([DISCONNECTING_LISTING]);
 
-      expect(screen.getByText("This takes about a minute. Click Refresh to see the result.")).toBeInTheDocument();
+      expect(screen.getByText("Click Refresh in a few minutes to see the result.")).toBeInTheDocument();
       expect(switchOf("Booking.com")).toBeDisabled();
     });
 
