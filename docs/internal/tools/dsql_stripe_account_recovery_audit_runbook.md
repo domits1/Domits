@@ -1,6 +1,6 @@
 # Stripe account recovery audit table (2026-11-30)
 
-Runbook for `backend/ORM/migrations/20261130_stripe_account_recovery_audit.{js,sql}` and its rollback file.
+Runbook for the initial `20261130_stripe_account_recovery_audit.{js,sql}` creation and the additive `20261202_stripe_account_recovery_country_metadata.{js,sql}` migration.
 
 The JavaScript file records the same DDL for the ORM migration interface. The SQL file is the hand-applied migration used operationally; nothing in this repository automatically applies it.
 
@@ -12,7 +12,7 @@ The JavaScript file records the same DDL for the ORM migration interface. The SQ
 - `previous_account_id`: the connected account ID that was replaced
 - `new_account_id`: the replacement Express account ID
 - `stripe_request_id`: Stripe's request ID for an `account_invalid` lookup failure, when returned; null for a country-mismatch replacement
-- `recovery_reason`: `account_invalid` or `country_mismatch`
+- `recovery_reason`: `account_invalid` or `country_mismatch` (existing rows receive `account_invalid` when the additive migration is applied)
 - `previous_country`: previous Stripe account country for country-mismatch recovery, if known
 - `new_country`: country assigned to the replacement Express account
 - `created_at`: epoch milliseconds when the mapping and audit row were committed
@@ -22,7 +22,7 @@ The table is append-only in application code. There is no TTL or scheduled clean
 ## Prerequisites and apply order
 
 - Apply as the DSQL `admin` user against the same cluster selected by the Lambda's SSM parameters.
-- The table must exist in both `test` and `main` before enabling any legacy recovery, either through `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS` or `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED=true`. The Lambda code may be deployed while both variables are unset/false, because no recovery write path runs until the host is explicitly allowlisted or the global flag is enabled.
+- The table and all nine audit columns must exist in both `test` and `main` before enabling any legacy recovery, either through `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS` or `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED=true`. Apply the initial create SQL first, then the additive `20261202_stripe_account_recovery_country_metadata.sql` upgrade in both schemas. The upgrade is safe for a table created with either the original six columns or the current nine-column definition. The Lambda code may be deployed while both variables are unset/false, because no recovery write path runs until the host is explicitly allowlisted or the global flag is enabled.
 - Run each CREATE TABLE statement separately in autocommit. No indexes are created, so there are no asynchronous index jobs to wait for.
 - Do not wrap DDL in `BEGIN`.
 
@@ -30,9 +30,10 @@ The table is append-only in application code. There is no TTL or scheduled clean
 
 1. Pre-flight: expect no row for `stripe_account_recovery_audit` in either schema. If a row exists, compare its columns with the verification query before continuing; do not assume `CREATE TABLE IF NOT EXISTS` reconciles it.
 2. Create `test.stripe_account_recovery_audit`, then `main.stripe_account_recovery_audit`, each as a separate DDL statement.
-3. Verify the six columns in each schema. `stripe_request_id` is the only nullable column. The primary key is a database-generated UUID.
-4. Run both `BEGIN ... ROLLBACK` smoke blocks. Each SELECT should return exactly the inserted old/new account IDs and request metadata.
-5. The final zero-row check must show 0 for both schemas.
+3. Run the additive country-metadata migration against `test` and `main`, each ALTER as a separate autocommit DDL statement. It adds `recovery_reason` with an `account_invalid` default for existing rows, plus nullable `previous_country` and `new_country` columns. It is idempotent and can also be run after the current nine-column create statement.
+4. Verify all nine columns in each schema. `stripe_request_id`, `previous_country` and `new_country` are nullable; the primary key is a database-generated UUID.
+5. Run both `BEGIN ... ROLLBACK` smoke blocks. Each SELECT should return exactly the inserted old/new account IDs, recovery reason, countries and request metadata.
+6. The final zero-row check must show 0 for both schemas.
 
 ## Write semantics
 
@@ -46,6 +47,8 @@ The audit table has no secondary indexes. It is expected to remain a small opera
 
 A Stripe connected account's country is fixed at creation. When a host's saved `company_profile.country` differs from the country returned by Stripe for the mapped account, the Connect Stripe POST flow does not silently reuse or replace the account.
 
+The normal existing-account flow remains unchanged for hosts who are not on the recovery allowlist: their saved account is reused, and no company-country lookup or replacement is performed. A country comparison is performed only after Operations has explicitly allowlisted the exact host subject.
+
 A replacement is allowed only when all of the following are true:
 
 - The host's company country is present, canonical and in the supported self-serve payout regions.
@@ -53,7 +56,7 @@ A replacement is allowed only when all of the following are true:
 - The authenticated Cognito subject is temporarily present in `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS`. The fleet-wide `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` switch does not authorize country-mismatch replacement.
 - Support/Finance has confirmed the previous account's available and pending balances, payouts, disputes, refunds and other obligations.
 
-The host must explicitly click **Connect Stripe** after Operations has added the exact Cognito subject. The replacement is created with the company's country, then the saved mapping and audit record are updated in one DSQL transaction. The new account uses a country-specific idempotency key. A mismatch without the host allowlist returns `STRIPE_ACCOUNT_COUNTRY_MISMATCH` and does not create an account.
+The host must explicitly click **Connect Stripe** after Operations has added the exact Cognito subject. The replacement is created with the company's country, then the saved mapping and audit record are updated in one DSQL transaction. The new account uses a country-specific idempotency key. A host who is not allowlisted continues through the existing account-reuse flow; no replacement is created. The global `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` switch does not authorize country-mismatch replacement.
 
 **A replacement does not transfer funds, payouts, disputes, refunds, chargebacks or transaction history.** Do not allowlist or replace an account until Support/Finance has confirmed that outstanding obligations on the old account have been reconciled.
 
