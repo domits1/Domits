@@ -125,14 +125,14 @@ class PublicSiteBookingRequestService {
     const sessionId = cleanText(session?.sessionId) || null;
 
     const stay = await this.verifyQuoteToken(quoteToken, normalizedSiteId);
-    if (this.requiresHouseRulesAcceptance && stay.requiresHouseRules && !houseRulesAccepted) {
-      throw new PublicBookingRequestError(CODES.HOUSE_RULES_NOT_ACCEPTED, MESSAGES.houseRulesNotAccepted);
-    }
 
     try {
       const existing = await this.reservationRepository.getByIdempotencyKey(normalizedIdempotencyKey);
       if (existing) {
         return this.replayResponse(existing, stay, contact, hostNote, houseRulesAccepted);
+      }
+      if (this.requiresHouseRulesAcceptance && stay.requiresHouseRules && !houseRulesAccepted) {
+        throw new PublicBookingRequestError(CODES.HOUSE_RULES_NOT_ACCEPTED, MESSAGES.houseRulesNotAccepted);
       }
 
       const site = await this.loadPublishedSite(normalizedSiteId);

@@ -759,18 +759,28 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
       });
 
       it.each([undefined, false, "true"])(
-        "refuses a request with the acceptance sent as %j before reading or storing anything, when the setting is on",
+        "refuses a new request with the acceptance sent as %j before checking the price or storing anything, when the setting is on",
         async (acceptsHouseRules) => {
           const { service, deps } = buildWithSetting("true");
 
           const request = service.createBookingRequest({ ...ASKING, acceptsHouseRules });
 
           await expect(request).rejects.toMatchObject({ code: "house_rules_not_accepted", statusCode: 422 });
-          expect(deps.reservationRepository.getByIdempotencyKey).not.toHaveBeenCalled();
+          expect(deps.reservationRepository.getByIdempotencyKey).toHaveBeenCalledWith(ASKING.idempotencyKey);
           expect(deps.quoteRevalidationClient.requoteSite).not.toHaveBeenCalled();
           expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
         }
       );
+
+      it("returns the stored request for an identical retry of a request stored without the acceptance, when the setting is on", async () => {
+        process.env[SETTING] = "true";
+        const { service, deps } = buildService(findingRow(null));
+
+        const result = await service.createBookingRequest(ASKING);
+
+        expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
+        expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+      });
 
       it("stores a request with the acceptance when the setting is on", async () => {
         const { service, deps } = buildWithSetting("true");
