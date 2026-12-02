@@ -21,6 +21,8 @@ import {
 } from "./websiteTemplates";
 import WebsiteTemplatePreview from "./rendering/WebsiteTemplatePreview";
 import { WEBSITE_ENTITLEMENTS_STATUS, useWebsiteEntitlements } from "./hooks/useWebsiteEntitlements";
+import { useWebsiteBuilderSiteProperties } from "./hooks/useWebsiteBuilderSiteProperties";
+import WebsiteBuilderPropertiesStep from "./WebsiteBuilderPropertiesStep";
 import { isWebsiteTemplateImplemented } from "./rendering/templateRegistry";
 import {
   PREVIEW_BUILD_STEPS,
@@ -623,6 +625,13 @@ function WebsiteBuilderPage() {
   const websitePlan = useWebsiteEntitlements();
   const selectedPlanCardId = websitePlan.isElitePlan ? WEBSITE_PLAN_CARD_IDS.ELITE : WEBSITE_PLAN_CARD_IDS.ESSENTIALS;
   const selectedPlanCard = templateCopy.plans[selectedPlanCardId];
+  const showsPropertiesStep = websitePlan.isElitePlan;
+  const sitePropertiesChoice = useWebsiteBuilderSiteProperties({
+    mainPropertyId: selectedPropertyId,
+    listings: propertyOptions,
+  });
+  const isStartingBuildRef = useRef(false);
+  const [isBuildingWebsite, setIsBuildingWebsite] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
@@ -1101,10 +1110,24 @@ function WebsiteBuilderPage() {
   };
 
   const buildWebsitePreview = async () => {
-    if (!selectedProperty || !selectedTemplateIsBuildable) {
+    if (!selectedProperty || !selectedTemplateIsBuildable || isStartingBuildRef.current) {
       return;
     }
+    const withProperties = showsPropertiesStep && sitePropertiesChoice.hasChosen;
+    isStartingBuildRef.current = true;
+    setIsBuildingWebsite(true);
+    try {
+      const areStillLive = !withProperties || (await sitePropertiesChoice.checkStillLive());
+      if (areStillLive) {
+        await buildAndSaveWebsite(withProperties);
+      }
+    } finally {
+      isStartingBuildRef.current = false;
+      setIsBuildingWebsite(false);
+    }
+  };
 
+  const buildAndSaveWebsite = async (withProperties) => {
     const buildAttempt = startWebsiteBuildAttempt();
     setPreviewStage(PREVIEW_STAGE.loading);
     setPreviewModel(null);
@@ -1138,6 +1161,19 @@ function WebsiteBuilderPage() {
         draftId: savedDraft.id,
         eventType: WEBSITE_BUILD_SUCCEEDED_EVENT,
       });
+      if (withProperties) {
+        try {
+          await sitePropertiesChoice.saveList(savedDraft);
+        } catch (error) {
+          const reason = error?.message ? ` ${error.message}` : "";
+          toast.error(
+            `Your website was created, but its other properties could not be saved.${reason} Add them under Properties in the editor.`,
+            { autoClose: false }
+          );
+          navigate(`/hostdashboard/website/${savedDraft.propertyId}`);
+          return;
+        }
+      }
       toast.success("Website built and ready for review.");
     } catch (error) {
       await recordBuildTerminalEvent({
@@ -1703,14 +1739,16 @@ function WebsiteBuilderPage() {
             <p className={styles.selectedTemplateName}>{selectedPlanCard.name}</p>
           </div>
 
-          <button
-            type="button"
-            className={styles.primaryButton}
-            onClick={() => void buildWebsitePreview()}
-            disabled={!selectedTemplateIsBuildable || previewStage === PREVIEW_STAGE.loading}
-          >
-            {previewStage === PREVIEW_STAGE.loading ? "Building preview..." : "Build my website"}
-          </button>
+          {showsPropertiesStep ? null : (
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={() => void buildWebsitePreview()}
+              disabled={!selectedTemplateIsBuildable || previewStage === PREVIEW_STAGE.loading}
+            >
+              {previewStage === PREVIEW_STAGE.loading ? "Building preview..." : "Build my website"}
+            </button>
+          )}
         </div>
 
         <p className={styles.selectedTemplateDescription}>{selectedPlanCard.description}</p>
@@ -1771,7 +1809,7 @@ function WebsiteBuilderPage() {
     return (
       <section ref={previewSectionRef} className={styles.builderStepSection}>
         <div className={styles.stepHeader}>
-          <p className={styles.stepEyebrow}>Step 3</p>
+          <p className={styles.stepEyebrow}>Step {showsPropertiesStep ? 4 : 3}</p>
           <h2>Preview your website</h2>
           <p>
             This stage uses the selected listing detail response and maps it into a shared content model
@@ -1896,6 +1934,15 @@ function WebsiteBuilderPage() {
 
                       {renderTemplateStep()}
                     </section>
+
+                    {showsPropertiesStep ? (
+                      <WebsiteBuilderPropertiesStep
+                        mainListing={selectedProperty}
+                        sitePropertiesChoice={sitePropertiesChoice}
+                        isCreating={isBuildingWebsite}
+                        onCreate={() => void buildWebsitePreview()}
+                      />
+                    ) : null}
 
                     {renderPreviewStep()}
                   </>
