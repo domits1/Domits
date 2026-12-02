@@ -133,7 +133,7 @@ describe("StripeAccountService.createStripeAccount", () => {
     expect(stripe.accounts.retrieve).toHaveBeenCalledWith(ACCOUNT_ID);
     expect(stripe.accounts.createLoginLink).toHaveBeenCalledWith(ACCOUNT_ID);
     expect(stripe.accounts.create).not.toHaveBeenCalled();
-    expect(repository.getCompanyCountry).toHaveBeenCalledWith(COGNITO_USER_ID);
+    expect(repository.getCompanyCountry).not.toHaveBeenCalled();
     expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
     expect(repository.insertStripeAccount).not.toHaveBeenCalled();
   });
@@ -193,7 +193,7 @@ describe("StripeAccountService.createStripeAccount", () => {
     });
     expect(stripe.accounts.retrieve).toHaveBeenCalledWith(ACCOUNT_ID);
     expect(stripe.accounts.create).not.toHaveBeenCalled();
-    expect(repository.getCompanyCountry).toHaveBeenCalledWith(COGNITO_USER_ID);
+    expect(repository.getCompanyCountry).not.toHaveBeenCalled();
     expect(repository.insertStripeAccount).not.toHaveBeenCalled();
   });
 
@@ -255,26 +255,29 @@ describe("StripeAccountService.createStripeAccount", () => {
     expect(stripe.accounts.createLoginLink).not.toHaveBeenCalled();
   });
 
-  it("does not replace a country-mismatched account unless the host is allowlisted", async () => {
+  it("keeps the existing-account flow unchanged for a host who is not allowlisted", async () => {
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       account: { country: "NL" },
       companyCountry: "Germany",
     });
 
-    const error = await service.createStripeAccount(EVENT).catch((failure) => failure);
+    const result = await service.createStripeAccount(EVENT);
 
-    expect(error).toMatchObject({
-      statusCode: 409,
-      code: "STRIPE_ACCOUNT_COUNTRY_MISMATCH",
-    });
-    expect(error.message).toContain("Contact Domits support");
+    expect(result).toMatchObject({ statusCode: 200, details: { accountId: ACCOUNT_ID } });
     expect(stripe.accounts.create).not.toHaveBeenCalled();
-    expect(stripe.accountLinks.create).not.toHaveBeenCalled();
+    expect(stripe.accountLinks.create).toHaveBeenCalledWith({
+      account: ACCOUNT_ID,
+      refresh_url: undefined,
+      return_url: undefined,
+      type: "account_onboarding",
+    });
+    expect(repository.getCompanyCountry).not.toHaveBeenCalled();
     expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
   });
 
   it("does not replace an existing account for a country outside supported payout regions", async () => {
+    process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS = COGNITO_USER_ID;
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       account: { country: "NL" },
@@ -295,6 +298,7 @@ describe("StripeAccountService.createStripeAccount", () => {
     { companyCountry: "", code: "STRIPE_COMPANY_COUNTRY_REQUIRED" },
     { companyCountry: "Narnia", code: "STRIPE_COMPANY_COUNTRY_INVALID" },
   ])("requires a valid company country before reusing or replacing an existing account", async ({ companyCountry, code }) => {
+    process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS = COGNITO_USER_ID;
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       account: { country: "NL" },
