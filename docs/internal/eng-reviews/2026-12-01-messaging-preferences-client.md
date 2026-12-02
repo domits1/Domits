@@ -1,6 +1,6 @@
 # feat(messaging-preferences): add the messaging preferences client (#2260)
 
-Pull request: to be opened (based on acceptance; the client only calls the API, it does not need #4079 or #4091 merged first)
+Pull request: #4109 (based on acceptance; the client only calls the API, it does not need #4079 or #4091 merged first)
 Issue: #2260 (messaging preferences: a host chooses which channels show in the Unified Inbox)
 Reviewed commit: staged diff on feat/messaging-preferences-client
 Result: no blocking findings
