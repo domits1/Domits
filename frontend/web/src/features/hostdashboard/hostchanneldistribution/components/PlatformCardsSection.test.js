@@ -782,35 +782,51 @@ describe("PlatformCardsSection", () => {
     });
 
     describe("when it fails", () => {
-      test("a 409 reads the listing again, and the card says Disconnecting… with no alert", async () => {
+      test("a listing that is not turned on reads the listing again and says there is nothing to turn off", async () => {
         const user = userEvent.setup();
-        disconnectChannel.mockRejectedValue(requestError(409, "DISCONNECT_IN_PROGRESS"));
-        refreshChannels.mockResolvedValue({ listing: DISCONNECTING_LISTING });
+        disconnectChannel.mockRejectedValue(requestError(409, "DISTRIBUTION_NOT_TURNED_ON"));
+        refreshChannels.mockResolvedValue({ listing: { ...TURN_OFF_LISTING, channels: [] } });
         await openConfirm(user);
 
         await confirmTurnOff(user);
 
-        await waitFor(() => expect(within(cardFor("Booking.com")).getByText("Disconnecting…")).toBeInTheDocument());
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          "This listing isn't turned on, so there's nothing to turn off."
+        );
         expect(refreshChannels).toHaveBeenCalledTimes(1);
         expect(refreshChannels).toHaveBeenCalledWith({ propertyId: "p1" });
-        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       });
 
-      test("a 404 reads the listing again, and the channel that is gone reads Not connected, with no alert", async () => {
+      test.each([
+        ["a try again", "DISTRIBUTION_TRY_AGAIN", "nothing changed. Try again."],
+        ["a backend that is not configured", "DISTRIBUTION_NOT_CONFIGURED", "contact support."],
+      ])("%s alerts and leaves the card as it was, with no refresh", async (_name, errorCode, text) => {
         const user = userEvent.setup();
-        disconnectChannel.mockRejectedValue(requestError(404, "CHANNEL_NOT_FOUND"));
+        disconnectChannel.mockRejectedValue(requestError(503, errorCode));
+        await openConfirm(user);
+
+        await confirmTurnOff(user);
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(text);
+        expect(refreshChannels).not.toHaveBeenCalled();
+        expect(within(cardFor("Booking.com")).getByText("Live")).toBeInTheDocument();
+      });
+
+      test("a channel that is gone reads the listing again, and the card reads Not connected, with one alert", async () => {
+        const user = userEvent.setup();
+        disconnectChannel.mockRejectedValue(requestError(404, "DISTRIBUTION_CHANNEL_NOT_FOUND"));
         refreshChannels.mockResolvedValue({ listing: { ...TURN_OFF_LISTING, channels: [] } });
         await openConfirm(user);
 
         await confirmTurnOff(user);
 
         await waitFor(() => expect(within(cardFor("Booking.com")).getByText("Not connected")).toBeInTheDocument());
-        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(screen.getByRole("alert")).toHaveTextContent("This connection is no longer there.");
       });
 
       test("a 500 says so with a single alert, reads the listing again, and the card shows what is left", async () => {
         const user = userEvent.setup();
-        disconnectChannel.mockRejectedValue(requestError(500, "DISCONNECT_FAILED"));
+        disconnectChannel.mockRejectedValue(requestError(500, "SOMETHING_ELSE"));
         refreshChannels.mockResolvedValue({
           listing: { ...TURN_OFF_LISTING, channels: [channel("BookingCom", "NEEDS_ATTENTION")] },
         });

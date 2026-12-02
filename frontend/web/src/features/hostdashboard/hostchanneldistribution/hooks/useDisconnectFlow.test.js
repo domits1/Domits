@@ -7,6 +7,8 @@ jest.mock("../services/hostDistributionApi");
 
 const PLATFORM = { otaCode: "Airbnb", name: "Airbnb" };
 const CHANNEL = { channexChannelId: "c-1", otaCode: "Airbnb", upcomingBookingCount: 2 };
+const CHANNEL_GONE_MESSAGE = "This connection is no longer there. We refreshed your listing.";
+const NOT_TURNED_ON_MESSAGE = "This listing isn't turned on, so there's nothing to turn off.";
 const ANSWER = { channel: { channexChannelId: "c-1", otaCode: "Airbnb", label: "DISCONNECTING" } };
 
 const deferred = () => {
@@ -175,9 +177,9 @@ describe("useDisconnectFlow", () => {
 
   describe("when it fails", () => {
     test.each([
-      ["a 404", requestError(404, "CHANNEL_NOT_FOUND"), ""],
-      ["a 409", requestError(409, "DISCONNECT_IN_PROGRESS"), ""],
-      ["a 500", requestError(500, "DISCONNECT_FAILED"), DISCONNECT_ERROR_MESSAGE],
+      ["a channel that is gone", requestError(404, "DISTRIBUTION_CHANNEL_NOT_FOUND"), CHANNEL_GONE_MESSAGE],
+      ["a listing that is not turned on", requestError(409, "DISTRIBUTION_NOT_TURNED_ON"), NOT_TURNED_ON_MESSAGE],
+      ["a 500", requestError(500, "SOMETHING_ELSE"), DISCONNECT_ERROR_MESSAGE],
     ])("%s reads the listing again once and shows its message", async (_name, error, message) => {
       disconnectChannel.mockRejectedValue(error);
       const hook = setup();
@@ -193,6 +195,8 @@ describe("useDisconnectFlow", () => {
     });
 
     test.each([
+      ["a try again, where nothing changed", requestError(503, "DISTRIBUTION_TRY_AGAIN")],
+      ["a backend that is not configured", requestError(503, "DISTRIBUTION_NOT_CONFIGURED")],
       ["a 403", requestError(403, undefined)],
       ["a network error", new Error("Failed to fetch")],
     ])("%s alerts and leaves the listing alone, with no refresh", async (_name, error) => {
@@ -203,7 +207,7 @@ describe("useDisconnectFlow", () => {
       await confirmFlow(hook);
 
       expect(hook.refresh).not.toHaveBeenCalled();
-      expect(hook.result.current.errorMessage).toBe(DISCONNECT_ERROR_MESSAGE);
+      expect(hook.result.current.errorMessage).not.toBe("");
       expect(hook.result.current.step).toBe(DISCONNECT_STEP.IDLE);
     });
 
