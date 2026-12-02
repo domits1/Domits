@@ -28,6 +28,7 @@ const BOOKING_SOURCE_STANDALONE_SITE = "STANDALONE_SITE";
 const RESPONSE_STATUS_REQUESTED = "REQUESTED";
 const RESPONSE_CURRENCY = "EUR";
 const SITE_STATUS_PUBLISHED = "PUBLISHED";
+const REQUIRES_HOUSE_RULES_SETTING = "WEBSITE_BOOKING_REQUESTS_REQUIRE_HOUSE_RULES";
 const SITE_STATUS_SUSPENDED = "SUSPENDED";
 const SITE_BOOKING_REQUESTED_EVENT = "SITE_BOOKING_REQUESTED";
 const HOSTNAME_FALLBACK = "WIP-Host";
@@ -53,6 +54,8 @@ const MESSAGES = Object.freeze({
   siteNotPublished: "This website is not accepting bookings yet.",
   idempotencyKeyReused: "This Idempotency-Key was already used for a different booking request.",
   unavailableDates: "The selected dates are no longer available.",
+  houseRulesNotAccepted:
+    "This property asks you to accept its house rules. Reload the page to read them, accept them and send your request again.",
   serviceUnavailable: "Your booking request could not be saved. Please try again.",
 });
 
@@ -87,6 +90,7 @@ class PublicSiteBookingRequestService {
     sendBookingRequestEmails = defaultSendBookingRequestEmails,
     generatePublicBookingRef = defaultGeneratePublicBookingRef,
     clock = Date.now,
+    requiresHouseRulesAcceptance = process.env[REQUIRES_HOUSE_RULES_SETTING] === "true",
   } = {}) {
     this.standaloneSiteRepository = standaloneSiteRepository;
     this.reservationRepository = reservationRepository;
@@ -99,6 +103,7 @@ class PublicSiteBookingRequestService {
     this.sendBookingRequestEmails = sendBookingRequestEmails;
     this.generatePublicBookingRef = generatePublicBookingRef;
     this.clock = clock;
+    this.requiresHouseRulesAcceptance = requiresHouseRulesAcceptance;
     this.quoteTokenSecretPromise = null;
   }
 
@@ -120,6 +125,9 @@ class PublicSiteBookingRequestService {
     const sessionId = cleanText(session?.sessionId) || null;
 
     const stay = await this.verifyQuoteToken(quoteToken, normalizedSiteId);
+    if (this.requiresHouseRulesAcceptance && stay.requiresHouseRules && !houseRulesAccepted) {
+      throw new PublicBookingRequestError(CODES.HOUSE_RULES_NOT_ACCEPTED, MESSAGES.houseRulesNotAccepted);
+    }
 
     try {
       const existing = await this.reservationRepository.getByIdempotencyKey(normalizedIdempotencyKey);
@@ -246,6 +254,7 @@ class PublicSiteBookingRequestService {
       departureDateMs,
       guests,
       quotedTotal,
+      requiresHouseRules: payload.requiresHouseRules === true,
     };
   }
 

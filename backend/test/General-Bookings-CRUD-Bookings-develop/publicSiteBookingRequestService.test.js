@@ -738,6 +738,74 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
 
       expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
     });
+
+    describe("when the quote says the listing has house rules", () => {
+      const SETTING = "WEBSITE_BOOKING_REQUESTS_REQUIRE_HOUSE_RULES";
+      const ASKING = {
+        ...REQUEST,
+        quoteToken: signWebsiteQuoteToken({ ...TOKEN_PAYLOAD, requiresHouseRules: true }, SECRET),
+      };
+      const buildWithSetting = (value) => {
+        if (value === undefined) {
+          delete process.env[SETTING];
+        } else {
+          process.env[SETTING] = value;
+        }
+        return buildService();
+      };
+
+      afterEach(() => {
+        delete process.env[SETTING];
+      });
+
+      it.each([undefined, false, "true"])(
+        "refuses a request with the acceptance sent as %j before reading or storing anything, when the setting is on",
+        async (acceptsHouseRules) => {
+          const { service, deps } = buildWithSetting("true");
+
+          const request = service.createBookingRequest({ ...ASKING, acceptsHouseRules });
+
+          await expect(request).rejects.toMatchObject({ code: "house_rules_not_accepted", statusCode: 422 });
+          expect(deps.reservationRepository.getByIdempotencyKey).not.toHaveBeenCalled();
+          expect(deps.quoteRevalidationClient.requoteSite).not.toHaveBeenCalled();
+          expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+        }
+      );
+
+      it("stores a request with the acceptance when the setting is on", async () => {
+        const { service, deps } = buildWithSetting("true");
+
+        await service.createBookingRequest({ ...ASKING, acceptsHouseRules: true });
+
+        expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalledWith(
+          expect.objectContaining({ house_rules_accepted_at: NOW })
+        );
+      });
+
+      it.each([undefined, "false", "TRUE", "1"])(
+        "takes a request without the acceptance while the setting is %j",
+        async (value) => {
+          const { service, deps } = buildWithSetting(value);
+
+          await service.createBookingRequest(ASKING);
+
+          expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalledWith(
+            expect.objectContaining({ house_rules_accepted_at: null })
+          );
+        }
+      );
+
+      it.each([
+        ["an older quote without the field", TOKEN_PAYLOAD],
+        ["a quote for a listing without house rules", { ...TOKEN_PAYLOAD, requiresHouseRules: false }],
+      ])("takes a request without the acceptance on %s, with the setting on", async (_, payload) => {
+        const { service, deps } = buildWithSetting("true");
+
+        await service.createBookingRequest({ ...REQUEST, quoteToken: signWebsiteQuoteToken(payload, SECRET) });
+
+        expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalled();
+      });
+    });
   });
 
   describe("guest contact", () => {
