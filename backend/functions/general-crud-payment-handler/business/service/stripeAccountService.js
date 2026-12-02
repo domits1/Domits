@@ -28,22 +28,31 @@ const createCountryError = (code, message) => {
 const isLegacyAccountUnavailable = (error) =>
   error?.type === "StripePermissionError" && error?.code === "account_invalid" && error?.statusCode === 403;
 
-const isLegacyAccountRecoveryEnabled = (cognitoUserId) => {
-  if (process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED === "true") return true;
-
-  const allowlistedUserIds = (process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS || "")
+const getLegacyRecoveryUserIds = () =>
+  (process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS || "")
     .split(",")
     .map((userId) => userId.trim())
     .filter(Boolean);
 
-  return allowlistedUserIds.includes(cognitoUserId);
-};
+const isHostAllowlistedForRecovery = (cognitoUserId) =>
+  getLegacyRecoveryUserIds().includes(cognitoUserId);
+
+const isLegacyAccountRecoveryEnabled = (cognitoUserId) =>
+  process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED === "true"
+  || isHostAllowlistedForRecovery(cognitoUserId);
 
 const createLegacyAccountIdempotencyKey = (cognitoUserId, previousAccountId) => {
   const recoveryKey = createHash("sha256")
     .update(`${cognitoUserId}:${previousAccountId}`)
     .digest("hex");
   return `stripe-legacy-recovery-${recoveryKey}`;
+};
+
+const createCountryMismatchRecoveryIdempotencyKey = (cognitoUserId, previousAccountId, countryCode) => {
+  const recoveryKey = createHash("sha256")
+    .update(`${cognitoUserId}:${previousAccountId}:${countryCode}`)
+    .digest("hex");
+  return `stripe-country-recovery-${recoveryKey}`;
 };
 
 const createStripeRequestError = (error, operation) => {
@@ -101,6 +110,25 @@ export default class StripeAccountService {
     return link.url;
   }
 
+  async createStripeAccountLinks(accountId, onboardingComplete) {
+    let loginLinkUrl = null;
+    let onboardingUrl = null;
+
+    try {
+      if (!onboardingComplete) {
+        onboardingUrl = await this.createOnboardingLink(accountId);
+      } else {
+        const links = await this.createLoginLinkOrOnboarding(accountId);
+        loginLinkUrl = links.loginLinkUrl;
+        onboardingUrl = links.onboardingUrl;
+      }
+    } catch (error) {
+      throw createStripeRequestError(error, "onboarding_link");
+    }
+
+    return { loginLinkUrl, onboardingUrl };
+  }
+
   async createStripeAccount(event) {
     const token = getAuth(event);
     const { 
@@ -118,7 +146,56 @@ export default class StripeAccountService {
 
     if (stripeAccount?.account_id) {
       try {
-        const details = await this.buildStatusForStripeAccount(stripeAccount.account_id);
+        const statusDetails = await this.buildStatusForStripeAccount(stripeAccount.account_id, {
+          includeLinks: false,
+        });
+        const companyCountry = await this.stripeAccountRepository.getCompanyCountry(cognitoUserId);
+        if (typeof companyCountry !== "string" || !companyCountry.trim()) {
+          throw createCountryError(
+            "STRIPE_COMPANY_COUNTRY_REQUIRED",
+            "Add your country in Company settings before connecting Stripe."
+          );
+        }
+
+        const countryCode = toCountryCode(companyCountry);
+        if (!countryCode) {
+          throw createCountryError(
+            "STRIPE_COMPANY_COUNTRY_INVALID",
+            "Choose a recognized country from the list in Company settings before connecting Stripe."
+          );
+        }
+
+        if (statusDetails.stripeCountryCode !== countryCode) {
+          if (!SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(countryCode)) {
+            throw createCountryError(
+              "STRIPE_COUNTRY_NOT_SUPPORTED",
+              "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
+            );
+          }
+
+          if (!isHostAllowlistedForRecovery(cognitoUserId)) {
+            const countryMismatch = new Error(
+              "Your saved Stripe account was created in a different country. Contact Domits support so we can safely replace it."
+            );
+            countryMismatch.statusCode = 409;
+            countryMismatch.code = "STRIPE_ACCOUNT_COUNTRY_MISMATCH";
+            throw countryMismatch;
+          }
+
+          return await this.replaceCountryMismatchedAccount({
+            cognitoUserId,
+            stripeAccount,
+            stripeCountryCode: statusDetails.stripeCountryCode,
+            countryCode,
+          });
+        }
+
+        const { stripeCountryCode, ...detailsWithoutCountry } = statusDetails;
+        const links = await this.createStripeAccountLinks(
+          stripeAccount.account_id,
+          detailsWithoutCountry.onboardingComplete
+        );
+        const details = { ...detailsWithoutCountry, ...links };
         const message = details.onboardingComplete
           ? "Existing Stripe account found. Redirecting to Stripe Express Dashboard."
           : "Existing Stripe account found. Redirecting to Stripe onboarding.";
@@ -211,6 +288,9 @@ export default class StripeAccountService {
         unixNow(),
         {
           stripeRequestId: legacyAccountLookupError?.requestId || null,
+          reason: "account_invalid",
+          previousCountry: null,
+          newCountry: countryCode,
           createdAt: Date.now(),
         }
       );
@@ -249,6 +329,77 @@ export default class StripeAccountService {
     };
   }
 
+  async replaceCountryMismatchedAccount({ cognitoUserId, stripeAccount, stripeCountryCode, countryCode }) {
+    const createAccountParams = {
+      type: "express",
+      country: countryCode,
+      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
+    };
+
+    let account;
+    try {
+      account = await this.stripe.accounts.create(createAccountParams, {
+        idempotencyKey: createCountryMismatchRecoveryIdempotencyKey(
+          cognitoUserId,
+          stripeAccount.account_id,
+          countryCode
+        ),
+      });
+    } catch (error) {
+      if (error?.statusCode === 409) {
+        const recoveryInProgress = new Error("A Stripe account recovery is already in progress. Please retry Connect Stripe in a moment.");
+        recoveryInProgress.statusCode = 409;
+        recoveryInProgress.code = "STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS";
+        throw recoveryInProgress;
+      }
+      throw error;
+    }
+
+    console.warn("Created replacement Stripe account for country mismatch before updating the saved mapping.", {
+      cognitoUserId,
+      previousAccountId: stripeAccount.account_id,
+      previousCountry: stripeCountryCode,
+      newAccountId: account.id,
+      newCountry: countryCode,
+    });
+
+    const mappingReplaced = await this.stripeAccountRepository.replaceStripeAccount(
+      cognitoUserId,
+      stripeAccount.account_id,
+      account.id,
+      unixNow(),
+      {
+        stripeRequestId: null,
+        reason: "country_mismatch",
+        previousCountry: stripeCountryCode,
+        newCountry: countryCode,
+        createdAt: Date.now(),
+      }
+    );
+    if (!mappingReplaced) {
+      const error = new Error("The saved Stripe connection changed while it was being updated. Please retry Connect Stripe.");
+      error.statusCode = 409;
+      error.code = "STRIPE_ACCOUNT_MAPPING_CONFLICT";
+      throw error;
+    }
+
+    let onboardingUrl;
+    try {
+      onboardingUrl = await this.createOnboardingLink(account.id);
+    } catch (error) {
+      throw createStripeRequestError(error, "onboarding_link");
+    }
+
+    return {
+      statusCode: 202,
+      message: "Stripe account country corrected. Redirecting to onboarding.",
+      details: {
+        accountId: account.id,
+        onboardingUrl,
+      },
+    };
+  }
+
   async createLoginLinkOrOnboarding(accountId) {
     try {
       const login = await this.stripe.accounts.createLoginLink(accountId);
@@ -273,7 +424,7 @@ export default class StripeAccountService {
       throw new NotFoundException("No Stripe account has been found, please create one first.");
     }
 
-    const details = await this.buildStatusForStripeAccount(stripeAccount.account_id);
+    const { stripeCountryCode, ...details } = await this.buildStatusForStripeAccount(stripeAccount.account_id);
     const message = details.onboardingComplete
       ? "Account onboarded. Redirecting to Stripe Express Dashboard."
       : "Onboarding not complete. Redirecting to Stripe onboarding.";
@@ -281,13 +432,11 @@ export default class StripeAccountService {
     return { statusCode: 200, message, details };
   }
 
-  async buildStatusForStripeAccount(accountId) {
+  async buildStatusForStripeAccount(accountId, { includeLinks = true } = {}) {
     let onboardingComplete = false;
     let chargesEnabled = false;
     let payoutsEnabled = false;
     let bankDetailsProvided = false;
-    let loginLinkUrl = null;
-    let onboardingUrl = null;
 
     let account;
     try {
@@ -309,27 +458,19 @@ export default class StripeAccountService {
     payoutsEnabled = account.payouts_enabled;
     bankDetailsProvided = (account.external_accounts?.data?.length || 0) > 0;
 
-    try {
-      if (!onboardingComplete) {
-        onboardingUrl = await this.createOnboardingLink(accountId);
-      } else {
-        const links = await this.createLoginLinkOrOnboarding(accountId);
-        loginLinkUrl = links.loginLinkUrl;
-        onboardingUrl = links.onboardingUrl;
-      }
-    } catch (error) {
-      throw createStripeRequestError(error, "onboarding_link");
-    }
+    const links = includeLinks
+      ? await this.createStripeAccountLinks(accountId, onboardingComplete)
+      : { loginLinkUrl: null, onboardingUrl: null };
 
     return {
       accountId,
-      onboardingUrl,
-      loginLinkUrl,
+      ...links,
       bankDetailsProvided,
       onboardingComplete,
       chargesEnabled,
       payoutsEnabled,
       countryWarning,
+      stripeCountryCode: connectedCountryCode,
     };
   }
 }
