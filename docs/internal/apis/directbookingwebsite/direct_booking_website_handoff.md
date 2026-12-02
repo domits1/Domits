@@ -151,16 +151,9 @@ Currently builder-enabled:
 
 - Panorama Landing
 
-Currently visible but marked `Coming soon` in the builder:
+The builder offers two plan cards, Essentials and Elite, and both build Panorama Landing. Only the card of the host's plan can be picked: Elite once the plan read (`GET /property/website/rate-plan?view=entitlements`) gives `website.multi_property`, Essentials otherwise. An Essentials host sees a link to the plan page on the Elite card, an Elite host a note on the Essentials card that the plan includes it; while the plan is read, or when it cannot be read, Essentials stays picked and the Elite card offers "Try again". The saved websites list and the editor badge name Panorama Landing after the host's plan (`getWebsiteTemplateLabel` in `websiteTemplates.js`); the features stay per host plan, not per site.
 
-- Trust Signals
-- Experience Journey
-- Amenities Spotlight
-- Gallery Grid
-- Editorial Split
-- Booking Focus
-- Contact Focus
-- Local Guide
+No other template is offered. Saved websites on Trust Signals or another real-rendered template keep rendering and keep opening in the editor, named after their template.
 
 Current practical product state:
 
