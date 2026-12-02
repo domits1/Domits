@@ -96,7 +96,10 @@ describe("Stripe account recovery country metadata migration", () => {
 
     expect(queries.split("\n")).toEqual(expectedQueries);
     expect(
-      readOrmFile("migrations", `${COUNTRY_METADATA_MIGRATION}_rollback.sql`).trim().split("\n")
+      readOrmFile("migrations", `${COUNTRY_METADATA_MIGRATION}_rollback.sql`)
+        .trim()
+        .split("\n")
+        .filter(Boolean)
     ).toEqual(expectedQueries);
   });
 
