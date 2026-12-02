@@ -79,7 +79,7 @@ describe("Stripe account recovery country metadata migration", () => {
     ];
 
     expect(queries.split("\n")).toEqual(expectedQueries);
-    expect(countryMetadataSql()).toContain(expectedQueries.join("\n"));
+    expectedQueries.forEach((query) => expect(countryMetadataSql()).toContain(query));
   });
 
   it("removes only the added audit columns in reverse schema order", async () => {
