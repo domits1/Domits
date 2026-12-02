@@ -9,7 +9,7 @@ import { ReviewRepository } from "../../functions/ReviewSystem/data/reviewReposi
 import { handler } from "../../functions/ReviewSystem/index.js";
 import { ReviewRequestNotifier } from "../../functions/ReviewSystem/business/service/reviewRequestNotifier.js";
 const now = 1800000000000;
-const booking = { id: "b1", guestid: "g1", hostid: "h1", property_id: "p1", departuredate: now - 1, status: "paid" };
+const booking = { id: "b1", guestid: "12345678-1234-1234-1234-123456789abc", hostid: "h1", property_id: "p1", departuredate: now - 1, status: "paid" };
 
 test.each([
   [undefined, "https://domits.com"],
@@ -56,7 +56,7 @@ test.each(["paid", "confirmed"])("sends for completed %s bookings", async status
   expect((await service.processReviewRequests())[0].status).toBe("SENT");
   expect(notifier.send).toHaveBeenCalledWith({ ...booking, status });
   expect(repository.findReviewByBookingTypeAndReviewer).toHaveBeenCalledWith({
-    booking_id: "b1", reviewer_user_id: "g1", review_type: "GUEST_TO_PROPERTY",
+    booking_id: "b1", reviewer_user_id: "12345678-1234-1234-1234-123456789abc", review_type: "GUEST_TO_PROPERTY",
   });
 });
 test.each([{ status: "cancelled" }, { departuredate: null }, { departuredate: "invalid" },
@@ -111,6 +111,7 @@ test("integrates repository claims, email delivery and acknowledgement without d
   const query = jest.spyOn(SelectQueryBuilder.prototype, "getMany").mockResolvedValue([]);
   await real.findReviewRequestCandidates(now);
   expect(query.mock.instances[0].getQuery()).toContain('"existing"."id" IS NULL');
+  expect(query.mock.instances[0].getParameters().accountGuestPattern).toBeDefined();
   expect(query.mock.instances[0].getParameters()).toMatchObject({ stayStatuses: ["paid", "confirmed"], stayNow: now });
 });
 test("rejects email Lambda failures and missing addresses", async () => {
@@ -198,3 +199,85 @@ test.each(["Invalid rollout configuration", "Database unavailable"])(
     })).rejects.toBe(error);
   }
 );
+
+
+test.each(["dbw-12345678-1234-1234-1234-123456789abc", "CHANNEX_GUEST:reservation", "OTHER_GUEST:reservation"])("does not notify non-account guest %s", async guestid => {
+  const candidate = { ...booking, guestid };
+  repository.findBookingById.mockResolvedValue(candidate);
+  expect((await service.processReviewRequest(candidate)).status).toBe("CANCELLED");
+  expect(notifier.send).not.toHaveBeenCalled();
+});
+
+test("releases a claim when preparation fails before email invocation", async () => {
+  notifier.send.mockRejectedValue(Object.assign(new Error("lookup"), { safeToRetry: true }));
+  expect((await service.processReviewRequests())[0].status).toBe("OPEN");
+  expect(repository.finishReviewRequest).toHaveBeenCalledWith("r1", "OPEN", now);
+});
+
+test("releases a claim when fresh booking lookup fails", async () => {
+  repository.findBookingById.mockRejectedValue(new Error("database"));
+  expect((await service.processReviewRequests())[0].status).toBe("OPEN");
+  expect(notifier.send).not.toHaveBeenCalled();
+});
+
+test("stops claiming when the invocation budget is low", async () => {
+  repository.findReviewRequestCandidates.mockResolvedValue([booking, { ...booking, id: "b2" }]);
+  const getRemainingTimeInMillis = jest.fn().mockReturnValueOnce(60000).mockReturnValue(29999);
+  expect(await service.processReviewRequests({ getRemainingTimeInMillis })).toHaveLength(1);
+  expect(repository.claimReviewRequest).toHaveBeenCalledTimes(1);
+});
+
+test("does not claim anything when the invocation budget is exhausted", async () => {
+  expect(await service.processReviewRequests({ getRemainingTimeInMillis: () => 1000 })).toEqual([]);
+  expect(repository.claimReviewRequest).not.toHaveBeenCalled();
+});
+
+test("marks lookup failures retryable but preserves uncertain email failures", async () => {
+  const lookup = new ReviewRequestNotifier({ send: jest.fn().mockRejectedValue(new Error("throttled")) });
+  await expect(lookup.send(booking)).rejects.toMatchObject({ safeToRetry: true });
+  const response = { Payload: Buffer.from(JSON.stringify({ statusCode: 200, body: [{ Attributes: [{ Name: "email", Value: "guest@example.com" }] }] })) };
+  const email = new ReviewRequestNotifier({ send: jest.fn().mockResolvedValueOnce(response).mockRejectedValue(new Error("timeout")) });
+  await expect(email.send(booking)).rejects.toMatchObject({ dependency: "EmailNotificationService" });
+  try { await new ReviewRequestNotifier({ send: jest.fn().mockResolvedValue({ Payload: Buffer.from('{"statusCode":200,"body":[]}') }) }).send(booking); }
+  catch (error) { expect(error.safeToRetry).toBe(true); }
+});
+
+test("release clears claims only on unsent SENDING rows", async () => {
+  const update = jest.fn().mockResolvedValue({ affected: 1 });
+  Database.getInstance.mockResolvedValue({ getRepository: () => ({ update }) });
+  await new ReviewRepository().finishReviewRequest("r1", "OPEN", now);
+  expect(update.mock.calls[0][0]).toMatchObject({ id: "r1", status: "SENDING", lastSentAt: expect.objectContaining({ _type: "isNull" }) });
+  expect(update.mock.calls[0][1]).toEqual({ status: "OPEN", claimedAt: null, sendCount: 0, updatedAt: now });
+});
+
+
+test("releases the claim if booking checks consume the send budget", async () => {
+  expect((await service.processReviewRequests({ getRemainingTimeInMillis: jest.fn().mockReturnValueOnce(60000).mockReturnValue(24000) }))[0].status).toBe("OPEN");
+  expect(notifier.send).not.toHaveBeenCalled();
+});
+
+test("release preserves concurrent completion", async () => {
+  const record = { status: "COMPLETED", claimedAt: now, sendCount: 1 };
+  const update = jest.fn(async (where, values) => {
+    if (where.status !== record.status) return { affected: 0 };
+    Object.assign(record, values);
+    return { affected: 1 };
+  });
+  Database.getInstance.mockResolvedValue({ getRepository: () => ({ update }) });
+  await new ReviewRepository().finishReviewRequest("r1", "OPEN", now);
+  expect(record).toEqual({ status: "COMPLETED", claimedAt: now, sendCount: 1 });
+});
+
+test("bounds dependency invocation with an abort signal", async () => {
+  const client = { send: jest.fn().mockResolvedValue({ Payload: Buffer.from('{"statusCode":200,"body":[]}') }) };
+  await new ReviewRequestNotifier(client).invoke("GetUserInfo", {});
+  expect(client.send.mock.calls[0][1].abortSignal).toBeInstanceOf(AbortSignal);
+});
+
+test("forwards Lambda context through scheduled controller dispatch", async () => {
+  const context = { getRemainingTimeInMillis: () => 60000 };
+  const run = jest.spyOn(ReviewService.prototype, "processReviewRequests").mockResolvedValue([]);
+  await handler({ source: "aws.events", "detail-type": "Scheduled Event",
+    resources: ["arn:aws:events:eu-north-1:123456789012:rule/domits-review-requests"] }, context);
+  expect(run).toHaveBeenCalledWith(context);
+});

@@ -170,12 +170,13 @@ export class ReviewService {
     return this.#domitsAdminReviewService.getPrivateFeedback(userId, reviewId);
   }
 
-  async processReviewRequests() {
+  async processReviewRequests(context) {
     const bookings = await this.repository.findReviewRequestCandidates(this.now());
     const results = [];
     for (const booking of bookings) {
+      if (context?.getRemainingTimeInMillis?.() < 30000) break;
       try {
-        results.push(await this.processReviewRequest(booking));
+        results.push(await this.processReviewRequest(booking, context));
       } catch (error) {
         this.logReviewRequestFailure("REVIEW_REQUEST_PROCESSING_FAILED", booking.id, null, error);
         results.push({ bookingId: booking.id, status: "RECONCILIATION_REQUIRED" });
@@ -190,27 +191,37 @@ export class ReviewService {
       dependency: error?.dependency, requiresReconciliation: true }));
   }
 
-  async processReviewRequest(candidate) {
+  async processReviewRequest(candidate, context) {
     const request = await this.repository.claimReviewRequest(candidate, this.now());
     if (!request) return { bookingId: candidate.id, status: "SKIPPED" };
     let status = "CANCELLED";
+    let deliveryStarted = false;
     try {
       const booking = await this.repository.findBookingById(candidate.id);
       const valid = booking && ["guestid", "hostid", "property_id"].every(key =>
         typeof booking[key] === "string" && booking[key].trim() && booking[key] === candidate[key]);
-      if (valid && Number.isSafeInteger(Number(booking.departuredate)) && !completedStayError(booking, this.now())) {
+      if (valid && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(booking.guestid) && Number.isSafeInteger(Number(booking.departuredate)) && !completedStayError(booking, this.now())) {
         const existing = await this.repository.findReviewByBookingTypeAndReviewer({
           booking_id: booking.id, reviewer_user_id: booking.guestid, review_type: "GUEST_TO_PROPERTY",
         });
         if (!existing) {
           this.notifier ??= new ReviewRequestNotifier();
+          if (context?.getRemainingTimeInMillis?.() < 25000) {
+            throw Object.assign(new Error("Insufficient review request time budget."), { code: "TIME_BUDGET_EXHAUSTED" });
+          }
+          deliveryStarted = true;
           await this.notifier.send(booking);
           status = "SENT";
         }
       }
     } catch (error) {
-      status = "FAILED";
-      this.logReviewRequestFailure("REVIEW_REQUEST_DELIVERY_FAILED", candidate.id, request.id, error);
+      status = !deliveryStarted || error.safeToRetry === true ? "OPEN" : "FAILED";
+      if (status === "FAILED") {
+        this.logReviewRequestFailure("REVIEW_REQUEST_DELIVERY_FAILED", candidate.id, request.id, error);
+      } else {
+        console.error(JSON.stringify({ event: "REVIEW_REQUEST_PREPARATION_FAILED", bookingId: candidate.id,
+          requestId: request.id, errorCode: error?.code || "UNKNOWN", requiresReconciliation: false }));
+      }
     }
     await this.repository.finishReviewRequest(request.id, status, this.now());
     return { bookingId: candidate.id, requestId: request.id, status };

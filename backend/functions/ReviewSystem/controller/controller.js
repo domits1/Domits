@@ -20,6 +20,10 @@ const parseBody = (event) => {
 };
 
 export class Controller {
+  async processReviewRequests(context) {
+    return this.jsonResponse(200, await this.service.processReviewRequests(context));
+  }
+
   async saveHostResponse(event) {
     return this.executeAuthenticated(event, async (userId, user) => {
       let action = "draft";

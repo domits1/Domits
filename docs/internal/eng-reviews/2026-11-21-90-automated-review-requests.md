@@ -4,7 +4,7 @@ Pull request: #3646
 Issue: #90
 Reviewed commit: 09e06666b
 Baseline: merged fix/guest-review-history-ui (bec620ffcb61df0c87ee98cc30d12db210073fff)
-Result: one P2 fixed in working tree following owner decision.
+Status: historical review; see 2026-12-02 correction below.
 
 ## Findings
 
@@ -248,3 +248,31 @@ Validation after correction: `npm --prefix backend test -- --runInBand
 --runTestsByPath test/ReviewSystem/automatedReviewRequests.test.js
 test/ReviewSystem/handler.test.js --silent`: 2 suites, 53 tests passed.
 `git diff --check` passed. No remaining blocking finding from this review.
+
+
+## Feedback corrections on 2026-12-02
+
+Status: current branch corrections implemented; live deployment checks remain pending.
+Earlier review results and working-tree status statements above are historical.
+
+- Candidate SQL and fresh booking validation now require an account UUID guest ID,
+  excluding OTA prefixes and dbw- site guests before lookup/delivery.
+- Failures during booking/review checks or notification preparation release unsent
+  SENDING claims to OPEN. Conditional updates retain concurrent COMPLETED records.
+  Email invocation failures remain FAILED because delivery may have occurred.
+- Scheduled dispatch goes through Controller and propagates invocation failures.
+- Lambda context budgets stop new claims below 30 seconds and delivery below 25
+  seconds. Dependency invokes have 10-second abort signals. Sequential processing
+  is intentional to limit send throughput and isolate each booking's failure.
+- Infrastructure defines Errors and reconciliation alarms with an SNS action.
+  The schedule defaults to DISABLED until the deployment checklist is complete.
+- Deployment checklist covers configuration, both schemas' indexes/columns, timeout,
+  code before schedule, monitoring, and squash merge.
+
+The deployed timeout and indexes are unverified: AWS CLI returned NoCredentials.
+No infrastructure deployed, real email sent, or uncertain delivery claim reset.
+
+Validation after corrections: backend ReviewSystem passed all 21 suites / 515 tests.
+Regressions cover non-account guests, retryable preparation errors, uncertain sends,
+budget exhaustion, conditional release/completion races, abort signals and context
+forwarding. CloudFormation YAML parsed with intrinsic tags; git diff --check passed.

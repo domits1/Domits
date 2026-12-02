@@ -1,7 +1,7 @@
 import { applyCompletedStayConditions } from "../util/verifiedStay.js";
 import { attachPublicDetails } from "./reviewRepositoryShared.js";
 import { randomUUID } from "node:crypto";
-import { In } from "typeorm";
+import { In, IsNull } from "typeorm";
 import Database from "database";
 import { Booking } from "database/models/Booking";
 import { Property } from "database/models/Property";
@@ -243,6 +243,9 @@ export class ReviewRepository {
       .where("existing.id IS NULL")
       .andWhere("(request.id IS NULL OR (request.status = :open AND request.claimedAt IS NULL AND request.lastSentAt IS NULL AND request.expiresAt > :now))", { open: "OPEN", now });
     for (const field of ["guestid", "hostid", "property_id"]) query.andWhere(`TRIM(stay.${field}) <> ''`);
+    query.andWhere("stay.guestid ~* :accountGuestPattern", {
+      accountGuestPattern: "^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$",
+    });
     applyCompletedStayConditions(query, now);
     query.andWhere("stay.departuredate >= :requestCutoff", { requestCutoff: reviewRequestCutoff(now) });
     return query.orderBy("stay.departuredate", "ASC").addOrderBy("stay.id", "ASC").take(50).getMany();
@@ -270,6 +273,10 @@ export class ReviewRepository {
   async finishReviewRequest(id, status, now) {
     const db = await Database.getInstance();
     const requests = db.getRepository(Review_Request);
+    if (status === "OPEN") {
+      return requests.update({ id, status: "SENDING", lastSentAt: IsNull() },
+        { status: "OPEN", claimedAt: null, sendCount: 0, updatedAt: now });
+    }
     if (status === "SENT") {
       await requests.update({ id, status: In(["SENDING", "COMPLETED"]) }, { lastSentAt: now });
     }

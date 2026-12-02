@@ -12,7 +12,7 @@ export class ReviewRequestNotifier {
     try {
       result = await this.client.send(new InvokeCommand({
         FunctionName, InvocationType: "RequestResponse", Payload: Buffer.from(JSON.stringify(payload)),
-      }));
+      }), { abortSignal: AbortSignal.timeout(10000) });
     } catch {
       throw fail("TRANSPORT_FAILED");
     }
@@ -29,6 +29,14 @@ export class ReviewRequestNotifier {
     return response.body;
   }
   async send(booking) {
+    try {
+      return await this.prepareAndSend(booking);
+    } catch (error) {
+      if (error.dependency !== "EmailNotificationService") error.safeToRetry = true;
+      throw error;
+    }
+  }
+  async prepareAndSend(booking) {
     const url = new URL("/review", process.env.FRONTEND_URL || "https://domits.com");
     url.searchParams.set("bookingId", booking.id);
     const body = await this.invoke("GetUserInfo", { UserId: booking.guestid });
