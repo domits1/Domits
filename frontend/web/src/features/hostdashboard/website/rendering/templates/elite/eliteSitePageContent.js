@@ -1,5 +1,6 @@
 import { POLICY_RULE_CONFIG } from "../../../../hostproperty/constants";
 import { placeholderImage } from "../../../../../../utils/accommodationImage";
+import { isPermission, readGuestHouseRules, readHouseRuleFlag, toGuestHouseRule } from "./eliteGuestHouseRules";
 
 export const ELITE_LEAD_MAX_LENGTH = 200;
 export const ELITE_PARAGRAPH_TARGET_LENGTH = 260;
@@ -17,7 +18,15 @@ const NIGHTLY_PRICE_FORMAT = new Intl.NumberFormat("en-GB", {
   currency: "EUR",
   maximumFractionDigits: 0,
 });
-const POLICY_RULE_BY_LABEL = new Map(POLICY_RULE_CONFIG.map(({ rule, label }) => [label.toLowerCase(), rule]));
+const POLICY_RULE_LOOKUP = new Map(POLICY_RULE_CONFIG.map((ruleConfig) => [ruleConfig.rule, ruleConfig]));
+const POLICY_RULE_BY_PERMISSION = new Map([
+  ["Children allowed", "SuitableForChildren"],
+  ["Infants allowed", "SuitableForInfants"],
+  ["Pets allowed", "PetsAllowed"],
+  ["Smoking allowed", "SmokingAllowed"],
+  ["Parties / Events allowed", "Parties/EventsAllowed"],
+  ["Cooking allowed", "CookingAllowed"],
+]);
 
 const cleanText = (value) => {
   const isText = typeof value === "string" || typeof value === "number";
@@ -155,12 +164,66 @@ export const buildEliteDescription = (hero = {}) => {
 export const listEliteHighlights = (amenities) =>
   listUniqueTexts((Array.isArray(amenities) ? amenities : []).map((amenity) => amenity?.label));
 
+const humanizeRuleName = (ruleName) =>
+  ruleName
+    .replaceAll("/", " / ")
+    .replaceAll(/([a-z])([A-Z])/g, "$1 $2")
+    .replaceAll("_", " ");
+
+const isRestriction = (houseRule) => isPermission(houseRule) && readHouseRuleFlag(houseRule.value) === false;
+
+const toPageGuestHouseRule = (houseRule, restrictedPermissions) => {
+  const rule = POLICY_RULE_BY_PERMISSION.get(houseRule.label) || "";
+  const guestText = toGuestHouseRule(houseRule);
+  if (guestText) {
+    return { label: guestText, rule };
+  }
+  const ruleConfig = POLICY_RULE_LOOKUP.get(rule);
+  const showsPermission =
+    Boolean(ruleConfig) &&
+    !ruleConfig.invert &&
+    readHouseRuleFlag(houseRule.value) === true &&
+    !restrictedPermissions.has(houseRule.label);
+  return showsPermission ? { label: ruleConfig.label, rule } : null;
+};
+
+const isGuestRuleName = (ruleName) => readGuestHouseRules({ rule: ruleName, value: true }).length > 0;
+
+const toPageListingRule = (ruleEntry) => {
+  const ruleName = cleanText(ruleEntry?.rule);
+  if (!ruleName || isGuestRuleName(ruleName) || readHouseRuleFlag(ruleEntry?.value) !== true) {
+    return null;
+  }
+  const ruleConfig = POLICY_RULE_LOOKUP.get(ruleName);
+  if (ruleConfig) {
+    return { label: ruleConfig.label, rule: ruleName };
+  }
+  const label = cleanText(humanizeRuleName(ruleName));
+  return label ? { label, rule: "" } : null;
+};
+
 export const listEliteHouseRules = (policies = {}) => {
-  const labels = Array.isArray(policies?.all) ? policies.all : policies?.featured;
-  return listUniqueTexts(labels).map((label) => ({
-    label,
-    rule: POLICY_RULE_BY_LABEL.get(label.toLowerCase()) || "",
-  }));
+  const ruleEntries = Array.isArray(policies?.rules) ? policies.rules : [];
+  const guestHouseRules = ruleEntries.map(readGuestHouseRules);
+  const restrictedPermissions = new Set(
+    guestHouseRules
+      .flat()
+      .filter(isRestriction)
+      .map(({ label }) => label)
+  );
+  const houseRules = ruleEntries.flatMap((ruleEntry, index) =>
+    guestHouseRules[index].length > 0
+      ? guestHouseRules[index].map((houseRule) => toPageGuestHouseRule(houseRule, restrictedPermissions))
+      : [toPageListingRule(ruleEntry)]
+  );
+  const shownLabels = new Set();
+  return houseRules.filter((houseRule) => {
+    if (!houseRule || shownLabels.has(houseRule.label)) {
+      return false;
+    }
+    shownLabels.add(houseRule.label);
+    return true;
+  });
 };
 
 export const hasEliteHeaderPhoto = (media = {}) => isRealImage(media?.heroImage);
