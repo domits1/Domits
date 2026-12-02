@@ -907,6 +907,20 @@ describe("PlatformCardsSection", () => {
     expect(card.getByText("We couldn't check this connection. Click Refresh to try again.")).toBeInTheDocument();
   });
 
+  test("lists a listing without a real title as Untitled listing, never as a dot or an id", async () => {
+    getHostListings.mockResolvedValue({
+      listings: [listing("p1", "."), listing("p2", "   "), listing("p3", undefined), listing("p4", "Canal House")],
+    });
+
+    render(<PlatformCardsSection />);
+    const picker = await screen.findByRole("combobox", { name: "Property" });
+
+    const labels = within(picker)
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(labels).toEqual(["Untitled listing", "Untitled listing", "Untitled listing", "Canal House"]);
+  });
+
   test("has no picker for a single listing", async () => {
     render(<PlatformCardsSection />);
     await screen.findByText("Booking.com");

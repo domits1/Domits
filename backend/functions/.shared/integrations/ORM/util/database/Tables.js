@@ -1,5 +1,6 @@
 import { UnifiedThread } from "database/models/unified/messaging/UnifiedThread";
 import { UnifiedMessage } from "database/models/unified/messaging/UnifiedMessage";
+import { UnifiedInboxChannelPreference } from "database/models/unified/messaging/UnifiedInboxChannelPreference";
 import { Booking } from "database/models/Booking";
 import { Property } from "database/models/Property";
 import { Property_Check_In } from "database/models/Property_Check_In";
@@ -25,6 +26,7 @@ export const Tables = [
 
   UnifiedThread,
   UnifiedMessage,
+  UnifiedInboxChannelPreference,
   Booking,
   Property,
   Property_Check_In,

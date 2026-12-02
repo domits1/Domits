@@ -640,6 +640,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
       featured: policyHighlights.slice(0, MAX_FEATURED_POLICIES),
       all: policyHighlights,
       summary: policyHighlights.slice(0, MAX_FEATURED_POLICIES).join(", "),
+      rules: Array.isArray(propertyDetails?.rules) ? propertyDetails.rules : [],
     },
     availability: availabilitySnapshot,
     gallery: {
