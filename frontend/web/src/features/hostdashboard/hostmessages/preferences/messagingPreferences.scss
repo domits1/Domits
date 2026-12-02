@@ -1,25 +1,47 @@
 .messaging-preferences-page {
   box-sizing: border-box;
   width: 100%;
-  max-width: 820px;
-  padding: 18px 22px;
+  max-width: 920px;
+  padding: 22px 24px;
   color: #0f172a;
 
+  .messaging-preferences-card {
+    padding: 24px 26px;
+    background: #ffffff;
+    border: 1px solid #e6e8ee;
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  }
+
   .messaging-preferences-header {
-    margin-bottom: 16px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
 
     h1 {
       margin: 0;
       font-size: 28px;
-      font-weight: 900;
+      font-weight: 800;
       letter-spacing: -0.02em;
     }
 
     p {
-      margin: 4px 0 0;
+      margin: 5px 0 0;
       font-size: 14px;
       color: #64748b;
     }
+  }
+
+  .messaging-preferences-count {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #475569;
+    background: #f1f3f6;
+    border-radius: 999px;
   }
 
   .messaging-preferences-error {
@@ -36,42 +58,108 @@
   }
 
   .messaging-preferences-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     margin: 0;
     padding: 0;
     list-style: none;
-    background: #ffffff;
-    border: 1px solid #e6e8ee;
-    border-radius: 16px;
-    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
   }
 
   .messaging-preferences-item {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 16px;
-    padding: 16px 18px;
+    padding: 18px;
+    border: 1px solid #e6e8ee;
+    border-radius: 14px;
+    transition: background 0.15s ease;
 
-    & + & {
-      border-top: 1px solid #e6e8ee;
+    &.is-hidden {
+      background: #f8fafc;
+
+      .messaging-preferences-name,
+      .messaging-preferences-description {
+        color: #94a3b8;
+      }
+
+      .messaging-preferences-icon {
+        color: #94a3b8;
+        background: #e2e8f0;
+        border-color: #e2e8f0;
+      }
+    }
+  }
+
+  .messaging-preferences-icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    font-size: 20px;
+    color: #15803d;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 50%;
+
+    &.is-domits {
+      overflow: hidden;
+      background: #ffffff;
+      border-color: #e6e8ee;
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
     }
   }
 
   .messaging-preferences-text {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 4px;
     min-width: 0;
   }
 
   .messaging-preferences-name {
-    font-size: 15px;
-    font-weight: 800;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .messaging-preferences-pill {
+    padding: 2px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #15803d;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 999px;
   }
 
   .messaging-preferences-description {
-    font-size: 13px;
+    font-size: 13.5px;
     color: #64748b;
+  }
+
+  .messaging-preferences-locked {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #15803d;
+    background: #f0fdf4;
+    border-radius: 999px;
   }
 
   .messaging-preferences-control {
@@ -79,23 +167,31 @@
     flex-shrink: 0;
     align-items: center;
     gap: 10px;
+    cursor: pointer;
+  }
 
-    small {
-      font-size: 12px;
-      font-weight: 700;
-      color: #64748b;
-    }
+  .messaging-preferences-state {
+    min-width: 50px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #15803d;
+    text-align: right;
+  }
+
+  .is-hidden .messaging-preferences-state {
+    color: #94a3b8;
   }
 
   .messaging-preferences-switch {
     position: relative;
     display: inline-block;
-    width: 44px;
-    height: 24px;
+    width: 46px;
+    height: 26px;
 
     input {
       position: absolute;
       inset: 0;
+      z-index: 1;
       width: 100%;
       height: 100%;
       margin: 0;
@@ -106,7 +202,7 @@
     span {
       position: absolute;
       inset: 0;
-      background: #d0d5dd;
+      background: #cbd5e1;
       border-radius: 999px;
       transition: background 0.15s ease;
 
@@ -114,11 +210,12 @@
         position: absolute;
         top: 3px;
         left: 3px;
-        width: 18px;
-        height: 18px;
+        width: 20px;
+        height: 20px;
         content: "";
         background: #ffffff;
         border-radius: 50%;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
         transition: transform 0.15s ease;
       }
     }
@@ -145,11 +242,42 @@
     }
   }
 
+  .messaging-preferences-footnote {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 14px 0 0;
+    font-size: 13px;
+    color: #64748b;
+
+    svg {
+      color: #16a34a;
+    }
+  }
+
   @media (max-width: 600px) {
-    padding: 14px 16px;
+    padding: 14px 12px;
+
+    .messaging-preferences-card {
+      padding: 18px 16px;
+    }
+
+    .messaging-preferences-header {
+      flex-direction: column;
+    }
 
     .messaging-preferences-item {
-      align-items: flex-start;
+      flex-wrap: wrap;
+      padding: 14px;
+    }
+
+    .messaging-preferences-text {
+      flex-basis: calc(100% - 62px);
+    }
+
+    .messaging-preferences-control,
+    .messaging-preferences-locked {
+      margin-left: 62px;
     }
   }
 }
