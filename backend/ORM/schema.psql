@@ -641,6 +641,23 @@ CREATE TABLE IF NOT EXISTS main.unified_inbox_channel_preference (
 );
 CREATE UNIQUE INDEX ASYNC unified_inbox_channel_preference_host_platform_unique ON main.unified_inbox_channel_preference (host_id, platform);
 
+CREATE TABLE IF NOT EXISTS main.siteminder_ari_outbox (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  domitspropertyid VARCHAR(255) NOT NULL,
+  datefrom INTEGER NOT NULL,
+  dateto INTEGER NOT NULL,
+  source VARCHAR(30) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  attemptcount INTEGER NOT NULL DEFAULT 0,
+  nextattemptat BIGINT NULL,
+  failurereason TEXT NULL,
+  createdat BIGINT NOT NULL,
+  updatedat BIGINT NOT NULL,
+  processedat BIGINT NULL
+);
+CREATE INDEX ASYNC siteminder_ari_outbox_ready_idx ON main.siteminder_ari_outbox (status, domitspropertyid, createdat);
+CREATE INDEX ASYNC siteminder_ari_outbox_stale_idx ON main.siteminder_ari_outbox (status, updatedat);
+
 -- -----------------------------------------------------
 -- Table main.property_test_status
 -- -----------------------------------------------------
@@ -853,6 +870,23 @@ CREATE TABLE IF NOT EXISTS test.unified_inbox_channel_preference (
   updated_at BIGINT NOT NULL
 );
 CREATE UNIQUE INDEX ASYNC unified_inbox_channel_preference_host_platform_unique_test ON test.unified_inbox_channel_preference (host_id, platform);
+
+CREATE TABLE IF NOT EXISTS test.siteminder_ari_outbox (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  domitspropertyid VARCHAR(255) NOT NULL,
+  datefrom INTEGER NOT NULL,
+  dateto INTEGER NOT NULL,
+  source VARCHAR(30) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  attemptcount INTEGER NOT NULL DEFAULT 0,
+  nextattemptat BIGINT NULL,
+  failurereason TEXT NULL,
+  createdat BIGINT NOT NULL,
+  updatedat BIGINT NOT NULL,
+  processedat BIGINT NULL
+);
+CREATE INDEX ASYNC siteminder_ari_outbox_ready_idx_test ON test.siteminder_ari_outbox (status, domitspropertyid, createdat);
+CREATE INDEX ASYNC siteminder_ari_outbox_stale_idx_test ON test.siteminder_ari_outbox (status, updatedat);
 
 -- Review persistence
 CREATE TABLE IF NOT EXISTS test.review (
