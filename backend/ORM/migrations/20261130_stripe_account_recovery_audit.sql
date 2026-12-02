@@ -43,20 +43,20 @@ ORDER BY table_schema ASC, column_name ASC;
 
 BEGIN;
 INSERT INTO test.stripe_account_recovery_audit (
-  id, user_id, previous_account_id, new_account_id, stripe_request_id, recovery_reason, previous_country, new_country, created_at
+  id, user_id, previous_account_id, new_account_id, stripe_request_id, created_at
 )
-VALUES ('aaaaaaaa-0000-4000-8000-000000000011', 'smoke-user', 'acct_previous_smoke', 'acct_new_smoke', 'req_smoke', 'account_invalid', NULL, 'NL', 1790000000000);
-SELECT id, user_id, previous_account_id, new_account_id, stripe_request_id, recovery_reason, previous_country, new_country, created_at
+VALUES ('aaaaaaaa-0000-4000-8000-000000000011', 'smoke-user', 'acct_previous_smoke', 'acct_new_smoke', 'req_smoke', 1790000000000);
+SELECT id, user_id, previous_account_id, new_account_id, stripe_request_id, created_at
 FROM test.stripe_account_recovery_audit
 WHERE id = 'aaaaaaaa-0000-4000-8000-000000000011';
 ROLLBACK;
 
 BEGIN;
 INSERT INTO main.stripe_account_recovery_audit (
-  id, user_id, previous_account_id, new_account_id, stripe_request_id, recovery_reason, previous_country, new_country, created_at
+  id, user_id, previous_account_id, new_account_id, stripe_request_id, created_at
 )
-VALUES ('aaaaaaaa-0000-4000-8000-000000000012', 'smoke-user', 'acct_previous_smoke', 'acct_new_smoke', 'req_smoke', 'country_mismatch', 'NL', 'DE', 1790000000000);
-SELECT id, user_id, previous_account_id, new_account_id, stripe_request_id, recovery_reason, previous_country, new_country, created_at
+VALUES ('aaaaaaaa-0000-4000-8000-000000000012', 'smoke-user', 'acct_previous_smoke', 'acct_new_smoke', 'req_smoke', 1790000000000);
+SELECT id, user_id, previous_account_id, new_account_id, stripe_request_id, created_at
 FROM main.stripe_account_recovery_audit
 WHERE id = 'aaaaaaaa-0000-4000-8000-000000000012';
 ROLLBACK;
