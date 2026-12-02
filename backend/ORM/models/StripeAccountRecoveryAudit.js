@@ -17,6 +17,9 @@ export const StripeAccountRecoveryAudit = new EntitySchema({
     previous_account_id: { type: "varchar", length: 255, nullable: false },
     new_account_id: { type: "varchar", length: 255, nullable: false },
     stripe_request_id: { type: "varchar", length: 255, nullable: true },
+    recovery_reason: { type: "varchar", length: 64, nullable: false },
+    previous_country: { type: "varchar", length: 2, nullable: true },
+    new_country: { type: "varchar", length: 2, nullable: true },
     created_at: { ...bigintNumber, nullable: false },
   },
 });
