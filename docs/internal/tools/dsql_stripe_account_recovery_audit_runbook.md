@@ -45,7 +45,7 @@ The audit table has no secondary indexes. It is expected to remain a small opera
 
 ## Country-mismatch recovery
 
-A Stripe connected account's country is fixed at creation. When a host's saved `company_profile.country` differs from the country returned by Stripe for the mapped account, the Connect Stripe POST flow does not silently reuse or replace the account.
+A Stripe connected account's country is fixed at creation. When Operations temporarily allowlists a host, the Connect Stripe POST flow compares the host's saved `company_profile.country` with the country returned by Stripe for the mapped account. Without that explicit allowlist, the existing account-reuse flow is unchanged.
 
 The normal existing-account flow remains unchanged for hosts who are not on the recovery allowlist: their saved account is reused, and no company-country lookup or replacement is performed. A country comparison is performed only after Operations has explicitly allowlisted the exact host subject.
 
@@ -56,7 +56,7 @@ A replacement is allowed only when all of the following are true:
 - The authenticated Cognito subject is temporarily present in `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS`. The fleet-wide `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` switch does not authorize country-mismatch replacement.
 - Support/Finance has confirmed the previous account's available and pending balances, payouts, disputes, refunds and other obligations.
 
-The host must explicitly click **Connect Stripe** after Operations has added the exact Cognito subject. The replacement is created with the company's country, then the saved mapping and audit record are updated in one DSQL transaction. The new account uses a country-specific idempotency key. A host who is not allowlisted continues through the existing account-reuse flow; no replacement is created. The global `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` switch does not authorize country-mismatch replacement.
+The host must explicitly click **Connect Stripe** after Operations has added the exact Cognito subject. If the country differs, the replacement is created with the company's country, then the saved mapping and audit record are updated in one DSQL transaction. The new account uses a country-specific idempotency key. A host who is not allowlisted continues through the existing account-reuse flow; no comparison or replacement is performed. The global `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` switch does not authorize country-mismatch replacement.
 
 **A replacement does not transfer funds, payouts, disputes, refunds, chargebacks or transaction history.** Do not allowlist or replace an account until Support/Finance has confirmed that outstanding obligations on the old account have been reconciled.
 
@@ -68,9 +68,10 @@ After verification, add only the exact Cognito subject to the `general-crud-paym
 
 ## Rollback
 
-Only roll back after the service code is no longer deployed or the feature flag is disabled. The rollback drops `main` then `test`; it deletes the audit history, so export and retain those rows first if they are needed for financial reconciliation.
+Only roll back after the service code is no longer deployed or the feature flags are disabled. The additive metadata rollback drops only `new_country`, `previous_country` and `recovery_reason`; use it only if the previous code is running and no country-mismatch recovery audit data must be retained. The original table rollback drops `main` then `test` and deletes the entire audit history, so export and retain those rows first if they are needed for financial reconciliation.
 
 ## Status
 
 - `test` schema: Not applied
 - `main` schema: Not applied
+- Country metadata upgrade: Not applied in either schema
