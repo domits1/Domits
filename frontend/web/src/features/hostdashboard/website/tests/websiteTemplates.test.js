@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { Auth } from "aws-amplify";
 import { LanguageContext } from "../../../../context/LanguageContext";
@@ -16,7 +16,8 @@ import { getWebsiteTemplateRenderer } from "../rendering/templateRegistry";
 import PanoramaLandingTemplate from "../rendering/templates/PanoramaLandingTemplate";
 import ExperienceJourneyTemplate from "../rendering/templates/ExperienceJourneyTemplate";
 import TrustSignalsTemplate from "../rendering/templates/TrustSignalsTemplate";
-import { fetchWebsiteDrafts, upsertWebsiteDraft } from "../services/websiteDraftService";
+import { fetchWebsiteDrafts } from "../services/websiteDraftService";
+import { runWebsitePreviewBuildWorkflow } from "../services/websitePreviewWorkflow";
 import { WEBSITE_PLAN_REFRESH_INTERVAL_MS } from "../hooks/useWebsiteEntitlements";
 import { WEBSITE_ENTITLEMENT_MULTI_PROPERTY, getWebsiteEntitlements } from "../services/websitePlanService";
 
@@ -31,6 +32,20 @@ jest.mock("../services/websiteDraftService", () => ({
 jest.mock("../services/websitePlanService", () => ({
   ...jest.requireActual("../services/websitePlanService"),
   getWebsiteEntitlements: jest.fn(),
+}));
+jest.mock("../services/websitePreviewWorkflow", () => ({
+  ...jest.requireActual("../services/websitePreviewWorkflow"),
+  runWebsitePreviewBuildWorkflow: jest.fn(),
+}));
+jest.mock("../analytics/websiteBuildAnalytics", () => ({
+  ...jest.requireActual("../analytics/websiteBuildAnalytics"),
+  waitForNextPaint: async () => {},
+}));
+jest.mock("../rendering/WebsiteTemplatePreview", () => ({
+  __esModule: true,
+  default: function WebsiteTemplatePreviewStub() {
+    return <div data-testid="template-preview" />;
+  },
 }));
 jest.mock("../analytics/websiteAnalyticsService", () => ({
   recordWebsiteHostAnalyticsEventSafely: jest.fn(),
@@ -211,15 +226,27 @@ it("preserves renderer lookup for saved drafts and published template keys", () 
   expect(getWebsiteTemplateCopy("unknown")).toEqual(getWebsiteTemplateCopy("en"));
 });
 
-it("saves the original key when the host chooses Essentials", async () => {
+it.each([
+  ["an Essentials host", ESSENTIALS_PLAN],
+  ["an Elite host", ELITE_PLAN],
+])("saves the website of %s from the builder under the panorama-landing key", async (_, plan) => {
+  getWebsiteEntitlements.mockResolvedValue(plan);
+  runWebsitePreviewBuildWorkflow.mockResolvedValue({ site: { title: "Test listing" } });
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ templateKey: "panorama-landing" }) });
+  globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "draft-1" }) });
   const sessionSpy = jest
     .spyOn(Auth, "currentSession")
     .mockResolvedValue({ getAccessToken: () => ({ getJwtToken: () => "test-token" }) });
   try {
-    await upsertWebsiteDraft({ propertyId: "test-property", templateKey: WEBSITE_TEMPLATE_OPTIONS[0].id });
-    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).templateKey).toBe("panorama-landing");
+    renderBuilder();
+    const step = await findTemplateStep(getWebsiteTemplateCopy("en"));
+    await act(async () => {});
+
+    fireEvent.click(within(step).getByRole("button", { name: "Build my website" }));
+
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    const [, request] = globalThis.fetch.mock.calls.find(([, options]) => options?.body);
+    expect(JSON.parse(request.body)).toMatchObject({ propertyId: "test-property", templateKey: "panorama-landing" });
   } finally {
     globalThis.fetch = originalFetch;
     sessionSpy.mockRestore();
