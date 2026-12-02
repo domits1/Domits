@@ -133,7 +133,7 @@ describe("choosing the properties of an Elite website while creating it", () => 
   it("shows no properties step to an Essentials host and creates the website from the template step", async () => {
     getWebsiteEntitlements.mockResolvedValue(["website.basic"]);
     renderBuilder();
-    const templateStep = (await screen.findByRole("heading", { name: "Choose a website template" })).closest("section");
+    const templateStep = (await screen.findByRole("heading", { name: "Your website type" })).closest("section");
 
     fireEvent.click(await within(templateStep).findByRole("button", { name: "Build my website" }));
 

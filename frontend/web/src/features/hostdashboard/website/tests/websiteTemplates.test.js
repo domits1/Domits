@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { Auth } from "aws-amplify";
 import { LanguageContext } from "../../../../context/LanguageContext";
@@ -16,7 +16,9 @@ import { getWebsiteTemplateRenderer } from "../rendering/templateRegistry";
 import PanoramaLandingTemplate from "../rendering/templates/PanoramaLandingTemplate";
 import ExperienceJourneyTemplate from "../rendering/templates/ExperienceJourneyTemplate";
 import TrustSignalsTemplate from "../rendering/templates/TrustSignalsTemplate";
-import { fetchWebsiteDrafts, upsertWebsiteDraft } from "../services/websiteDraftService";
+import { fetchWebsiteDrafts } from "../services/websiteDraftService";
+import { runWebsitePreviewBuildWorkflow } from "../services/websitePreviewWorkflow";
+import { WEBSITE_PLAN_REFRESH_INTERVAL_MS } from "../hooks/useWebsiteEntitlements";
 import { WEBSITE_ENTITLEMENT_MULTI_PROPERTY, getWebsiteEntitlements } from "../services/websitePlanService";
 
 jest.mock("../../../../services/getAccessToken", () => ({ getAccessToken: () => "test-token" }));
@@ -30,6 +32,20 @@ jest.mock("../services/websiteDraftService", () => ({
 jest.mock("../services/websitePlanService", () => ({
   ...jest.requireActual("../services/websitePlanService"),
   getWebsiteEntitlements: jest.fn(),
+}));
+jest.mock("../services/websitePreviewWorkflow", () => ({
+  ...jest.requireActual("../services/websitePreviewWorkflow"),
+  runWebsitePreviewBuildWorkflow: jest.fn(),
+}));
+jest.mock("../analytics/websiteBuildAnalytics", () => ({
+  ...jest.requireActual("../analytics/websiteBuildAnalytics"),
+  waitForNextPaint: async () => {},
+}));
+jest.mock("../rendering/WebsiteTemplatePreview", () => ({
+  __esModule: true,
+  default: function WebsiteTemplatePreviewStub() {
+    return <div data-testid="template-preview" />;
+  },
 }));
 jest.mock("../analytics/websiteAnalyticsService", () => ({
   recordWebsiteHostAnalyticsEventSafely: jest.fn(),
@@ -67,11 +83,16 @@ describe("the plan cards of the website builder", () => {
       renderBuilder(language);
 
       const step = await findTemplateStep(copy);
-      const upgrade = await within(step).findByRole("link", { name: copy.upgradeToElite });
+      const upgrade = await within(planCard(step, "elite")).findByRole("link", { name: copy.upgradeToElite });
 
       expect(step.querySelectorAll("[data-plan-card]")).toHaveLength(2);
       expect(upgrade).toHaveAttribute("href", PLAN_PAGE);
-      expect(planCard(step, "elite")).toContainElement(upgrade);
+      expect(step).toHaveTextContent(copy.stepDescription);
+      expect(
+        within(step)
+          .getAllByRole("link", { name: copy.upgradeToElite })
+          .map((link) => link.getAttribute("href"))
+      ).toEqual([PLAN_PAGE, PLAN_PAGE]);
       expect(planCard(step, "elite")).not.toHaveAttribute("aria-current");
       expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true");
       expect(currentPick(step, copy)).toHaveTextContent(/^Essentials$/);
@@ -101,7 +122,25 @@ describe("the plan cards of the website builder", () => {
 
     expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true");
     expect(planCard(step, "elite")).toHaveTextContent(copy.checkingPlan);
+    expect(within(step).queryByRole("link", { name: copy.upgradeToElite })).toBeNull();
     expect(within(step).getByRole("button", { name: "Build my website" })).toBeEnabled();
+  });
+
+  it("shows Essentials once the plan is read again on a return to the tab after a downgrade elsewhere", async () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+    getWebsiteEntitlements.mockResolvedValueOnce(ELITE_PLAN).mockResolvedValueOnce(ESSENTIALS_PLAN);
+    const copy = getWebsiteTemplateCopy("en");
+    renderBuilder();
+    const step = await findTemplateStep(copy);
+    await waitFor(() => expect(planCard(step, "elite")).toHaveAttribute("aria-current", "true"));
+
+    now.mockReturnValue(1_000_000 + WEBSITE_PLAN_REFRESH_INTERVAL_MS);
+    fireEvent.focus(window);
+
+    await waitFor(() => expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true"));
+    expect(planCard(step, "elite")).not.toHaveTextContent(copy.checkingPlan);
+    expect(getWebsiteEntitlements).toHaveBeenCalledTimes(2);
+    now.mockRestore();
   });
 
   it("keeps Essentials selected when the plan cannot be read, and reads it again on request", async () => {
@@ -131,10 +170,15 @@ describe("the template of a saved website", () => {
   ];
 
   it.each([
-    ["an Elite host", ELITE_PLAN, ["Template: Elite", "Template: Trust Signals"]],
-    ["an Essentials host", ESSENTIALS_PLAN, ["Template: Essentials", "Template: Trust Signals"]],
-  ])("is named after the plan of %s for the template both plans build", async (_, plan, labels) => {
-    getWebsiteEntitlements.mockResolvedValue(plan);
+    ["an Elite host", () => Promise.resolve(ELITE_PLAN), ["Template: Elite", "Template: Trust Signals"]],
+    ["an Essentials host", () => Promise.resolve(ESSENTIALS_PLAN), ["Template: Essentials", "Template: Trust Signals"]],
+    [
+      "a host whose plan cannot be read",
+      () => Promise.reject(new Error("503")),
+      ["Template: Website", "Template: Trust Signals"],
+    ],
+  ])("is named after the plan of %s for the template both plans build", async (_, readPlan, labels) => {
+    getWebsiteEntitlements.mockImplementation(readPlan);
     fetchWebsiteDrafts.mockResolvedValue(SAVED);
     renderBuilder("en", "/");
 
@@ -142,12 +186,13 @@ describe("the template of a saved website", () => {
   });
 
   it.each([
-    ["panorama-landing", true, "Elite"],
-    ["panorama-landing", false, "Essentials"],
-    ["trust-signals", true, "Trust Signals"],
-    ["experience-journey", true, "Experience Journey"],
-  ])("labels %s for an Elite plan %s as %s", (templateId, isElitePlan, label) => {
-    expect(getWebsiteTemplateLabel(templateId, { isElitePlan })).toBe(label);
+    ["panorama-landing", "elite", "Elite"],
+    ["panorama-landing", "essentials", "Essentials"],
+    ["panorama-landing", null, "Website"],
+    ["trust-signals", "elite", "Trust Signals"],
+    ["experience-journey", null, "Experience Journey"],
+  ])("labels %s for the plan %s as %s", (templateId, plan, label) => {
+    expect(getWebsiteTemplateLabel(templateId, { plan })).toBe(label);
   });
 });
 
@@ -181,15 +226,27 @@ it("preserves renderer lookup for saved drafts and published template keys", () 
   expect(getWebsiteTemplateCopy("unknown")).toEqual(getWebsiteTemplateCopy("en"));
 });
 
-it("saves the original key when the host chooses Essentials", async () => {
+it.each([
+  ["an Essentials host", ESSENTIALS_PLAN],
+  ["an Elite host", ELITE_PLAN],
+])("saves the website of %s from the builder under the panorama-landing key", async (_, plan) => {
+  getWebsiteEntitlements.mockResolvedValue(plan);
+  runWebsitePreviewBuildWorkflow.mockResolvedValue({ site: { title: "Test listing" } });
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ templateKey: "panorama-landing" }) });
+  globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "draft-1" }) });
   const sessionSpy = jest
     .spyOn(Auth, "currentSession")
     .mockResolvedValue({ getAccessToken: () => ({ getJwtToken: () => "test-token" }) });
   try {
-    await upsertWebsiteDraft({ propertyId: "test-property", templateKey: WEBSITE_TEMPLATE_OPTIONS[0].id });
-    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).templateKey).toBe("panorama-landing");
+    renderBuilder();
+    await findTemplateStep(getWebsiteTemplateCopy("en"));
+    await act(async () => {});
+
+    fireEvent.click(screen.getByRole("button", { name: "Build my website" }));
+
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    const [, request] = globalThis.fetch.mock.calls.find(([, options]) => options?.body);
+    expect(JSON.parse(request.body)).toMatchObject({ propertyId: "test-property", templateKey: "panorama-landing" });
   } finally {
     globalThis.fetch = originalFetch;
     sessionSpy.mockRestore();

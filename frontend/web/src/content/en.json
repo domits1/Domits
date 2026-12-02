@@ -2,8 +2,10 @@
   "websiteTemplatePicker": {
     "currentPick": "Current template pick",
     "selected": "Selected",
-    "title": "Choose a website template",
+    "title": "Your website type",
+    "stepDescription": "Your plan decides the type of your website, so the card of your plan is picked for you.",
     "unsupportedPreview": "Preview not available for this template yet.",
+    "neutralLabel": "Website",
     "includedInElite": "Included in your Elite plan.",
     "upgradeToElite": "Upgrade to Elite",
     "checkingPlan": "Checking your plan...",

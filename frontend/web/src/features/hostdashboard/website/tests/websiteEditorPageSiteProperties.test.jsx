@@ -108,10 +108,15 @@ beforeEach(() => {
 
 describe("the preview badge of the editor", () => {
   it.each([
-    ["an Elite host", ["website.basic", "website.unlimited_pages", "website.multi_property"], "Elite"],
-    ["an Essentials host", ["website.basic"], "Essentials"],
-  ])("names the template after the plan of %s", async (_, entitlements, label) => {
-    getWebsiteEntitlements.mockResolvedValue(entitlements);
+    [
+      "an Elite host",
+      () => Promise.resolve(["website.basic", "website.unlimited_pages", "website.multi_property"]),
+      "Elite",
+    ],
+    ["an Essentials host", () => Promise.resolve(["website.basic"]), "Essentials"],
+    ["a host whose plan cannot be read", () => Promise.reject(new Error("503")), "Website"],
+  ])("names the template after the plan of %s", async (_, readPlan, label) => {
+    getWebsiteEntitlements.mockImplementation(readPlan);
     await renderEditor();
 
     const badge = screen.getByRole("heading", { name: "Website preview" }).nextElementSibling;

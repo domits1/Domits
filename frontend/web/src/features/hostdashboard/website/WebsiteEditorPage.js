@@ -280,8 +280,8 @@ function WebsiteEditorPage() {
     setImagePickerState,
     setPreviewTargetId,
   });
-  const { has: hasWebsiteEntitlement, isElitePlan } = useWebsiteEntitlements();
-  const draftTemplateLabel = getWebsiteTemplateLabel(draftRecord?.templateKey, { isElitePlan });
+  const { has: hasWebsiteEntitlement, knownPlan } = useWebsiteEntitlements();
+  const draftTemplateLabel = getWebsiteTemplateLabel(draftRecord?.templateKey, { plan: knownPlan });
   const sitePagesEditor = useWebsiteEditorSitePages({
     draftTemplateKey,
     hasEntitlement: hasWebsiteEntitlement,
