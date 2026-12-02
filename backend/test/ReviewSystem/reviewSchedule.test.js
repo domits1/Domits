@@ -59,3 +59,19 @@ test("a settings change before send releases the unsent claim", async () => {
 test.each(["cancelled", "pending"])("ineligible status %s", async status => {
   expect(await service.isReviewRequestDue({ ...booking, status })).toBe(false);
 });
+
+test("a deleted property's lookup failure does not stop the next candidate", async () => {
+  const next = { ...booking, id: "b2" };
+  repository.findReviewRequestCandidates = jest.fn().mockResolvedValue([booking, next]);
+  repository.getReviewSchedule.mockRejectedValueOnce(new Error("Property not found."));
+  const log = jest.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await expect(service.processReviewRequests()).resolves.toEqual([
+      { bookingId: "b1", status: "RECONCILIATION_REQUIRED" },
+      { bookingId: "b2", requestId: "r1", status: "SENT" },
+    ]);
+    expect(service.notifier.send).toHaveBeenCalledTimes(1);
+  } finally {
+    log.mockRestore();
+  }
+});

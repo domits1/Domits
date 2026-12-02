@@ -250,7 +250,7 @@ export class ReviewRepository {
     const row = await db.getRepository(Property).findOne({ where: { id: propertyId },
       select: ["review_requests_enabled", "review_request_delay_hours"] });
     if (!row) throw new NotFoundException("Property not found.");
-    return { enabled: row.review_requests_enabled, delayHours: row.review_request_delay_hours };
+    return { enabled: row.review_requests_enabled ?? true, delayHours: row.review_request_delay_hours ?? 0 };
   }
 
   async saveReviewSchedule(propertyId, settings) {
@@ -282,8 +282,8 @@ export class ReviewRepository {
     applyCompletedStayConditions(query, now);
     query.andWhere("stay.departuredate >= :requestCutoff", { requestCutoff: reviewRequestCutoff(now) });
     query.innerJoin(Property, "schedule", "schedule.id = stay.property_id")
-      .andWhere("schedule.review_requests_enabled = TRUE")
-      .andWhere("stay.departuredate + schedule.review_request_delay_hours * 3600000 <= :scheduleNow", { scheduleNow: now });
+      .andWhere("COALESCE(schedule.review_requests_enabled, TRUE) = TRUE")
+      .andWhere("stay.departuredate + COALESCE(schedule.review_request_delay_hours, 0) * 3600000 <= :scheduleNow", { scheduleNow: now });
     return query.orderBy("stay.departuredate", "ASC").addOrderBy("stay.id", "ASC").take(50).getMany();
   }
 

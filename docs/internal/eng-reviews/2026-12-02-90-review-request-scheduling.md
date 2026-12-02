@@ -5,11 +5,18 @@ Issue: #90
 Reviewed commit: b8d925702d9c271fa341d0ba7bf832b97ff630df
 Baseline: origin/acceptance at eba5435d79b1448b77de654e879a852a4ac7327d
 Scope: current branch merge-base diff; 15 files, 463 insertions, 6 deletions.
-Result: no blocking findings.
+Result: initial review found no blockers; subsequent feedback identified two confirmed migration/default defects. Source fixes and regression tests added; live DSQL test-schema verification remains pending.
 
 ## Findings
 
-No findings in the current scheduling diff. This is a rerun on 2026-12-02 after the PR was opened; it does not establish when the original review ran.
+The initial review missed the DSQL-specific ADD COLUMN limitation and the resulting legacy-NULL behavior. The generated-SQL and mocked-migration tests did not establish runtime compatibility. This is a rerun on 2026-12-02 after the PR was opened; it does not establish when the original review ran.
+
+| Severity | Where | Finding | Decision |
+|---|---|---|---|
+| P1 (10/10) | backend/ORM/migrations/20261022_review_request_schedule.js, original lines 4-5 | ADD COLUMN includes NOT NULL and DEFAULT, absent from DSQL's supported ADD COLUMN grammar. Original text: `review_requests_enabled BOOLEAN NOT NULL DEFAULT TRUE` and `review_request_delay_hours INTEGER NOT NULL DEFAULT 0`. | Corrected to nullable ADD COLUMN and separate SET DEFAULT, with transaction=false and an active-transaction guard for both directions. Runbook requires independent commits and test verification before main. Actual DSQL execution remains unverified because AWS credentials are unavailable. |
+| P1 (10/10) | backend/functions/ReviewSystem/data/reviewRepository.js, original lines 253,285-286 | Original read returned `enabled: row.review_requests_enabled, delayHours: row.review_request_delay_hours`; SQL required `schedule.review_requests_enabled = TRUE` and added the raw delay. Legacy NULL columns would suppress requests. | Added ?? defaults in repository reads and COALESCE for both candidate predicates; entity marks columns nullable. Regression exercises the real repository read and service due check with NULL/NULL, explicit false and configured delay. Existing SQL assertions now require COALESCE. |
+
+AWS source: [ALTER TABLE](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/alter-table-syntax-support.html). It lists bare ADD COLUMN and separate SET DEFAULT, and states defaults do not change existing rows.
 
 The November 21 report reviewed a much broader historical diff. Its missing IsNull import and runbook findings are resolved in this tree. Its email deployment and root fixture findings concern inherited code outside the current acceptance diff; this review does not certify their resolution. This report supersedes the older report's pending completion status for the current scheduling diff only.
 
@@ -83,3 +90,14 @@ A separate reviewer inspected the current scheduling diff and found no new block
 - Frontend: `npm test -- --watchAll=false --runInBand --testPathPattern=features/review/tests/ReviewSchedule.test.js` — 1 suite, 3 tests passed.
 - `git diff --check origin/acceptance...HEAD` passed.
 - Backend: `npm test -- --runInBand test/ReviewSystem` — 28 suites, 603 tests passed. Expected error-path logs appeared in passing tests.
+
+## Feedback follow-up
+
+- Migration/NULL fixes: targeted backend scheduling, repository and automated-request suites passed: 3 suites / 126 tests. These are local tests, not live DSQL execution.
+- After the feedback changes, frontend ReviewSchedule passed again: 1 suite / 3 tests. Working-tree whitespace checks passed.
+- Deleted property: processReviewRequests already catches each candidate's failure and continues with RECONCILIATION_REQUIRED. Added a regression proving that the next candidate still sends.
+- Identity: confirmed the source mismatch: ReviewSystem uses authorizer sub; PropertyHandler uses Cognito Username. The frontend effective-host hook also uses sub. No real POM account/pool equality was verified; do not infer equality or broaden authorization without that evidence.
+- Non-POM co-host visibility: retained server access rules; the frontend now explains that preferences require an owner or active Property Operations Manager, rather than displaying only Property not found.
+- Feature dependency: ReviewSchedule now owns its button CSS instead of importing a hostdashboard CSS module.
+- Two saves: added explicit text that review preferences save separately from other property policies. Full Policies screenshot/device verification remains pending; no authenticated browser session was used.
+- PR-limit notice: GitHub reported PR #3649 OPEN with closedAt null on this check; 17 non-bot, non-hotfix/release PRs were counted. The pasted closure notice does not describe the current state; no other PRs were changed.

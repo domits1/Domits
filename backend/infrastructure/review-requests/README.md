@@ -123,6 +123,49 @@ normal migration process. Verify property.review_requests_enabled and
 property.review_request_delay_hours in both schemas. Defaults are enabled and
 zero hours; confirm intended property opt-ins before controlled activation.
 
+Aurora DSQL requires nullable ADD COLUMN statements followed by separate SET
+DEFAULT statements. Each statement must commit independently, with no enclosing
+transaction. The migration declares `transaction = false` and rejects an active
+transaction. With TypeORM, use `migrationsTransactionMode: "each"` or `"none"`;
+the repository does not automatically apply these migration records.
+
+Apply and verify **test first**, then run the equivalent four statements for
+`main` only after test verification succeeds. In a psql session with autocommit
+enabled, execute each line independently:
+
+```sql
+ALTER TABLE test.property ADD COLUMN IF NOT EXISTS review_requests_enabled BOOLEAN;
+ALTER TABLE test.property ALTER COLUMN review_requests_enabled SET DEFAULT TRUE;
+ALTER TABLE test.property ADD COLUMN IF NOT EXISTS review_request_delay_hours INTEGER;
+ALTER TABLE test.property ALTER COLUMN review_request_delay_hours SET DEFAULT 0;
+```
+
+Verify the catalog before proceeding to main:
+
+```sql
+SELECT column_name, data_type, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema = 'test' AND table_name = 'property'
+  AND column_name IN ('review_requests_enabled', 'review_request_delay_hours');
+
+SELECT COALESCE(review_requests_enabled, TRUE) AS enabled,
+       COALESCE(review_request_delay_hours, 0) AS delay_hours
+FROM test.property
+WHERE review_requests_enabled IS NULL OR review_request_delay_hours IS NULL
+LIMIT 5;
+```
+
+Expect two nullable columns with defaults true and 0. Existing NULL preferences
+remain NULL in storage and behave as enabled / zero hours through repository
+fallbacks and candidate SQL COALESCE. Explicit false and nonzero delays remain
+effective. No backfill is required. A missing column is not equivalent to NULL:
+complete the DDL before deploying the model. Record the cluster, test result and
+operator before applying main. As of the 2026-12-02 feedback fix, live execution
+is **unverified**: the local AWS CLI has no credentials. Unit tests and AWS syntax
+documentation do not establish that the migration ran on the target cluster.
+
+Reference: [Aurora DSQL ALTER TABLE syntax](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/alter-table-syntax-support.html).
+
 Authorized property managers can enable/disable invitations and choose a delay
 of 0, 24, 48 or 72 hours after checkout. Candidate SQL filters disabled/not-yet-due
 properties before the batch limit. Fresh settings are checked before claiming

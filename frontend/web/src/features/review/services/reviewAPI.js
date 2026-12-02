@@ -339,6 +339,7 @@ export async function reviewSchedule(propertyId, settings, signal) {
     ...(settings === undefined ? {} : { body: JSON.stringify(settings) }),
   });
   const payload = await parseResponse(response);
+  if (response.status === 404) throw new Error("Review preferences are unavailable for this property. Only property owners and active Property Operations Managers can manage them.");
   if (!response.ok) throw new Error(payload?.message || "Could not save review preferences.");
   return payload;
 }

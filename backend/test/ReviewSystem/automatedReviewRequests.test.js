@@ -127,8 +127,8 @@ test("integrates repository claims, email delivery and acknowledgement without d
   const query = jest.spyOn(SelectQueryBuilder.prototype, "getMany").mockResolvedValue([]);
   await real.findReviewRequestCandidates(now);
   expect(query.mock.instances[0].getQuery()).toContain('"existing"."id" IS NULL');
-  expect(query.mock.instances[0].getQuery()).toContain('"schedule"."review_requests_enabled" = TRUE');
-  expect(query.mock.instances[0].getQuery()).toContain('"stay"."departuredate" + "schedule"."review_request_delay_hours" * 3600000 <= :scheduleNow');
+  expect(query.mock.instances[0].getQuery()).toContain('COALESCE("schedule"."review_requests_enabled", TRUE) = TRUE');
+  expect(query.mock.instances[0].getQuery()).toContain('"stay"."departuredate" + COALESCE("schedule"."review_request_delay_hours", 0) * 3600000 <= :scheduleNow');
   expect(query.mock.instances[0].getParameters().accountGuestPattern).toBeDefined();
   expect(query.mock.instances[0].getParameters()).toMatchObject({ stayStatuses: ["paid", "confirmed"], stayNow: now });
 });
