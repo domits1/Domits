@@ -85,6 +85,9 @@ export default class StripeAccountRepository {
               previous_account_id: previousAccountId,
               new_account_id: accountId,
               stripe_request_id: recoveryAudit?.stripeRequestId || null,
+              recovery_reason: recoveryAudit?.reason || "account_invalid",
+              previous_country: recoveryAudit?.previousCountry || null,
+              new_country: recoveryAudit?.newCountry || null,
               created_at: recoveryAudit?.createdAt || Date.now(),
             })
             .execute();
