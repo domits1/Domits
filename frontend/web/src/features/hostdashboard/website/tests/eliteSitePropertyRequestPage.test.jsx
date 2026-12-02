@@ -3,6 +3,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import renderPayload from "../../../../../../../backend/prerender/__fixtures__/renderPayload.json";
 import WebsitePublicSitePage from "../WebsitePublicSitePage";
+import {
+  fingerprintGuestHouseRules,
+  listGuestHouseRules,
+} from "../../../../../../../backend/functions/PropertyHandler/business/service/websiteGuestHouseRules";
 
 jest.mock("../services/websitePublicSiteService", () => ({
   ...jest.requireActual("../services/websitePublicSiteService"),
@@ -364,6 +368,8 @@ describe("the details on the request to book page", () => {
     expect(await screen.findByText("DBW-7KQ2M")).toBeInTheDocument();
     expect(sends()).toHaveLength(2);
     expect(sends().map((body) => body.acceptsHouseRules)).toEqual([true, true]);
+    const signed = fingerprintGuestHouseRules(listGuestHouseRules(RULED_PAYLOAD.siteProperties[1].propertySnapshot));
+    expect(sends().map((body) => body.houseRulesFingerprint)).toEqual([signed, signed]);
   });
 
   it("has no house rules box for a listing with only safety items, property rules and a cancellation policy", async () => {
@@ -393,6 +399,22 @@ describe("the details on the request to book page", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent)
     ).toEqual(["No smoking", "Check-in from 15:00", "Check-out by 11:00"]);
+  });
+
+  it("sends the fingerprint the server signs for the main property's house rules and times", async () => {
+    answerWith({ quotes: [quoteAnswer({ propertyId: MAIN_ID })], sends: [SENT] });
+    const propertySnapshot = { ...PAYLOAD.propertySnapshot, rules: [{ rule: "SmokingAllowed", value: false }] };
+    renderSiteAt(`/properties/villa-a/request?${STAY_QUERY}`, { ...PAYLOAD, propertySnapshot });
+
+    await fillAndSend();
+    fireEvent.click(houseRulesBox());
+    fireEvent.click(screen.getByRole("button", { name: "Request to book" }));
+
+    expect(await screen.findByText("DBW-7KQ2M")).toBeInTheDocument();
+    expect(sends()[0]).toMatchObject({
+      acceptsHouseRules: true,
+      houseRulesFingerprint: fingerprintGuestHouseRules(listGuestHouseRules(propertySnapshot)),
+    });
   });
 
   it("asks again to accept the house rules when the main property's details change a rule after the box was ticked", async () => {
@@ -469,6 +491,16 @@ describe("the details on the request to book page", () => {
     await fillAndSend();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
+    expect(screen.getByLabelText("First name")).toHaveValue("Ana");
+  });
+
+  it("tells the guest over the form that the house rules have changed when the server signed another list", async () => {
+    answerWith({ sends: [errorAnswer("house_rules_changed", 422, "house rules fingerprint differs")] });
+    renderSiteAt(REQUEST_URL);
+
+    await fillAndSend();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The house rules have changed, please reload the page.");
     expect(screen.getByLabelText("First name")).toHaveValue("Ana");
   });
 });

@@ -1,8 +1,14 @@
-import { listGuestHouseRules } from "../../../../../../../backend/functions/PropertyHandler/business/service/websiteGuestHouseRules";
+import {
+  fingerprintGuestHouseRules,
+  listGuestHouseRules,
+} from "../../../../../../../backend/functions/PropertyHandler/business/service/websiteGuestHouseRules";
 
 const hasGuestHouseRules = (listing) => listGuestHouseRules(listing).length > 0;
 import { buildWebsiteTemplateModel } from "../rendering/buildWebsiteTemplateModel";
-import { listRequestHouseRules } from "../rendering/templates/elite/eliteSitePropertyRequestDetails";
+import {
+  fingerprintRequestHouseRules,
+  listRequestHouseRules,
+} from "../rendering/templates/elite/eliteSitePropertyRequestDetails";
 
 const NAMES = [
   "ChildrenAllowed",
@@ -48,11 +54,12 @@ const STAY_TIMES = [
   { checkIn: { from: "15:00" }, checkOut: { till: "11:00" } },
 ];
 
-const formShowsHouseRules = ({ rules, checkIn }) => {
+const formInputOf = ({ rules, checkIn }) => {
   const model = buildWebsiteTemplateModel({ propertyDetails: { property: {}, rules, checkIn } });
   const { checkInLabel, checkOutLabel } = model.stay;
-  return listRequestHouseRules({ rules: model.policies.rules, checkInLabel, checkOutLabel }).length > 0;
+  return { rules: model.policies.rules, checkInLabel, checkOutLabel };
 };
+const formShowsHouseRules = (listing) => listRequestHouseRules(formInputOf(listing)).length > 0;
 
 const RULE_LISTS = [
   ...NAMES.flatMap((name) => VALUES.map((value) => [{ rule: name, value }])),
@@ -85,6 +92,32 @@ describe("the house rules the server asks the guest to accept", () => {
     expect(mismatches).toEqual([]);
     expect(LISTINGS.filter((listing) => hasGuestHouseRules(listing)).length).toBeGreaterThan(50);
     expect(LISTINGS.filter((listing) => !hasGuestHouseRules(listing)).length).toBeGreaterThan(50);
+  });
+
+  it("have the same fingerprint on the server and in the request form", () => {
+    const mismatches = LISTINGS.filter(
+      (listing) =>
+        fingerprintGuestHouseRules(listGuestHouseRules(listing)) !== fingerprintRequestHouseRules(formInputOf(listing))
+    );
+
+    expect(mismatches).toEqual([]);
+  });
+
+  it("get another fingerprint for every other list the request form shows", () => {
+    const shownByFingerprint = new Map();
+    const clashes = [];
+    LISTINGS.forEach((listing) => {
+      const input = formInputOf(listing);
+      const shown = JSON.stringify(listRequestHouseRules(input));
+      const fingerprint = fingerprintRequestHouseRules(input);
+      if (shownByFingerprint.has(fingerprint) && shownByFingerprint.get(fingerprint) !== shown) {
+        clashes.push([shown, shownByFingerprint.get(fingerprint)]);
+      }
+      shownByFingerprint.set(fingerprint, shown);
+    });
+
+    expect(clashes).toEqual([]);
+    expect(new Set(shownByFingerprint.values()).size).toBeGreaterThan(30);
   });
 
   it("are there for a listing with only a check-in or a check-out time", () => {

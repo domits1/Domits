@@ -17,7 +17,11 @@ import {
 import { TemplateAvailabilityCalendar } from "../templates/templateSharedSections";
 import { getOrCreateVisitorId } from "../../services/websiteVisitorId";
 import { resolveDefaultGuestCount, resolveGuestCapacity, resolveHostContactHref } from "./quoteModel";
-import { REQUEST_DETAIL_MESSAGES, listRequestHouseRules } from "../templates/elite/eliteSitePropertyRequestDetails";
+import {
+  REQUEST_DETAIL_MESSAGES,
+  fingerprintRequestHouseRules,
+  listRequestHouseRules,
+} from "../templates/elite/eliteSitePropertyRequestDetails";
 
 const resolveMinimumStay = (model) => {
   const minimumStay = Number(model?.stay?.minimumStay);
@@ -62,6 +66,10 @@ export default function QuoteAvailabilitySection({
     [model?.policies?.rules, checkInLabel, checkOutLabel]
   );
   const houseRulesKey = houseRules.join("\n");
+  const houseRulesFingerprint = useMemo(
+    () => fingerprintRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutLabel }),
+    [model?.policies?.rules, checkInLabel, checkOutLabel]
+  );
   const [acceptedHouseRulesKey, setAcceptedHouseRulesKey] = useState(null);
   const acceptsHouseRules = houseRules.length > 0 && acceptedHouseRulesKey === houseRulesKey;
   const { requestQuote, notifySelectionChanged, markStale, ...quoteState } = useWebsiteQuote({ siteId, sessionId });
@@ -157,7 +165,12 @@ export default function QuoteAvailabilitySection({
       return;
     }
 
-    const outcome = await submitBookingRequest({ quote, guest: normalizedGuest, acceptsHouseRules });
+    const outcome = await submitBookingRequest({
+      quote,
+      guest: normalizedGuest,
+      acceptsHouseRules,
+      houseRulesFingerprint,
+    });
     if (!outcome?.error) {
       return;
     }
@@ -179,6 +192,7 @@ export default function QuoteAvailabilitySection({
     }
   }, [
     acceptsHouseRules,
+    houseRulesFingerprint,
     displayedQuoteState.status,
     guest,
     guests,
