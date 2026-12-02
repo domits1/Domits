@@ -205,6 +205,22 @@ describe("StripeAccountService.createStripeAccount", () => {
     expect(repository.insertStripeAccount).not.toHaveBeenCalled();
   });
 
+  it("reuses an allowlisted existing account when its country already matches the company country", async () => {
+    process.env.STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS = COGNITO_USER_ID;
+    const { service, stripe, repository } = buildService({
+      existingAccount: { account_id: ACCOUNT_ID },
+      account: { country: "NL" },
+      companyCountry: "Netherlands",
+    });
+
+    const result = await service.createStripeAccount(EVENT);
+
+    expect(result).toMatchObject({ statusCode: 200, details: { accountId: ACCOUNT_ID } });
+    expect(repository.getCompanyCountry).toHaveBeenCalledWith(COGNITO_USER_ID);
+    expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
+  });
+
   it("replaces a country-mismatched account for an allowlisted host", async () => {
     process.env.STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS = COGNITO_USER_ID;
     const { service, stripe, repository } = buildService({
