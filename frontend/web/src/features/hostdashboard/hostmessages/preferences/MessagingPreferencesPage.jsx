@@ -1,44 +1,60 @@
 import { useEffect, useState } from "react";
-import { FaCheckCircle, FaGlobe, FaLock, FaWhatsapp } from "react-icons/fa";
+import PropTypes from "prop-types";
+import { FaCheckCircle, FaLock, FaWhatsapp } from "react-icons/fa";
 import domitsLogo from "../../../../components/messages/domits-logo.jpg";
+import bookingLogo from "../../../../images/icon-booking.png";
+import airbnbLogo from "../../../../images/icon-airbnb.png";
+import vrboLogo from "../../../../images/icon-vrbo.png";
+import expediaLogo from "../../../../images/icon-expedia.png";
 import { getMessagingPreferences, updateMessagingPreference } from "../services/messagingPreferencesService";
 import "./messagingPreferences.scss";
 
-const CHANNEL_TEXT = {
-  DOMITS: {
+const NOT_CONNECTED_NOTE = "Not connected yet. Once it is, its guest messages can show up here.";
+
+const CHANNEL_CARDS = [
+  {
+    id: "DOMITS",
+    platform: "DOMITS",
     name: "Domits",
+    logo: domitsLogo,
     description: "Guests who book directly on Domits. Always shown, so no guest gets missed.",
   },
-  CHANNEX: {
-    name: "Booking platforms",
-    description: "Guests who booked your listings on a connected booking platform.",
-    pills: ["Booking.com"],
+  {
+    id: "BOOKING_COM",
+    platform: "CHANNEX",
+    name: "Booking.com",
+    logo: bookingLogo,
+    description: "Messages from guests who booked your listings on Booking.com.",
   },
-  WHATSAPP: {
+  { id: "AIRBNB", name: "Airbnb", logo: airbnbLogo, description: NOT_CONNECTED_NOTE },
+  { id: "VRBO", name: "Vrbo", logo: vrboLogo, description: NOT_CONNECTED_NOTE },
+  { id: "EXPEDIA", name: "Expedia", logo: expediaLogo, description: NOT_CONNECTED_NOTE },
+  {
+    id: "WHATSAPP",
+    platform: "WHATSAPP",
     name: "WhatsApp",
     description: "Messages sent to your connected WhatsApp Business number.",
   },
-};
+];
 
 const LOAD_ERROR = "We couldn't load your channels. Refresh the page to try again.";
 const SAVE_ERROR = "We couldn't save this change. Try again in a moment.";
 
-const textFor = (platform) => CHANNEL_TEXT[platform] || { name: platform, description: "" };
+const describeCard = (channel, saving) => {
+  if (!channel) return { label: "Not connected", tone: "neutral" };
+  if (channel.locked) return { label: "Always on", tone: "success" };
+  if (saving) return { label: "Saving...", tone: "pending" };
+  return channel.enabled ? { label: "Shown", tone: "success" } : { label: "Hidden", tone: "neutral" };
+};
 
-const ChannelIcon = ({ platform }) => {
-  if (platform === "DOMITS") {
-    return (
-      <span className="messaging-preferences-icon is-domits">
-        <img src={domitsLogo} alt="" />
-      </span>
-    );
-  }
-  const Icon = platform === "WHATSAPP" ? FaWhatsapp : FaGlobe;
-  return (
-    <span className="messaging-preferences-icon">
-      <Icon aria-hidden="true" />
-    </span>
-  );
+const ChannelLogo = ({ card }) => (
+  <span className="messaging-preferences-logo">
+    {card.logo ? <img src={card.logo} alt="" /> : <FaWhatsapp className="is-whatsapp" aria-hidden="true" />}
+  </span>
+);
+
+ChannelLogo.propTypes = {
+  card: PropTypes.shape({ logo: PropTypes.string }).isRequired,
 };
 
 const MessagingPreferencesPage = () => {
@@ -71,83 +87,72 @@ const MessagingPreferencesPage = () => {
     }
   };
 
-  const shownCount = channels.filter((channel) => channel.enabled).length;
+  const channelFor = (card) => channels.find((channel) => channel.platform === card.platform);
+  const connected = CHANNEL_CARDS.map(channelFor).filter(Boolean);
+  const shownCount = connected.filter((channel) => channel.enabled).length;
 
   return (
     <main className="messaging-preferences-page">
-      <section className="messaging-preferences-card">
-        <header className="messaging-preferences-header">
-          <div>
-            <h1>Inbox channels</h1>
-            <p>Choose which channels show up in your inbox. Hidden channels keep receiving messages.</p>
-          </div>
-          {channels.length > 0 && (
-            <span className="messaging-preferences-count">
-              {shownCount} of {channels.length} channels shown
-            </span>
-          )}
-        </header>
-
-        {error && (
-          <div className="messaging-preferences-error" role="alert">
-            {error}
-          </div>
+      <header className="messaging-preferences-header">
+        <div>
+          <h1>Inbox channels</h1>
+          <p>Choose which channels show up in your inbox. Hidden channels keep receiving messages.</p>
+        </div>
+        {connected.length > 0 && (
+          <span className="messaging-preferences-count">
+            {shownCount} of {connected.length} connected channels shown
+          </span>
         )}
+      </header>
 
-        {loading && <p className="messaging-preferences-loading">Loading...</p>}
+      {error && (
+        <div className="messaging-preferences-error" role="alert">
+          {error}
+        </div>
+      )}
 
-        {!loading && channels.length > 0 && (
-          <>
-            <ul className="messaging-preferences-list" aria-label="Inbox channels">
-              {channels.map((channel) => {
-                const { name, description, pills = [] } = textFor(channel.platform);
-                const hidden = !channel.enabled;
-                return (
-                  <li key={channel.platform} className={`messaging-preferences-item${hidden ? " is-hidden" : ""}`}>
-                    <ChannelIcon platform={channel.platform} />
-                    <div className="messaging-preferences-text">
-                      <span className="messaging-preferences-name">
-                        {name}
-                        {pills.map((pill) => (
-                          <span key={pill} className="messaging-preferences-pill">
-                            {pill}
-                          </span>
-                        ))}
-                      </span>
-                      <span className="messaging-preferences-description">{description}</span>
-                    </div>
-                    {channel.locked ? (
-                      <span className="messaging-preferences-locked">
-                        <FaLock aria-hidden="true" />
-                        Always on
-                      </span>
-                    ) : (
-                      <label className="messaging-preferences-control">
-                        <span className="messaging-preferences-state">{hidden ? "Hidden" : "Shown"}</span>
-                        <span className="messaging-preferences-switch">
-                          <input
-                            type="checkbox"
-                            role="switch"
-                            aria-label={`Show ${name} in the inbox`}
-                            checked={channel.enabled}
-                            disabled={savingPlatform !== null}
-                            onChange={() => toggle(channel)}
-                          />
-                          <span aria-hidden="true" />
-                        </span>
-                      </label>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="messaging-preferences-footnote">
-              <FaCheckCircle aria-hidden="true" />
-              Changes save automatically
-            </p>
-          </>
-        )}
-      </section>
+      {loading && <p className="messaging-preferences-loading">Loading...</p>}
+
+      {!loading && connected.length > 0 && (
+        <>
+          <ul className="messaging-preferences-grid" aria-label="Inbox channels">
+            {CHANNEL_CARDS.map((card) => {
+              const channel = channelFor(card);
+              const badge = describeCard(channel, savingPlatform === card.platform);
+              return (
+                <li key={card.id} className="messaging-preferences-card">
+                  <div className="messaging-preferences-card-top">
+                    <ChannelLogo card={card} />
+                    <span className={`messaging-preferences-badge is-${badge.tone}`}>
+                      {channel?.locked && <FaLock aria-hidden="true" />}
+                      {badge.label}
+                    </span>
+                  </div>
+                  <h2 className="messaging-preferences-name">{card.name}</h2>
+                  <p className="messaging-preferences-description">{card.description}</p>
+                  {!channel?.locked && (
+                    <label className="messaging-preferences-switch">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-label={`Show ${card.name} in the inbox`}
+                        checked={Boolean(channel?.enabled)}
+                        disabled={!channel || savingPlatform !== null}
+                        onChange={() => toggle(channel)}
+                      />
+                      <span aria-hidden="true" />
+                    </label>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="messaging-preferences-footnote">
+            <FaCheckCircle aria-hidden="true" />
+            Changes save automatically
+          </p>
+        </>
+      )}
     </main>
   );
 };
