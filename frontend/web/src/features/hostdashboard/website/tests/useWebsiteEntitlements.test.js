@@ -1,7 +1,11 @@
 import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { WEBSITE_ENTITLEMENTS_STATUS, useWebsiteEntitlements } from "../hooks/useWebsiteEntitlements";
-import { WEBSITE_ENTITLEMENT_UNLIMITED_PAGES, getWebsiteEntitlements } from "../services/websitePlanService";
+import {
+  WEBSITE_ENTITLEMENT_MULTI_PROPERTY,
+  WEBSITE_ENTITLEMENT_UNLIMITED_PAGES,
+  getWebsiteEntitlements,
+} from "../services/websitePlanService";
 import { WebsiteConnectionError, WebsiteSessionExpiredError } from "../services/websiteSession";
 
 jest.mock("../services/websitePlanService", () => ({
@@ -66,6 +70,38 @@ describe("useWebsiteEntitlements", () => {
     await waitFor(() => expect(result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.UNAVAILABLE));
     expect(result.current.has(WEBSITE_ENTITLEMENT_UNLIMITED_PAGES)).toBe(false);
     expect(result.current.has("website.basic")).toBe(false);
+  });
+
+  it("reads the plan again on a retry after a failure, and is checking while it reads", async () => {
+    const secondRead = deferred();
+    getWebsiteEntitlements
+      .mockRejectedValueOnce(new Error("Website entitlements request failed (503)."))
+      .mockImplementationOnce(() => secondRead.promise);
+    const { result } = renderHook(() => useWebsiteEntitlements());
+    await waitFor(() => expect(result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.UNAVAILABLE));
+
+    act(() => result.current.retry());
+
+    expect(result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.LOADING);
+    await act(async () => {
+      secondRead.resolve([...ELITE_ENTITLEMENTS, WEBSITE_ENTITLEMENT_MULTI_PROPERTY]);
+    });
+    expect(result.current.status).toBe(WEBSITE_ENTITLEMENTS_STATUS.READY);
+    expect(result.current.isElitePlan).toBe(true);
+    expect(getWebsiteEntitlements).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["while the plan is read", () => deferred().promise, false],
+    ["when the plan cannot be read", () => Promise.reject(new Error("503")), false],
+    ["for a plan without several properties", () => Promise.resolve(ELITE_ENTITLEMENTS), false],
+    ["for a plan with several properties", () => Promise.resolve([WEBSITE_ENTITLEMENT_MULTI_PROPERTY]), true],
+  ])("tells an Elite plan %s as %s", async (_, read, isElitePlan) => {
+    getWebsiteEntitlements.mockImplementation(read);
+    const { result } = renderHook(() => useWebsiteEntitlements());
+    await act(async () => {});
+
+    expect(result.current.isElitePlan).toBe(isElitePlan);
   });
 
   it("reads the plan once per mount and keeps the same check across renders", async () => {
