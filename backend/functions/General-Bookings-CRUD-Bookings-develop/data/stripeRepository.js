@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import NotFoundException from "../util/exception/NotFoundException.js";
 import SystemManagerRepository from "./systemManagerRepository.js";
@@ -40,7 +40,7 @@ class StripeRepository {
     return stripePromise;
   }
 
-  async createPaymentIntent(account_id, propertyId, dates, bookingId) {
+  async createPaymentIntent(account_id, propertyId, dates, bookingId, { attemptId = randomUUID() } = {}) {
     try {
       if (!account_id || !propertyId || !dates) {
         console.error(`accountId ${account_id}, property_id ${propertyId}, or dates ${dates} are NaN.`);
@@ -53,7 +53,7 @@ class StripeRepository {
 
       const { hostCents, platformCents, totalCents } = await CalculateTotalRate(propertyId, dates);
 
-      const paymentIntent = await stripe.paymentIntents.create({
+      const paymentIntentParameters = {
         amount: Math.round(totalCents),
         currency: "eur",
         payment_method_types: ["card", "ideal", "klarna"],
@@ -66,6 +66,13 @@ class StripeRepository {
           dates: JSON.stringify(dates),
           bookingId,
         },
+      };
+      const requestFingerprint = createHash("sha256")
+        .update(JSON.stringify(paymentIntentParameters))
+        .digest("hex");
+
+      const paymentIntent = await stripe.paymentIntents.create(paymentIntentParameters, {
+        idempotencyKey: "booking-payment-" + requestFingerprint + "-" + attemptId,
       });
 
       return {
@@ -78,8 +85,11 @@ class StripeRepository {
         },
       };
     } catch (error) {
-      console.error("Error creating payment intent:", error);
-      throw new Error("Failed to create payment intent.");
+      console.error("Error creating payment intent:", {
+        code: error?.code || error?.type || error?.name || "PAYMENT_INTENT_CREATE_FAILED",
+        message: error?.message,
+      });
+      throw error;
     }
   }
 
@@ -96,7 +106,7 @@ class StripeRepository {
       .where("stripe_connectedaccounts.user_id = :user_id", { user_id: userId })
       .getOne();
 
-    if (query < 1) {
+    if (!query?.account_id) {
       throw new NotFoundException("No stripeaccount for userid!");
     }
     return query.account_id;
@@ -112,6 +122,7 @@ class StripeRepository {
         stripepaymentid: paymentData.stripePaymentId,
         stripeclientsecret: paymentData.stripeClientSecret,
       })
+      .orIgnore()
       .execute();
 
     try {
@@ -149,15 +160,93 @@ class StripeRepository {
     }
   }
 
-  async updatePaymentId(bookingId, stripePaymentId, totalCents = null) {
+  async getPaymentIntentAmount(propertyId, dates, bookingId) {
+    if (bookingId) {
+      const database = await Database.getInstance();
+      const booking = await database.getRepository(Booking).findOneBy({ id: bookingId });
+      if (
+        booking?.booking_source === "STANDALONE_SITE" &&
+        booking.commissionable_accommodation_cents !== null &&
+        booking.commissionable_accommodation_cents !== undefined
+      ) {
+        const totalCents = Math.round(Number(booking.total_price) * 100);
+        if (!Number.isSafeInteger(totalCents) || totalCents < 0) {
+          throw new Error("The current booking amount could not be verified.");
+        }
+        return totalCents;
+      }
+    }
+
+    const { totalCents } = await CalculateTotalRate(propertyId, dates);
+    return Math.round(totalCents);
+  }
+
+  async cancelPaymentIntent(paymentId) {
+    const stripe = await stripePromise;
+    return stripe.paymentIntents.cancel(paymentId);
+  }
+
+  async updatePaymentId(bookingId, stripePaymentId, totalCents = null, { expectedPaymentId = null } = {}) {
     const client = await Database.getInstance();
     const updateObject = { paymentid: stripePaymentId };
 
-    if (typeof totalCents === "number" && Number.isFinite(totalCents)) {
-      updateObject.total_price = Math.round(totalCents) / 100;
+    if (totalCents !== null && totalCents !== undefined) {
+      const parsedTotalCents =
+        typeof totalCents === "number"
+          ? totalCents
+          : typeof totalCents === "string" && totalCents.trim()
+            ? Number(totalCents)
+            : Number.NaN;
+      const roundedTotalCents = Number.isFinite(parsedTotalCents) ? Math.round(parsedTotalCents) : Number.NaN;
+
+      if (Number.isSafeInteger(roundedTotalCents) && roundedTotalCents >= 0) {
+        updateObject.total_price = roundedTotalCents / 100;
+        updateObject.total_price_minor = String(roundedTotalCents);
+      } else {
+        console.warn(JSON.stringify({
+          event: "BOOKING_TOTAL_CENTS_INVALID",
+          bookingId,
+        }));
+      }
     }
 
-    await client.createQueryBuilder().update(Booking).set(updateObject).where("id = :id", { id: bookingId }).execute();
+    const allowedPaymentIds = expectedPaymentId
+      ? ["paymentid = :expectedPaymentId", "paymentid = :stripePaymentId"]
+      : ["paymentid IS NULL", "paymentid = :failedPaymentId", "paymentid = :stripePaymentId"];
+    const parameters = {
+      id: bookingId,
+      stripePaymentId,
+    };
+    if (expectedPaymentId) {
+      parameters.expectedPaymentId = expectedPaymentId;
+    } else {
+      parameters.failedPaymentId = "FAILED: ";
+    }
+
+    const updateQuery = client
+      .createQueryBuilder()
+      .update(Booking)
+      .set(updateObject)
+      .where("id = :id", { id: bookingId });
+
+    if (typeof updateQuery.andWhere === "function") {
+      updateQuery.andWhere("(" + allowedPaymentIds.join(" OR ") + ")", parameters);
+    }
+
+    const result = await updateQuery.execute();
+
+    return Number(result?.affected || 0) > 0;
+  }
+
+  async clearPaymentId(bookingId, paymentId) {
+    const client = await Database.getInstance();
+    return client
+      .createQueryBuilder()
+      .update(Booking)
+      .set({ paymentid: "FAILED: " })
+      .where("id = :bookingId", { bookingId })
+      .andWhere("paymentid = :paymentId", { paymentId })
+      .execute();
   }
 }
 

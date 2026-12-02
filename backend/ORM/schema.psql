@@ -120,11 +120,17 @@ CREATE TABLE IF NOT EXISTS main.booking (
   special_request TEXT,
   cancelled_at BIGINT,
   currency VARCHAR(3),
+  total_price_minor BIGINT,
+  refund_requested_amount BIGINT,
+  guest_phone VARCHAR(32),
+  house_rules_accepted_at BIGINT,
   PRIMARY KEY (id)
 );
 CREATE UNIQUE INDEX ASYNC id_UNIQUE_booking ON main.booking (id);
 CREATE UNIQUE INDEX ASYNC booking_public_booking_ref_unique ON main.booking (public_booking_ref);
 CREATE UNIQUE INDEX ASYNC booking_idempotency_key_unique ON main.booking (idempotency_key);
+CREATE INDEX ASYNC IF NOT EXISTS booking_owner_financial_created_idx ON main.booking (hostid, property_id, createdat, id);
+CREATE INDEX ASYNC IF NOT EXISTS booking_owner_financial_stay_idx ON main.booking (hostid, property_id, arrivaldate) INCLUDE (departuredate);
 
 -- -----------------------------------------------------
 -- Table main.faq
@@ -434,6 +440,21 @@ CREATE UNIQUE INDEX ASYNC account_id_UNIQUE_stripe_connected_accounts ON main.st
 CREATE UNIQUE INDEX ASYNC user_id_UNIQUE_stripe_connected_accounts ON main.stripe_connectedaccounts (user_id);
 
 -- -----------------------------------------------------
+-- Table main.stripe_account_recovery_audit
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS main.stripe_account_recovery_audit (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id VARCHAR(255) NOT NULL,
+  previous_account_id VARCHAR(255) NOT NULL,
+  new_account_id VARCHAR(255) NOT NULL,
+  stripe_request_id VARCHAR(255) NULL,
+  recovery_reason VARCHAR(64) NOT NULL DEFAULT 'account_invalid',
+  previous_country VARCHAR(2) NULL,
+  new_country VARCHAR(2) NULL,
+  created_at BIGINT NOT NULL
+);
+
+-- -----------------------------------------------------
 -- Table main.property_calendar_price
 -- -----------------------------------------------------
 DROP TABLE IF EXISTS main.property_calendar_price;
@@ -546,6 +567,80 @@ CREATE UNIQUE INDEX ASYNC property_owner_property_open_unique ON main.property_o
 CREATE INDEX ASYNC property_owner_property_property_id_idx ON main.property_owner_property (property_id);
 CREATE INDEX ASYNC property_owner_property_host_id_idx ON main.property_owner_property (host_id);
 
+CREATE TABLE IF NOT EXISTS main.document (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  host_id VARCHAR(255) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  description TEXT NULL,
+  category VARCHAR(50) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  visibility VARCHAR(20) NOT NULL DEFAULT 'internal',
+  review_status VARCHAR(20) NULL,
+  current_version_id UUID NULL,
+  issue_date BIGINT NULL,
+  expiration_date BIGINT NULL,
+  created_by VARCHAR(255) NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  archived_at BIGINT NULL,
+  deleted_at BIGINT NULL
+);
+CREATE INDEX ASYNC document_host_id_idx ON main.document (host_id);
+CREATE INDEX ASYNC document_host_id_category_idx ON main.document (host_id, category);
+CREATE INDEX ASYNC document_host_id_expiration_date_idx ON main.document (host_id, expiration_date);
+
+CREATE TABLE IF NOT EXISTS main.document_version (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  document_id UUID NOT NULL,
+  host_id VARCHAR(255) NOT NULL,
+  version_number INTEGER NOT NULL,
+  storage_key VARCHAR(1024) NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size BIGINT NOT NULL,
+  checksum VARCHAR(128) NULL,
+  uploaded_by VARCHAR(255) NOT NULL,
+  change_description TEXT NULL,
+  created_at BIGINT NOT NULL,
+  CONSTRAINT document_version_version_number_check CHECK (version_number >= 1),
+  CONSTRAINT document_version_file_size_check CHECK (file_size > 0)
+);
+CREATE UNIQUE INDEX ASYNC document_version_document_id_version_number_unique ON main.document_version (document_id, version_number);
+CREATE INDEX ASYNC document_version_host_id_idx ON main.document_version (host_id);
+
+CREATE TABLE IF NOT EXISTS main.document_relationship (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  document_id UUID NOT NULL,
+  host_id VARCHAR(255) NOT NULL,
+  entity_type VARCHAR(50) NOT NULL,
+  entity_id VARCHAR(255) NOT NULL,
+  created_by VARCHAR(255) NOT NULL,
+  created_at BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX ASYNC document_relationship_document_entity_unique ON main.document_relationship (document_id, entity_type, entity_id);
+CREATE INDEX ASYNC document_relationship_host_id_entity_idx ON main.document_relationship (host_id, entity_type, entity_id);
+
+CREATE TABLE IF NOT EXISTS main.document_activity (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  document_id UUID NOT NULL,
+  host_id VARCHAR(255) NOT NULL,
+  actor_id VARCHAR(255) NOT NULL,
+  action VARCHAR(50) NOT NULL,
+  details TEXT NULL,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX ASYNC document_activity_document_id_created_at_idx ON main.document_activity (document_id, created_at);
+CREATE INDEX ASYNC document_activity_host_id_created_at_idx ON main.document_activity (host_id, created_at);
+
+CREATE TABLE IF NOT EXISTS main.unified_inbox_channel_preference (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  host_id VARCHAR(255) NOT NULL,
+  platform VARCHAR(50) NOT NULL,
+  enabled BOOLEAN NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX ASYNC unified_inbox_channel_preference_host_platform_unique ON main.unified_inbox_channel_preference (host_id, platform);
+
 -- -----------------------------------------------------
 -- Table main.property_test_status
 -- -----------------------------------------------------
@@ -629,8 +724,14 @@ ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS checked_out_at BIGINT;
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS special_request TEXT;
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS cancelled_at BIGINT;
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS currency VARCHAR(3);
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS total_price_minor BIGINT;
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS refund_requested_amount BIGINT;
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS guest_phone VARCHAR(32);
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS house_rules_accepted_at BIGINT;
 CREATE UNIQUE INDEX ASYNC booking_public_booking_ref_unique_test ON test.booking (public_booking_ref);
 CREATE UNIQUE INDEX ASYNC booking_idempotency_key_unique_test ON test.booking (idempotency_key);
+CREATE INDEX ASYNC IF NOT EXISTS booking_owner_financial_created_idx_test ON test.booking (hostid, property_id, createdat, id);
+CREATE INDEX ASYNC IF NOT EXISTS booking_owner_financial_stay_idx_test ON test.booking (hostid, property_id, arrivaldate) INCLUDE (departuredate);
 
 CREATE TABLE IF NOT EXISTS test.property_custom_rules (
   id VARCHAR(255) NOT NULL,
@@ -678,6 +779,80 @@ CREATE UNIQUE INDEX ASYNC property_owner_property_owner_property_from_unique_tes
 CREATE UNIQUE INDEX ASYNC property_owner_property_open_unique_test ON test.property_owner_property (owner_id, property_id) WHERE effective_to IS NULL;
 CREATE INDEX ASYNC property_owner_property_property_id_idx_test ON test.property_owner_property (property_id);
 CREATE INDEX ASYNC property_owner_property_host_id_idx_test ON test.property_owner_property (host_id);
+
+CREATE TABLE IF NOT EXISTS test.document (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  host_id VARCHAR(255) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  description TEXT NULL,
+  category VARCHAR(50) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  visibility VARCHAR(20) NOT NULL DEFAULT 'internal',
+  review_status VARCHAR(20) NULL,
+  current_version_id UUID NULL,
+  issue_date BIGINT NULL,
+  expiration_date BIGINT NULL,
+  created_by VARCHAR(255) NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  archived_at BIGINT NULL,
+  deleted_at BIGINT NULL
+);
+CREATE INDEX ASYNC document_host_id_idx_test ON test.document (host_id);
+CREATE INDEX ASYNC document_host_id_category_idx_test ON test.document (host_id, category);
+CREATE INDEX ASYNC document_host_id_expiration_date_idx_test ON test.document (host_id, expiration_date);
+
+CREATE TABLE IF NOT EXISTS test.document_version (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  document_id UUID NOT NULL,
+  host_id VARCHAR(255) NOT NULL,
+  version_number INTEGER NOT NULL,
+  storage_key VARCHAR(1024) NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size BIGINT NOT NULL,
+  checksum VARCHAR(128) NULL,
+  uploaded_by VARCHAR(255) NOT NULL,
+  change_description TEXT NULL,
+  created_at BIGINT NOT NULL,
+  CONSTRAINT document_version_version_number_check_test CHECK (version_number >= 1),
+  CONSTRAINT document_version_file_size_check_test CHECK (file_size > 0)
+);
+CREATE UNIQUE INDEX ASYNC document_version_document_id_version_number_unique_test ON test.document_version (document_id, version_number);
+CREATE INDEX ASYNC document_version_host_id_idx_test ON test.document_version (host_id);
+
+CREATE TABLE IF NOT EXISTS test.document_relationship (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  document_id UUID NOT NULL,
+  host_id VARCHAR(255) NOT NULL,
+  entity_type VARCHAR(50) NOT NULL,
+  entity_id VARCHAR(255) NOT NULL,
+  created_by VARCHAR(255) NOT NULL,
+  created_at BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX ASYNC document_relationship_document_entity_unique_test ON test.document_relationship (document_id, entity_type, entity_id);
+CREATE INDEX ASYNC document_relationship_host_id_entity_idx_test ON test.document_relationship (host_id, entity_type, entity_id);
+
+CREATE TABLE IF NOT EXISTS test.document_activity (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  document_id UUID NOT NULL,
+  host_id VARCHAR(255) NOT NULL,
+  actor_id VARCHAR(255) NOT NULL,
+  action VARCHAR(50) NOT NULL,
+  details TEXT NULL,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX ASYNC document_activity_document_id_created_at_idx_test ON test.document_activity (document_id, created_at);
+CREATE INDEX ASYNC document_activity_host_id_created_at_idx_test ON test.document_activity (host_id, created_at);
+
+CREATE TABLE IF NOT EXISTS test.unified_inbox_channel_preference (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  host_id VARCHAR(255) NOT NULL,
+  platform VARCHAR(50) NOT NULL,
+  enabled BOOLEAN NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX ASYNC unified_inbox_channel_preference_host_platform_unique_test ON test.unified_inbox_channel_preference (host_id, platform);
 
 -- Review persistence
 CREATE TABLE IF NOT EXISTS test.review (

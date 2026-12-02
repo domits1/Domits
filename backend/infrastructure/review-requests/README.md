@@ -1,136 +1,136 @@
-# Review invitation scheduler runbook
+# Automated review requests
 
-This guide describes the setup required by ReviewSystem. Live AWS resources,
-permissions, deployed code and scheduler state have **not been verified** by the
-2026-11-21 engineering review. Restoring this document does not provision them.
-There is currently no checked-in scheduler deployment template in this directory.
-The engineer performing the rollout must record the environment, account, region,
-responsible operator, rule ARN, target Lambda ARN/version, configuration and checks
-in the deployment record before enabling delivery.
+The existing ReviewSystem Lambda processes at most 50 oldest eligible account
+bookings every 15 minutes. The template creates an EventBridge rule, permission
+limited to that rule/account, and execution-role permissions limited to GetUserInfo
+and EmailNotificationService in the same AWS account and region. No public send
+endpoint is added. ScheduleState defaults to DISABLED.
 
-## Deployment order and setup
+## Deployment configuration record
 
-1. Keep the scheduler disabled while preparing the environment. Check for an
-   existing rule before creating another source of invocations.
-2. Apply the existing review/request schema and uniqueness migrations, then
-   `backend/ORM/migrations/20261022_review_request_schedule.js` through the normal
-   migration process. Confirm the application's schema has
-   `property.review_requests_enabled` and `property.review_request_delay_hours`.
-   The migration installs TRUE and zero-hour defaults in both test and main;
-   confirm the intended property opt-ins before rollout.
-3. Deploy the ORM and ReviewSystem code using the normal backend pipeline. Confirm
-   that the deployed function includes the scheduling release-path IsNull fix.
-4. Set `REVIEW_REQUEST_START_AT` on ReviewSystem to a positive integer **epoch
-   timestamp in milliseconds** representing the approved rollout cutoff. Missing,
-   zero or malformed configuration fails selection. The effective lower bound is
-   the later of that cutoff and thirty days before the current run. Do not set an
-   old timestamp merely to test: doing so can invite historical guests.
-5. Set `FRONTEND_URL` explicitly for acceptance to its intended HTTPS origin.
-   Missing/empty configuration defaults to `https://domits.com`. HTTP URLs,
-   including `http://localhost:3000`, fail before candidates are claimed. Verify
-   that the destination serves `/review?bookingId=...` and login/MFA returns there.
-6. Optional email settings on ReviewSystem: `EMAIL_PROPERTY_IMAGE_BASE_URL`
-   defaults to `https://accommodation.s3.eu-north-1.amazonaws.com`;
-   `EMAIL_LOGO_URL` supplies an HTTPS logo. Both must be usable by external email
-   clients without credentials. Verify image access with non-sensitive test data.
-7. Verify the shared `GetUserInfo` and `EmailNotificationService` functions and
-   grant ReviewSystem's execution role invocation permission on the intended
-   dependencies. Confirm region/account resolution; notifier region uses
-   `AWS_REGION`, falling back to `eu-north-1`. Verify database connectivity and
-   access for ReviewSystem, dependency configuration, and the sender's SES setup.
-8. Provision or inspect an EventBridge **scheduled rule** named exactly
-   `domits-review-requests`, targeting the intended ReviewSystem Lambda. Suggested
-   cadence: `rate(15 minutes)`. Add a Lambda resource policy allowing
-   `events.amazonaws.com` invocation, restricted to that rule's ARN. Preserve the
-   standard scheduled-event envelope: source `aws.events`, detail-type
-   `Scheduled Event`, and resources containing the rule ARN ending in
-   `/domits-review-requests`. A custom transformed payload or differently named
-   rule will not enter the scheduler handler. Verify the configured target ARN,
-   alias/version, account and region before enabling the rule.
-9. Check Lambda timeout, dependency latency and concurrency against the batch of
-   up to fifty candidates. Processing is sequential, with database checks and two
-   synchronous Lambda invocations per send. Overlapping runs are guarded by
-   conditional claims, but runtime capacity is not established by unit tests.
-10. Verify logs/alarms and the email deployment gate below, then enable the rule
-    under the deployment owner's approval. Observe an approved synthetic booking
-    through selection, delivery, acknowledgement and login-return. A manual
-    scheduler invocation can send real email and needs the same rollout controls.
+Verified configuration supplied by the owner on 2026-12-02:
 
-## Shared email deployment gate
+- ReviewSystem timeout: **120 seconds**.
+- ReviewSystem memory: **256 MB**.
+- Required review_request columns exist in **main and test**.
+- Unique indexes on **(booking_id, review_type, guest_id)** exist in both schemas.
 
-`EmailNotificationService-source/index.mjs` currently lives outside
-`backend/functions/`; the backend function discovery loop will not deploy it.
-The source adds optional `htmlBody` alongside the existing text body. This guide
-does not establish which version is live or authorize a deployment.
+These are owner-provided verification results, not new live checks performed by
+this change. Full-batch execution capacity has **not** been validated. A configured
+120-second timeout is not evidence that 50 sequential bookings finish in one run.
 
-Before rollout, identify the owner and deployment process for the shared sender,
-record its deployed version and HTML capability, and verify an approved synthetic
-message contains both text and HTML parts. Retain backward compatibility for
-other callers that supply text only. A 2xx acknowledgement from the sender alone
-does not establish HTML support. If the gate cannot be satisfied, keep rollout
-disabled or obtain an explicit decision accepting text-only delivery. Integration
-with the normal pipeline versus separate deployment remains an open review
-decision; these instructions make that dependency visible without settling it.
+## Processing and failure behavior
 
-## Runtime behavior
+REVIEW_REQUEST_START_AT is a positive epoch timestamp in milliseconds. Missing or
+invalid configuration fails selection closed. Only checkouts at or after rollout
+and within 30 days qualify. Requests expire 30 days after checkout. Cognito account
+UUIDs qualify; OTA/import prefixes and dbw- site guests do not.
 
-```text
-completed paid/confirmed stay + cutoff + property enabled/delay
-                         ▼
-no existing review + no consumed request ▶ conditional claim
-                                               ▼
-                                            SENDING
-                                               ▼
-                          fresh identity/booking/review/settings checks
-                              ▼                          ▼
-                 deferred settings ▶ OPEN       guest/property lookup + email
-                                                          ▼
-                                            SENT / FAILED / CANCELLED
-publication ▶ COMPLETED (delivery acknowledgement preserves completion)
-```
+Each atomic claim increments send_count while changing OPEN to SENDING. At most
+three processing attempts are allowed. Retryable preparation failures release the
+claim to OPEN without resetting the count; exhausted attempts are FAILED. Candidate
+selection excludes exhausted OPEN requests before the oldest-first LIMIT 50.
+Missing email and confirmed unknown/deleted users are terminal FAILED outcomes.
+Malformed responses, transport failures and temporary lookup errors are retryable
+only before email invocation. Terminal lookup failures do not require email
+reconciliation. Retries stop at expiry or the attempt limit.
 
-Requests expire thirty days after checkout. Once claimed, delivery is an
-at-most-once attempt: FAILED and stranded SENDING requests are not automatically
-retried. A settings change detected before delivery releases an unsent claim to
-OPEN. Disabling a property or the rule cannot recall an email already in flight.
+Email invocation errors and acknowledgement failures are never automatically
+retried. Delivery may have succeeded. FAILED/SENDING requests with uncertain
+outcomes require manual reconciliation with EmailNotificationService logs before
+any explicitly authorized retry. Publication can mark a request COMPLETED while
+an email is in flight; conditional release/acknowledgement never reopens completion.
+Use [reconciliation.sql](../../ORM/migrations/reconciliation.sql) with a bound
+stale_before_epoch_ms value; terminal preparation failures can be distinguished
+from uncertain delivery by structured events/codes and requiresReconciliation.
 
-## Monitoring and reconciliation
+The Lambda timeout **must exceed 30 seconds**. The worker starts no new claim
+below 30 seconds remaining and checks again before delivery below 25 seconds.
+Each synchronous dependency invoke has a 10-second abort signal and SDK retries
+are disabled. A budget stop emits REVIEW_REQUEST_TIME_BUDGET_EXHAUSTED with
+remainingTimeMs, processedCount and unprocessedCandidateCount. No personal data
+is logged. Slow database calls, process crashes and uncertain sends can still
+leave SENDING requests requiring reconciliation.
 
-Watch invocation errors/timeouts and structured events
-`REVIEW_REQUEST_DELIVERY_FAILED` and `REVIEW_REQUEST_PROCESSING_FAILED`.
-Diagnostics include booking/request IDs, error type/code and dependency; avoid
-copying guest data or message contents into logs or tickets. Batch responses can
-contain FAILED or RECONCILIATION_REQUIRED even when the handler returns 200, so
-monitor application diagnostics as well as platform invocation errors.
+## Deployment checklist
 
-Inspect uncertain requests read-only in the relevant schema (main shown):
+- [ ] Keep this branch/PR and squash merge to avoid retaining removed manual email
+      artifacts in the destination branch's history.
+- [ ] Confirm the target AWS account, region, ReviewSystem ARN, role, log group,
+      database schema (main or test), dependency functions and SNS topic belong to
+      the intended environment. This rule/function naming scheme assumes isolated
+      account/region deployments; do not install acceptance and production stacks
+      against shared resources in the same account/region.
+- [ ] Set REVIEW_REQUEST_START_AT to the approved rollout epoch in milliseconds.
+- [ ] Set FRONTEND_URL explicitly to this environment's origin. The production
+      default remains https://domits.com; acceptance must not rely on that default.
+- [ ] Reconfirm the existing columns in both schemas: id, booking_id, property_id,
+      host_id, guest_id, review_type, status, requested_at, expires_at, completed_at,
+      created_at, updated_at, last_sent_at, next_send_at, claimed_at, send_count.
+      Existing definitions: backend/ORM/migrations/20260930_create_reviews.sql.
+      No schema migration is required by this change.
+- [ ] Reconfirm valid unique indexes on (booking_id, review_type, guest_id) in
+      both main and test; insert-or-ignore relies on these indexes.
+- [ ] Reconfirm timeout 120 seconds and memory 256 MB on the actual function.
+      Timeout must exceed the 30-second safety threshold. Retain the configured
+      values pending capacity validation; do not infer capacity from configuration.
+- [ ] Validate a full batch of 50 in an isolated test environment with controlled
+      notification dependencies. Measure database and dependency latency, memory,
+      total duration, attempt counts, and remaining candidates after budget stops.
+      This validation is pending; do not send real guest emails to perform it.
+- [ ] Deploy ReviewSystem code first. Then deploy template.yaml with the existing
+      ReviewSystemLambdaArn, ReviewSystemRoleName and AlarmTopicArn, keeping
+      ScheduleState=DISABLED. The Lambda log group must already exist.
+- [ ] Confirm the 15-minute scheduler targets only the intended environment's
+      Lambda and has the expected invocation permissions.
+- [ ] Verify SNS subscribers and alarms for Lambda Errors, EventBridge failed
+      invocations and RequiresReconciliation. Watch structured budget warnings for
+      backlog/capacity pressure and preparation failures for exhausted attempts.
+- [ ] Only after checks and full-batch validation pass, obtain operational approval
+      for controlled activation in the intended environment. Observe initial runs;
+      disable the rule if failures/backlog grow. Never reset uncertain sends as
+      part of automatic recovery.
 
-```sql
-SELECT id, booking_id, status, claimed_at, last_sent_at, updated_at, expires_at
-FROM main.review_request
-WHERE status IN ('SENDING', 'FAILED')
-ORDER BY updated_at ASC;
-```
+No infrastructure deployment, scheduler activation, schema modification or real
+email sending is performed by these changes/tests. Sequential awaits deliberately
+limit notification concurrency and preserve per-booking failure isolation.
 
-For each request, correlate ReviewSystem logs, dependency invocation evidence,
-sender/SES evidence and any published review. An absent acknowledgement or
-`last_sent_at` value is not proof that email was not sent. A timeout after the
-sender accepted mail can leave the request SENDING. Preserve claim/status evidence
-until the operator can distinguish a definite pre-send failure from an uncertain
-delivery. Record the diagnosis and decision using IDs, without personal data.
 
-Do not bulk-delete requests, clear claims or reset FAILED/SENDING to OPEN to
-"retry": that defeats duplicate prevention. Any exceptional resend requires an
-explicit per-request decision after reconciliation, fresh eligibility/settings/
-expiry checks, and confirmation that no review already exists. There is no
-automatic reconciliation or resend tool in this change.
+## Shared email Lambda deployment owner and order
 
-## Pause and rollback
+**Puok Kamler (@PuoK24), the PR #3648 author,** owns the manual deployment of
+EmailNotificationService-source/index.mjs to this environment's existing
+EmailNotificationService Lambda, or explicitly hands it off to an operator with
+AWS deployment permissions. Do not assume the standard CD workflow deploys this
+copy: it only packages functions under backend/functions with metadata.json.
 
-Disable the EventBridge rule to pause new scheduled batches; account for in-flight
-invocations. For property-specific pauses, save disabled preferences and confirm
-the resulting database value. Reconcile any in-flight claim before considering
-resend. Keep the schema while scheduling-capable code remains deployed. Only use
-the migration's down operation after incompatible application code is removed
-and data-loss consequences are reviewed; it drops the two property preference
-columns. No rollback or deployment was executed while restoring this guide.
+Deploy the shared email Lambda **after PR approval and before deploying the
+ReviewSystem HTML invitation producer or enabling its scheduler**. Validate the
+optional htmlBody contract with controlled example.com test data in an isolated
+environment: HTML plus plain-text fallback, existing text-only callers, and generic
+failure responses with detailed diagnostics retained in logs. The PR author must
+record environment, deployed version and verification before controlled activation.
+If ReviewSystem is already deployed, keep the review scheduler disabled until this
+consumer deployment and verification are complete. No deployment has been performed
+as part of this change.
+
+
+## Property-level review scheduling
+
+Before deploying this scheduling feature, apply the existing
+backend/ORM/migrations/20261022_review_request_schedule.js migration through the
+normal migration process. Verify property.review_requests_enabled and
+property.review_request_delay_hours in both schemas. Defaults are enabled and
+zero hours; confirm intended property opt-ins before controlled activation.
+
+Authorized property managers can enable/disable invitations and choose a delay
+of 0, 24, 48 or 72 hours after checkout. Candidate SQL filters disabled/not-yet-due
+properties before the batch limit. Fresh settings are checked before claiming
+and again before email delivery. A settings change before delivery releases the
+unsent claim while retaining its processing-attempt count; concurrent COMPLETED
+requests are never reopened. Existing uncertain sends are never automatically reset.
+
+Pausing a property affects future attempts; it cannot recall an in-flight email.
+To pause the whole worker, disable the EventBridge rule. Retain the rollout cutoff,
+claim state and reconciliation evidence during rollback. Deploying this code does
+not itself enable the scheduler or prove full-batch execution capacity.

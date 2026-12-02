@@ -1,3 +1,4 @@
+import { MAX_REVIEW_REQUEST_ATTEMPTS } from "../util/constant/reviewRequest.js";
 import { applyCompletedStayConditions } from "../util/verifiedStay.js";
 import { attachPublicDetails } from "./reviewRepositoryShared.js";
 import { randomUUID } from "node:crypto";
@@ -55,7 +56,6 @@ export class ReviewRepository {
       .andWhere("review.status <> :deletedStatus", { deletedStatus: "DELETED" })
       .andWhere("review.review_type = :reviewType", { reviewType: "GUEST_TO_PROPERTY" });
     if (id !== undefined) query.andWhere("review.id = :id", { id });
-    // A guest's own history includes rejected entries and properties no longer publicly active.
     const reviews = await query.orderBy("review.created_at", "DESC").addOrderBy("review.id", "DESC")
       .offset(offset).limit(id === undefined ? 11 : 1).getMany();
     if (!reviews.length) return [];
@@ -265,7 +265,7 @@ export class ReviewRepository {
   async releaseUnsentReviewRequest(id, now) {
     const db = await Database.getInstance();
     return db.getRepository(Review_Request).update({ id, status: "SENDING", lastSentAt: IsNull() },
-      { status: "OPEN", claimedAt: null, sendCount: 0, updatedAt: now });
+      { status: "OPEN", claimedAt: null, updatedAt: now });
   }
 
   async findReviewRequestCandidates(now) {
@@ -274,8 +274,11 @@ export class ReviewRepository {
       .leftJoin(Review_Request, "request", "request.bookingId = stay.id AND request.guestId = stay.guestid AND request.reviewType = :type", { type: "GUEST_TO_PROPERTY" })
       .leftJoin(Review, "existing", "existing.booking_id = stay.id AND existing.reviewer_user_id = stay.guestid AND existing.review_type = :type")
       .where("existing.id IS NULL")
-      .andWhere("(request.id IS NULL OR (request.status = :open AND request.claimedAt IS NULL AND request.lastSentAt IS NULL AND request.expiresAt > :now))", { open: "OPEN", now });
+      .andWhere("(request.id IS NULL OR (request.status = :open AND request.claimedAt IS NULL AND request.lastSentAt IS NULL AND request.expiresAt > :now AND COALESCE(request.sendCount, 0) < :maxAttempts))", { open: "OPEN", now, maxAttempts: MAX_REVIEW_REQUEST_ATTEMPTS });
     for (const field of ["guestid", "hostid", "property_id"]) query.andWhere(`TRIM(stay.${field}) <> ''`);
+    query.andWhere("stay.guestid ~* :accountGuestPattern", {
+      accountGuestPattern: "^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$",
+    });
     applyCompletedStayConditions(query, now);
     query.andWhere("stay.departuredate >= :requestCutoff", { requestCutoff: reviewRequestCutoff(now) });
     query.innerJoin(Property, "schedule", "schedule.id = stay.property_id")
@@ -296,18 +299,23 @@ export class ReviewRepository {
     const request = await requests.findOne({ where: key });
     if (!request) return null;
     const result = await requests.createQueryBuilder().update(Review_Request)
-      .set({ status: "SENDING", claimedAt: now, updatedAt: now, sendCount: 1 })
+      .set({ status: "SENDING", claimedAt: now, updatedAt: now, sendCount: () => "COALESCE(send_count, 0) + 1" })
       .where("id = :id", { id: request.id }).andWhere("status = :open", { open: "OPEN" })
       .andWhere("claimed_at IS NULL AND last_sent_at IS NULL")
-      .andWhere("expires_at > :now", { now }).execute();
-    return Number(result.affected) === 1 ? request : null;
+      .andWhere("expires_at > :now", { now })
+      .andWhere("COALESCE(send_count, 0) < :maxAttempts", { maxAttempts: MAX_REVIEW_REQUEST_ATTEMPTS })
+      .andWhere("COALESCE(send_count, 0) = :previousAttempts", { previousAttempts: request.sendCount ?? 0 }).execute();
+    return Number(result.affected) === 1 ? { ...request, sendCount: (request.sendCount ?? 0) + 1 } : null;
   }
 
   async finishReviewRequest(id, status, now) {
     const db = await Database.getInstance();
     const requests = db.getRepository(Review_Request);
+    if (status === "OPEN") {
+      return requests.update({ id, status: "SENDING", lastSentAt: IsNull() },
+        { status: "OPEN", claimedAt: null, updatedAt: now });
+    }
     if (status === "SENT") {
-      // Publication may have completed the request while delivery was in flight.
       await requests.update({ id, status: In(["SENDING", "COMPLETED"]) }, { lastSentAt: now });
     }
     return requests.update({ id, status: "SENDING" }, { status, updatedAt: now });
@@ -582,10 +590,6 @@ export class ReviewRepository {
       .execute();
   }
 
-  async deleteOwnReview(id, reviewerUserId, now) {
-    return this.softDelete(id, reviewerUserId, now);
-  }
-
   async createReviewFlag(flag) {
     try {
       return await runTransaction(async (manager) => {
@@ -699,6 +703,7 @@ export class ReviewRepository {
 
       const updates = {
         status: to,
+        verification_status: "VERIFIED_STAY",
         publication_status: to === "PUBLISHED" ? "PUBLISHED" : "UNPUBLISHED",
         updated_at: timestamp,
       };
@@ -739,6 +744,8 @@ export class ReviewRepository {
         "You cannot publish this review."
       );
     }
+
+    if (review.verification_status === "VERIFIED_STAY") return;
 
     const booking = await manager.getRepository(Booking).findOne({
       where: { id: review.booking_id },

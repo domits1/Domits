@@ -17,7 +17,7 @@ test("releases a claimed unsent invitation when its schedule is deferred", async
   expect(getRepository).toHaveBeenCalledWith(Review_Request);
   expect(update).toHaveBeenCalledWith(
     { id: "request-1", status: "SENDING", lastSentAt: IsNull() },
-    { status: "OPEN", claimedAt: null, sendCount: 0, updatedAt: 1800000000000 },
+    { status: "OPEN", claimedAt: null, updatedAt: 1800000000000 },
   );
 });
 test("authorizes ownership or active operations membership with property scope", async () => {

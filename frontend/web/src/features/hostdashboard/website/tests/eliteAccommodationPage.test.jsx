@@ -111,9 +111,27 @@ describe("the Elite accommodation page", () => {
       ["No smoking", "SmokingAllowed", "SmokeFreeRoundedIcon"],
       ["No pets", "PetsAllowed", "PetsRoundedIcon"],
       ["Limited (Cancel up to 14 days before)", "CancellationPolicy:Strict", "EventAvailableRoundedIcon"],
-      ["Quiet Hours", "other", "RuleRoundedIcon"],
+      ["Quiet hours enforced", "other", "RuleRoundedIcon"],
     ]);
     expect(rules.every((rule) => rule.querySelector("svg[aria-hidden='true']"))).toBe(true);
+  });
+
+  it("shows the bans on children, infants and cooking with their own icons", () => {
+    const rules = [
+      { rule: "SuitableForChildren", value: false },
+      { rule: "SuitableForInfants", value: "false" },
+      { rule: "CookingAllowed", value: false },
+    ];
+    renderPage(buildModel({ snapshot: buildSnapshot({ snapshot: { rules } }) }));
+    const houseRules = within(screen.getByRole("region", { name: "House rules" })).getAllByRole("listitem");
+
+    expect(
+      houseRules.map((rule) => [rule.textContent, rule.dataset.houseRule, rule.querySelector("svg").dataset.testid])
+    ).toEqual([
+      ["Not suitable for children", "SuitableForChildren", "ChildFriendlyRoundedIcon"],
+      ["Not suitable for infants", "SuitableForInfants", "BabyChangingStationRoundedIcon"],
+      ["No cooking", "CookingAllowed", "SoupKitchenRoundedIcon"],
+    ]);
   });
 
   it("shows two photos that are not the header photo", () => {
@@ -167,6 +185,109 @@ describe("the Elite accommodation page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all" }));
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("the house rules on the Elite accommodation page", () => {
+  const listHouseRules = (rules) => {
+    renderPage(buildModel({ snapshot: buildSnapshot({ snapshot: { rules } }) }));
+    const houseRules = screen.queryByRole("region", { name: "House rules" });
+    return houseRules
+      ? within(houseRules)
+          .getAllByRole("listitem")
+          .map((houseRule) => houseRule.textContent)
+      : [];
+  };
+  const HOUSE_RULE_KINDS = [
+    ["SuitableForChildren", ["Suitable for children"], ["Not suitable for children"]],
+    ["SuitableForInfants", ["Suitable for infants"], ["Not suitable for infants"]],
+    ["PetsAllowed", [], ["No pets"]],
+    ["SmokingAllowed", [], ["No smoking"]],
+    ["Parties/EventsAllowed", [], ["No parties or events"]],
+    ["CookingAllowed", ["Cooking allowed"], ["No cooking"]],
+    ["QuietHours", ["Quiet hours enforced"], []],
+    ["MaxGuests", ["Max guests limit"], []],
+  ];
+
+  it.each(
+    HOUSE_RULE_KINDS.flatMap(([rule, whenTrue, whenFalse]) => [
+      [rule, true, whenTrue],
+      [rule, "true", whenTrue],
+      [rule, false, whenFalse],
+      [rule, "false", whenFalse],
+    ])
+  )("shows %s set to %j as %j, in the words of the request form", (rule, value, expected) => {
+    expect(listHouseRules([{ rule, value }])).toEqual(expected);
+  });
+
+  it.each([
+    [
+      [
+        { rule: "ChildrenAllowed", value: true },
+        { rule: "SuitableForChildren", value: "false" },
+      ],
+      ["Not suitable for children"],
+    ],
+    [
+      [
+        { rule: "EventsAllowed", value: true },
+        { rule: "Parties/EventsAllowed", value: false },
+      ],
+      ["No parties or events"],
+    ],
+    [
+      [
+        { rule: "PetsAllowed", value: false },
+        { rule: "PetsAllowed", value: "false" },
+      ],
+      ["No pets"],
+    ],
+    [
+      [
+        { rule: " CookingAllowed ", value: true },
+        { rule: "CookingAllowed", value: false },
+      ],
+      ["No cooking"],
+    ],
+  ])(
+    "shows a restriction that any name of the rule sets once, without the permission it overrules: %j",
+    (rules, expected) => {
+      expect(listHouseRules(rules)).toEqual(expected);
+    }
+  );
+
+  it.each([
+    ["PetsAllowed", "Small dogs only", ["Pets allowed: Small dogs only"]],
+    ["MaxGuests", 4, ["Max guests limit: 4"]],
+    ["PetsAllowed", null, []],
+    [" PetsAllowed ", true, []],
+    [" PetsAllowed ", false, ["No pets"]],
+  ])("shows %s set to %j as %j, as the request form does", (rule, value, expected) => {
+    expect(listHouseRules([{ rule, value }])).toEqual(expected);
+  });
+
+  it("keeps the safety items, parking, the cancellation policy and other rules the request form leaves out", () => {
+    expect(
+      listHouseRules([
+        { rule: "SmokeDetector", value: "true" },
+        { rule: "FirstAidKit", value: "false" },
+        { rule: "ParkingAvailable", value: true },
+        { rule: "CancellationPolicy:Flexible", value: "true" },
+        { rule: "BringOwnTowels", value: true },
+        { rule: "NO_PETS", value: true },
+        { rule: "PetsAllowed", value: false },
+        { rule: "_", value: "true" },
+        { rule: "CheckOutNote", value: "Leave the keys inside" },
+        null,
+      ])
+    ).toEqual([
+      "Smoke detector",
+      "Parking available",
+      "Flexible (Cancel up to 1 day before)",
+      "Bring Own Towels",
+      "NO PETS",
+      "No pets",
+    ]);
   });
 });
 
@@ -254,7 +375,7 @@ describe("where the Elite accommodation page does not appear", () => {
     const { container } = renderPage(model, { activePageKey });
 
     expect(container.querySelector("[data-elite-page]")).toBeNull();
-    expect(topBar(container)).not.toHaveClass("panoramaTopBarShellElite");
+    expect(topBar(container)).toHaveClass("panoramaTopBarShellElite");
   });
 });
 

@@ -11,7 +11,7 @@ import { Property_Rule } from "database/models/Property_Rule";
 import { withDsqlRetry } from "../.shared/dsqlRetry.js";
 import ChannexAriOutboxWriter from "../.shared/channelManagement/services/channexAriOutboxWriter.js";
 import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/channexBookingChange.js";
-import { CHANNEX_ARI_OUTBOX_SOURCE } from "../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 import { BookingAutomationOutbox } from "database/models/automation/BookingAutomationOutbox";
 import { parseBookingDateToMs } from "../util/bookingDateParser.js";
 
@@ -49,19 +49,52 @@ class ReservationRepository {
 
   // A booking change that opens or closes nights must reach Channex, so its outbox rows
   // are saved in the same transaction (design D8). Without changes the write runs as before.
-  async #saveWithOutbox(channexChanges, work) {
+  async #saveWithOutbox(channexChanges, work, writeAutomationEvent = null) {
     const client = await Database.getInstance();
     const changes = channexChanges.filter(Boolean);
-    if (!changes.length) return work(client);
+    if (!changes.length && !writeAutomationEvent) return work(client);
     return withDsqlRetry(() =>
       client.transaction(async (manager) => {
         const result = await work(manager);
         for (const change of changes) {
           await this.channexAriOutboxWriter.enqueueChannexAriChange(manager, change);
         }
+        if (writeAutomationEvent) await writeAutomationEvent(manager);
         return result;
       })
     );
+  }
+
+  async #enqueueBookingDatesChanged(manager, bookingId) {
+    const latest = await manager
+      .createQueryBuilder()
+      .select("MAX(event.eventVersion)", "version")
+      .from(BookingAutomationOutbox, "event")
+      .where("event.bookingId = :bookingId AND event.eventType = :eventType", {
+        bookingId,
+        eventType: "BOOKING_DATES_CHANGED",
+      })
+      .getRawOne();
+    const changedAt = Date.now();
+
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(BookingAutomationOutbox)
+      .values({
+        id: randomUUID(),
+        bookingId,
+        eventType: "BOOKING_DATES_CHANGED",
+        eventVersion: Number(latest?.version || 0) + 1,
+        occurredAt: changedAt,
+        status: "PENDING",
+        attemptCount: 0,
+        failureReason: null,
+        createdAt: changedAt,
+        updatedAt: changedAt,
+        processedAt: null,
+      })
+      .execute();
   }
 
   // ---------
@@ -395,6 +428,9 @@ class ReservationRepository {
         "booking.cancellation_policy",
         "booking.bookingtype",
         "booking.total_price",
+        "booking.total_price_minor",
+        "booking.currency",
+        "booking.refund_requested_amount",
         "booking.refunded_amount",
         "booking.stripe_refund_id",
         "booking.refund_error",
@@ -437,7 +473,7 @@ class ReservationRepository {
 
   async createPublicSiteBookingRequest(values) {
     const client = await Database.getInstance();
-    await client.createQueryBuilder().insert().into(Booking).values(values).execute();
+    await client.createQueryBuilder().insert().into(Booking, Object.keys(values)).values(values).execute();
     return values;
   }
 
@@ -446,6 +482,7 @@ class ReservationRepository {
     const booking = await client
       .getRepository(Booking)
       .createQueryBuilder("booking")
+      .addSelect(["booking.guest_phone", "booking.house_rules_accepted_at"])
       .where("booking.idempotency_key = :idempotencyKey", { idempotencyKey })
       .getOne();
     return booking || null;
@@ -577,7 +614,7 @@ class ReservationRepository {
 
       // The accepted booking now blocks its nights, so Channex has to close them too. The
       // locked row has the current dates; the ones passed in were read before the lock.
-      const channexChange = bookingAvailabilityChange(propertyId, CHANNEX_ARI_OUTBOX_SOURCE.BOOKING, {
+      const channexChange = bookingAvailabilityChange(propertyId, ARI_CHANGE_SOURCE.BOOKING, {
         arrivalMs: Number(targetRow.arrivaldate),
         departureMs: Number(targetRow.departuredate),
       });
@@ -592,17 +629,20 @@ class ReservationRepository {
     });
   }
 
-  async updateBookingDates(id, arrivalDateMs, departureDateMs, channexChanges = []) {
-    const query = await this.#saveWithOutbox(channexChanges, (manager) =>
-      manager
-        .createQueryBuilder()
-        .update(Booking)
-        .set({
-          arrivaldate: Number.parseFloat(arrivalDateMs),
-          departuredate: Number.parseFloat(departureDateMs),
-        })
-        .where("id = :id", { id })
-        .execute()
+  async updateBookingDates(id, arrivalDateMs, departureDateMs, channexChanges = [], { notifyAutomations = false } = {}) {
+    const query = await this.#saveWithOutbox(
+      channexChanges,
+      (manager) =>
+        manager
+          .createQueryBuilder()
+          .update(Booking)
+          .set({
+            arrivaldate: Number.parseFloat(arrivalDateMs),
+            departuredate: Number.parseFloat(departureDateMs),
+          })
+          .where("id = :id", { id })
+          .execute(),
+      notifyAutomations ? (manager) => this.#enqueueBookingDatesChanged(manager, id) : null
     );
 
     return {
@@ -661,6 +701,9 @@ class ReservationRepository {
   async recordGuestRefund(id, refundInfo = {}) {
     const client = await Database.getInstance();
     const updateData = {};
+    if (refundInfo.requestedAmount !== undefined) {
+      updateData.refund_requested_amount = refundInfo.requestedAmount;
+    }
     if (refundInfo.refundedAmount !== undefined) {
       updateData.refunded_amount = refundInfo.refundedAmount;
     }
