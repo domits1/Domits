@@ -43,7 +43,30 @@ export const readGuestStayTimes = (checkIn) => ({
   checkOutBy: cleanTime(checkIn?.checkOut?.till || checkIn?.checkOut?.from),
 });
 
-export const hasGuestHouseRules = ({ rules, checkIn } = {}) => {
+const FNV_OFFSET_BASIS = 0x811c9dc5;
+const FNV_PRIME = 0x01000193;
+
+const toRuleEntry = (rule) => {
+  const flag = readFlag(rule.value);
+  const value = typeof flag === "boolean" ? String(flag) : String(rule.value).trim();
+  return `${String(rule.rule).trim()}=${value}`;
+};
+
+export const listGuestHouseRules = ({ rules, checkIn } = {}) => {
+  const ruleEntries = Array.isArray(rules) ? rules.filter(tellsTheGuest).map(toRuleEntry) : [];
   const { checkInFrom, checkOutBy } = readGuestStayTimes(checkIn);
-  return (Array.isArray(rules) && rules.some(tellsTheGuest)) || Boolean(checkInFrom || checkOutBy);
+  return [
+    ...new Set(ruleEntries),
+    ...(checkInFrom ? [`checkIn=${checkInFrom}`] : []),
+    ...(checkOutBy ? [`checkOut=${checkOutBy}`] : []),
+  ];
+};
+
+export const fingerprintGuestHouseRules = (guestHouseRules) => {
+  const text = JSON.stringify(guestHouseRules);
+  let hash = FNV_OFFSET_BASIS;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), FNV_PRIME);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
 };

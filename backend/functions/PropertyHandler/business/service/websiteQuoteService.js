@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { signWebsiteQuoteToken } from "../../.shared/websiteQuoteToken.js";
-import { hasGuestHouseRules } from "./websiteGuestHouseRules.js";
+import { fingerprintGuestHouseRules, listGuestHouseRules } from "./websiteGuestHouseRules.js";
 import {
   WebsiteQuoteError,
   WEBSITE_QUOTE_ERROR_CODES,
@@ -361,6 +361,7 @@ export class WebsiteQuoteService {
     const { bookableFrom, bookableUntil } = summarizeAvailabilityWindows(availabilityWindows);
     const expiresAt = new Date(now + QUOTE_TTL_MS).toISOString();
     const quoteId = `quote_${randomUUID()}`;
+    const guestHouseRules = listGuestHouseRules(houseRules);
 
     const quoteToken = signWebsiteQuoteToken(
       {
@@ -373,7 +374,9 @@ export class WebsiteQuoteService {
         guests,
         priceBreakdown,
         expiresAt,
-        ...(hasGuestHouseRules(houseRules) ? { requiresHouseRules: true } : {}),
+        ...(guestHouseRules.length > 0
+          ? { requiresHouseRules: true, houseRulesFingerprint: fingerprintGuestHouseRules(guestHouseRules) }
+          : {}),
       },
       await this.quoteTokenSecretProvider()
     );

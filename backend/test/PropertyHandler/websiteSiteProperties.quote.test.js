@@ -148,7 +148,7 @@ const buildQuoteFlow = ({ site = null, planRow = PAID_ELITE_ROW } = {}) => {
   };
 };
 
-const LISTINGS_WITH_STAY_TIMES = new Set([MAIN]);
+const HOUSE_RULES_IN_TOKEN = new Map([[MAIN, { requiresHouseRules: true, houseRulesFingerprint: "bb80e6f6" }]]);
 
 const expectedQuoteBody = (quoteId, propertyId) => {
   const { roomRate, cleaning, minimumStay } = LIVE_RATES[propertyId];
@@ -172,7 +172,7 @@ const expectedQuoteBody = (quoteId, propertyId) => {
       ...STAY,
       priceBreakdown,
       expiresAt,
-      ...(LISTINGS_WITH_STAY_TIMES.has(propertyId) ? { requiresHouseRules: true } : {}),
+      ...HOUSE_RULES_IN_TOKEN.get(propertyId),
     },
     SECRET
   );
@@ -754,6 +754,31 @@ describe("asking the guest to accept the house rules the website shows", () => {
       expect(tokenOf(quote).requiresHouseRules).toBe(requires);
     }
   );
+
+  it("signs a fingerprint of the exact list: the rule names and values the page shows and the times", async () => {
+    const rules = [
+      { rule: " PetsAllowed ", value: "FALSE" },
+      { rule: "SmokeDetector", value: true },
+    ];
+    const flow = buildQuoteFlow({ site: withPublishedRules(rules, STAY_TIMES_ONLY) });
+
+    const token = tokenOf(JSON.parse((await flow.quote()).body));
+
+    expect(token).toMatchObject({ requiresHouseRules: true, houseRulesFingerprint: "1d27328a" });
+  });
+
+  it("signs another fingerprint once the host publishes other house rules", async () => {
+    const fingerprintFor = async (rules) =>
+      tokenOf(JSON.parse((await buildQuoteFlow({ site: withPublishedRules(rules) }).quote()).body))
+        .houseRulesFingerprint;
+
+    const before = await fingerprintFor(PETS_BANNED);
+    const after = await fingerprintFor([...PETS_BANNED, { rule: "QuietHours", value: "22:00" }]);
+
+    expect(before).toMatch(/^[0-9a-f]{8}$/);
+    expect(after).toMatch(/^[0-9a-f]{8}$/);
+    expect(after).not.toBe(before);
+  });
 
   it("takes the house rules of another property from its published listing, not from its live data", async () => {
     const flow = buildQuoteFlow();

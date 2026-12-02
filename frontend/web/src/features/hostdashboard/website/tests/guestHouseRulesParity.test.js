@@ -1,4 +1,6 @@
-import { hasGuestHouseRules } from "../../../../../../../backend/functions/PropertyHandler/business/service/websiteGuestHouseRules";
+import { listGuestHouseRules } from "../../../../../../../backend/functions/PropertyHandler/business/service/websiteGuestHouseRules";
+
+const hasGuestHouseRules = (listing) => listGuestHouseRules(listing).length > 0;
 import { buildWebsiteTemplateModel } from "../rendering/buildWebsiteTemplateModel";
 import { listRequestHouseRules } from "../rendering/templates/elite/eliteSitePropertyRequestDetails";
 

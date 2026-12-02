@@ -805,6 +805,73 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
         }
       );
 
+      describe("and the fingerprint of the list it was asked for", () => {
+        const FINGERPRINT = "1d27328a";
+        const ASKING_FOR_LIST = {
+          ...REQUEST,
+          quoteToken: signWebsiteQuoteToken(
+            { ...TOKEN_PAYLOAD, requiresHouseRules: true, houseRulesFingerprint: FINGERPRINT },
+            SECRET
+          ),
+          acceptsHouseRules: true,
+        };
+
+        it("stores a request accepted for the same list, when the setting is on", async () => {
+          const { service, deps } = buildWithSetting("true");
+
+          await service.createBookingRequest({ ...ASKING_FOR_LIST, houseRulesFingerprint: FINGERPRINT });
+
+          expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalledWith(
+            expect.objectContaining({ house_rules_accepted_at: NOW })
+          );
+        });
+
+        it.each([
+          ["another list", "8eff9f01"],
+          ["no list", undefined],
+          ["a list fingerprint that is not text", 489108106],
+        ])(
+          "refuses an acceptance sent for %s with house_rules_changed before checking the price, when the setting is on",
+          async (_, houseRulesFingerprint) => {
+            const { service, deps } = buildWithSetting("true");
+
+            const request = service.createBookingRequest({ ...ASKING_FOR_LIST, houseRulesFingerprint });
+
+            await expect(request).rejects.toMatchObject({
+              code: "house_rules_changed",
+              statusCode: 422,
+              message: "The house rules have changed, please reload the page.",
+            });
+            expect(deps.quoteRevalidationClient.requoteSite).not.toHaveBeenCalled();
+            expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+          }
+        );
+
+        it("asks for the acceptance first when it is missing", async () => {
+          const { service } = buildWithSetting("true");
+
+          const request = service.createBookingRequest({ ...ASKING_FOR_LIST, acceptsHouseRules: undefined });
+
+          await expect(request).rejects.toMatchObject({ code: "house_rules_not_accepted" });
+        });
+
+        it("takes an acceptance for another list while the setting is off", async () => {
+          const { service, deps } = buildWithSetting(undefined);
+
+          await service.createBookingRequest({ ...ASKING_FOR_LIST, houseRulesFingerprint: "8eff9f01" });
+
+          expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalled();
+        });
+
+        it("takes an acceptance with any fingerprint on an older quote that signed none, when the setting is on", async () => {
+          const { service, deps } = buildWithSetting("true");
+
+          await service.createBookingRequest({ ...ASKING, acceptsHouseRules: true, houseRulesFingerprint: "8eff9f01" });
+
+          expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalled();
+        });
+      });
+
       it.each([
         ["an older quote without the field", TOKEN_PAYLOAD],
         ["a quote for a listing without house rules", { ...TOKEN_PAYLOAD, requiresHouseRules: false }],

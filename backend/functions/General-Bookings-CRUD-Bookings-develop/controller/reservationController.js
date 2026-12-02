@@ -281,6 +281,7 @@ class ReservationController {
         guest: payload.guest,
         message: payload.message,
         acceptsHouseRules: payload.acceptsHouseRules,
+        houseRulesFingerprint: payload.houseRulesFingerprint,
         session: payload.session,
         requestId,
       });

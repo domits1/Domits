@@ -56,6 +56,7 @@ const MESSAGES = Object.freeze({
   unavailableDates: "The selected dates are no longer available.",
   houseRulesNotAccepted:
     "This property asks you to accept its house rules. Reload the page to read them, accept them and send your request again.",
+  houseRulesChanged: "The house rules have changed, please reload the page.",
   serviceUnavailable: "Your booking request could not be saved. Please try again.",
 });
 
@@ -114,6 +115,7 @@ class PublicSiteBookingRequestService {
     guest,
     message,
     acceptsHouseRules,
+    houseRulesFingerprint,
     session,
     requestId,
   }) {
@@ -131,9 +133,7 @@ class PublicSiteBookingRequestService {
       if (existing) {
         return this.replayResponse(existing, stay, contact, hostNote, houseRulesAccepted);
       }
-      if (this.requiresHouseRulesAcceptance && stay.requiresHouseRules && !houseRulesAccepted) {
-        throw new PublicBookingRequestError(CODES.HOUSE_RULES_NOT_ACCEPTED, MESSAGES.houseRulesNotAccepted);
-      }
+      this.assertHouseRulesAccepted(stay, { houseRulesAccepted, houseRulesFingerprint });
 
       const site = await this.loadPublishedSite(normalizedSiteId);
       const total = await this.confirmLivePrice({ site, stay, sessionId, requestId });
@@ -175,6 +175,18 @@ class PublicSiteBookingRequestService {
       }
       console.error("Public site booking request failed.", describeFailure(error));
       throw new PublicBookingRequestError(CODES.BOOKING_SERVICE_UNAVAILABLE, MESSAGES.serviceUnavailable);
+    }
+  }
+
+  assertHouseRulesAccepted(stay, { houseRulesAccepted, houseRulesFingerprint }) {
+    if (!this.requiresHouseRulesAcceptance || !stay.requiresHouseRules) {
+      return;
+    }
+    if (!houseRulesAccepted) {
+      throw new PublicBookingRequestError(CODES.HOUSE_RULES_NOT_ACCEPTED, MESSAGES.houseRulesNotAccepted);
+    }
+    if (stay.houseRulesFingerprint !== null && houseRulesFingerprint !== stay.houseRulesFingerprint) {
+      throw new PublicBookingRequestError(CODES.HOUSE_RULES_CHANGED, MESSAGES.houseRulesChanged);
     }
   }
 
@@ -255,6 +267,7 @@ class PublicSiteBookingRequestService {
       guests,
       quotedTotal,
       requiresHouseRules: payload.requiresHouseRules === true,
+      houseRulesFingerprint: typeof payload.houseRulesFingerprint === "string" ? payload.houseRulesFingerprint : null,
     };
   }
 
