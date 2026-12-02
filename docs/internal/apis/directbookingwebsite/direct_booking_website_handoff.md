@@ -170,6 +170,7 @@ The builder workspace currently covers:
 - host-owned listing selection
 - listing summary preview before build
 - template chooser
+- for an Elite host, a step "Choose your properties" (`WebsiteBuilderPropertiesStep.jsx`, `useWebsiteBuilderSiteProperties.js`): the main property stays first, up to 11 more live listings of the host can be added, removed and moved, and listings that are not live are shown but cannot be added. Before the website is created the listings are read again, and a chosen listing that is no longer live stops the step with its name. After the draft is created, the list is saved like the editor saves it (`applySitePropertiesEdit`, `upsertWebsiteDraft`), so the server checks it the same way; when that save fails, the draft stays and the editor opens with a message to add the properties under Properties
 - real preview build workflow
 - draft creation and persistence
 - `My websites` overview with compact preview cards
