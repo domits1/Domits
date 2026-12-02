@@ -1436,7 +1436,7 @@ function WebsiteBuilderPage() {
       <div className={styles.websiteDraftList}>
         {websiteDrafts.map((draft) => {
           const templateName = getWebsiteTemplateLabel(draft.templateKey, {
-            isElitePlan: websitePlan.isElitePlan,
+            plan: websitePlan.knownPlan,
             language,
           });
           const draftPreviewModel = websiteDraftPreviewModels[draft.propertyId] || null;

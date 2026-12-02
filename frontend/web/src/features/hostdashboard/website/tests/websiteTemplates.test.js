@@ -17,6 +17,7 @@ import PanoramaLandingTemplate from "../rendering/templates/PanoramaLandingTempl
 import ExperienceJourneyTemplate from "../rendering/templates/ExperienceJourneyTemplate";
 import TrustSignalsTemplate from "../rendering/templates/TrustSignalsTemplate";
 import { fetchWebsiteDrafts, upsertWebsiteDraft } from "../services/websiteDraftService";
+import { WEBSITE_PLAN_REFRESH_INTERVAL_MS } from "../hooks/useWebsiteEntitlements";
 import { WEBSITE_ENTITLEMENT_MULTI_PROPERTY, getWebsiteEntitlements } from "../services/websitePlanService";
 
 jest.mock("../../../../services/getAccessToken", () => ({ getAccessToken: () => "test-token" }));
@@ -104,6 +105,23 @@ describe("the plan cards of the website builder", () => {
     expect(within(step).getByRole("button", { name: "Build my website" })).toBeEnabled();
   });
 
+  it("shows Essentials once the plan is read again on a return to the tab after a downgrade elsewhere", async () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+    getWebsiteEntitlements.mockResolvedValueOnce(ELITE_PLAN).mockResolvedValueOnce(ESSENTIALS_PLAN);
+    const copy = getWebsiteTemplateCopy("en");
+    renderBuilder();
+    const step = await findTemplateStep(copy);
+    await waitFor(() => expect(planCard(step, "elite")).toHaveAttribute("aria-current", "true"));
+
+    now.mockReturnValue(1_000_000 + WEBSITE_PLAN_REFRESH_INTERVAL_MS);
+    fireEvent.focus(window);
+
+    await waitFor(() => expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true"));
+    expect(planCard(step, "elite")).not.toHaveTextContent(copy.checkingPlan);
+    expect(getWebsiteEntitlements).toHaveBeenCalledTimes(2);
+    now.mockRestore();
+  });
+
   it("keeps Essentials selected when the plan cannot be read, and reads it again on request", async () => {
     getWebsiteEntitlements
       .mockRejectedValueOnce(new Error("Website entitlements request failed (503)."))
@@ -131,10 +149,15 @@ describe("the template of a saved website", () => {
   ];
 
   it.each([
-    ["an Elite host", ELITE_PLAN, ["Template: Elite", "Template: Trust Signals"]],
-    ["an Essentials host", ESSENTIALS_PLAN, ["Template: Essentials", "Template: Trust Signals"]],
-  ])("is named after the plan of %s for the template both plans build", async (_, plan, labels) => {
-    getWebsiteEntitlements.mockResolvedValue(plan);
+    ["an Elite host", () => Promise.resolve(ELITE_PLAN), ["Template: Elite", "Template: Trust Signals"]],
+    ["an Essentials host", () => Promise.resolve(ESSENTIALS_PLAN), ["Template: Essentials", "Template: Trust Signals"]],
+    [
+      "a host whose plan cannot be read",
+      () => Promise.reject(new Error("503")),
+      ["Template: Website", "Template: Trust Signals"],
+    ],
+  ])("is named after the plan of %s for the template both plans build", async (_, readPlan, labels) => {
+    getWebsiteEntitlements.mockImplementation(readPlan);
     fetchWebsiteDrafts.mockResolvedValue(SAVED);
     renderBuilder("en", "/");
 
@@ -142,12 +165,13 @@ describe("the template of a saved website", () => {
   });
 
   it.each([
-    ["panorama-landing", true, "Elite"],
-    ["panorama-landing", false, "Essentials"],
-    ["trust-signals", true, "Trust Signals"],
-    ["experience-journey", true, "Experience Journey"],
-  ])("labels %s for an Elite plan %s as %s", (templateId, isElitePlan, label) => {
-    expect(getWebsiteTemplateLabel(templateId, { isElitePlan })).toBe(label);
+    ["panorama-landing", "elite", "Elite"],
+    ["panorama-landing", "essentials", "Essentials"],
+    ["panorama-landing", null, "Website"],
+    ["trust-signals", "elite", "Trust Signals"],
+    ["experience-journey", null, "Experience Journey"],
+  ])("labels %s for the plan %s as %s", (templateId, plan, label) => {
+    expect(getWebsiteTemplateLabel(templateId, { plan })).toBe(label);
   });
 });
 

@@ -128,7 +128,10 @@ export const isWebsiteTemplateBuilderEnabled = (templateId) =>
 
 export const WEBSITE_PLAN_CARD_IDS = Object.freeze({ ESSENTIALS: "essentials", ELITE: "elite" });
 
-export const getWebsiteTemplateLabel = (templateId, { isElitePlan, language = "en" }) =>
-  templateId === DEFAULT_WEBSITE_TEMPLATE_ID && isElitePlan
-    ? getWebsiteTemplateCopy(language).plans.elite.name
-    : getWebsiteTemplateById(templateId, language).name;
+export const getWebsiteTemplateLabel = (templateId, { plan, language = "en" }) => {
+  if (templateId !== DEFAULT_WEBSITE_TEMPLATE_ID) {
+    return getWebsiteTemplateById(templateId, language).name;
+  }
+  const copy = getWebsiteTemplateCopy(language);
+  return copy.plans[plan]?.name ?? copy.neutralLabel;
+};
