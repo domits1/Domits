@@ -471,7 +471,9 @@ test("a terminal failure cannot overwrite concurrent publication completion", as
 });
 
 
-test.each(["domits.com", "/review", "//domits.com", "ftp://domits.com", "javascript:alert(1)", "https://", "https:domits.com"])(
+test.each(["domits.com", "/review", "//domits.com", "ftp://domits.com", "javascript:alert(1)", "https://", "https:domits.com",
+  'https://domits.com"/', "https://domits.com'/", '"https://domits.com"', 'https://domits.com/"',
+])(
   "fails before selection or claiming with invalid FRONTEND_URL %s", async frontendUrl => {
     process.env.FRONTEND_URL = frontendUrl;
     await expect(service.processReviewRequests()).rejects.toThrow("FRONTEND_URL must be an absolute HTTP or HTTPS URL");
@@ -488,6 +490,8 @@ test.each([
   ["https://domits.com", "https://domits.com"],
   ["https://acceptance.domits.com", "https://acceptance.domits.com"],
   ["http://localhost:3000", "http://localhost:3000"],
+  ["https://DOMITS.com/", "https://domits.com"],
+  ["https://domits.com:443/", "https://domits.com"],
 ])("validates FRONTEND_URL %s once per batch and reuses it for links", async (frontendUrl, origin) => {
   if (frontendUrl === undefined) delete process.env.FRONTEND_URL;
   else process.env.FRONTEND_URL = frontendUrl;

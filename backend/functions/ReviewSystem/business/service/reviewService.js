@@ -175,7 +175,8 @@ export class ReviewService {
     try {
       const configured = process.env.FRONTEND_URL || "https://domits.com";
       const url = new URL(configured);
-      if (!/^https?:\/\//i.test(configured) || !["http:", "https:"].includes(url.protocol)) throw new Error();
+      if (/['"]/.test(configured) || !/^https?:\/\//i.test(configured)
+        || !["http:", "https:"].includes(url.protocol)) throw new Error();
       return url;
     } catch {
       throw new Error("FRONTEND_URL must be an absolute HTTP or HTTPS URL.");

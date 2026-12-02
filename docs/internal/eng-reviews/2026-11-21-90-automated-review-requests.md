@@ -515,3 +515,20 @@ refactoring and merging before approval are outside scope and were not performed
 
 - [x] Engineering review skill applied before PR description update.
 - [x] Findings, corrections, independent review and verification recorded here.
+
+
+### Quoted FRONTEND_URL follow-up on 2026-12-02
+
+Confirmed Node URL parsing accepts a literal quote in the hostname of
+`https://domits.com"/`; url.origin also retains that quote, so comparing origin
+with the configured value minus its trailing slash would not reject the defect.
+The batch validator now explicitly rejects literal single and double quotes.
+This happens before selection/claiming, consumes no attempts and sends no email.
+Valid uppercase hosts, trailing slashes and explicit default HTTPS ports remain
+accepted; production/acceptance origins and missing/empty fallback are unchanged.
+
+Regression cases cover quotes in the hostname, a fully quoted value and a quote
+in the path; each asserts no selection, claim, finalization or notification.
+Validation: automatedReviewRequests and handler tests, **2 suites / 111 tests
+passed**; git diff --check passed. No deployment, PR merge or real email sending.
+Squash-only merge after approval remains required for historical email artifacts.
