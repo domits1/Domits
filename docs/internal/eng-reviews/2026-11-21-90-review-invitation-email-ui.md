@@ -77,3 +77,24 @@ ReviewService.processReviewRequest ▶ ReviewRequestNotifier.send
 - Backend `npx jest --runInBand test/ReviewSystem`: 23 suites, 509 tests passed at f513e3ccf.
 - After the finding 1 fix: ReviewSystem 23 suites, 512 tests passed.
 - Full backend suite: 11 suites outside ReviewSystem fail with and without this change (infrastructure, ORM rate plan schema, PropertyHandler, General-Bookings, Truvi). They were already failing and are not caused by this branch's incremental diff.
+
+
+## Acceptance merge on 2026-12-02
+
+Merged origin/acceptance at 1448cfd1a into feat/review-invitation-email-ui.
+Conflict resolution retains acceptance's atomic three-attempt claim policy,
+terminal/transient preparation classification, pre-claim time budget warning,
+validated HTTP/HTTPS frontend URL reuse and data-layer Lambda invocation.
+The current branch's personalized HTML/text email and booked-property details
+remain intact. Property enrichment failures are retryable preparation failures;
+email invocation remains outside the retryable preparation catch.
+
+Restored acceptance's disabled schedule infrastructure/checklist and retained the
+deletion of the manual email JSON artifact. The email builder supports the same
+HTTP/HTTPS frontend origins as the batch validator; optional image/logo resources
+remain HTTPS-only. Tests use injected property and notification repositories.
+No deployment, real email sending, schedule activation or remote PR merge occurs.
+
+Merge validation: backend ReviewSystem **25 suites / 577 tests passed**.
+Resolved review files pass git diff --cached --check. Other incoming acceptance
+files retain their existing whitespace; no unrelated formatting changes made.
