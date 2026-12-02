@@ -2,7 +2,8 @@
   "websiteTemplatePicker": {
     "currentPick": "Ausgewählte Vorlage",
     "selected": "Ausgewählt",
-    "title": "Wähle eine Website-Vorlage",
+    "title": "Dein Website-Typ",
+    "stepDescription": "Dein Tarif bestimmt den Typ deiner Website, deshalb ist die Karte deines Tarifs schon für dich gewählt.",
     "unsupportedPreview": "Für diese Vorlage ist noch keine Vorschau verfügbar.",
     "neutralLabel": "Website",
     "includedInElite": "In deinem Elite-Tarif enthalten.",

@@ -2,7 +2,8 @@
   "websiteTemplatePicker": {
     "currentPick": "Gekozen sjabloon",
     "selected": "Geselecteerd",
-    "title": "Kies een websitesjabloon",
+    "title": "Je type website",
+    "stepDescription": "Je abonnement bepaalt het type website, dus de kaart van je abonnement is al voor je gekozen.",
     "unsupportedPreview": "Er is nog geen voorbeeld beschikbaar voor dit sjabloon.",
     "neutralLabel": "Website",
     "includedInElite": "Zit in je Elite-abonnement.",

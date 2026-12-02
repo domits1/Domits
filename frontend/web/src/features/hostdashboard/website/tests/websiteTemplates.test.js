@@ -68,11 +68,16 @@ describe("the plan cards of the website builder", () => {
       renderBuilder(language);
 
       const step = await findTemplateStep(copy);
-      const upgrade = await within(step).findByRole("link", { name: copy.upgradeToElite });
+      const upgrade = await within(planCard(step, "elite")).findByRole("link", { name: copy.upgradeToElite });
 
       expect(step.querySelectorAll("[data-plan-card]")).toHaveLength(2);
       expect(upgrade).toHaveAttribute("href", PLAN_PAGE);
-      expect(planCard(step, "elite")).toContainElement(upgrade);
+      expect(step).toHaveTextContent(copy.stepDescription);
+      expect(
+        within(step)
+          .getAllByRole("link", { name: copy.upgradeToElite })
+          .map((link) => link.getAttribute("href"))
+      ).toEqual([PLAN_PAGE, PLAN_PAGE]);
       expect(planCard(step, "elite")).not.toHaveAttribute("aria-current");
       expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true");
       expect(currentPick(step, copy)).toHaveTextContent(/^Essentials$/);
@@ -102,6 +107,7 @@ describe("the plan cards of the website builder", () => {
 
     expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true");
     expect(planCard(step, "elite")).toHaveTextContent(copy.checkingPlan);
+    expect(within(step).queryByRole("link", { name: copy.upgradeToElite })).toBeNull();
     expect(within(step).getByRole("button", { name: "Build my website" })).toBeEnabled();
   });
 

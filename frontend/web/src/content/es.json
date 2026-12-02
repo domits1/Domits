@@ -2,7 +2,8 @@
   "websiteTemplatePicker": {
     "currentPick": "Plantilla seleccionada",
     "selected": "Seleccionada",
-    "title": "Elige una plantilla para tu sitio web",
+    "title": "Tu tipo de sitio web",
+    "stepDescription": "Tu plan decide el tipo de tu sitio web, así que la tarjeta de tu plan ya está elegida para ti.",
     "unsupportedPreview": "Aún no hay una vista previa disponible para esta plantilla.",
     "neutralLabel": "Sitio web",
     "includedInElite": "Incluido en tu plan Elite.",

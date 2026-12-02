@@ -20,7 +20,7 @@ import {
   isWebsiteTemplateBuilderEnabled,
 } from "./websiteTemplates";
 import WebsiteTemplatePreview from "./rendering/WebsiteTemplatePreview";
-import { WEBSITE_ENTITLEMENTS_STATUS, useWebsiteEntitlements } from "./hooks/useWebsiteEntitlements";
+import { WEBSITE_ENTITLEMENTS_STATUS, WEBSITE_PLANS, useWebsiteEntitlements } from "./hooks/useWebsiteEntitlements";
 import { isWebsiteTemplateImplemented } from "./rendering/templateRegistry";
 import {
   PREVIEW_BUILD_STEPS,
@@ -1889,8 +1889,15 @@ function WebsiteBuilderPage() {
                         <p className={styles.stepEyebrow}>Step 2</p>
                         <h2>{templateCopy.title}</h2>
                         <p>
-                          Select the layout direction you want to use for the listing website. You can keep
-                          adjusting the listing choice above while you compare template options.
+                          {templateCopy.stepDescription}
+                          {websitePlan.knownPlan === WEBSITE_PLANS.ESSENTIALS ? (
+                            <>
+                              {" "}
+                              <Link className={styles.templateCardNoteAction} to={WEBSITE_PLAN_PAGE_PATH}>
+                                {templateCopy.upgradeToElite}
+                              </Link>
+                            </>
+                          ) : null}
                         </p>
                       </div>
 
