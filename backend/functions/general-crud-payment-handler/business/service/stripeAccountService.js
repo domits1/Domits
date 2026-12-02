@@ -149,45 +149,38 @@ export default class StripeAccountService {
         const statusDetails = await this.buildStatusForStripeAccount(stripeAccount.account_id, {
           includeLinks: false,
         });
-        const companyCountry = await this.stripeAccountRepository.getCompanyCountry(cognitoUserId);
-        if (typeof companyCountry !== "string" || !companyCountry.trim()) {
-          throw createCountryError(
-            "STRIPE_COMPANY_COUNTRY_REQUIRED",
-            "Add your country in Company settings before connecting Stripe."
-          );
-        }
-
-        const countryCode = toCountryCode(companyCountry);
-        if (!countryCode) {
-          throw createCountryError(
-            "STRIPE_COMPANY_COUNTRY_INVALID",
-            "Choose a recognized country from the list in Company settings before connecting Stripe."
-          );
-        }
-
-        if (statusDetails.stripeCountryCode !== countryCode) {
-          if (!SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(countryCode)) {
+        if (isHostAllowlistedForRecovery(cognitoUserId)) {
+          const companyCountry = await this.stripeAccountRepository.getCompanyCountry(cognitoUserId);
+          if (typeof companyCountry !== "string" || !companyCountry.trim()) {
             throw createCountryError(
-              "STRIPE_COUNTRY_NOT_SUPPORTED",
-              "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
+              "STRIPE_COMPANY_COUNTRY_REQUIRED",
+              "Add your country in Company settings before connecting Stripe."
             );
           }
 
-          if (!isHostAllowlistedForRecovery(cognitoUserId)) {
-            const countryMismatch = new Error(
-              "Your saved Stripe account was created in a different country. Contact Domits support so we can safely replace it."
+          const countryCode = toCountryCode(companyCountry);
+          if (!countryCode) {
+            throw createCountryError(
+              "STRIPE_COMPANY_COUNTRY_INVALID",
+              "Choose a recognized country from the list in Company settings before connecting Stripe."
             );
-            countryMismatch.statusCode = 409;
-            countryMismatch.code = "STRIPE_ACCOUNT_COUNTRY_MISMATCH";
-            throw countryMismatch;
           }
 
-          return await this.replaceCountryMismatchedAccount({
-            cognitoUserId,
-            stripeAccount,
-            stripeCountryCode: statusDetails.stripeCountryCode,
-            countryCode,
-          });
+          if (statusDetails.stripeCountryCode !== countryCode) {
+            if (!SELF_SERVE_CROSS_BORDER_PAYOUT_COUNTRY_CODES.has(countryCode)) {
+              throw createCountryError(
+                "STRIPE_COUNTRY_NOT_SUPPORTED",
+                "Stripe payouts are not currently available in your country. Please contact Domits support for assistance."
+              );
+            }
+
+            return await this.replaceCountryMismatchedAccount({
+              cognitoUserId,
+              stripeAccount,
+              stripeCountryCode: statusDetails.stripeCountryCode,
+              countryCode,
+            });
+          }
         }
 
         const detailsWithoutCountry = { ...statusDetails };
