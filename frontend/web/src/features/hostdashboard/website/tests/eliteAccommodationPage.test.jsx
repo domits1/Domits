@@ -116,6 +116,24 @@ describe("the Elite accommodation page", () => {
     expect(rules.every((rule) => rule.querySelector("svg[aria-hidden='true']"))).toBe(true);
   });
 
+  it("shows the bans on children, infants and cooking with their own icons", () => {
+    const rules = [
+      { rule: "SuitableForChildren", value: false },
+      { rule: "SuitableForInfants", value: "false" },
+      { rule: "CookingAllowed", value: false },
+    ];
+    renderPage(buildModel({ snapshot: buildSnapshot({ snapshot: { rules } }) }));
+    const houseRules = within(screen.getByRole("region", { name: "House rules" })).getAllByRole("listitem");
+
+    expect(
+      houseRules.map((rule) => [rule.textContent, rule.dataset.houseRule, rule.querySelector("svg").dataset.testid])
+    ).toEqual([
+      ["Not suitable for children", "SuitableForChildren", "ChildFriendlyRoundedIcon"],
+      ["Not suitable for infants", "SuitableForInfants", "BabyChangingStationRoundedIcon"],
+      ["No cooking", "CookingAllowed", "SoupKitchenRoundedIcon"],
+    ]);
+  });
+
   it("shows two photos that are not the header photo", () => {
     const images = renderPayload.propertySnapshot.images;
     const thirdImage = { ...images[1], image_id: "third", sort_order: 2, web_key: "images/property/third/web.jpg" };
