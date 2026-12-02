@@ -255,6 +255,62 @@ describe("StripeAccountService.createStripeAccount", () => {
     expect(stripe.accounts.createLoginLink).not.toHaveBeenCalled();
   });
 
+  it("replaces an allowlisted existing account when Stripe returns no country", async () => {
+    process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS = COGNITO_USER_ID;
+    const { service, stripe, repository } = buildService({
+      existingAccount: { account_id: ACCOUNT_ID },
+      account: {
+        country: null,
+        details_submitted: false,
+        charges_enabled: false,
+        payouts_enabled: false,
+        external_accounts: { data: [] },
+      },
+      companyCountry: "Netherlands",
+    });
+
+    const result = await service.createStripeAccount(EVENT);
+
+    expect(result).toMatchObject({
+      statusCode: 202,
+      details: {
+        accountId: "acct_new",
+        onboardingUrl: "https://stripe.example/onboarding",
+      },
+    });
+    expect(stripe.accounts.create).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "express", country: "NL" }),
+      { idempotencyKey: expect.stringMatching(/^stripe-country-recovery-/) }
+    );
+    expect(repository.replaceStripeAccount).toHaveBeenCalledWith(
+      COGNITO_USER_ID,
+      ACCOUNT_ID,
+      "acct_new",
+      expect.any(Number),
+      expect.objectContaining({
+        reason: "country_mismatch",
+        previousCountry: null,
+        newCountry: "NL",
+      })
+    );
+  });
+
+  it("does not use the global legacy recovery flag for country-mismatch replacement", async () => {
+    process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED = "true";
+    const { service, stripe, repository } = buildService({
+      existingAccount: { account_id: ACCOUNT_ID },
+      account: { country: "NL" },
+      companyCountry: "Germany",
+    });
+
+    const result = await service.createStripeAccount(EVENT);
+
+    expect(result).toMatchObject({ statusCode: 200, details: { accountId: ACCOUNT_ID } });
+    expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.getCompanyCountry).not.toHaveBeenCalled();
+    expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
+  });
+
   it("keeps the existing-account flow unchanged for a host who is not allowlisted", async () => {
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
