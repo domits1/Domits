@@ -153,7 +153,7 @@ Channex support (18 Nov) gave the order and the wait: availability 0, wait about
 
 Channex support (Evan, 2 Dec, Q2): after a listing is taken off a channel, Booking.com and Vrbo keep the last availability, prices and restrictions, so the 0 stays. **Airbnb does not**: the listing goes back to its default Airbnb prices and restrictions, and the custom prices and availability are not restored. So after switching Airbnb off, the listing is open on Airbnb again with a calendar nobody manages.
 
-Decided 2 Dec (Enes): for Airbnb, the host closes the listing on Airbnb first. The confirm dialog for Airbnb says "Your listing will reopen on Airbnb with Airbnb's own prices and calendar. Snooze or unlist it on Airbnb first, or you may get double bookings." and has a required checkbox "I have snoozed or unlisted this listing on Airbnb". The worker does the same steps for every OTA. Asked Channex (2 Dec) whether the API can snooze or unlist the Airbnb listing before unmapping; if it can, the worker does that instead and the checkbox goes.
+Decided 2 Dec (Enes): for Airbnb, the host closes the listing on Airbnb first. The confirm dialog for Airbnb says "Your listing will reopen on Airbnb with Airbnb's own prices and calendar. Snooze or unlist it on Airbnb first, or you may get double bookings." and has a required checkbox "I have snoozed or unlisted this listing on Airbnb". The worker does the same steps for every OTA. Kept simple on purpose (2 Dec): no automatic snooze through Channex.
 
 Accepted risk (2 Dec): Channex replaces a channel's mapping set as a whole, so a mapping the host adds in the Channex screen between the worker's read and its write is lost. The worker reads right before it writes to keep that gap under a second. To check on staging: a per-mapping call that avoids it.
 
@@ -326,8 +326,6 @@ Suggested pages were shared in the group chat on 18 Nov; Ilan owns the final des
 
 - Q1. Channex support (sent 18 Nov): (a) can a one-time token be limited to one property: answered yes on 18 Nov (D1); (b) can the iframe hide its Deactivate button: no (D5); (c) how to close before deactivating: availability 0, wait about a minute (D5). All answered.
 - Q2. Channex support (sent 2 Dec): (a) does an OTA keep availability 0 for a listing taken off a channel: answered 2 Dec, Booking.com and Vrbo yes, Airbnb no (back to Airbnb's defaults; D5); (b) can the host edit the Airbnb calendar again afterwards: not answered, but "back to Airbnb's defaults" points to yes.
-- Q3. Channex support (sent 2 Dec): can the API snooze or unlist an Airbnb listing before its mapping is removed (D5)? Open.
-
 ## 11. Order of work
 
 1. This note reviewed by Rakib, Ilan and Stefan; Q1 sent to Channex support.
