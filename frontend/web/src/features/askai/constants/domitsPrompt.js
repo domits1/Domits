@@ -31,8 +31,8 @@ Include source links and indicate when information cannot be independently verif
 Do not invent product features, customer references, partnerships, integrations, certifications, inventory figures or performance claims.
 Finish with an executive summary, competitive comparison table, strengths, weaknesses, opportunities, threats and strategic recommendations for a company evaluating Domits as its hospitality technology and distribution partner.`;
 
-export const PROMPT_LANGUAGE_NAMES = Object.freeze({
-  nl: "Dutch",
-  de: "German",
-  es: "Spanish",
-});
+export const PROMPT_LANGUAGE_NAMES = new Map([
+  ["nl", "Dutch"],
+  ["de", "German"],
+  ["es", "Spanish"],
+]);

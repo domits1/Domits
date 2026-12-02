@@ -9,6 +9,24 @@ describe("DOMITS_PROMPT", () => {
     expect(DOMITS_PROMPT.endsWith("as its hospitality technology and distribution partner.")).toBe(true);
   });
 
+  test.each([
+    "Company Overview:",
+    "Domits Property Management System (PMS):",
+    "Domits Channel Management & Distribution:",
+    "Domits Direct Booking Infrastructure:",
+    "Domits Online Travel Agency (OTA):",
+    "Domits Revenue Management & Business Intelligence:",
+    "Domits AI & Automation:",
+    "Domits Integrations & Architecture:",
+    "Domits Trust & Enterprise Readiness:",
+    "Domits Partnership & Distribution Ecosystem:",
+    "Domits Competitive Analysis:",
+    "Domits Market Positioning:",
+    "Research requirements:",
+  ])("contains the section heading %s", (heading) => {
+    expect(DOMITS_PROMPT).toContain(heading);
+  });
+
   test("keeps its line breaks and both Domits sites", () => {
     expect(DOMITS_PROMPT.split("\n").length).toBeGreaterThan(30);
     expect(DOMITS_PROMPT).toContain("https://domits.com/");

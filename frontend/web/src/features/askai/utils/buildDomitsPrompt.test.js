@@ -11,6 +11,13 @@ describe("buildDomitsPrompt", () => {
     expect(buildDomitsPrompt(undefined)).toBe(DOMITS_PROMPT);
   });
 
+  test.each(["constructor", "toString", "__proto__", "hasOwnProperty"])(
+    "ignores the inherited key %s and returns the unchanged prompt",
+    (language) => {
+      expect(buildDomitsPrompt(language)).toBe(DOMITS_PROMPT);
+    }
+  );
+
   test.each([
     ["nl", "Dutch"],
     ["de", "German"],

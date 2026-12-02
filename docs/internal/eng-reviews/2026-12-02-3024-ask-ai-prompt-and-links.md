@@ -9,8 +9,8 @@ Result: no blocking findings
 
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
-| P4 (7/10) | features/askai/utils/buildDomitsPrompt.js:4 | `PROMPT_LANGUAGE_NAMES[language]` also matches inherited keys. `language = "constructor"` would add "Write your answer in function Object() { [native code] }." The language comes from `localStorage` without validation (`LanguageContext.js`). | Accepted for PR 1, because only a hand-edited `localStorage` value reaches it and `Footer.js` already throws on such a value. Follow-up in PR 2: own-property check or `Map`, plus a test. |
-| P4 (6/10) | features/askai/constants/domitsPrompt.test.js:7 | Completeness is only checked at the start and end of the prompt. Deleting a middle section still passes. | Accepted for PR 1. Follow-up: assert the 12 area headings. |
+| P4 (7/10) | features/askai/utils/buildDomitsPrompt.js:4 | `PROMPT_LANGUAGE_NAMES[language]` also matches inherited keys. `language = "constructor"` would add "Write your answer in function Object() { [native code] }." The language comes from `localStorage` without validation (`LanguageContext.js`). | Fixed in "fix(footer): ignore inherited language keys and check every prompt section (#3024)". `PROMPT_LANGUAGE_NAMES` is a `Map` read with `.get`. Tests cover `constructor`, `toString`, `__proto__` and `hasOwnProperty`. |
+| P4 (6/10) | features/askai/constants/domitsPrompt.test.js:7 | Completeness is only checked at the start and end of the prompt. Deleting a middle section still passes. | Fixed in the same commit. A `test.each` checks all 12 area headings and "Research requirements:". |
 
 ## Decisions and why (no comments in code, so the reasons live here)
 
@@ -19,7 +19,7 @@ Result: no blocking findings
 - **Unknown strategy returns the base URL only.** That is the safe direction: no prompt text leaks into a link that cannot use it.
 - **Prompt size.** The prompt is 4,539 characters, 5,851 after encoding. Some servers cut long links, so PR 2 also copies the full prompt to the clipboard for all six providers.
 - **Line endings.** A CRLF working copy does not change the prompt: JavaScript normalises line endings inside template literals.
-- **Frozen config.** Providers and language names are frozen so no caller can mutate the shared list.
+- **Frozen providers, `Map` for language names.** The provider list is frozen so no caller can mutate it. Language names are a `Map` because a plain object also answers for inherited keys such as `constructor`.
 
 ## Mutation check
 
@@ -33,8 +33,11 @@ Each defect was injected on its own, the feature tests were run, and the change 
 | nl mapped to "German" | nl test |
 | closing full stop removed from the prompt | completeness test |
 | Claude `?q=` prefix removed | provider shape test, round trip |
+| language lookup back to a plain object (`Object.fromEntries(...)[language]`) | 4 (`constructor`, `toString`, `__proto__`, `hasOwnProperty`) |
+| colon removed from the "Domits Trust & Enterprise Readiness:" heading | that heading's test |
+| "Research requirements:" renamed | that heading's test |
 
-After the revert all 21 feature tests pass. The full web suite passes except the known baseline `panoramaElitePagesPin.test.jsx` (4 snapshots).
+After the revert all 38 feature tests pass. The full web suite passes except the known baseline `panoramaElitePagesPin.test.jsx` (4 snapshots). `websiteEditorPageSiteProperties` timed out once under full-suite load and passes alone.
 
 ## Not in scope
 
