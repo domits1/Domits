@@ -30,8 +30,8 @@ describe("MessagingPreferencesPage", () => {
     render(<MessagingPreferencesPage />);
 
     expect(screen.getByText("Loading...")).toBeInTheDocument();
-    expect(await screen.findByText("Booking platforms")).toBeInTheDocument();
-    expect(switchFor("Booking platforms")).toBeChecked();
+    expect(await screen.findByText("Booking.com")).toBeInTheDocument();
+    expect(switchFor("Booking.com")).toBeChecked();
     expect(switchFor("WhatsApp")).not.toBeChecked();
   });
 
@@ -43,10 +43,21 @@ describe("MessagingPreferencesPage", () => {
     expect(screen.queryByRole("switch", { name: "Show Domits in the inbox" })).not.toBeInTheDocument();
   });
 
-  test("counts the shown channels and labels each switch", async () => {
+  test("shows platforms that are not connected yet with a disabled switch", async () => {
+    render(<MessagingPreferencesPage />);
+    await screen.findByText("Airbnb");
+
+    ["Airbnb", "Vrbo", "Expedia"].forEach((name) => {
+      expect(switchFor(name)).toBeDisabled();
+      expect(switchFor(name)).not.toBeChecked();
+    });
+    expect(screen.getAllByText("Not connected")).toHaveLength(3);
+  });
+
+  test("counts the connected channels that are shown and labels each card", async () => {
     render(<MessagingPreferencesPage />);
 
-    expect(await screen.findByText("2 of 3 channels shown")).toBeInTheDocument();
+    expect(await screen.findByText("2 of 3 connected channels shown")).toBeInTheDocument();
     expect(screen.getByText("Shown")).toBeInTheDocument();
     expect(screen.getByText("Hidden")).toBeInTheDocument();
     expect(screen.getByText("Changes save automatically")).toBeInTheDocument();
@@ -55,12 +66,12 @@ describe("MessagingPreferencesPage", () => {
   test("saves the switched channel and shows the saved result", async () => {
     updateMessagingPreference.mockResolvedValue({ channels: channels({ CHANNEX: false, WHATSAPP: false }) });
     render(<MessagingPreferencesPage />);
-    await screen.findByText("Booking platforms");
+    await screen.findByText("Booking.com");
 
-    fireEvent.click(switchFor("Booking platforms"));
+    fireEvent.click(switchFor("Booking.com"));
 
     await waitFor(() => expect(updateMessagingPreference).toHaveBeenCalledWith("CHANNEX", false));
-    await waitFor(() => expect(switchFor("Booking platforms")).not.toBeChecked());
+    await waitFor(() => expect(switchFor("Booking.com")).not.toBeChecked());
   });
 
   test("keeps the old state and says what to do when saving fails", async () => {
