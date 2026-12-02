@@ -36,9 +36,9 @@ export class Service {
     };
   }
 
-  async _fetchTotalRevenue(event) {
+  async _fetchTotalRevenue(event, start, end) {
     try {
-      const revenue = await this.paymentsService.getTotalHostRevenue(event);
+      const revenue = await this.paymentsService.getTotalHostRevenue(event, start, end);
 
       if (revenue?.totalRevenue == null) {
         return { totalRevenue: null, error: "Stripe not configured" };
@@ -61,7 +61,7 @@ export class Service {
       propertyCount,
       averageLengthOfStay,
     ] = await Promise.all([
-      this._fetchTotalRevenue(event),
+      this._fetchTotalRevenue(event, start, end),
       this.repository.getBookedNights(userId, start, end),
       this.repository.getAvailableNights(userId, start, end),
       this.repository.getProperties(userId, start, end),
@@ -188,18 +188,34 @@ export class Service {
     return year;
   }
 
+  async _fetchYearRevenue(event, year) {
+    try {
+      const revenueByMonth = await this.paymentsService.getHostRevenueByMonth(event, year);
+
+      if (revenueByMonth == null) {
+        return { error: "Stripe not configured" };
+      }
+
+      return { revenueByMonth };
+    } catch (err) {
+      return { error: err?.message || "Failed to fetch revenue" };
+    }
+  }
+
   async getMonthlyTrend(event) {
     const { userId } = await this._resolveContext(event);
     const year = this.resolveTrendYear(event?.queryStringParameters?.year);
 
-    // Stripe revenue is not limited to a date range, so one lookup serves every month.
-    const totalRevenue = await this._fetchTotalRevenue(event);
-    const revenueValue = totalRevenue?.totalRevenue ?? 0;
+    const yearRevenue = await this._fetchYearRevenue(event, year);
 
     const months = await Promise.all(
       Array.from({ length: 12 }, async (_, monthIndex) => {
         const start = new Date(year, monthIndex, 1);
         const end = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
+        const totalRevenue = yearRevenue.revenueByMonth
+          ? yearRevenue.revenueByMonth[monthIndex]
+          : { totalRevenue: null, error: yearRevenue.error };
+        const revenueValue = totalRevenue.totalRevenue ?? 0;
 
         const [bookedNights, availableNights, averageLengthOfStay] = await Promise.all([
           this.repository.getBookedNights(userId, start, end),
