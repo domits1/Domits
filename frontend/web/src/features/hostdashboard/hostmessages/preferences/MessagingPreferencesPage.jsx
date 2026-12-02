@@ -6,10 +6,11 @@ import bookingLogo from "../../../../images/icon-booking.png";
 import airbnbLogo from "../../../../images/icon-airbnb.png";
 import vrboLogo from "../../../../images/icon-vrbo.png";
 import expediaLogo from "../../../../images/icon-expedia.png";
+import channexLogo from "../../../../images/icon-channex.png";
 import { getMessagingPreferences, updateMessagingPreference } from "../services/messagingPreferencesService";
 import "./messagingPreferences.scss";
 
-const NOT_CONNECTED_NOTE = "Not connected yet. Once it is, its guest messages can show up here.";
+const bookedOn = (platform) => `Messages from guests who booked your listings on ${platform}.`;
 
 const CHANNEL_CARDS = [
   {
@@ -19,19 +20,12 @@ const CHANNEL_CARDS = [
     logo: domitsLogo,
     description: "Guests who book directly on Domits. Always shown, so no guest gets missed.",
   },
-  {
-    id: "BOOKING_COM",
-    platform: "CHANNEX",
-    name: "Booking.com",
-    logo: bookingLogo,
-    description: "Messages from guests who booked your listings on Booking.com.",
-  },
-  { id: "AIRBNB", name: "Airbnb", logo: airbnbLogo, description: NOT_CONNECTED_NOTE },
-  { id: "VRBO", name: "Vrbo", logo: vrboLogo, description: NOT_CONNECTED_NOTE },
-  { id: "EXPEDIA", name: "Expedia", logo: expediaLogo, description: NOT_CONNECTED_NOTE },
+  { id: "BOOKING_COM", platform: "CHANNEX", name: "Booking.com", logo: bookingLogo, viaChannex: true },
+  { id: "AIRBNB", name: "Airbnb", logo: airbnbLogo, viaChannex: true },
+  { id: "VRBO", name: "Vrbo", logo: vrboLogo, viaChannex: true },
+  { id: "EXPEDIA", name: "Expedia", logo: expediaLogo, viaChannex: true },
   {
     id: "WHATSAPP",
-    platform: "WHATSAPP",
     name: "WhatsApp",
     description: "Messages sent to your connected WhatsApp Business number.",
   },
@@ -40,21 +34,37 @@ const CHANNEL_CARDS = [
 const LOAD_ERROR = "We couldn't load your channels. Refresh the page to try again.";
 const SAVE_ERROR = "We couldn't save this change. Try again in a moment.";
 
-const describeCard = (channel, saving) => {
-  if (!channel) return { label: "Not connected", tone: "neutral" };
-  if (channel.locked) return { label: "Always on", tone: "success" };
-  if (saving) return { label: "Saving...", tone: "pending" };
-  return channel.enabled ? { label: "Shown", tone: "success" } : { label: "Hidden", tone: "neutral" };
-};
-
-const ChannelLogo = ({ card }) => (
+const ChannelLogo = ({ logo }) => (
   <span className="messaging-preferences-logo">
-    {card.logo ? <img src={card.logo} alt="" /> : <FaWhatsapp className="is-whatsapp" aria-hidden="true" />}
+    {logo ? <img src={logo} alt="" /> : <FaWhatsapp className="is-whatsapp" aria-hidden="true" />}
   </span>
 );
 
 ChannelLogo.propTypes = {
-  card: PropTypes.shape({ logo: PropTypes.string }).isRequired,
+  logo: PropTypes.string,
+};
+
+const CardLabel = ({ channel, viaChannex }) => {
+  if (channel?.locked) {
+    return (
+      <span className="messaging-preferences-badge is-success">
+        <FaLock aria-hidden="true" />
+        Always on
+      </span>
+    );
+  }
+  if (!viaChannex) return null;
+  return (
+    <span className="messaging-preferences-badge is-channex">
+      <img src={channexLogo} alt="" />
+      Channex
+    </span>
+  );
+};
+
+CardLabel.propTypes = {
+  channel: PropTypes.shape({ locked: PropTypes.bool }),
+  viaChannex: PropTypes.bool,
 };
 
 const MessagingPreferencesPage = () => {
@@ -88,21 +98,12 @@ const MessagingPreferencesPage = () => {
   };
 
   const channelFor = (card) => channels.find((channel) => channel.platform === card.platform);
-  const connected = CHANNEL_CARDS.map(channelFor).filter(Boolean);
-  const shownCount = connected.filter((channel) => channel.enabled).length;
 
   return (
     <main className="messaging-preferences-page">
       <header className="messaging-preferences-header">
-        <div>
-          <h1>Inbox channels</h1>
-          <p>Choose which channels show up in your inbox. Hidden channels keep receiving messages.</p>
-        </div>
-        {connected.length > 0 && (
-          <span className="messaging-preferences-count">
-            {shownCount} of {connected.length} connected channels shown
-          </span>
-        )}
+        <h1>Inbox channels</h1>
+        <p>Choose which channels show up in your inbox. Hidden channels keep receiving messages.</p>
       </header>
 
       {error && (
@@ -113,23 +114,19 @@ const MessagingPreferencesPage = () => {
 
       {loading && <p className="messaging-preferences-loading">Loading...</p>}
 
-      {!loading && connected.length > 0 && (
+      {!loading && channels.length > 0 && (
         <>
           <ul className="messaging-preferences-grid" aria-label="Inbox channels">
             {CHANNEL_CARDS.map((card) => {
               const channel = channelFor(card);
-              const badge = describeCard(channel, savingPlatform === card.platform);
               return (
                 <li key={card.id} className="messaging-preferences-card">
                   <div className="messaging-preferences-card-top">
-                    <ChannelLogo card={card} />
-                    <span className={`messaging-preferences-badge is-${badge.tone}`}>
-                      {channel?.locked && <FaLock aria-hidden="true" />}
-                      {badge.label}
-                    </span>
+                    <ChannelLogo logo={card.logo} />
+                    <CardLabel channel={channel} viaChannex={card.viaChannex} />
                   </div>
                   <h2 className="messaging-preferences-name">{card.name}</h2>
-                  <p className="messaging-preferences-description">{card.description}</p>
+                  <p className="messaging-preferences-description">{card.description || bookedOn(card.name)}</p>
                   {!channel?.locked && (
                     <label className="messaging-preferences-switch">
                       <input
