@@ -3,8 +3,8 @@
 // has changes waiting for the listing. Domits' own channel row (written only when a host switches a
 // channel off, D5) wins while that disconnect runs or after it failed.
 //
-//   row DISCONNECTING ─▶ DISCONNECTING     (Channex still says active until the worker deactivates)
-//   row ERROR         ─▶ NEEDS_ATTENTION   (deactivating kept failing)
+//   row DISCONNECTING ─▶ DISCONNECTING     (Channex still says active until the worker takes the listing off)
+//   row ERROR         ─▶ NEEDS_ATTENTION   (the disconnect kept failing)
 //   otherwise, Channex: unknown ─▶ UNKNOWN, inactive ─▶ DISCONNECTED, active ─▶ SYNCING or LIVE
 export const CHANNEL_LABEL = Object.freeze({
   LIVE: "LIVE",

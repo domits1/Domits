@@ -23,8 +23,8 @@ Host: toggle ON for an OTA
    ▼  Channex iframe for this listing: Booking.com, Airbnb or Vrbo connect
    ▼  iframe closes → backend reads the property's channels from Channex, stores them
 Host: toggle OFF
-   ▼  "Are you sure?" → availability 0, wait a minute → status Disconnecting
-   ▼  outbox worker deactivates the channel after the close has synced → Disconnected
+   ▼  "Are you sure?" → status Disconnecting → outbox worker: availability 0, wait a minute
+   ▼  worker removes this listing from that OTA's channel (deactivates it if no listing is left) → Disconnected
 ```
 
 ## 2. Problem
@@ -125,7 +125,7 @@ Channex needs a timezone per property; Domits stores none. The backend derives i
 
 | Option | Effect | Chosen |
 |---|---|---|
-| **Availability 0, wait, then disconnect (Channex's advice)** | Availability 0 on the room type for all dates reaches the OTA; about a minute later the channel is deactivated, so that OTA keeps 0. Then a full sync restores the real availability on the listing's other OTAs. | Yes |
+| **Availability 0, wait, then disconnect (Channex's advice)** | Availability 0 on the room type for all dates reaches the OTA; about a minute later the listing is taken off that OTA's channel, so that OTA keeps 0. Then a full sync restores the real availability on the listing's other OTAs. | Yes |
 | stop_sell on that one channel | Closes only that OTA, but Channex support advised availability 0 instead (18 Nov) | No |
 | Deactivate at once | Stops the exchange without closing anything. The OTA keeps selling its last availability: dates booked elsewhere stay open there. Channex also stops sending changes to that OTA's existing bookings. | No: double-booking risk |
 | Pause and stay connected | Works, but adds a paused state to keep in step | No: hosts who switch off mostly leave |
@@ -137,19 +137,31 @@ Toggle OFF ─▶ "Are you sure?" ─▶ yes
    ▼ backend: checks, then row = DISCONNECTING, disconnectRequestedAt empty (the request returns at once)
    ▼ outbox worker holds this listing's ARI rows while any of its channels is DISCONNECTING
    ▼ worker: availability 0 for the room type (retried like any outbox push), then disconnectRequestedAt = now
-   ▼ worker run ≥ 1 minute after disconnectRequestedAt: deactivate the channel, row = DISCONNECTED
+   ▼ worker run ≥ 1 minute after disconnectRequestedAt: take the listing off the channel
+       (PUT /channels/{id}: its rate plan mappings removed, then its property removed);
+       when no property is left on the channel, deactivate it instead; row = DISCONNECTED
    ▼ release the held rows and queue a full sync: the other OTAs reopen with the real calendar
 ```
+
+Why not simply deactivate (changed 2 Dec): one Channex channel can carry several listings. An Airbnb channel always does, because one Airbnb host is one channel, and a host's second listing is added to it. Deactivating it would switch off every listing of that host on Airbnb. Channex also refuses to deactivate an Airbnb channel, or one with more than one property, while rate plan mappings remain (Channel API, deactivate). So the worker removes only this listing's mappings and property, and deactivates only a channel that has nothing left. Domits stores no mapping ids: the channel's mappings are matched to the listing by rate plan id (`channel_integration_rate_plan`).
 
 The route does not call Channex's availability itself (decided 30 Nov): a failed push is then retried by the worker instead of failing the host's click, and the wait counts from the moment the close was really sent.
 
 Accepted cost: the listing's other OTAs are closed for about two minutes while a disconnect runs. That can lose a booking attempt, never cause a double booking. Holding the outbox matters: a price or calendar change in those minutes would otherwise reopen the dates before the channel is deactivated.
 
-Channex support (18 Nov) gave the order and the wait: availability 0, wait about a minute, then deactivate.
+Channex support (18 Nov) gave the order and the wait: availability 0, wait about a minute, then deactivate. Removing the listing from the channel stops Channex sending to it the same way.
 
-A disconnect that keeps failing must not keep the other OTAs closed: when deactivate still fails after the worker's retry limit (#3927), the row goes to `ERROR` ("Needs attention"), which ends the hold, and the full sync reopens the other OTAs.
+Channex support (Evan, 2 Dec, Q2): after a listing is taken off a channel, Booking.com and Vrbo keep the last availability, prices and restrictions, so the 0 stays. **Airbnb does not**: the listing goes back to its default Airbnb prices and restrictions, and the custom prices and availability are not restored. So after switching Airbnb off, the listing is open on Airbnb again with a calendar nobody manages.
 
-The confirm text: "Booking.com will be disconnected. Your listing there will be closed for new bookings. Existing bookings stay valid, but changes to them will not reach Domits. To keep selling on Booking.com yourself, reopen your dates in the Booking.com extranet." For Airbnb and Vrbo the last sentence says "in your Airbnb calendar" / "in your Vrbo calendar". When the listing has upcoming bookings from that OTA (`booking_source`), the dialog adds "You have N upcoming bookings from Booking.com."
+Decided 2 Dec (Enes): for Airbnb, the host closes the listing on Airbnb first. The confirm dialog for Airbnb says "Your listing will reopen on Airbnb with Airbnb's own prices and calendar. Snooze or unlist it on Airbnb first, or you may get double bookings." and has a required checkbox "I have snoozed or unlisted this listing on Airbnb". The worker does the same steps for every OTA. Asked Channex (2 Dec) whether the API can snooze or unlist the Airbnb listing before unmapping; if it can, the worker does that instead and the checkbox goes.
+
+Accepted risk (2 Dec): Channex replaces a channel's mapping set as a whole, so a mapping the host adds in the Channex screen between the worker's read and its write is lost. The worker reads right before it writes to keep that gap under a second. To check on staging: a per-mapping call that avoids it.
+
+When the channel's property list is empty, or does not contain the listing while its mappings are still there, the worker stops with `ERROR` (`CHANNEX_CHANNEL_PROPERTIES_UNKNOWN`) before changing anything: deactivating a channel that only looks empty would switch the host's other listings off that OTA.
+
+A disconnect that keeps failing must not keep the other OTAs closed: when a Channex call still fails after 8 attempts (one per worker run), or fails in a way a retry cannot fix (a 4xx other than 429), the row goes to `ERROR` ("Needs attention"), which ends the hold, and the full sync reopens the other OTAs.
+
+The confirm text: "Booking.com will be disconnected. Your listing there will be closed for new bookings. Existing bookings stay valid, but changes to them will not reach Domits. To keep selling on Booking.com yourself, reopen your dates in the Booking.com extranet." For Vrbo the last sentence says "in your Vrbo calendar". Airbnb gets its own text and the required checkbox above, because the listing reopens there by itself. When the listing has upcoming bookings from that OTA (`booking_source`), the dialog adds "You have N upcoming bookings from Booking.com."
 
 Deactivating inside Channex's own screen: Channex confirmed (18 Nov) that the iframe cannot hide its Deactivate button. A host who uses it skips the close step, so that OTA keeps selling the last calendar. Accepted, and the host is told before and during the connection:
 
@@ -211,8 +223,8 @@ How it is noticed: reconciliation in the outbox worker, not an event from Proper
 
 ```
 channel row ACTIVE  AND  listing status ≠ ACTIVE
-   ▼ start the D5 flow: row = DISCONNECTING, disconnectRequestedAt = now, availability 0
-   ▼ the normal D5 step deactivates it after the wait
+   ▼ start the D5 flow: row = DISCONNECTING, disconnectRequestedAt empty
+   ▼ the normal D5 steps close it, wait, and take it off the channel
 ```
 
 The same loop also releases held rows: a listing whose channels are no longer `DISCONNECTING` gets its outbox rows released and a full sync, so a failed disconnect never leaves the other OTAs closed.
@@ -272,7 +284,7 @@ Base: `/integrations/channex/host`. The user is always the signed-in host from t
 
 Flow: open the tab (`GET /listings`) → switch on (`POST …/distribution`, again with `chosenTimezone` after a 422 with `options`) → open the Channex screen (`POST …/connect-session`) → the modal closes → `POST …/channels/refresh` and replace that card. `DISTRIBUTION_TRY_AGAIN` is safe to retry at once: the next attempt continues where the last one stopped. `DISTRIBUTION_ALREADY_IN_PROGRESS` means another attempt is still running; refresh the listing after a short wait instead of switching again (a stopped attempt is taken over after 60 seconds).
 
-Switching off: show the confirm (D5), then `POST …/channels/{channexChannelId}/disconnect` and show the card as "Disconnecting…". The worker closes the dates and deactivates the channel; refresh the listing to see it become Disconnected.
+Switching off: show the confirm (D5), then `POST …/channels/{channexChannelId}/disconnect` and show the card as "Disconnecting…". The worker closes the dates and takes the listing off that OTA's channel; refresh the listing to see it become Disconnected.
 
 ### Screens and states (for frontend and design)
 
@@ -306,13 +318,15 @@ Suggested pages were shared in the group chat on 18 Nov; Ilan owns the final des
 - D4 timezone: a single-zone country (Netherlands → `Europe/Amsterdam`); a multi-zone country without the host's choice is refused with "pick a timezone"; with the choice it is used; an unknown country is refused, not guessed.
 - D7 labels as one pure function (row status, Channex active, waiting rows in; label out), table-tested like `evaluateChannexHealth` in `channexHealthStatus.js` (built 1 Dec; "Disconnected outside Domits" comes with the D7 follow-up).
 - D9 reconciliation: a listing that is not live with an active channel goes to `DISCONNECTING`; a live listing is left alone; held rows are released once no channel of the listing is `DISCONNECTING`; the cap per run holds.
-- Before building D5: on the staging test property, with two test channels, set availability 0, wait a minute, deactivate one channel, run the full sync, and confirm the deactivated channel stays closed while the other reopens.
+- D5 on staging (Booking.com test slot, Mon 7 Dec): set availability 0, wait a minute, take the listing off the channel, run the full sync, and confirm the Booking.com test hotel stays closed. Also record the exact `GET /channels/{id}` shape and whether the last property can be removed or the channel must be deactivated instead. Airbnb cannot be tested on staging (no test listing); Q2 covers it.
 - Before releasing the iframe (D1): request a one-time token for property A, change the property in the iframe URL to property B, and confirm Channex refuses it. Done on production on 26 Nov: a session for Villa The Rock with Wellness Villa Bisous in the URL opened an empty Properties page, so the token is limited to its own property.
 - End to end on staging: the Booking.com test account (shared pool, connect late, test fast), an Airbnb test listing if available. Vrbo has no test account (D6): its first test is a real listing.
 
 ## 10. Open questions
 
 - Q1. Channex support (sent 18 Nov): (a) can a one-time token be limited to one property: answered yes on 18 Nov (D1); (b) can the iframe hide its Deactivate button: no (D5); (c) how to close before deactivating: availability 0, wait about a minute (D5). All answered.
+- Q2. Channex support (sent 2 Dec): (a) does an OTA keep availability 0 for a listing taken off a channel: answered 2 Dec, Booking.com and Vrbo yes, Airbnb no (back to Airbnb's defaults; D5); (b) can the host edit the Airbnb calendar again afterwards: not answered, but "back to Airbnb's defaults" points to yes.
+- Q3. Channex support (sent 2 Dec): can the API snooze or unlist an Airbnb listing before its mapping is removed (D5)? Open.
 
 ## 11. Order of work
 

@@ -8,7 +8,8 @@ import { refuseUnlessHostListing } from "../utils/hostListingAccess.js";
 import { findLiveChannexMapping } from "./liveChannexMapping.js";
 
 // Switching one OTA off (design note D5, #506). This request only checks and marks the channel
-// DISCONNECTING; the outbox worker closes the dates (availability 0), waits a minute and deactivates.
+// DISCONNECTING; the outbox worker closes the dates (availability 0), waits a minute and takes the
+// listing off the channel.
 // The host gets an answer at once, and a failed Channex call is retried by the worker, not by the host.
 //
 //   listing is the host's ─▶ distribution turned on ─▶ channel is on this listing's Channex property
