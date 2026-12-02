@@ -26,6 +26,7 @@ const mockBookingRepository = {
 const mockIntegrationAccountRepository = {
   getById: jest.fn(),
 };
+const mockInboxChannelPreferences = { listForHost: jest.fn() };
 const mockWhatsAppAdapterInstance = { sendMessage: jest.fn() };
 const mockChannexAdapterInstance = { sendMessage: jest.fn() };
 
@@ -43,6 +44,11 @@ jest.mock("../data/threadRepository.js", () => ({
 jest.mock("../data/bookingRepository.js", () => ({
   __esModule: true,
   default: jest.fn().mockImplementation(() => mockBookingRepository),
+}));
+
+jest.mock("../data/inboxChannelPreferenceRepository.js", () => ({
+  __esModule: true,
+  default: jest.fn().mockImplementation(() => mockInboxChannelPreferences),
 }));
 
 jest.mock("./whatsappProviderAdapter.js", () => ({
@@ -109,6 +115,7 @@ describe("MessageService authorization and booking scoping", () => {
     jest.clearAllMocks();
     mockThreadRepository.updateThreadActivity.mockResolvedValue(undefined);
     mockMessageRepository.getUnreadCountsForThreads.mockResolvedValue({});
+    mockInboxChannelPreferences.listForHost.mockResolvedValue([]);
     service = new MessageService();
   });
 
@@ -244,6 +251,63 @@ describe("MessageService authorization and booking scoping", () => {
       propertyId: "property-1",
     });
     expect(mockMessageRepository.getMessagesByThreadId).not.toHaveBeenCalled();
+  });
+
+  describe("inbox channel preferences in /threads", () => {
+    const hostThreads = [
+      thread({ id: "domits-thread", bookingId: null, propertyId: null }),
+      thread({ id: "whatsapp-thread", bookingId: null, propertyId: null, platform: "WHATSAPP" }),
+      thread({ id: "channex-thread", bookingId: null, propertyId: null, platform: "CHANNEX" }),
+    ];
+
+    beforeEach(() => {
+      mockThreadRepository.getThreadsForUser.mockResolvedValue(hostThreads);
+    });
+
+    test("leaves out the channels the host switched off", async () => {
+      mockInboxChannelPreferences.listForHost.mockResolvedValue([
+        { platform: "WHATSAPP", enabled: false },
+        { platform: "CHANNEX", enabled: true },
+      ]);
+
+      const result = await service.getThreads(hostAuth);
+
+      expect(result.response.map((item) => item.id)).toEqual(["domits-thread", "channex-thread"]);
+      expect(mockInboxChannelPreferences.listForHost).toHaveBeenCalledWith("host-1");
+      expect(mockMessageRepository.getUnreadCountsForThreads).toHaveBeenCalledWith(
+        ["domits-thread", "channex-thread"],
+        "host-1"
+      );
+    });
+
+    test("always shows Domits threads, even with a stored DOMITS row switched off", async () => {
+      mockInboxChannelPreferences.listForHost.mockResolvedValue([{ platform: "DOMITS", enabled: false }]);
+
+      const result = await service.getThreads(hostAuth);
+
+      expect(result.response.map((item) => item.id)).toEqual(["domits-thread", "whatsapp-thread", "channex-thread"]);
+    });
+
+    test("shows every channel when the preferences cannot be read", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      mockInboxChannelPreferences.listForHost.mockRejectedValue(Object.assign(new Error("missing"), { code: "42P01" }));
+
+      const result = await service.getThreads(hostAuth);
+
+      expect(result.response).toHaveLength(3);
+      expect(warn).toHaveBeenCalledWith("Inbox channel preferences unavailable, showing every channel", {
+        code: "42P01",
+      });
+      warn.mockRestore();
+    });
+
+    test("does not read host preferences for a guest", async () => {
+      mockThreadRepository.getThreadsForUser.mockResolvedValue([]);
+
+      await service.getThreads(guestAuth);
+
+      expect(mockInboxChannelPreferences.listForHost).not.toHaveBeenCalled();
+    });
   });
 
   test("keeps host old and external conversations visible in /threads", async () => {
