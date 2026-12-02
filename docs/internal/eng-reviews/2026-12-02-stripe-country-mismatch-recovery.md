@@ -9,14 +9,14 @@ Result: pending CI and reviewer review
 
 The existing #4088 flow correctly creates new Express accounts in the host's company country. It intentionally reuses an existing retrievable connected account, so it did not repair an account created previously in the platform's default country.
 
-This follow-up detects a mismatch between the country returned by Stripe and the host's canonical `company_profile.country`. It only replaces the account after an exact Cognito-sub allowlist check.
+For a host whose exact Cognito subject has been temporarily allowlisted, this follow-up compares the country returned by Stripe with the canonical `company_profile.country`. Hosts who are not allowlisted keep the existing account-reuse flow unchanged; their profile is not queried and no replacement is attempted.
 
 ## Safeguards
 
 - The replacement runs only from the authenticated Connect Stripe POST action; GET/status requests never replace accounts.
 - A missing or invalid company country blocks the POST action and directs the host to Company Settings.
 - Unsupported target countries are blocked before `accounts.create`.
-- Country-mismatch replacement requires the exact host subject in `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS`; the global recovery flag does not authorize this path.
+- The country comparison and replacement path runs only when the exact host subject is in `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS`; the global recovery flag does not authorize this path.
 - The replacement request uses a deterministic idempotency key that includes the target country.
 - The existing account mapping is replaced conditionally, and the old/new account IDs and country transition are recorded in the same DSQL transaction.
 - The audit table records the recovery reason, previous country and new country.
@@ -52,7 +52,7 @@ account    + exact host allowlist
 
 - Verify the Stripe platform and mode configured on the deployed payment Lambdas.
 - Confirm the host's legal country and the country returned by the existing Stripe account.
-- Apply and verify the updated `stripe_account_recovery_audit` schema in both `test` and `main`.
+- Apply the initial `stripe_account_recovery_audit` table DDL and the additive `20261202_stripe_account_recovery_country_metadata` migration in both `test` and `main`, then verify all nine columns.
 - Have Support/Finance reconcile old-account balances, payouts, disputes, refunds and other obligations.
 - Add only the exact Cognito subject to `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS`.
 - Have the host click Connect Stripe once, verify the replacement mapping and audit row, then remove the allowlist entry.
