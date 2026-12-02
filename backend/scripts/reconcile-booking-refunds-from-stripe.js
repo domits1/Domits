@@ -1,18 +1,9 @@
 #!/usr/bin/env node
 
-import { parseBackfillArgs, runBackfill } from "./lib/backfillCli.js";
+import { fetchStripeSecret, parseBackfillArgs, runBackfill } from "./lib/backfillCli.js";
 import Database from "database";
 import Stripe from "stripe";
 import { Booking } from "database/models/Booking";
-import { SystemManagerRepository } from "../ORM/data/systemManagerRepository.js";
-
-
-
-async function fetchStripeSecret() {
-  if (process.env.STRIPE_SECRET_KEY) return process.env.STRIPE_SECRET_KEY;
-  const repository = new SystemManagerRepository();
-  return repository.getSystemManagerParameter("/stripe/keys/secret/live");
-}
 
 const statusForStripe = (status) => {
   switch (String(status || "").toLowerCase()) {
@@ -22,10 +13,9 @@ const statusForStripe = (status) => {
     case "canceled":
       return "not_refunded";
     default:
-      return "unknown";
+      return null;
   }
 };
-
 
 async function reconcileBooking(booking, stripe, client, commit) {
   let refund;
@@ -45,6 +35,13 @@ async function reconcileBooking(booking, stripe, client, commit) {
   }
 
   const refundStatus = statusForStripe(refund.status);
+  if (!refundStatus) {
+    console.info(
+      `Skipping booking ${booking.id}: Stripe refund status is non-final (${refund?.status || "unknown"}); stored refund status left unchanged.`
+    );
+    return "skipped";
+  }
+
   const changes = { refund_status: refundStatus };
   if (refundStatus === "refunded") {
     if (!Number.isSafeInteger(refund.amount) || refund.amount < 0) {
@@ -52,12 +49,12 @@ async function reconcileBooking(booking, stripe, client, commit) {
       return "error";
     }
     changes.refunded_amount = refund.amount;
-  } else if (refundStatus === "not_refunded") {
+  } else {
     changes.refunded_amount = 0;
   }
 
   console.info(
-    `Booking ${booking.id}: Stripe refund ${refund.id} status=${refund.status}; actual amount=${changes.refunded_amount ?? "not confirmed"} ${expectedCurrency.toUpperCase()}`
+    `Booking ${booking.id}: Stripe refund ${refund.id} status=${refund.status}; actual amount=${changes.refunded_amount} ${expectedCurrency.toUpperCase()}`
   );
   if (!commit) return "skipped";
 

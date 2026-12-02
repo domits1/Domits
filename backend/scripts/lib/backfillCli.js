@@ -1,4 +1,5 @@
 import { Booking } from "database/models/Booking";
+import { SystemManagerRepository } from "../../ORM/data/systemManagerRepository.js";
 
 export function parseBackfillArgs() {
   const args = process.argv.slice(2);
@@ -15,6 +16,19 @@ export function parseBackfillArgs() {
   }
 
   return { commit, limit };
+}
+
+export async function fetchStripeSecret() {
+  const envSecret = process.env.STRIPE_SECRET_KEY?.trim();
+  if (envSecret) return envSecret;
+
+  try {
+    const repository = new SystemManagerRepository();
+    return await repository.getSystemManagerParameter("/stripe/keys/secret/live");
+  } catch (error) {
+    console.error("Failed to fetch Stripe secret from SSM:", error.message || error);
+    return null;
+  }
 }
 
 export async function updateBookingMinorUnits(client, booking, changes, paymentId = null) {

@@ -1,32 +1,21 @@
 #!/usr/bin/env node
 
-import { parseBackfillArgs, runBackfill, updateBookingMinorUnits } from "./lib/backfillCli.js";
+import {
+  fetchStripeSecret,
+  parseBackfillArgs,
+  runBackfill,
+  updateBookingMinorUnits,
+} from "./lib/backfillCli.js";
 import Database from "database";
 import { Booking } from "database/models/Booking";
-import { SystemManagerRepository } from "../ORM/data/systemManagerRepository.js";
 import Stripe from "stripe";
-
-
-
-async function fetchStripeSecret() {
-  const envSecret = process.env.STRIPE_SECRET_KEY;
-  if (envSecret) return envSecret;
-
-  try {
-    const ssm = new SystemManagerRepository();
-    return await ssm.getSystemManagerParameter("/stripe/keys/secret/live");
-  } catch (error) {
-    console.error("Failed to fetch Stripe secret from SSM:", error.message || error);
-    return null;
-  }
-}
 
 async function processBooking(booking, stripe, client, commit) {
   const paymentId = String(booking.paymentid || "").trim();
   const bookingType = String(booking.bookingtype || "").trim().toLowerCase();
   const currency = String(booking.currency || "EUR").trim().toUpperCase();
 
-  if (bookingType !== "direct" || !/^pi_\w+$/.test(paymentId) || currency !== "EUR") {
+  if (bookingType !== "direct" || !/^pi_\\w+$/.test(paymentId) || currency !== "EUR") {
     return "skipped";
   }
 
@@ -103,7 +92,7 @@ async function main() {
   if (bookings.length === 0) return;
 
   const stripeSecret = await fetchStripeSecret();
-  if (stripeSecret == null) {
+  if (!stripeSecret) {
     throw new Error("Stripe secret not found. Set STRIPE_SECRET_KEY or ensure SSM access to /stripe/keys/secret/live.");
   }
 
