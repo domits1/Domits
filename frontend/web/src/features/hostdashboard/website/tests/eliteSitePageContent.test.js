@@ -23,6 +23,7 @@ import {
   selectEliteAccommodationPhotos,
   selectEliteGallerySlots,
 } from "../rendering/templates/elite/eliteSitePageContent";
+import { listRequestHouseRules } from "../rendering/templates/elite/eliteSitePropertyRequestDetails";
 
 const FULL_STAY = {
   guests: 6,
@@ -237,6 +238,39 @@ describe("the highlights and house rules on Elite site pages", () => {
     expect(listEliteHouseRules({ featured: ["No pets"], all: ["No pets"] })).toEqual([]);
     expect(listEliteHouseRules({})).toEqual([]);
     expect(listEliteHouseRules(null)).toEqual([]);
+  });
+
+  it.each([
+    [
+      [
+        { rule: "SuitableForChildren", value: false },
+        { rule: "SuitableForInfants", value: "false" },
+        { rule: "PetsAllowed", value: false },
+        { rule: "SmokingAllowed", value: "false" },
+        { rule: "Parties/EventsAllowed", value: false },
+        { rule: "CookingAllowed", value: "false" },
+        { rule: "QuietHours", value: "true" },
+        { rule: "MaxGuests", value: 4 },
+      ],
+    ],
+    [
+      [
+        { rule: "ChildrenAllowed", value: true },
+        { rule: "SuitableForChildren", value: "false" },
+        { rule: "CookingAllowed", value: true },
+        { rule: "SmokeDetector", value: "true" },
+        { rule: "PetsAllowed", value: "Small dogs only" },
+        { rule: "CancellationPolicy:Strict", value: true },
+        { rule: "EventsAllowed", value: true },
+        { rule: "Parties/EventsAllowed", value: "false" },
+      ],
+    ],
+  ])("lists every house rule of the request form in its words and order: %j", (rules) => {
+    const requestHouseRules = listRequestHouseRules({ rules, checkInLabel: "", checkOutLabel: "" });
+    const pageLabels = listEliteHouseRules({ rules }).map(({ label }) => label);
+
+    expect(requestHouseRules).not.toEqual([]);
+    expect(pageLabels.filter((label) => requestHouseRules.includes(label))).toEqual(requestHouseRules);
   });
 });
 

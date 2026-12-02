@@ -1,6 +1,6 @@
 import { POLICY_RULE_CONFIG } from "../../../../hostproperty/constants";
 import { placeholderImage } from "../../../../../../utils/accommodationImage";
-import { isPermission, readGuestHouseRules, readHouseRuleFlag, toGuestHouseRule } from "./eliteGuestHouseRules";
+import { readGuestHouseRules, readHouseRuleFlag } from "./eliteGuestHouseRules";
 
 export const ELITE_LEAD_MAX_LENGTH = 200;
 export const ELITE_PARAGRAPH_TARGET_LENGTH = 260;
@@ -170,20 +170,16 @@ const humanizeRuleName = (ruleName) =>
     .replaceAll(/([a-z])([A-Z])/g, "$1 $2")
     .replaceAll("_", " ");
 
-const isRestriction = (houseRule) => isPermission(houseRule) && readHouseRuleFlag(houseRule.value) === false;
+const isRestriction = (houseRule) => houseRule.flag === false && Boolean(houseRule.text);
 
 const toPageGuestHouseRule = (houseRule, restrictedPermissions) => {
   const rule = POLICY_RULE_BY_PERMISSION.get(houseRule.label) || "";
-  const guestText = toGuestHouseRule(houseRule);
-  if (guestText) {
-    return { label: guestText, rule };
+  if (houseRule.text) {
+    return { label: houseRule.text, rule };
   }
   const ruleConfig = POLICY_RULE_LOOKUP.get(rule);
   const showsPermission =
-    Boolean(ruleConfig) &&
-    !ruleConfig.invert &&
-    readHouseRuleFlag(houseRule.value) === true &&
-    !restrictedPermissions.has(houseRule.label);
+    Boolean(ruleConfig) && !ruleConfig.invert && houseRule.flag === true && !restrictedPermissions.has(houseRule.label);
   return showsPermission ? { label: ruleConfig.label, rule } : null;
 };
 

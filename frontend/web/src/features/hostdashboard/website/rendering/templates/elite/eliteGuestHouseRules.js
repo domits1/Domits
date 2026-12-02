@@ -14,9 +14,9 @@ const RESTRICTION_BY_PERMISSION = new Map([
 export const readHouseRuleFlag = (value) =>
   typeof value === "string" ? FLAG_BY_TEXT.get(value.trim().toLowerCase()) : value;
 
-export const isPermission = ({ label }) => label.endsWith(PERMISSION_SUFFIX);
+const isPermission = ({ label }) => label.endsWith(PERMISSION_SUFFIX);
 
-export const toGuestHouseRule = (houseRule) => {
+const toGuestHouseRule = (houseRule) => {
   const { label, value } = houseRule;
   const flag = readHouseRuleFlag(value);
   if (flag === false && isPermission(houseRule)) {
@@ -29,7 +29,9 @@ export const toGuestHouseRule = (houseRule) => {
   return text ? `${label}: ${text}` : "";
 };
 
-export const readGuestHouseRules = (rule) => [
-  ...parseHouseRules([rule], {}),
-  ...parsePropertyRules([rule], {}).filter(isPermission),
-];
+export const readGuestHouseRules = (rule) =>
+  [...parseHouseRules([rule], {}), ...parsePropertyRules([rule], {}).filter(isPermission)].map((houseRule) => ({
+    label: houseRule.label,
+    flag: readHouseRuleFlag(houseRule.value),
+    text: toGuestHouseRule(houseRule),
+  }));
