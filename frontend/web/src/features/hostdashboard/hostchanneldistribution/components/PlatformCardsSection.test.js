@@ -14,7 +14,7 @@ import {
 
 jest.mock("../services/hostDistributionApi");
 
-const channel = (otaCode, label, mockOnly = {}) => ({ channelId: `c-${otaCode}`, otaCode, label, ...mockOnly });
+const channel = (otaCode, label, mockOnly = {}) => ({ channexChannelId: `c-${otaCode}`, otaCode, label, ...mockOnly });
 const listing = (propertyId, title, overrides = {}) => ({
   propertyId,
   title,
@@ -597,6 +597,9 @@ describe("PlatformCardsSection", () => {
       ...TURN_OFF_LISTING,
       channels: [channel("BookingCom", "DISCONNECTING", { upcomingBookingCount: 2 }), TURN_OFF_LISTING.channels[1]],
     };
+    const DISCONNECTING_ANSWER = {
+      channel: { channexChannelId: "c-BookingCom", otaCode: "BookingCom", label: "DISCONNECTING" },
+    };
     const requestError = (status, errorCode) =>
       Object.assign(new Error("failed"), { status, responseBody: { errorCode } });
     const switchOf = (name) => screen.getByRole("switch", { name: `${name} distribution` });
@@ -705,7 +708,7 @@ describe("PlatformCardsSection", () => {
       expect(screen.getByText(/Airbnb will be disconnected/)).toBeInTheDocument();
     });
 
-    test("Turn off asks for the channel by its id only, and while it runs the card says Turning off…", async () => {
+    test("Turn off asks for the channel by listing and channel id only, and while it runs the card says Turning off…", async () => {
       const user = userEvent.setup();
       disconnectChannel.mockReturnValue(deferred().promise);
       await openConfirm(user);
@@ -713,7 +716,7 @@ describe("PlatformCardsSection", () => {
       await confirmTurnOff(user);
 
       expect(disconnectChannel).toHaveBeenCalledTimes(1);
-      expect(disconnectChannel).toHaveBeenCalledWith({ channelId: "c-BookingCom" });
+      expect(disconnectChannel).toHaveBeenCalledWith({ propertyId: "p1", channexChannelId: "c-BookingCom" });
       expect(within(cardFor("Booking.com")).getByText("Turning off…")).toBeInTheDocument();
       expect(switchOf("Booking.com")).not.toBeChecked();
       expect(screen.getByText("Turning off Booking.com…").tagName).toBe("OUTPUT");
@@ -732,9 +735,10 @@ describe("PlatformCardsSection", () => {
       expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
     });
 
-    test("an answer is applied as it is, without another request: the card says Disconnecting… with the hint, and the rest unlocks", async () => {
+    test("after the answer the listing is read again once: the card says Disconnecting… with the hint, and the rest unlocks", async () => {
       const user = userEvent.setup();
-      disconnectChannel.mockResolvedValue({ listing: DISCONNECTING_LISTING });
+      disconnectChannel.mockResolvedValue(DISCONNECTING_ANSWER);
+      refreshChannels.mockResolvedValue({ listing: DISCONNECTING_LISTING });
       await openConfirm(user);
 
       await confirmTurnOff(user);
@@ -743,7 +747,8 @@ describe("PlatformCardsSection", () => {
       expect(
         within(cardFor("Booking.com")).getByText("This takes about a minute. Click Refresh to see the result.")
       ).toBeInTheDocument();
-      expect(refreshChannels).not.toHaveBeenCalled();
+      expect(refreshChannels).toHaveBeenCalledTimes(1);
+      expect(refreshChannels).toHaveBeenCalledWith({ propertyId: "p1" });
       expect(switchOf("Booking.com")).toBeDisabled();
       expect(switchOf("Airbnb")).toBeEnabled();
       expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
@@ -752,8 +757,8 @@ describe("PlatformCardsSection", () => {
 
     test("Refresh afterwards shows the channel Disconnected and its switch usable again", async () => {
       const user = userEvent.setup();
-      disconnectChannel.mockResolvedValue({ listing: DISCONNECTING_LISTING });
-      refreshChannels.mockResolvedValue({
+      disconnectChannel.mockResolvedValue(DISCONNECTING_ANSWER);
+      refreshChannels.mockResolvedValueOnce({ listing: DISCONNECTING_LISTING }).mockResolvedValueOnce({
         listing: {
           ...TURN_OFF_LISTING,
           channels: [channel("BookingCom", "DISCONNECTED"), TURN_OFF_LISTING.channels[1]],

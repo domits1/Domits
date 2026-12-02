@@ -49,16 +49,73 @@ describe("REACT_APP_REAL_DISTRIBUTION switch", () => {
     expect(loadWithEnv("true").api.DISCONNECT_AVAILABLE).toBe(false);
   });
 
-  test('disconnectChannel rejects with "not available yet" when the variable is "true", and never reaches the mock', async () => {
+  test('disconnectChannel rejects with "not available yet" when the variable is "true", and reaches neither the real route nor the mock', async () => {
     const { api, channex } = loadWithEnv("true");
     const timer = jest.spyOn(global, "setTimeout");
+    const target = { propertyId: "mock-listing-live", channexChannelId: "mock-channel-BookingCom" };
 
-    await expect(api.disconnectChannel({ channelId: "mock-channel-BookingCom" })).rejects.toThrow(
-      "Turning off isn't available yet."
-    );
+    await expect(api.disconnectChannel(target)).rejects.toThrow("Turning off isn't available yet.");
 
     expect(timer).not.toHaveBeenCalled();
     expect(channex.requestChannex).not.toHaveBeenCalled();
     timer.mockRestore();
+  });
+
+  test("disconnectChannel is the mock when the variable is unset, and never reaches the network", async () => {
+    const { api, channex } = loadWithEnv(undefined);
+    jest.spyOn(global, "setTimeout").mockImplementation((callback) => {
+      callback();
+      return 0;
+    });
+
+    const answer = await api.disconnectChannel({
+      propertyId: "mock-listing-live",
+      channexChannelId: "mock-channel-BookingCom",
+    });
+
+    expect(answer.channel.label).toBe("DISCONNECTING");
+    expect(channex.requestChannex).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+  });
+
+  describe("chooseDisconnectChannel, for the day DISCONNECT_AVAILABLE is flipped", () => {
+    const target = { propertyId: "mock-listing-live", channexChannelId: "mock-channel-BookingCom" };
+
+    test("available and real calls the real route", async () => {
+      const { api, channex } = loadWithEnv("true");
+      channex.requestChannex.mockResolvedValue({ channel: { label: "DISCONNECTING" } });
+
+      await api.chooseDisconnectChannel({ available: true, useReal: true })(target);
+
+      expect(channex.requestChannex).toHaveBeenCalledWith(
+        "/integrations/channex/host/listings/mock-listing-live/channels/mock-channel-BookingCom/disconnect",
+        { method: "POST" }
+      );
+    });
+
+    test("available and not real calls the mock, never the network", async () => {
+      const { api, channex } = loadWithEnv(undefined);
+      jest.spyOn(global, "setTimeout").mockImplementation((callback) => {
+        callback();
+        return 0;
+      });
+
+      await api.chooseDisconnectChannel({ available: true, useReal: false })(target);
+
+      expect(channex.requestChannex).not.toHaveBeenCalled();
+      jest.restoreAllMocks();
+    });
+
+    test.each([true, false])(
+      "not available rejects whether real is %s, and never calls the network",
+      async (useReal) => {
+        const { api, channex } = loadWithEnv("true");
+
+        await expect(api.chooseDisconnectChannel({ available: false, useReal })(target)).rejects.toThrow(
+          "Turning off isn't available yet."
+        );
+        expect(channex.requestChannex).not.toHaveBeenCalled();
+      }
+    );
   });
 });

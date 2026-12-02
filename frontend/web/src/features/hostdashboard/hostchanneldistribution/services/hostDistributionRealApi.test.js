@@ -1,5 +1,11 @@
 import { requestChannex } from "../../hostintegrations/channexApi";
-import { createConnectSession, getHostListings, normalizeListing, refreshChannels } from "./hostDistributionRealApi";
+import {
+  createConnectSession,
+  disconnectChannel,
+  getHostListings,
+  normalizeListing,
+  refreshChannels,
+} from "./hostDistributionRealApi";
 
 jest.mock("../../hostintegrations/channexApi", () => ({ requestChannex: jest.fn() }));
 
@@ -83,5 +89,26 @@ describe("hostDistributionRealApi", () => {
     expect(requestChannex).toHaveBeenCalledWith("/integrations/channex/host/listings/p1/connect-session", {
       method: "POST",
     });
+  });
+
+  test("disconnectChannel posts to the channel of the listing, with no body, and returns the answer as it is", async () => {
+    const answer = { channel: { channexChannelId: "c 1", otaCode: "Airbnb", label: "DISCONNECTING" } };
+    requestChannex.mockResolvedValue(answer);
+
+    await expect(disconnectChannel({ propertyId: "p 1", channexChannelId: "c 1" })).resolves.toBe(answer);
+
+    expect(requestChannex).toHaveBeenCalledWith("/integrations/channex/host/listings/p%201/channels/c%201/disconnect", {
+      method: "POST",
+    });
+  });
+
+  test("disconnectChannel lets a request error through unchanged", async () => {
+    const failure = Object.assign(new Error("nope"), {
+      status: 503,
+      responseBody: { errorCode: "DISTRIBUTION_TRY_AGAIN" },
+    });
+    requestChannex.mockRejectedValue(failure);
+
+    await expect(disconnectChannel({ propertyId: "p1", channexChannelId: "c1" })).rejects.toBe(failure);
   });
 });

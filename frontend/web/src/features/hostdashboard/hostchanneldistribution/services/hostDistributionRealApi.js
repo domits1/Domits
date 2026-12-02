@@ -37,3 +37,8 @@ export const refreshChannels = async ({ propertyId } = {}) => {
 
 export const createConnectSession = ({ propertyId } = {}) =>
   requestChannex(listingPath(propertyId, "connect-session"), { method: "POST" });
+
+export const disconnectChannel = ({ propertyId, channexChannelId } = {}) =>
+  requestChannex(listingPath(propertyId, `channels/${encodeURIComponent(channexChannelId)}/disconnect`), {
+    method: "POST",
+  });
