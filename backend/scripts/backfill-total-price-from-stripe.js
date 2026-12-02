@@ -15,7 +15,7 @@ async function processBooking(booking, stripe, client, commit) {
   const bookingType = String(booking.bookingtype || "").trim().toLowerCase();
   const currency = String(booking.currency || "EUR").trim().toUpperCase();
 
-  if (bookingType !== "direct" || !/^pi_\\w+$/.test(paymentId) || currency !== "EUR") {
+  if (bookingType !== "direct" || !/^pi_\w+$/.test(paymentId) || currency !== "EUR") {
     return "skipped";
   }
 
