@@ -190,7 +190,8 @@ export default class StripeAccountService {
           });
         }
 
-        const { stripeCountryCode, ...detailsWithoutCountry } = statusDetails;
+        const detailsWithoutCountry = { ...statusDetails };
+        delete detailsWithoutCountry.stripeCountryCode;
         const links = await this.createStripeAccountLinks(
           stripeAccount.account_id,
           detailsWithoutCountry.onboardingComplete
@@ -424,7 +425,8 @@ export default class StripeAccountService {
       throw new NotFoundException("No Stripe account has been found, please create one first.");
     }
 
-    const { stripeCountryCode, ...details } = await this.buildStatusForStripeAccount(stripeAccount.account_id);
+    const details = await this.buildStatusForStripeAccount(stripeAccount.account_id);
+    delete details.stripeCountryCode;
     const message = details.onboardingComplete
       ? "Account onboarded. Redirecting to Stripe Express Dashboard."
       : "Onboarding not complete. Redirecting to Stripe onboarding.";
