@@ -183,11 +183,9 @@ const toPageGuestHouseRule = (houseRule, restrictedPermissions) => {
   return showsPermission ? { label: ruleConfig.label, rule } : null;
 };
 
-const isGuestRuleName = (ruleName) => readGuestHouseRules({ rule: ruleName, value: true }).length > 0;
-
 const toPageListingRule = (ruleEntry) => {
   const ruleName = cleanText(ruleEntry?.rule);
-  if (!ruleName || isGuestRuleName(ruleName) || readHouseRuleFlag(ruleEntry?.value) !== true) {
+  if (!ruleName || readHouseRuleFlag(ruleEntry?.value) !== true) {
     return null;
   }
   const ruleConfig = POLICY_RULE_LOOKUP.get(ruleName);

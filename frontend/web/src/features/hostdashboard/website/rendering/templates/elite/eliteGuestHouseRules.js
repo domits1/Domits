@@ -29,9 +29,15 @@ const toGuestHouseRule = (houseRule) => {
   return text ? `${label}: ${text}` : "";
 };
 
-export const readGuestHouseRules = (rule) =>
-  [...parseHouseRules([rule], {}), ...parsePropertyRules([rule], {}).filter(isPermission)].map((houseRule) => ({
-    label: houseRule.label,
-    flag: readHouseRuleFlag(houseRule.value),
-    text: toGuestHouseRule(houseRule),
-  }));
+const withTrimmedName = (rule) => ({ ...rule, rule: typeof rule?.rule === "string" ? rule.rule.trim() : rule?.rule });
+
+export const readGuestHouseRules = (rule) => {
+  const namedRule = withTrimmedName(rule);
+  return [...parseHouseRules([namedRule], {}), ...parsePropertyRules([namedRule], {}).filter(isPermission)].map(
+    (houseRule) => ({
+      label: houseRule.label,
+      flag: readHouseRuleFlag(houseRule.value),
+      text: toGuestHouseRule(houseRule),
+    })
+  );
+};

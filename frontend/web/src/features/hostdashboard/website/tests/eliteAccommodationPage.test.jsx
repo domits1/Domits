@@ -243,7 +243,7 @@ describe("the house rules on the Elite accommodation page", () => {
     ["MaxGuests", 4, ["Max guests limit: 4"]],
     ["PetsAllowed", null, []],
     [" PetsAllowed ", true, []],
-    [" PetsAllowed ", false, []],
+    [" PetsAllowed ", false, ["No pets"]],
   ])("shows %s set to %j as %j, as the request form does", (rule, value, expected) => {
     expect(listHouseRules([{ rule, value }])).toEqual(expected);
   });
