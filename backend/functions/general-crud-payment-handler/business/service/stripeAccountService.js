@@ -250,15 +250,102 @@ export default class StripeAccountService {
       capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
     };
     if (!isLegacyAccountRecovery) createAccountParams.email = userEmail;
+
+    if (isLegacyAccountRecovery) {
+      return this.replaceExistingStripeAccount({
+        cognitoUserId,
+        stripeAccount,
+        createAccountParams,
+        idempotencyKey: createLegacyAccountIdempotencyKey(cognitoUserId, stripeAccount.account_id),
+        recoveryAudit: {
+          stripeRequestId: legacyAccountLookupError?.requestId || null,
+          reason: "account_invalid",
+          previousCountry: null,
+          newCountry: countryCode,
+          createdAt: Date.now(),
+        },
+        warningMessage: "Created replacement Stripe account for legacy recovery before updating the saved mapping.",
+        warningDetails: {
+          errorType: legacyAccountLookupError?.type,
+          errorCode: legacyAccountLookupError?.code,
+          statusCode: legacyAccountLookupError?.statusCode,
+          requestId: legacyAccountLookupError?.requestId,
+        },
+        successMessage: "Legacy Stripe account replaced. Redirecting to onboarding.",
+      });
+    }
+
+    const account = await this.stripe.accounts.create(createAccountParams);
+    await this.stripeAccountRepository.insertStripeAccount(
+      randomUUID(),
+      account.id,
+      cognitoUserId,
+      unixNow(),
+      unixNow()
+    );
+
+    let onboardingUrl;
+    try {
+      onboardingUrl = await this.createOnboardingLink(account.id);
+    } catch (error) {
+      throw createStripeRequestError(error, "onboarding_link");
+    }
+
+    return {
+      statusCode: 202,
+      message: "New account created, redirecting to Stripe onboarding.",
+      details: {
+        accountId: account.id,
+        onboardingUrl,
+      },
+    };
+  }
+
+  async replaceCountryMismatchedAccount({ cognitoUserId, stripeAccount, stripeCountryCode, countryCode }) {
+    return this.replaceExistingStripeAccount({
+      cognitoUserId,
+      stripeAccount,
+      createAccountParams: {
+        type: "express",
+        country: countryCode,
+        capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
+      },
+      idempotencyKey: createCountryMismatchRecoveryIdempotencyKey(
+        cognitoUserId,
+        stripeAccount.account_id,
+        countryCode
+      ),
+      recoveryAudit: {
+        stripeRequestId: null,
+        reason: "country_mismatch",
+        previousCountry: stripeCountryCode,
+        newCountry: countryCode,
+        createdAt: Date.now(),
+      },
+      warningMessage: "Created replacement Stripe account for country mismatch before updating the saved mapping.",
+      warningDetails: {
+        previousCountry: stripeCountryCode,
+        newCountry: countryCode,
+      },
+      successMessage: "Stripe account country corrected. Redirecting to onboarding.",
+    });
+  }
+
+  async replaceExistingStripeAccount({
+    cognitoUserId,
+    stripeAccount,
+    createAccountParams,
+    idempotencyKey,
+    recoveryAudit,
+    warningMessage,
+    warningDetails,
+    successMessage,
+  }) {
     let account;
     try {
-      account = isLegacyAccountRecovery
-        ? await this.stripe.accounts.create(createAccountParams, {
-          idempotencyKey: createLegacyAccountIdempotencyKey(cognitoUserId, stripeAccount.account_id),
-        })
-        : await this.stripe.accounts.create(createAccountParams);
+      account = await this.stripe.accounts.create(createAccountParams, { idempotencyKey });
     } catch (error) {
-      if (isLegacyAccountRecovery && error?.statusCode === 409) {
+      if (error?.statusCode === 409) {
         const recoveryInProgress = new Error("A Stripe account recovery is already in progress. Please retry Connect Stripe in a moment.");
         recoveryInProgress.statusCode = 409;
         recoveryInProgress.code = "STRIPE_ACCOUNT_RECOVERY_IN_PROGRESS";
@@ -267,44 +354,25 @@ export default class StripeAccountService {
       throw error;
     }
 
-    if (isLegacyAccountRecovery) {
-      console.warn("Created replacement Stripe account for legacy recovery before updating the saved mapping.", {
-        cognitoUserId,
-        previousAccountId: stripeAccount.account_id,
-        newAccountId: account.id,
-        errorType: legacyAccountLookupError?.type,
-        errorCode: legacyAccountLookupError?.code,
-        statusCode: legacyAccountLookupError?.statusCode,
-        requestId: legacyAccountLookupError?.requestId,
-      });
+    console.warn(warningMessage, {
+      cognitoUserId,
+      previousAccountId: stripeAccount.account_id,
+      newAccountId: account.id,
+      ...warningDetails,
+    });
 
-      const mappingReplaced = await this.stripeAccountRepository.replaceStripeAccount(
-        cognitoUserId,
-        stripeAccount.account_id,
-        account.id,
-        unixNow(),
-        {
-          stripeRequestId: legacyAccountLookupError?.requestId || null,
-          reason: "account_invalid",
-          previousCountry: null,
-          newCountry: countryCode,
-          createdAt: Date.now(),
-        }
-      );
-      if (!mappingReplaced) {
-        const error = new Error("The saved Stripe connection changed while it was being updated. Please retry Connect Stripe.");
-        error.statusCode = 409;
-        error.code = "STRIPE_ACCOUNT_MAPPING_CONFLICT";
-        throw error;
-      }
-    } else {
-      await this.stripeAccountRepository.insertStripeAccount(
-        randomUUID(),
-        account.id,
-        cognitoUserId,
-        unixNow(),
-        unixNow()
-      );
+    const mappingReplaced = await this.stripeAccountRepository.replaceStripeAccount(
+      cognitoUserId,
+      stripeAccount.account_id,
+      account.id,
+      unixNow(),
+      recoveryAudit
+    );
+    if (!mappingReplaced) {
+      const error = new Error("The saved Stripe connection changed while it was being updated. Please retry Connect Stripe.");
+      error.statusCode = 409;
+      error.code = "STRIPE_ACCOUNT_MAPPING_CONFLICT";
+      throw error;
     }
 
     let onboardingUrl;
@@ -316,9 +384,7 @@ export default class StripeAccountService {
 
     return {
       statusCode: 202,
-      message: stripeAccount?.account_id
-        ? "Legacy Stripe account replaced. Redirecting to onboarding."
-        : "New account created, redirecting to Stripe onboarding.",
+      message: successMessage,
       details: {
         accountId: account.id,
         onboardingUrl,
