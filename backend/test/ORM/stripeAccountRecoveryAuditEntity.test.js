@@ -83,7 +83,7 @@ describe("Stripe account recovery audit schema and migration", () => {
   });
 
   it("adds the country metadata columns to both existing audit tables", async () => {
-    const recorded = (await recordedCountryMetadataMigration("up")()).join("\n");
+    const recorded = await recordedCountryMetadataMigration("up")();
     const sql = readOrmFile("migrations", "20261202_stripe_account_recovery_country_metadata.sql");
 
     for (const schema of ["test", "main"]) {
@@ -96,7 +96,7 @@ describe("Stripe account recovery audit schema and migration", () => {
   });
 
   it("rolls back only the added country metadata columns", async () => {
-    const recorded = (await recordedCountryMetadataMigration("down")()).join("\n");
+    const recorded = await recordedCountryMetadataMigration("down")();
     const rollback = readOrmFile("migrations", "20261202_stripe_account_recovery_country_metadata_rollback.sql");
 
     for (const schema of ["main", "test"]) {
