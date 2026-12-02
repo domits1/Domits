@@ -1,5 +1,6 @@
 import { hasGuestHouseRules } from "../../../../../../../backend/functions/PropertyHandler/business/service/websiteGuestHouseRules";
-import { readGuestHouseRules } from "../rendering/templates/elite/eliteGuestHouseRules";
+import { buildWebsiteTemplateModel } from "../rendering/buildWebsiteTemplateModel";
+import { listRequestHouseRules } from "../rendering/templates/elite/eliteSitePropertyRequestDetails";
 
 const NAMES = [
   "ChildrenAllowed",
@@ -27,8 +28,29 @@ const NAMES = [
 ];
 const VALUES = [true, false, "true", "false", " FALSE ", "TRUE", "yes", "", " ", 0, 4, NaN, null, undefined, {}, []];
 
-const pageShowsHouseRules = (rules) =>
-  Array.isArray(rules) && rules.some((rule) => readGuestHouseRules(rule).some(({ text }) => Boolean(text)));
+const STAY_TIMES = [
+  undefined,
+  null,
+  {},
+  { checkIn: {}, checkOut: {} },
+  { checkIn: { from: "15:00" } },
+  { checkIn: { from: " 15:00 " } },
+  { checkIn: { from: "  " } },
+  { checkIn: { from: 0 } },
+  { checkIn: { from: "", till: "20:00" } },
+  { checkOut: { till: "11:00" } },
+  { checkOut: { from: "10:00" } },
+  { checkOut: { from: "10:00", till: "11:00" } },
+  { checkOut: { from: "10:00", till: "" } },
+  { checkIn: { from: null }, checkOut: { till: null } },
+  { checkIn: { from: "15:00" }, checkOut: { till: "11:00" } },
+];
+
+const formShowsHouseRules = ({ rules, checkIn }) => {
+  const model = buildWebsiteTemplateModel({ propertyDetails: { property: {}, rules, checkIn } });
+  const { checkInLabel, checkOutLabel } = model.stay;
+  return listRequestHouseRules({ rules: model.policies.rules, checkInLabel, checkOutLabel }).length > 0;
+};
 
 const RULE_LISTS = [
   ...NAMES.flatMap((name) => VALUES.map((value) => [{ rule: name, value }])),
@@ -44,16 +66,31 @@ const RULE_LISTS = [
   ],
 ];
 
+const LISTINGS = [
+  ...RULE_LISTS.map((rules) => ({ rules })),
+  ...STAY_TIMES.flatMap((checkIn) =>
+    [[], [{ rule: "SmokeDetector", value: true }], [{ rule: "PetsAllowed", value: false }]].map((rules) => ({
+      rules,
+      checkIn,
+    }))
+  ),
+];
+
 describe("the house rules the server asks the guest to accept", () => {
-  it("are there exactly when the property page and the request form show house rules", () => {
-    const mismatches = RULE_LISTS.filter((rules) => hasGuestHouseRules(rules) !== pageShowsHouseRules(rules));
+  it("are there exactly when the request form shows house rules, check-in and check-out times included", () => {
+    const mismatches = LISTINGS.filter((listing) => hasGuestHouseRules(listing) !== formShowsHouseRules(listing));
 
     expect(mismatches).toEqual([]);
-    expect(RULE_LISTS.filter((rules) => hasGuestHouseRules(rules)).length).toBeGreaterThan(50);
-    expect(RULE_LISTS.filter((rules) => !hasGuestHouseRules(rules)).length).toBeGreaterThan(50);
+    expect(LISTINGS.filter((listing) => hasGuestHouseRules(listing)).length).toBeGreaterThan(50);
+    expect(LISTINGS.filter((listing) => !hasGuestHouseRules(listing)).length).toBeGreaterThan(50);
+  });
+
+  it("are there for a listing with only a check-in or a check-out time", () => {
+    expect(hasGuestHouseRules({ rules: [], checkIn: { checkIn: { from: "15:00" } } })).toBe(true);
+    expect(hasGuestHouseRules({ rules: [], checkIn: { checkOut: { till: "11:00" } } })).toBe(true);
   });
 
   it.each([undefined, null, {}, "PetsAllowed"])("are not there for rules given as %j", (rules) => {
-    expect(hasGuestHouseRules(rules)).toBe(false);
+    expect(hasGuestHouseRules({ rules })).toBe(false);
   });
 });

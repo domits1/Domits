@@ -148,6 +148,8 @@ const buildQuoteFlow = ({ site = null, planRow = PAID_ELITE_ROW } = {}) => {
   };
 };
 
+const LISTINGS_WITH_STAY_TIMES = new Set([MAIN]);
+
 const expectedQuoteBody = (quoteId, propertyId) => {
   const { roomRate, cleaning, minimumStay } = LIVE_RATES[propertyId];
   const nightlyBaseTotal = roomRate * 100 * 4;
@@ -162,7 +164,16 @@ const expectedQuoteBody = (quoteId, propertyId) => {
   };
   const expiresAt = new Date(NOW + 30 * 60 * 1000).toISOString();
   const quoteToken = signWebsiteQuoteToken(
-    { v: 1, quoteId, siteId: EXISTING_SITE.id, propertyId, ...STAY, priceBreakdown, expiresAt },
+    {
+      v: 1,
+      quoteId,
+      siteId: EXISTING_SITE.id,
+      propertyId,
+      ...STAY,
+      priceBreakdown,
+      expiresAt,
+      ...(LISTINGS_WITH_STAY_TIMES.has(propertyId) ? { requiresHouseRules: true } : {}),
+    },
     SECRET
   );
   return JSON.stringify({
@@ -710,23 +721,33 @@ describe("quoting several properties of a website in one request", () => {
 describe("asking the guest to accept the house rules the website shows", () => {
   const PETS_BANNED = Object.freeze([{ rule: "PetsAllowed", value: false }]);
   const tokenOf = (quote) => verifyWebsiteQuoteToken(quote.quoteToken, SECRET, { now: NOW });
-  const withPublishedRules = (rules) => ({
-    ...EXISTING_SITE,
-    publishedPropertySnapshot: { ...EXISTING_SITE.publishedPropertySnapshot, rules },
+  const STAY_TIMES_ONLY = Object.freeze({
+    checkIn: { from: "15:00", till: "20:00" },
+    checkOut: { from: "", till: "11:00" },
   });
+  const withPublishedRules = (rules, checkIn) => ({
+    ...EXISTING_SITE,
+    publishedPropertySnapshot: { ...EXISTING_SITE.publishedPropertySnapshot, rules, checkIn },
+  });
+  const withoutStayTimesOnMain = (flow) =>
+    replaceRead(flow, "getFullPropertyAttributesWithFullLocation", async (id, read) => ({
+      ...(await read(id)),
+      checkIn: null,
+    }));
   const giveListingRules = (flow, propertyId, rules) =>
     replaceRead(flow, "getFullPropertyAttributes", async (id, read) =>
       id === propertyId ? { ...(await read(id)), rules } : read(id)
     );
 
   it.each([
-    ["a ban", PETS_BANNED, true],
-    ["only what the guest may do", [{ rule: "PetsAllowed", value: true }], undefined],
-    ["no house rules", [{ rule: "SmokeDetector", value: true }], undefined],
+    ["a ban", PETS_BANNED, undefined, true],
+    ["only check-in and check-out times", [], STAY_TIMES_ONLY, true],
+    ["only what the guest may do", [{ rule: "PetsAllowed", value: true }], undefined, undefined],
+    ["no house rules", [{ rule: "SmokeDetector", value: true }], { checkIn: {}, checkOut: {} }, undefined],
   ])(
     "signs in the quote of the site's own property whether its published listing has %s",
-    async (_, rules, requires) => {
-      const flow = buildQuoteFlow({ site: withPublishedRules(rules) });
+    async (_, rules, checkIn, requires) => {
+      const flow = buildQuoteFlow({ site: withPublishedRules(rules, checkIn) });
 
       const quote = JSON.parse((await flow.quote()).body);
 
@@ -736,6 +757,7 @@ describe("asking the guest to accept the house rules the website shows", () => {
 
   it("takes the house rules of another property from its published listing, not from its live data", async () => {
     const flow = buildQuoteFlow();
+    withoutStayTimesOnMain(flow);
     giveListingRules(flow, OWN, PETS_BANNED);
     await flow.publishList(LIST_OF_THREE);
     giveListingRules(flow, OWN, []);
@@ -750,7 +772,11 @@ describe("asking the guest to accept the house rules the website shows", () => {
 
   it("signs the house rules of each property in a batch from the published listings read once", async () => {
     const flow = buildQuoteFlow();
+    withoutStayTimesOnMain(flow);
     giveListingRules(flow, CABIN, PETS_BANNED);
+    replaceRead(flow, "getFullPropertyAttributes", async (id, read) =>
+      id === OWN ? { ...(await read(id)), rules: [], checkIn: STAY_TIMES_ONLY } : read(id)
+    );
     await flow.publishList(LIST_OF_THREE);
 
     const entries = entriesOf(await flow.quote({ propertyIds: [CABIN, MAIN, OWN] }));
@@ -758,7 +784,7 @@ describe("asking the guest to accept the house rules the website shows", () => {
     expect(entries.map(({ propertyId, quote }) => [propertyId, tokenOf(quote).requiresHouseRules])).toEqual([
       [CABIN, true],
       [MAIN, undefined],
-      [OWN, undefined],
+      [OWN, true],
     ]);
     expect(flow.controller.directBookingWebsiteSiteRepository.getPublishedSitePropertySnapshots).toHaveBeenCalledTimes(
       1

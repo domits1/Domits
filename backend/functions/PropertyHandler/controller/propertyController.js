@@ -122,8 +122,10 @@ const toWebsiteQuoteBatchEntry = (propertyId, response) => {
 };
 const otherQuotedPropertyFields = (site, quotedPropertyId) =>
     quotedPropertyId === site.propertyId ? {} : { propertyId: quotedPropertyId };
-const publishedHouseRulesOf = (site, propertyId, servedOthers = new Map()) =>
-    propertyId === site.propertyId ? site.publishedPropertySnapshot?.rules : servedOthers.get(propertyId)?.rules;
+const publishedHouseRulesOf = (site, propertyId, servedOthers = new Map()) => {
+    const listing = propertyId === site.propertyId ? site.publishedPropertySnapshot : servedOthers.get(propertyId);
+    return { rules: listing?.rules, checkIn: listing?.checkIn };
+};
 const DIRECT_BOOKING_WEBSITE_DOMAIN_STATUSES = new Set(["PENDING", "VERIFIED", "ACTIVE", "FAILED", "DISABLED"]);
 const DIRECT_BOOKING_WEBSITE_DOMAIN_TYPE_FALLBACK = "FALLBACK";
 const DIRECT_BOOKING_WEBSITE_DOMAIN_TYPE_CUSTOM = "CUSTOM";

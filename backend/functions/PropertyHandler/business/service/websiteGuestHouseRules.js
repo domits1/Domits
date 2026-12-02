@@ -33,4 +33,17 @@ const tellsTheGuest = (rule) => {
   return (typeof value === "number" || typeof value === "string") && String(value).trim() !== "";
 };
 
-export const hasGuestHouseRules = (rules) => Array.isArray(rules) && rules.some(tellsTheGuest);
+const cleanTime = (value) =>
+  String(value || "")
+    .replaceAll(/\s+/g, " ")
+    .trim();
+
+export const readGuestStayTimes = (checkIn) => ({
+  checkInFrom: cleanTime(checkIn?.checkIn?.from),
+  checkOutBy: cleanTime(checkIn?.checkOut?.till || checkIn?.checkOut?.from),
+});
+
+export const hasGuestHouseRules = ({ rules, checkIn } = {}) => {
+  const { checkInFrom, checkOutBy } = readGuestStayTimes(checkIn);
+  return (Array.isArray(rules) && rules.some(tellsTheGuest)) || Boolean(checkInFrom || checkOutBy);
+};
