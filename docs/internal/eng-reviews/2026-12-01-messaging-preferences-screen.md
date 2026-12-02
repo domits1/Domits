@@ -22,7 +22,7 @@ The page now follows the live inbox instead of a plain list: a rounded card with
 | P3 (6/10) | MessagingPreferencesPage.jsx `CHANNEL_TEXT.CHANNEX.pills` | The Booking.com pill is fixed text. When Airbnb or Expedia is connected through Channex, the row still only names Booking.com. | Accepted: Booking.com is the only connected platform; the per-platform split changes this row. |
 | P3 (5/10) | MessagingPreferencesPage.jsx locked row | Domits no longer has a switch, so a screen reader hears "Domits ... Always on" instead of a disabled switch. | Accepted: clearer than a switch that cannot be used. Test changed to check there is no Domits switch. |
 | P3 (5/10) | messagingPreferences.scss mobile rules | Below 600px the switch moves under the text, lined up with it. Checked with the rendered mock-up, not on a phone. | Accepted: to be checked on mobile, tablet and desktop for the PR's Responsiveness list. |
-| Size | whole pull request | +556 lines, most of it SCSS for the new design. Over the 300-line aim, under the 1000-line limit. | Accepted: the page, its styles and its tests belong together; the inbox preview was moved out to keep it smaller. |
+| Size | whole pull request | +528 lines, most of it SCSS for the new design. Over the 300-line aim, under the 1000-line limit. | Accepted: the page, its styles and its tests belong together; the inbox preview was moved out to keep it smaller. |
 
 ## Third change: a card per platform, like Distribution
 
@@ -34,6 +34,16 @@ The list becomes a grid of cards in the style of the Distribution page: the plat
 | P3 (6/10) | MessagingPreferencesPage.jsx not connected cards | The cards say "Not connected" for every host, even a host who connected Airbnb or Vrbo in Distribution. | Accepted: their messages arrive as CHANNEX and show under Booking.com's switch. The card text changes with the per-platform split. |
 | P3 (5/10) | messagingPreferences.scss | The card look repeats parts of HostChannelDistribution.css instead of using its `chdist-` classes. | Accepted: those classes belong to the Distribution feature; sharing them would tie the two pages together. |
 | P3 (4/10) | messagingPreferences.scss grid | Three columns above 1100px, two below, one below 640px. Checked with the rendered page at 1160px only. | To check on mobile, tablet and desktop for the PR's Responsiveness list. |
+
+## Fourth change: Channex label, no "Not connected" state
+
+After a look in the browser, the "Not connected" badges and the channel counter are removed. Booking.com, Airbnb, Vrbo and Expedia carry a "Channex" label with the Channex logo (`images/icon-channex.png`, the icon from channex.io), so the host sees which channels come in through Channex. Airbnb, Vrbo, Expedia and WhatsApp keep a switched-off, disabled switch until they are connected. The "Saving..." badge is gone; while a save runs every switch is disabled.
+
+| Severity | Where | Finding | Decision |
+|---|---|---|---|
+| P3 (6/10) | MessagingPreferencesPage.jsx WhatsApp card | WhatsApp is shown switched off for every host, also for a host who connected WhatsApp Business. Its threads still follow the saved WHATSAPP choice, which nobody can change here. | Accepted: WhatsApp is not connected for any host yet. The card gets the WHATSAPP choice back when it is. |
+| P3 (5/10) | disabled switches | A disabled switch has no text that says why it cannot be used. | Accepted: product choice after a look in the browser; the page should stay clean. |
+| P3 (5/10) | images/icon-channex.png | A third-party logo, taken from channex.io. | Accepted: Channex is our channel manager partner; the logo is used the same way as the Booking.com and Airbnb icons. Mentioned in the pull request. |
 
 ## Not in scope
 
