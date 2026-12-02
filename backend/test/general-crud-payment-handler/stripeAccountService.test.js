@@ -73,12 +73,15 @@ describe("StripeAccountService.createStripeAccount", () => {
   let consoleWarn;
   let previousRecoveryFlag;
   let previousRecoveryUserIds;
+  let previousCountryMismatchUserIds;
 
   beforeEach(() => {
     previousRecoveryFlag = process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED;
     previousRecoveryUserIds = process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS;
+    previousCountryMismatchUserIds = process.env.STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS;
     delete process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED;
     delete process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS;
+    delete process.env.STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS;
     process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
     consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
     consoleWarn = jest.spyOn(console, "warn").mockImplementation(() => {});
@@ -96,6 +99,11 @@ describe("StripeAccountService.createStripeAccount", () => {
       delete process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS;
     } else {
       process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS = previousRecoveryUserIds;
+    }
+    if (previousCountryMismatchUserIds === undefined) {
+      delete process.env.STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS;
+    } else {
+      process.env.STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS = previousCountryMismatchUserIds;
     }
   });
 
@@ -198,7 +206,7 @@ describe("StripeAccountService.createStripeAccount", () => {
   });
 
   it("replaces a country-mismatched account for an allowlisted host", async () => {
-    process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS = COGNITO_USER_ID;
+    process.env.STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS = COGNITO_USER_ID;
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       account: {
@@ -256,7 +264,7 @@ describe("StripeAccountService.createStripeAccount", () => {
   });
 
   it("replaces an allowlisted existing account when Stripe returns no country", async () => {
-    process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS = COGNITO_USER_ID;
+    process.env.STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS = COGNITO_USER_ID;
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       account: {
@@ -293,6 +301,22 @@ describe("StripeAccountService.createStripeAccount", () => {
         newCountry: "NL",
       })
     );
+  });
+
+  it("does not use the account-invalid allowlist for country-mismatch replacement", async () => {
+    process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS = COGNITO_USER_ID;
+    const { service, stripe, repository } = buildService({
+      existingAccount: { account_id: ACCOUNT_ID },
+      account: { country: "NL" },
+      companyCountry: "Germany",
+    });
+
+    const result = await service.createStripeAccount(EVENT);
+
+    expect(result).toMatchObject({ statusCode: 200, details: { accountId: ACCOUNT_ID } });
+    expect(stripe.accounts.create).not.toHaveBeenCalled();
+    expect(repository.getCompanyCountry).not.toHaveBeenCalled();
+    expect(repository.replaceStripeAccount).not.toHaveBeenCalled();
   });
 
   it("does not use the global legacy recovery flag for country-mismatch replacement", async () => {
@@ -333,7 +357,7 @@ describe("StripeAccountService.createStripeAccount", () => {
   });
 
   it("does not replace an existing account for a country outside supported payout regions", async () => {
-    process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS = COGNITO_USER_ID;
+    process.env.STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS = COGNITO_USER_ID;
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       account: { country: "NL" },
@@ -354,7 +378,7 @@ describe("StripeAccountService.createStripeAccount", () => {
     { companyCountry: "", code: "STRIPE_COMPANY_COUNTRY_REQUIRED" },
     { companyCountry: "Narnia", code: "STRIPE_COMPANY_COUNTRY_INVALID" },
   ])("requires a valid company country before reusing or replacing an existing account", async ({ companyCountry, code }) => {
-    process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS = COGNITO_USER_ID;
+    process.env.STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS = COGNITO_USER_ID;
     const { service, stripe, repository } = buildService({
       existingAccount: { account_id: ACCOUNT_ID },
       account: { country: "NL" },
