@@ -42,6 +42,7 @@ describe("ChannexProviderClient.getChannel", () => {
           { id: "mapping-1", ratePlanId: "rate-1", settings: { listing_id: "111" } },
           { id: "mapping-2", ratePlanId: "rate-2", settings: { listing_id: "222" } },
         ],
+        actions: [],
       },
     });
     const [url, request] = global.fetch.mock.calls[0];

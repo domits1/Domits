@@ -962,6 +962,7 @@ export default class ChannexProviderClient {
             .map(requireStr)
             .filter(Boolean),
           ratePlanMappings: Array.isArray(attributes.rate_plans) ? attributes.rate_plans.map(toRatePlanMapping) : [],
+          actions: (Array.isArray(attributes.actions) ? attributes.actions : []).map(requireStr).filter(Boolean),
         },
       };
     } catch {
@@ -1041,6 +1042,39 @@ export default class ChannexProviderClient {
         retryable: true,
         errorCode: timedOut ? "CHANNEX_DEACTIVATE_TIMEOUT" : "CHANNEX_DEACTIVATE_REQUEST_FAILED",
         errorMessage: error?.message || "Channex deactivate request failed.",
+      };
+    }
+  }
+
+  // #3582: bookings made on the OTA before the channel was connected are not in the booking feed. This action
+  // pulls them into Channex without changing availability, and they reach Domits like new bookings. Airbnb
+  // takes one listing per call; without a listing id the whole channel is loaded.
+  async loadFutureReservations(
+    credentials,
+    channexChannelId,
+    { listingId = null, requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}
+  ) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    const listing = requireStr(listingId);
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}/execute/load_future_reservations`,
+        requestBody: listing ? { listing_id: listing } : undefined,
+        requestTimeoutMs,
+      });
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_LOAD_RESERVATIONS");
+    } catch (error) {
+      const timedOut = error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT";
+      return {
+        success: false,
+        retryable: true,
+        errorCode: timedOut ? "CHANNEX_LOAD_RESERVATIONS_TIMEOUT" : "CHANNEX_LOAD_RESERVATIONS_REQUEST_FAILED",
+        errorMessage: error?.message || "Channex load future reservations request failed.",
       };
     }
   }
