@@ -106,6 +106,19 @@ beforeEach(() => {
   upsertWebsiteDraft.mockImplementation((payload) => Promise.resolve({ ...buildDraft(), ...payload }));
 });
 
+describe("the preview badge of the editor", () => {
+  it.each([
+    ["an Elite host", ["website.basic", "website.unlimited_pages", "website.multi_property"], "Elite"],
+    ["an Essentials host", ["website.basic"], "Essentials"],
+  ])("names the template after the plan of %s", async (_, entitlements, label) => {
+    getWebsiteEntitlements.mockResolvedValue(entitlements);
+    await renderEditor();
+
+    const badge = screen.getByRole("heading", { name: "Website preview" }).nextElementSibling;
+    await waitFor(() => expect(badge).toHaveTextContent(new RegExp(`^${label}$`)));
+  });
+});
+
 describe("the Properties section of an Elite website", () => {
   it("adds a listing at a suggested address and saves it next to the other content", async () => {
     await renderEditor();

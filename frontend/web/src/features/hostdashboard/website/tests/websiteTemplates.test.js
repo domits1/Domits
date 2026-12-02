@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { Auth } from "aws-amplify";
 import { LanguageContext } from "../../../../context/LanguageContext";
@@ -9,12 +9,15 @@ import {
   WEBSITE_TEMPLATE_OPTIONS,
   getWebsiteTemplateById,
   getWebsiteTemplateCopy,
+  getWebsiteTemplateLabel,
   isWebsiteTemplateBuilderEnabled,
 } from "../websiteTemplates";
 import { getWebsiteTemplateRenderer } from "../rendering/templateRegistry";
 import PanoramaLandingTemplate from "../rendering/templates/PanoramaLandingTemplate";
 import ExperienceJourneyTemplate from "../rendering/templates/ExperienceJourneyTemplate";
-import { upsertWebsiteDraft } from "../services/websiteDraftService";
+import TrustSignalsTemplate from "../rendering/templates/TrustSignalsTemplate";
+import { fetchWebsiteDrafts, upsertWebsiteDraft } from "../services/websiteDraftService";
+import { WEBSITE_ENTITLEMENT_MULTI_PROPERTY, getWebsiteEntitlements } from "../services/websitePlanService";
 
 jest.mock("../../../../services/getAccessToken", () => ({ getAccessToken: () => "test-token" }));
 jest.mock("../../services/hostTaskPropertyService", () => ({
@@ -22,43 +25,138 @@ jest.mock("../../services/hostTaskPropertyService", () => ({
 }));
 jest.mock("../services/websiteDraftService", () => ({
   ...jest.requireActual("../services/websiteDraftService"),
-  fetchWebsiteDrafts: async () => [],
+  fetchWebsiteDrafts: jest.fn(),
+}));
+jest.mock("../services/websitePlanService", () => ({
+  ...jest.requireActual("../services/websitePlanService"),
+  getWebsiteEntitlements: jest.fn(),
 }));
 jest.mock("../analytics/websiteAnalyticsService", () => ({
   recordWebsiteHostAnalyticsEventSafely: jest.fn(),
   recordWebsiteHostAnalyticsEventWithRetry: jest.fn(),
 }));
 
-it.each(["en", "nl", "de", "es"])("renders two cards and keeps Essentials selected in %s", async (language) => {
-  const copy = getWebsiteTemplateCopy(language);
+const ESSENTIALS_PLAN = ["website.basic", "website.booking"];
+const ELITE_PLAN = [...ESSENTIALS_PLAN, WEBSITE_ENTITLEMENT_MULTI_PROPERTY];
+const PLAN_PAGE = "/hostdashboard/settings/rate-plans/direct-booking-website";
+
+const renderBuilder = (language = "en", entry = "/?propertyId=test-property") =>
   render(
     <LanguageContext.Provider value={{ language }}>
-      <MemoryRouter initialEntries={["/?propertyId=test-property"]}>
+      <MemoryRouter initialEntries={[entry]}>
         <WebsiteBuilderPage />
       </MemoryRouter>
     </LanguageContext.Provider>
   );
-  const step = (await screen.findByRole("heading", { name: copy.title })).closest("section");
-  const essentials = within(step).getByRole("button", { name: /Essentials/ });
-  const elite = within(step).getByRole("button", { name: /Elite/ });
-  expect(within(step).getAllByRole("button", { pressed: false })).toEqual([elite]);
-  expect(within(step).getAllByRole("button", { pressed: true })).toEqual([essentials]);
-  expect(elite).toBeDisabled();
-  expect(elite).toHaveTextContent(copy.comingSoon);
-  fireEvent.click(elite);
-  expect(essentials).toHaveAttribute("aria-pressed", "true");
-  expect(within(step).getByText(copy.currentPick).nextElementSibling).toHaveTextContent(/^Essentials$/);
-  expect(within(step).getByText(copy.availabilityHint)).toBeInTheDocument();
+const findTemplateStep = async (copy) => (await screen.findByRole("heading", { name: copy.title })).closest("section");
+const planCard = (step, planCardId) => step.querySelector(`[data-plan-card="${planCardId}"]`);
+const currentPick = (step, copy) => within(step).getByText(copy.currentPick).nextElementSibling;
+
+beforeEach(() => {
+  getWebsiteEntitlements.mockReset();
+  fetchWebsiteDrafts.mockReset();
+  fetchWebsiteDrafts.mockResolvedValue([]);
 });
 
-it("offers only Essentials and the disabled Elite with their original IDs", () => {
-  expect(WEBSITE_TEMPLATE_OPTIONS.map(({ id, name }) => [id, name])).toEqual([
-    ["panorama-landing", "Essentials"],
-    ["trust-signals", "Elite"],
-  ]);
+describe("the plan cards of the website builder", () => {
+  it.each(["en", "nl", "de", "es"])(
+    "selects Essentials for an Essentials host and links Elite to the plan page in %s",
+    async (language) => {
+      getWebsiteEntitlements.mockResolvedValue(ESSENTIALS_PLAN);
+      const copy = getWebsiteTemplateCopy(language);
+      renderBuilder(language);
+
+      const step = await findTemplateStep(copy);
+      const upgrade = await within(step).findByRole("link", { name: copy.upgradeToElite });
+
+      expect(step.querySelectorAll("[data-plan-card]")).toHaveLength(2);
+      expect(upgrade).toHaveAttribute("href", PLAN_PAGE);
+      expect(planCard(step, "elite")).toContainElement(upgrade);
+      expect(planCard(step, "elite")).not.toHaveAttribute("aria-current");
+      expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true");
+      expect(currentPick(step, copy)).toHaveTextContent(/^Essentials$/);
+    }
+  );
+
+  it("selects Elite for an Elite host and says the Elite plan includes Essentials", async () => {
+    getWebsiteEntitlements.mockResolvedValue(ELITE_PLAN);
+    const copy = getWebsiteTemplateCopy("en");
+    renderBuilder();
+
+    const step = await findTemplateStep(copy);
+    await waitFor(() => expect(planCard(step, "elite")).toHaveAttribute("aria-current", "true"));
+
+    expect(planCard(step, "essentials")).not.toHaveAttribute("aria-current");
+    expect(planCard(step, "essentials")).toHaveTextContent(copy.includedInElite);
+    expect(within(step).queryByRole("link", { name: copy.upgradeToElite })).toBeNull();
+    expect(currentPick(step, copy)).toHaveTextContent(/^Elite$/);
+  });
+
+  it("keeps Essentials selected while the plan is read", async () => {
+    getWebsiteEntitlements.mockReturnValue(new Promise(() => {}));
+    const copy = getWebsiteTemplateCopy("en");
+    renderBuilder();
+
+    const step = await findTemplateStep(copy);
+
+    expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true");
+    expect(planCard(step, "elite")).toHaveTextContent(copy.checkingPlan);
+    expect(within(step).getByRole("button", { name: "Build my website" })).toBeEnabled();
+  });
+
+  it("keeps Essentials selected when the plan cannot be read, and reads it again on request", async () => {
+    getWebsiteEntitlements
+      .mockRejectedValueOnce(new Error("Website entitlements request failed (503)."))
+      .mockResolvedValueOnce(ELITE_PLAN);
+    const copy = getWebsiteTemplateCopy("en");
+    renderBuilder();
+
+    const step = await findTemplateStep(copy);
+    const retry = await within(step).findByRole("button", { name: copy.retryPlan });
+
+    expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true");
+    expect(planCard(step, "elite")).toHaveTextContent(copy.planUnavailable);
+
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(planCard(step, "elite")).toHaveAttribute("aria-current", "true"));
+    expect(getWebsiteEntitlements).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the template of a saved website", () => {
+  const SAVED = [
+    { id: "draft-1", propertyId: "property-1", templateKey: "panorama-landing", status: "DRAFT" },
+    { id: "draft-2", propertyId: "property-2", templateKey: "trust-signals", status: "DRAFT" },
+  ];
+
+  it.each([
+    ["an Elite host", ELITE_PLAN, ["Template: Elite", "Template: Trust Signals"]],
+    ["an Essentials host", ESSENTIALS_PLAN, ["Template: Essentials", "Template: Trust Signals"]],
+  ])("is named after the plan of %s for the template both plans build", async (_, plan, labels) => {
+    getWebsiteEntitlements.mockResolvedValue(plan);
+    fetchWebsiteDrafts.mockResolvedValue(SAVED);
+    renderBuilder("en", "/");
+
+    await waitFor(() => expect(screen.getAllByText(/^Template: /).map((label) => label.textContent)).toEqual(labels));
+  });
+
+  it.each([
+    ["panorama-landing", true, "Elite"],
+    ["panorama-landing", false, "Essentials"],
+    ["trust-signals", true, "Trust Signals"],
+    ["experience-journey", true, "Experience Journey"],
+  ])("labels %s for an Elite plan %s as %s", (templateId, isElitePlan, label) => {
+    expect(getWebsiteTemplateLabel(templateId, { isElitePlan })).toBe(label);
+  });
+});
+
+it("offers Essentials as the only template and keeps the earlier templates for saved websites", () => {
+  expect(WEBSITE_TEMPLATE_OPTIONS.map(({ id, name }) => [id, name])).toEqual([["panorama-landing", "Essentials"]]);
   expect(DEFAULT_WEBSITE_TEMPLATE_ID).toBe("panorama-landing");
   expect(isWebsiteTemplateBuilderEnabled("panorama-landing")).toBe(true);
-  expect(isWebsiteTemplateBuilderEnabled("trust-signals")).toBe(false);
+  expect(getWebsiteTemplateRenderer(getWebsiteTemplateById("trust-signals").id)).toBe(TrustSignalsTemplate);
+  expect(getWebsiteTemplateById("trust-signals").name).toBe("Trust Signals");
 });
 
 it.each([
@@ -66,10 +164,13 @@ it.each([
   ["nl", "Website met één pagina, basisaanpassingen en essentiële functies", "Veelzijdige website, uitgebreide aanpassingsmogelijkheden en exclusieve functies"],
   ["de", "Website mit einer Seite, grundlegenden Anpassungsmöglichkeiten und wesentlichen Funktionen", "Vielseitige Website mit erweiterten Anpassungsmöglichkeiten und exklusiven Funktionen"],
   ["es", "Sitio web de una sola página, personalización básica y funciones esenciales", "Sitio web multifuncional, personalización avanzada y funciones exclusivas"],
-])("localizes descriptions and the current-pick explanation in %s", (language, essentials, elite) => {
+])("names and describes both plans in %s", (language, essentials, elite) => {
+  const { plans } = getWebsiteTemplateCopy(language);
+  expect(plans).toEqual({
+    essentials: { name: "Essentials", description: essentials },
+    elite: { name: "Elite", description: elite },
+  });
   expect(getWebsiteTemplateById("panorama-landing", language)).toMatchObject({ name: "Essentials", description: essentials });
-  expect(getWebsiteTemplateById("trust-signals", language)).toMatchObject({ name: "Elite", description: elite });
-  expect(getWebsiteTemplateCopy(language).availabilityHint).toMatch(/Essentials.*Elite/);
 });
 
 it("preserves renderer lookup for saved drafts and published template keys", () => {

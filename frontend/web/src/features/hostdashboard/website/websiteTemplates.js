@@ -84,7 +84,7 @@ const buildComingSoonTemplateDefinition = ([id, name, description, layout]) => [
   name,
   description,
   layout,
-  { ...TEMPLATE_COMING_SOON_OPTIONS, hidden: id !== "trust-signals" },
+  { ...TEMPLATE_COMING_SOON_OPTIONS, ...TEMPLATE_HIDDEN_OPTIONS },
 ];
 
 const TEMPLATE_DEFINITIONS = [
@@ -125,3 +125,10 @@ export const getWebsiteTemplateById = (templateId, language = "en") => {
 
 export const isWebsiteTemplateBuilderEnabled = (templateId) =>
   WEBSITE_TEMPLATE_LOOKUP.get(templateId)?.builderEnabled === true;
+
+export const WEBSITE_PLAN_CARD_IDS = Object.freeze({ ESSENTIALS: "essentials", ELITE: "elite" });
+
+export const getWebsiteTemplateLabel = (templateId, { isElitePlan, language = "en" }) =>
+  templateId === DEFAULT_WEBSITE_TEMPLATE_ID && isElitePlan
+    ? getWebsiteTemplateCopy(language).plans.elite.name
+    : getWebsiteTemplateById(templateId, language).name;
