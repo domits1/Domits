@@ -2,7 +2,7 @@
 
 Back to the [Documents API](./documents.md).
 
-Status: **Planned — the route arrives in the next PR.** This page is the contract that route implements. The body checks (`business/validation/documentValidator.js`) and the storage check (`business/service/uploadConfirmation.js`, `StorageRepository.findUploadedFile`) are already in the code; the route, the controller and the database write are not.
+Status: **Working.** The route is `Controller.createDocument`, which calls `DocumentService.createDocument`; the database write is `DocumentRepository.saveDocument`.
 
 Saves a file that was uploaded with an [upload-url](./documents_upload_url_format.md) link as a document of the caller's host, with its first version, its links and one activity row.
 
@@ -50,7 +50,7 @@ The checks run in this order. The first that fails answers.
 | # | Check | Answer |
 | - | ----- | ------ |
 | 1 | The [authorization](./documents.md#security--authorization) | `401` or `403` |
-| 2 | The body is valid JSON | 400 `Request body must be valid JSON.` |
+| 2 | The body is valid JSON. A body that API Gateway flags with `isBase64Encoded` is decoded from base64 first | 400 `Request body must be valid JSON.` |
 | 3 | The body is a JSON object | 400 `Request body must be a JSON object.` |
 | 4 | The body has only the fields above | 400 `Unknown or read-only fields: <fields>.` |
 | 5 | `key` is `documents/<caller's host id>/<lower-case uuid>.<extension>`, the extension being one of the [upload types](./documents_upload_url_format.md#checks) | 400 `key must be the key that upload-url returned to you. Request a new upload link and upload the file again.` |
@@ -71,10 +71,10 @@ The checks run in this order. The first that fails answers.
 | 20 | The stored type has the extension of `key` | 400 `The file in storage does not have the type of its name. Upload it again.` |
 | 21 | Every linked property and owner belongs to the caller's host | 400 `A linked property or owner was not found.` The same answer for a missing id and another host's id |
 | 22 | The file is not saved as a document yet | 409 `This file is already saved as a document.` |
-| 23 | No concurrent change to a linked property or owner, after the retries | 409 `A linked property or owner changed at the same time. Try again.` |
+| 23 | No concurrent change, after the retries | 409 `This document could not be saved because something changed at the same time. Try again.` |
 | 24 | `DOCUMENTS_BUCKET` is set, and storage answers | 500 `Something went wrong, please contact support.` Any storage error other than "not found", such as `403`, is logged and answers `500` |
 
-Rows 3 to 16 are `validateCreateDocument`, rows 17 to 20 are `confirmUploadedFile`. Row 17 depends on the Lambda's permission to list the bucket, see the design notes in [documents.md](./documents.md#design-notes).
+Row 2 is `parseBody` in the controller, which also answers it for a missing body. Rows 3 to 16 are `validateCreateDocument`, rows 17 to 20 are `confirmUploadedFile`, and rows 21 to 23 are `DocumentRepository.saveDocument`. Row 17 depends on the Lambda's permission to list the bucket, see the design notes in [documents.md](./documents.md#design-notes).
 
 ## Response
 
