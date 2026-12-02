@@ -579,6 +579,15 @@ describe('Review transactional writes', () => {
     }
   });
 
+  it.each(["OPEN", "SENDING", "SENT", "FAILED", "CANCELLED"])("publishes and completes a %s request with completed-stay verification", async (status) => {
+    committed.get(Review_Request)[0].status = status;
+    committed.get(Review)[0].status = "APPROVED";
+    const result = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
+      updatedAt: now, authorize: async () => true });
+    expect(result).toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
+    expect(committed.get(Review_Request)[0]).toMatchObject({ status: "COMPLETED", completedAt: now, nextSendAt: null, claimedAt: now - 100 });
+  });
+
   it.each(["Cancelled", "Refunded"])("allows approval and publication after a verified booking becomes %s", async (status) => {
     const submitted = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
       updatedAt: now, from: "DRAFT", to: "PENDING_APPROVAL", authorize: async () => true });
@@ -597,7 +606,7 @@ describe('Review transactional writes', () => {
     const result = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
       updatedAt: now, authorize: async () => true });
     expect(result).toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
-    expect(committed.get(Review_Request)[0]).toMatchObject({ status: "COMPLETED", completedAt: now, nextSendAt: null, claimedAt: null });
+    expect(committed.get(Review_Request)[0]).toMatchObject({ status: "COMPLETED", completedAt: now, nextSendAt: null, claimedAt: now - 100 });
     committed.get(Booking)[0].status = "Cancelled";
     expect(committed.get(Review)[0]).toMatchObject({ status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
     committed.get(Booking)[0].status = "Refunded";

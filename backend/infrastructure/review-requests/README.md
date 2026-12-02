@@ -1,0 +1,96 @@
+# Automated review requests
+
+The existing ReviewSystem Lambda processes at most 50 oldest eligible account
+bookings every 15 minutes. The template creates an EventBridge rule, permission
+limited to that rule/account, and execution-role permissions limited to GetUserInfo
+and EmailNotificationService in the same AWS account and region. No public send
+endpoint is added. ScheduleState defaults to DISABLED.
+
+## Deployment configuration record
+
+Verified configuration supplied by the owner on 2026-12-02:
+
+- ReviewSystem timeout: **120 seconds**.
+- ReviewSystem memory: **256 MB**.
+- Required review_request columns exist in **main and test**.
+- Unique indexes on **(booking_id, review_type, guest_id)** exist in both schemas.
+
+These are owner-provided verification results, not new live checks performed by
+this change. Full-batch execution capacity has **not** been validated. A configured
+120-second timeout is not evidence that 50 sequential bookings finish in one run.
+
+## Processing and failure behavior
+
+REVIEW_REQUEST_START_AT is a positive epoch timestamp in milliseconds. Missing or
+invalid configuration fails selection closed. Only checkouts at or after rollout
+and within 30 days qualify. Requests expire 30 days after checkout. Cognito account
+UUIDs qualify; OTA/import prefixes and dbw- site guests do not.
+
+Each atomic claim increments send_count while changing OPEN to SENDING. At most
+three processing attempts are allowed. Retryable preparation failures release the
+claim to OPEN without resetting the count; exhausted attempts are FAILED. Candidate
+selection excludes exhausted OPEN requests before the oldest-first LIMIT 50.
+Missing email and confirmed unknown/deleted users are terminal FAILED outcomes.
+Malformed responses, transport failures and temporary lookup errors are retryable
+only before email invocation. Terminal lookup failures do not require email
+reconciliation. Retries stop at expiry or the attempt limit.
+
+Email invocation errors and acknowledgement failures are never automatically
+retried. Delivery may have succeeded. FAILED/SENDING requests with uncertain
+outcomes require manual reconciliation with EmailNotificationService logs before
+any explicitly authorized retry. Publication can mark a request COMPLETED while
+an email is in flight; conditional release/acknowledgement never reopens completion.
+Use [reconciliation.sql](../../ORM/migrations/reconciliation.sql) with a bound
+stale_before_epoch_ms value; terminal preparation failures can be distinguished
+from uncertain delivery by structured events/codes and requiresReconciliation.
+
+The Lambda timeout **must exceed 30 seconds**. The worker starts no new claim
+below 30 seconds remaining and checks again before delivery below 25 seconds.
+Each synchronous dependency invoke has a 10-second abort signal and SDK retries
+are disabled. A budget stop emits REVIEW_REQUEST_TIME_BUDGET_EXHAUSTED with
+remainingTimeMs, processedCount and unprocessedCandidateCount. No personal data
+is logged. Slow database calls, process crashes and uncertain sends can still
+leave SENDING requests requiring reconciliation.
+
+## Deployment checklist
+
+- [ ] Keep this branch/PR and squash merge to avoid retaining removed manual email
+      artifacts in the destination branch's history.
+- [ ] Confirm the target AWS account, region, ReviewSystem ARN, role, log group,
+      database schema (main or test), dependency functions and SNS topic belong to
+      the intended environment. This rule/function naming scheme assumes isolated
+      account/region deployments; do not install acceptance and production stacks
+      against shared resources in the same account/region.
+- [ ] Set REVIEW_REQUEST_START_AT to the approved rollout epoch in milliseconds.
+- [ ] Set FRONTEND_URL explicitly to this environment's origin. The production
+      default remains https://domits.com; acceptance must not rely on that default.
+- [ ] Reconfirm the existing columns in both schemas: id, booking_id, property_id,
+      host_id, guest_id, review_type, status, requested_at, expires_at, completed_at,
+      created_at, updated_at, last_sent_at, next_send_at, claimed_at, send_count.
+      Existing definitions: backend/ORM/migrations/20260930_create_reviews.sql.
+      No schema migration is required by this change.
+- [ ] Reconfirm valid unique indexes on (booking_id, review_type, guest_id) in
+      both main and test; insert-or-ignore relies on these indexes.
+- [ ] Reconfirm timeout 120 seconds and memory 256 MB on the actual function.
+      Timeout must exceed the 30-second safety threshold. Retain the configured
+      values pending capacity validation; do not infer capacity from configuration.
+- [ ] Validate a full batch of 50 in an isolated test environment with controlled
+      notification dependencies. Measure database and dependency latency, memory,
+      total duration, attempt counts, and remaining candidates after budget stops.
+      This validation is pending; do not send real guest emails to perform it.
+- [ ] Deploy ReviewSystem code first. Then deploy template.yaml with the existing
+      ReviewSystemLambdaArn, ReviewSystemRoleName and AlarmTopicArn, keeping
+      ScheduleState=DISABLED. The Lambda log group must already exist.
+- [ ] Confirm the 15-minute scheduler targets only the intended environment's
+      Lambda and has the expected invocation permissions.
+- [ ] Verify SNS subscribers and alarms for Lambda Errors, EventBridge failed
+      invocations and RequiresReconciliation. Watch structured budget warnings for
+      backlog/capacity pressure and preparation failures for exhausted attempts.
+- [ ] Only after checks and full-batch validation pass, obtain operational approval
+      for controlled activation in the intended environment. Observe initial runs;
+      disable the rule if failures/backlog grow. Never reset uncertain sends as
+      part of automatic recovery.
+
+No infrastructure deployment, scheduler activation, schema modification or real
+email sending is performed by these changes/tests. Sequential awaits deliberately
+limit notification concurrency and preserve per-booking failure isolation.
