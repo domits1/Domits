@@ -28,18 +28,21 @@ const createCountryError = (code, message) => {
 const isLegacyAccountUnavailable = (error) =>
   error?.type === "StripePermissionError" && error?.code === "account_invalid" && error?.statusCode === 403;
 
-const getLegacyRecoveryUserIds = () =>
-  (process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS || "")
+const getAllowlistedUserIds = (environmentVariable) =>
+  (process.env[environmentVariable] || "")
     .split(",")
     .map((userId) => userId.trim())
     .filter(Boolean);
 
-const isHostAllowlistedForRecovery = (cognitoUserId) =>
-  getLegacyRecoveryUserIds().includes(cognitoUserId);
+const isHostAllowlistedForLegacyRecovery = (cognitoUserId) =>
+  getAllowlistedUserIds("STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS").includes(cognitoUserId);
+
+const isHostAllowlistedForCountryMismatchRecovery = (cognitoUserId) =>
+  getAllowlistedUserIds("STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS").includes(cognitoUserId);
 
 const isLegacyAccountRecoveryEnabled = (cognitoUserId) =>
   process.env.STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED === "true"
-  || isHostAllowlistedForRecovery(cognitoUserId);
+  || isHostAllowlistedForLegacyRecovery(cognitoUserId);
 
 const createLegacyAccountIdempotencyKey = (cognitoUserId, previousAccountId) => {
   const recoveryKey = createHash("sha256")
@@ -149,7 +152,7 @@ export default class StripeAccountService {
         const statusDetails = await this.buildStatusForStripeAccount(stripeAccount.account_id, {
           includeLinks: false,
         });
-        if (isHostAllowlistedForRecovery(cognitoUserId)) {
+        if (isHostAllowlistedForCountryMismatchRecovery(cognitoUserId)) {
           const companyCountry = await this.stripeAccountRepository.getCompanyCountry(cognitoUserId);
           if (typeof companyCountry !== "string" || !companyCountry.trim()) {
             throw createCountryError(
