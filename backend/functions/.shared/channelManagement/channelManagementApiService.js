@@ -23,6 +23,11 @@ import ChannexHealthRepository from "./repositories/channexHealthRepository.js";
 import ChannexSyncEvidenceRepository from "./repositories/channexSyncEvidenceRepository.js";
 import ChannexAriExecutionService from "./services/channexAriExecutionService.js";
 import ChannexAriOutboxWorker from "./services/channexAriOutboxWorker.js";
+import ChannexAriOutboxWriter from "./services/channexAriOutboxWriter.js";
+import ChannexChannelDisconnectWorker from "./services/channexChannelDisconnectWorker.js";
+import ChannelIntegrationChannelRepository from "./repositories/channelIntegrationChannelRepository.js";
+import Database from "../integrations/ORM/index.js";
+import { withDsqlRetry } from "../dsqlRetry.js";
 import ChannexHealthService from "./services/channexHealthService.js";
 import ChannexChannelDisconnectService from "./services/channexChannelDisconnectService.js";
 import ChannexConnectSessionService from "./services/channexConnectSessionService.js";
@@ -54,6 +59,15 @@ import {
   resultListHasErrors,
   resultListHasWarnings,
 } from "./utils/channexAriExecutionUtils.js";
+
+// The full sync that ends a switch-off (D5) reopens the listing's other OTAs. Unlike the go-live one it throws:
+// the switch-off worker then counts the failure and repeats the step, so the other OTAs never stay closed quietly.
+const queueSwitchOffFullSync = async (domitsPropertyId) => {
+  const client = await Database.getInstance();
+  return withDsqlRetry(() =>
+    client.transaction((manager) => new ChannexAriOutboxWriter().enqueueChannexFullSync(manager, { domitsPropertyId }))
+  );
+};
 
 const appendMissingMappingNotes = (notes, missingMappings) =>
   Array.isArray(missingMappings) && missingMappings.length
@@ -221,6 +235,7 @@ export default class ChannelManagementApiService {
       pullLatestChannexBookingsForResolvedContext: (...args) =>
         this.channexBookingRevisionImportService.pullLatestChannexBookingsForResolvedContext(...args),
     });
+    const channels = new ChannelIntegrationChannelRepository();
     this.channexAriOutboxWorker = new ChannexAriOutboxWorker({
       outbox: new ChannexAriOutboxRepository(),
       props,
@@ -228,6 +243,22 @@ export default class ChannelManagementApiService {
       sync,
       schemaGuard: new ChannexAriSchemaGuard(new ChannelManagementSchemaRepository()),
       syncCalendarChange: (...args) => this.syncChannexCalendarChange(...args),
+      channels,
+      // Design note D5: the switch-off shares the outbox's listing lock, so the two never touch one listing at once.
+      disconnects: new ChannexChannelDisconnectWorker({
+        channels,
+        props,
+        accounts,
+        roomTypes,
+        ratePlans,
+        credentialStore: channexCredentialStore,
+        channex: channexProviderClient,
+        queueFullSync: queueSwitchOffFullSync,
+        locks: {
+          tryLock: (accountId, domitsPropertyId) => this.channexAriOutboxWorker.tryLock(accountId, domitsPropertyId),
+          unlock: (accountId, domitsPropertyId) => this.channexAriOutboxWorker.unlock(accountId, domitsPropertyId),
+        },
+      }),
     });
     this.channexHealthService = new ChannexHealthService({
       healthRepository: new ChannexHealthRepository({ integrationAccounts: accounts }),
