@@ -1,6 +1,6 @@
 # feat(documents): save a document after its upload
 
-Pull request: (to be opened)
+Pull request: #4110
 Issue: #3870, split PR D2a-2 (the route of "save a document"; its checks arrived in #4100, the upload types in #4087)
 Reviewed: working tree on `3870-documents-create-route`, against acceptance `e77691d1f`, untracked files included
 Result: 0 blocking; 1 P3 fixed after review
