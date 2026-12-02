@@ -19,20 +19,23 @@ const channels = (overrides = {}) => [
 ];
 
 const switchFor = (name) => screen.getByRole("switch", { name: `Show ${name} in the inbox` });
+const bookingSwitch = () => switchFor("Booking.com");
 
 describe("MessagingPreferencesPage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    getMessagingPreferences.mockResolvedValue({ channels: channels({ WHATSAPP: false }) });
+    getMessagingPreferences.mockResolvedValue({ channels: channels() });
   });
 
-  test("shows every channel with its saved state", async () => {
+  test("shows Booking.com with its saved state and the Channex label", async () => {
     render(<MessagingPreferencesPage />);
 
     expect(screen.getByText("Loading...")).toBeInTheDocument();
     expect(await screen.findByText("Booking.com")).toBeInTheDocument();
-    expect(switchFor("Booking.com")).toBeChecked();
-    expect(switchFor("WhatsApp")).not.toBeChecked();
+    expect(bookingSwitch()).toBeChecked();
+    expect(bookingSwitch()).toBeEnabled();
+    expect(screen.getAllByText("Channex")).toHaveLength(4);
+    expect(screen.getByText("Changes save automatically")).toBeInTheDocument();
   });
 
   test("keeps Domits on without a switch", async () => {
@@ -43,46 +46,36 @@ describe("MessagingPreferencesPage", () => {
     expect(screen.queryByRole("switch", { name: "Show Domits in the inbox" })).not.toBeInTheDocument();
   });
 
-  test("shows platforms that are not connected yet with a disabled switch", async () => {
-    render(<MessagingPreferencesPage />);
-    await screen.findByText("Airbnb");
-
-    ["Airbnb", "Vrbo", "Expedia"].forEach((name) => {
-      expect(switchFor(name)).toBeDisabled();
-      expect(switchFor(name)).not.toBeChecked();
-    });
-    expect(screen.getAllByText("Not connected")).toHaveLength(3);
-  });
-
-  test("counts the connected channels that are shown and labels each card", async () => {
-    render(<MessagingPreferencesPage />);
-
-    expect(await screen.findByText("2 of 3 connected channels shown")).toBeInTheDocument();
-    expect(screen.getByText("Shown")).toBeInTheDocument();
-    expect(screen.getByText("Hidden")).toBeInTheDocument();
-    expect(screen.getByText("Changes save automatically")).toBeInTheDocument();
-  });
-
-  test("saves the switched channel and shows the saved result", async () => {
-    updateMessagingPreference.mockResolvedValue({ channels: channels({ CHANNEX: false, WHATSAPP: false }) });
+  test("shows Airbnb, Vrbo, Expedia and WhatsApp switched off until they are connected", async () => {
     render(<MessagingPreferencesPage />);
     await screen.findByText("Booking.com");
 
-    fireEvent.click(switchFor("Booking.com"));
+    ["Airbnb", "Vrbo", "Expedia", "WhatsApp"].forEach((name) => {
+      expect(switchFor(name)).toBeDisabled();
+      expect(switchFor(name)).not.toBeChecked();
+    });
+  });
+
+  test("saves the switched channel and shows the saved result", async () => {
+    updateMessagingPreference.mockResolvedValue({ channels: channels({ CHANNEX: false }) });
+    render(<MessagingPreferencesPage />);
+    await screen.findByText("Booking.com");
+
+    fireEvent.click(bookingSwitch());
 
     await waitFor(() => expect(updateMessagingPreference).toHaveBeenCalledWith("CHANNEX", false));
-    await waitFor(() => expect(switchFor("Booking.com")).not.toBeChecked());
+    await waitFor(() => expect(bookingSwitch()).not.toBeChecked());
   });
 
   test("keeps the old state and says what to do when saving fails", async () => {
     updateMessagingPreference.mockRejectedValue(new Error("Network down"));
     render(<MessagingPreferencesPage />);
-    await screen.findByText("WhatsApp");
+    await screen.findByText("Booking.com");
 
-    fireEvent.click(switchFor("WhatsApp"));
+    fireEvent.click(bookingSwitch());
 
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't save this change. Try again in a moment.");
-    expect(switchFor("WhatsApp")).not.toBeChecked();
+    expect(bookingSwitch()).toBeChecked();
   });
 
   test("says what to do when the channels cannot be loaded", async () => {
