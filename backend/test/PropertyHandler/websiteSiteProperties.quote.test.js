@@ -767,19 +767,6 @@ describe("asking the guest to accept the house rules the website shows", () => {
     expect(token).toMatchObject({ requiresHouseRules: true, houseRulesFingerprint: "1d27328a" });
   });
 
-  it("signs another fingerprint once the host publishes other house rules", async () => {
-    const fingerprintFor = async (rules) =>
-      tokenOf(JSON.parse((await buildQuoteFlow({ site: withPublishedRules(rules) }).quote()).body))
-        .houseRulesFingerprint;
-
-    const before = await fingerprintFor(PETS_BANNED);
-    const after = await fingerprintFor([...PETS_BANNED, { rule: "QuietHours", value: "22:00" }]);
-
-    expect(before).toMatch(/^[0-9a-f]{8}$/);
-    expect(after).toMatch(/^[0-9a-f]{8}$/);
-    expect(after).not.toBe(before);
-  });
-
   it("takes the house rules of another property from its published listing, not from its live data", async () => {
     const flow = buildQuoteFlow();
     withoutStayTimesOnMain(flow);

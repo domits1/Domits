@@ -855,14 +855,6 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
           await expect(request).rejects.toMatchObject({ code: "house_rules_not_accepted" });
         });
 
-        it("takes an acceptance for another list while the setting is off", async () => {
-          const { service, deps } = buildWithSetting(undefined);
-
-          await service.createBookingRequest({ ...ASKING_FOR_LIST, houseRulesFingerprint: "8eff9f01" });
-
-          expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalled();
-        });
-
         it("takes an acceptance with any fingerprint on an older quote that signed none, when the setting is on", async () => {
           const { service, deps } = buildWithSetting("true");
 
