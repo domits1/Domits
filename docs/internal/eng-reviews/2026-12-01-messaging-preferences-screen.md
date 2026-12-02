@@ -22,7 +22,7 @@ The page now follows the live inbox instead of a plain list: a rounded card with
 | P3 (6/10) | MessagingPreferencesPage.jsx `CHANNEL_TEXT.CHANNEX.pills` | The Booking.com pill is fixed text. When Airbnb or Expedia is connected through Channex, the row still only names Booking.com. | Accepted: Booking.com is the only connected platform; the per-platform split changes this row. |
 | P3 (5/10) | MessagingPreferencesPage.jsx locked row | Domits no longer has a switch, so a screen reader hears "Domits ... Always on" instead of a disabled switch. | Accepted: clearer than a switch that cannot be used. Test changed to check there is no Domits switch. |
 | P3 (5/10) | messagingPreferences.scss mobile rules | Below 600px the switch moves under the text, lined up with it. Checked with the rendered mock-up, not on a phone. | Accepted: to be checked on mobile, tablet and desktop for the PR's Responsiveness list. |
-| Size | whole pull request | +528 lines, most of it SCSS for the new design. Over the 300-line aim, under the 1000-line limit. | Accepted: the page, its styles and its tests belong together; the inbox preview was moved out to keep it smaller. |
+| Size | whole pull request | +538 lines, most of it SCSS for the new design. Over the 300-line aim, under the 1000-line limit. | Accepted: the page, its styles and its tests belong together; the inbox preview was moved out to keep it smaller. |
 
 ## Third change: a card per platform, like Distribution
 
