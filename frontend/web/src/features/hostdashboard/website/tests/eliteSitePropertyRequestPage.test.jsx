@@ -459,6 +459,18 @@ describe("the details on the request to book page", () => {
     expect(screen.getByLabelText("First name")).toHaveValue("Ana");
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("tells the guest over the form to reload the page when the server asks for house rules the page does not show", async () => {
+    const refusal =
+      "This property asks you to accept its house rules. Reload the page to read them, accept them and send your request again.";
+    answerWith({ sends: [errorAnswer("house_rules_not_accepted", 422, refusal)] });
+    renderSiteAt(REQUEST_URL);
+
+    await fillAndSend();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
+    expect(screen.getByLabelText("First name")).toHaveValue("Ana");
+  });
 });
 
 describe("the price card of a site with more than one property", () => {
