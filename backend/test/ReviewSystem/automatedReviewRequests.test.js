@@ -1,3 +1,6 @@
+jest.mock("../../functions/ReviewSystem/data/reviewInvitationRepository.js", () => ({
+  ReviewInvitationRepository: jest.fn(() => ({ getDetails: jest.fn().mockResolvedValue({ propertyTitle: "Canal Loft", city: "Amsterdam" }) })),
+}));
 jest.mock("database", () => ({ __esModule: true, default: { getInstance: jest.fn() } }));
 import Database from "database";
 import { DataSource, SelectQueryBuilder, InsertQueryBuilder, UpdateQueryBuilder } from "typeorm";
@@ -30,7 +33,7 @@ test.each([
       .mockResolvedValueOnce(response("Email sent")) };
     await new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client }) }).send({ ...booking, id: "booking & one" });
     const payload = JSON.parse(Buffer.from(client.send.mock.calls[1][0].input.Payload).toString());
-    const link = new URL(payload.body.body.split("\n").pop());
+    const link = new URL(payload.body.body.match(/Share your experience: (\S+)/)[1]);
     expect(link.origin).toBe(origin);
     expect(link.pathname).toBe("/review");
     expect(link.searchParams.get("bookingId")).toBe("booking & one");
@@ -509,7 +512,7 @@ test.each([
   expect((await service.processReviewRequests()).map(row => row.status)).toEqual(["SENT", "SENT"]);
   expect(validate).toHaveBeenCalledTimes(1);
   expect(notificationRepository.sendEmail).toHaveBeenCalledTimes(2);
-  const links = notificationRepository.sendEmail.mock.calls.map(([body]) => new URL(body.body.split("\n").pop()));
+  const links = notificationRepository.sendEmail.mock.calls.map(([body]) => new URL(body.body.match(/Share your experience: (\S+)/)[1]));
   expect(links.map(link => link.origin)).toEqual([origin, origin]);
   expect(links.map(link => link.pathname)).toEqual(["/review", "/review"]);
   expect(links.map(link => link.searchParams.get("bookingId"))).toEqual(["b1", "b2"]);
@@ -526,4 +529,14 @@ test("propagates invalid frontend configuration through the scheduled Lambda han
   expect(select).not.toHaveBeenCalled();
   expect(claim).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();
+});
+
+
+test("property detail lookup failure is a retryable preparation error without email delivery", async () => {
+  const getGuest = jest.fn().mockResolvedValue([{ Attributes: [{ Name: "email", Value: "guest@example.com" }] }]);
+  const sendEmail = jest.fn();
+  service.notifier = new ReviewRequestNotifier({ repository: { getGuest, sendEmail },
+    invitationRepository: { getDetails: jest.fn().mockRejectedValue(new Error("database unavailable")) } });
+  expect((await service.processReviewRequests())[0].status).toBe("OPEN");
+  expect(sendEmail).not.toHaveBeenCalled();
 });

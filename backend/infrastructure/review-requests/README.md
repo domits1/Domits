@@ -94,3 +94,22 @@ leave SENDING requests requiring reconciliation.
 No infrastructure deployment, scheduler activation, schema modification or real
 email sending is performed by these changes/tests. Sequential awaits deliberately
 limit notification concurrency and preserve per-booking failure isolation.
+
+
+## Shared email Lambda deployment owner and order
+
+**Puok Kamler (@PuoK24), the PR #3648 author,** owns the manual deployment of
+EmailNotificationService-source/index.mjs to this environment's existing
+EmailNotificationService Lambda, or explicitly hands it off to an operator with
+AWS deployment permissions. Do not assume the standard CD workflow deploys this
+copy: it only packages functions under backend/functions with metadata.json.
+
+Deploy the shared email Lambda **after PR approval and before deploying the
+ReviewSystem HTML invitation producer or enabling its scheduler**. Validate the
+optional htmlBody contract with controlled example.com test data in an isolated
+environment: HTML plus plain-text fallback, existing text-only callers, and generic
+failure responses with detailed diagnostics retained in logs. The PR author must
+record environment, deployed version and verification before controlled activation.
+If ReviewSystem is already deployed, keep the review scheduler disabled until this
+consumer deployment and verification are complete. No deployment has been performed
+as part of this change.
