@@ -22,7 +22,7 @@ The table is append-only in application code. There is no TTL or scheduled clean
 ## Prerequisites and apply order
 
 - Apply as the DSQL `admin` user against the same cluster selected by the Lambda's SSM parameters.
-- The table and all nine audit columns must exist in both `test` and `main` before enabling any legacy recovery, either through `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS` or `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED=true`. Apply the initial create SQL first, then the additive `20261202_stripe_account_recovery_country_metadata.sql` upgrade in both schemas. The upgrade is safe for a table created with either the original six columns or the current nine-column definition. The Lambda code may be deployed while both variables are unset/false, because no recovery write path runs until the host is explicitly allowlisted or the global flag is enabled.
+- The table and all nine audit columns must exist in both `test` and `main` before enabling legacy recovery or country-mismatch recovery. The existing `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS` and `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED=true` settings authorize only the `account_invalid` path. Country-mismatch recovery has a separate `STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS` allowlist. Apply the initial create SQL first, then the additive `20261202_stripe_account_recovery_country_metadata.sql` upgrade in both schemas. The upgrade is safe for a table created with either the original six columns or the current nine-column definition. The Lambda code may be deployed while all recovery variables are unset/false, because no replacement path runs until the relevant host is explicitly allowlisted or the global account-invalid flag is enabled.
 - Run each CREATE TABLE statement separately in autocommit. No indexes are created, so there are no asynchronous index jobs to wait for.
 - Do not wrap DDL in `BEGIN`.
 
@@ -53,18 +53,18 @@ A replacement is allowed only when all of the following are true:
 
 - The host's company country is present, canonical and in the supported self-serve payout regions.
 - Operations has verified the exact current and target countries.
-- The authenticated Cognito subject is temporarily present in `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS`. The fleet-wide `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` switch does not authorize country-mismatch replacement.
+- The authenticated Cognito subject is temporarily present in `STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS`. Neither `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS` nor the fleet-wide `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` switch authorizes country-mismatch replacement.
 - Support/Finance has confirmed the previous account's available and pending balances, payouts, disputes, refunds and other obligations.
 
-The host must explicitly click **Connect Stripe** after Operations has added the exact Cognito subject. If the country differs, the replacement is created with the company's country, then the saved mapping and audit record are updated in one DSQL transaction. The new account uses a country-specific idempotency key. A host who is not allowlisted continues through the existing account-reuse flow; no comparison or replacement is performed. The global `STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` switch does not authorize country-mismatch replacement.
+The host must explicitly click **Connect Stripe** after Operations has added the exact Cognito subject. If the country differs, the replacement is created with the company's country, then the saved mapping and audit record are updated in one DSQL transaction. The new account uses a country-specific idempotency key. A host who is not allowlisted continues through the existing account-reuse flow; no comparison or replacement is performed. The existing account-invalid allowlist and global account-invalid recovery switch do not authorize country-mismatch replacement.
 
 **A replacement does not transfer funds, payouts, disputes, refunds, chargebacks or transaction history.** Do not allowlist or replace an account until Support/Finance has confirmed that outstanding obligations on the old account have been reconciled.
 
 ## Rollout gate
 
-`STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` is opt-in and must remain unset or `false` by default. It authorizes only the strict `account_invalid` recovery path. Country-mismatch recovery always requires the host-scoped `STRIPE_LEGACY_ACCOUNT_RECOVERY_USER_IDS` allowlist. Neither path should be enabled in AWS until Operations has confirmed that the deployed `STRIPE_SECRET_KEY` points to the intended Stripe platform and mode, the audit schema is present in both environments, and Support/Finance has reconciled outstanding balances and obligations for the affected host. The repository alone cannot verify AWS environment values.
+`STRIPE_LEGACY_ACCOUNT_RECOVERY_ENABLED` is opt-in and must remain unset or `false` by default. It authorizes only the strict `account_invalid` recovery path. Country-mismatch recovery always requires the separate host-scoped `STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS` allowlist. Neither path should be enabled in AWS until Operations has confirmed that the deployed `STRIPE_SECRET_KEY` points to the intended Stripe platform and mode, the audit schema is present in both environments, and Support/Finance has reconciled outstanding balances and obligations for the affected host. The repository alone cannot verify AWS environment values.
 
-After verification, add only the exact Cognito subject to the `general-crud-payment-handler` Lambda allowlist. The host must initiate Connect Stripe once. Verify the new Stripe account country, saved mapping and audit row, then remove the subject from the allowlist. Disabling the allowlist immediately blocks further host-scoped replacements; existing mappings and audit rows remain intact.
+After verification, add only the exact Cognito subject to `STRIPE_LEGACY_ACCOUNT_COUNTRY_MISMATCH_USER_IDS` on the `general-crud-payment-handler` Lambda. The host must initiate Connect Stripe once. Verify the new Stripe account country, saved mapping and audit row, then remove the subject from the country-mismatch allowlist. Removing the subject immediately blocks further country-mismatch replacements; existing mappings and audit rows remain intact.
 
 ## Rollback
 
