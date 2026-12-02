@@ -12,7 +12,8 @@ GET /property/website/rate-plan?view=entitlements  (useWebsiteEntitlements)
         │ read, multi_property ──▶ Elite picked; Essentials card: "Included in your Elite plan."
         ▼
 "Build my website" ─▶ a Panorama Landing draft, as before
-saved websites list, editor badge: Panorama Landing named "Elite" for an Elite host, "Essentials" otherwise
+saved websites list, editor badge: Panorama Landing named "Elite" or "Essentials" by the plan read, "Website" until it is read
+return to the tab (visible or focus) ─▶ quiet read again, at most once per ten seconds; a failed read keeps the known plan
 ```
 
 ## Findings
