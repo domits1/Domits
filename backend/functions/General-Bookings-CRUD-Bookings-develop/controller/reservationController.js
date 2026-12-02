@@ -280,6 +280,7 @@ class ReservationController {
         quoteToken: payload.quoteToken,
         guest: payload.guest,
         message: payload.message,
+        acceptsHouseRules: payload.acceptsHouseRules,
         session: payload.session,
         requestId,
       });
