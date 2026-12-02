@@ -30,29 +30,37 @@ describe("MessagingPreferencesPage", () => {
     render(<MessagingPreferencesPage />);
 
     expect(screen.getByText("Loading...")).toBeInTheDocument();
-    expect(await screen.findByText("Airbnb, Booking.com and Expedia")).toBeInTheDocument();
-    expect(switchFor("Airbnb, Booking.com and Expedia")).toBeChecked();
+    expect(await screen.findByText("Booking platforms")).toBeInTheDocument();
+    expect(switchFor("Booking platforms")).toBeChecked();
     expect(switchFor("WhatsApp")).not.toBeChecked();
   });
 
-  test("keeps Domits on and locked", async () => {
+  test("keeps Domits on without a switch", async () => {
     render(<MessagingPreferencesPage />);
 
-    const domits = await screen.findByRole("switch", { name: "Show Domits in the inbox" });
-    expect(domits).toBeChecked();
-    expect(domits).toBeDisabled();
+    expect(await screen.findByText("Domits")).toBeInTheDocument();
     expect(screen.getByText("Always on")).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Show Domits in the inbox" })).not.toBeInTheDocument();
+  });
+
+  test("counts the shown channels and labels each switch", async () => {
+    render(<MessagingPreferencesPage />);
+
+    expect(await screen.findByText("2 of 3 channels shown")).toBeInTheDocument();
+    expect(screen.getByText("Shown")).toBeInTheDocument();
+    expect(screen.getByText("Hidden")).toBeInTheDocument();
+    expect(screen.getByText("Changes save automatically")).toBeInTheDocument();
   });
 
   test("saves the switched channel and shows the saved result", async () => {
     updateMessagingPreference.mockResolvedValue({ channels: channels({ CHANNEX: false, WHATSAPP: false }) });
     render(<MessagingPreferencesPage />);
-    await screen.findByText("Airbnb, Booking.com and Expedia");
+    await screen.findByText("Booking platforms");
 
-    fireEvent.click(switchFor("Airbnb, Booking.com and Expedia"));
+    fireEvent.click(switchFor("Booking platforms"));
 
     await waitFor(() => expect(updateMessagingPreference).toHaveBeenCalledWith("CHANNEX", false));
-    await waitFor(() => expect(switchFor("Airbnb, Booking.com and Expedia")).not.toBeChecked());
+    await waitFor(() => expect(switchFor("Booking platforms")).not.toBeChecked());
   });
 
   test("keeps the old state and says what to do when saving fails", async () => {
