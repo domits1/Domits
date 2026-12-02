@@ -7,6 +7,7 @@ import { Review_Request } from "database/models/Review_Request";
 import { ReviewService } from "../../functions/ReviewSystem/business/service/reviewService.js";
 import { ReviewRepository } from "../../functions/ReviewSystem/data/reviewRepository.js";
 import { handler } from "../../functions/ReviewSystem/index.js";
+import { ReviewNotificationRepository } from "../../functions/ReviewSystem/data/reviewNotificationRepository.js";
 import { ReviewRequestNotifier } from "../../functions/ReviewSystem/business/service/reviewRequestNotifier.js";
 const now = 1800000000000;
 const booking = { id: "b1", guestid: "12345678-1234-1234-1234-123456789abc", hostid: "h1", property_id: "p1", departuredate: now - 1, status: "paid" };
@@ -25,7 +26,7 @@ test.each([
     const client = { send: jest.fn()
       .mockResolvedValueOnce(response(JSON.stringify([{ Attributes: [{ Name: "email", Value: "guest@example.com" }] }])))
       .mockResolvedValueOnce(response("Email sent")) };
-    await new ReviewRequestNotifier(client).send({ ...booking, id: "booking & one" });
+    await new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client }) }).send({ ...booking, id: "booking & one" });
     const payload = JSON.parse(Buffer.from(client.send.mock.calls[1][0].input.Payload).toString());
     const link = new URL(payload.body.body.split("\n").pop());
     expect(link.origin).toBe(origin);
@@ -42,7 +43,7 @@ beforeEach(() => {
   process.env.REVIEW_REQUEST_START_AT = String(now - 1000);
   repository = {
     findReviewRequestCandidates: jest.fn().mockResolvedValue([booking]),
-    claimReviewRequest: jest.fn().mockResolvedValue({ id: "r1" }),
+    claimReviewRequest: jest.fn().mockResolvedValue({ id: "r1", sendCount: 1 }),
     findBookingById: jest.fn().mockResolvedValue(booking),
     findReviewByBookingTypeAndReviewer: jest.fn().mockResolvedValue(null),
     finishReviewRequest: jest.fn().mockResolvedValue({ affected: 1 }),
@@ -102,7 +103,7 @@ test("integrates repository claims, email delivery and acknowledgement without d
   const real = new ReviewRepository();
   real.findBookingById = repository.findBookingById;
   real.findReviewByBookingTypeAndReviewer = repository.findReviewByBookingTypeAndReviewer;
-  service = new ReviewService({ repository: real, notifier: new ReviewRequestNotifier(client), now: () => now });
+  service = new ReviewService({ repository: real, notifier: new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client }) }), now: () => now });
   const results = await Promise.all([service.processReviewRequest(booking), service.processReviewRequest(booking)]);
   expect(results.map(result => result.status).sort()).toEqual(["SENT", "SKIPPED"]);
   const payload = JSON.parse(Buffer.from(client.send.mock.calls[1][0].input.Payload).toString());
@@ -116,7 +117,7 @@ test("integrates repository claims, email delivery and acknowledgement without d
 });
 test("rejects email Lambda failures and missing addresses", async () => {
   const client = { send: jest.fn().mockResolvedValue({ FunctionError: "Unhandled", Payload: Buffer.from("{}") }) };
-  await expect(new ReviewRequestNotifier(client).send(booking)).rejects.toThrow("dependency failed");
+  await expect(new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client }) }).send(booking)).rejects.toThrow("dependency failed");
 });
 test("dispatches scheduled events without affecting HTTP routes", async () => {
   const run = jest.spyOn(ReviewService.prototype, "processReviewRequests").mockResolvedValue([]);
@@ -127,12 +128,12 @@ test("dispatches scheduled events without affecting HTTP routes", async () => {
 test("does not deliver without an email or after a failed email response", async () => {
   const payload = body => ({ Payload: Buffer.from(JSON.stringify({ statusCode: 200, body })) });
   const missing = { send: jest.fn().mockResolvedValue(payload("[]")) };
-  await expect(new ReviewRequestNotifier(missing).send(booking)).rejects.toThrow("email is unavailable");
+  await expect(new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client: missing }) }).send(booking)).rejects.toThrow("account is unavailable");
   expect(missing.send).toHaveBeenCalledTimes(1);
   const failed = { send: jest.fn().mockResolvedValueOnce(payload(JSON.stringify([
     { Attributes: [{ Name: "email", Value: "guest@example.com" }] },
   ]))).mockResolvedValueOnce({ Payload: Buffer.from('{"statusCode":500}') }) };
-  await expect(new ReviewRequestNotifier(failed).send(booking)).rejects.toThrow("dependency failed");
+  await expect(new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client: failed }) }).send(booking)).rejects.toThrow("dependency failed");
 });
 
 test("continues the batch after a claim or acknowledgement failure", async () => {
@@ -183,7 +184,7 @@ test.each([
   ["FUNCTION_FAILED", async () => ({ FunctionError: "Unhandled" })],
   ["UNSUCCESSFUL_RESPONSE", async () => ({ Payload: Buffer.from('{"statusCode":500}') })],
 ])("identifies dependency failure %s", async (code, send) => {
-  await expect(new ReviewRequestNotifier({ send }).invoke("GetUserInfo", {})).rejects.toMatchObject({
+  await expect(new ReviewNotificationRepository({ client: { send } }).invoke("GetUserInfo", {})).rejects.toMatchObject({
     code: `GetUserInfo_${code}`, dependency: "GetUserInfo",
   });
 });
@@ -222,7 +223,7 @@ test("releases a claim when fresh booking lookup fails", async () => {
 
 test("stops claiming when the invocation budget is low", async () => {
   repository.findReviewRequestCandidates.mockResolvedValue([booking, { ...booking, id: "b2" }]);
-  const getRemainingTimeInMillis = jest.fn().mockReturnValueOnce(60000).mockReturnValue(29999);
+  const getRemainingTimeInMillis = jest.fn().mockReturnValueOnce(60000).mockReturnValueOnce(60000).mockReturnValue(29999);
   expect(await service.processReviewRequests({ getRemainingTimeInMillis })).toHaveLength(1);
   expect(repository.claimReviewRequest).toHaveBeenCalledTimes(1);
 });
@@ -233,13 +234,13 @@ test("does not claim anything when the invocation budget is exhausted", async ()
 });
 
 test("marks lookup failures retryable but preserves uncertain email failures", async () => {
-  const lookup = new ReviewRequestNotifier({ send: jest.fn().mockRejectedValue(new Error("throttled")) });
+  const lookup = new ReviewRequestNotifier({ repository: { getGuest: jest.fn().mockRejectedValue(new Error("throttled")) } });
   await expect(lookup.send(booking)).rejects.toMatchObject({ safeToRetry: true });
   const response = { Payload: Buffer.from(JSON.stringify({ statusCode: 200, body: [{ Attributes: [{ Name: "email", Value: "guest@example.com" }] }] })) };
-  const email = new ReviewRequestNotifier({ send: jest.fn().mockResolvedValueOnce(response).mockRejectedValue(new Error("timeout")) });
+  const email = new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client: { send: jest.fn().mockResolvedValueOnce(response).mockRejectedValue(new Error("timeout")) } }) });
   await expect(email.send(booking)).rejects.toMatchObject({ dependency: "EmailNotificationService" });
-  try { await new ReviewRequestNotifier({ send: jest.fn().mockResolvedValue({ Payload: Buffer.from('{"statusCode":200,"body":[]}') }) }).send(booking); }
-  catch (error) { expect(error.safeToRetry).toBe(true); }
+  await expect(new ReviewRequestNotifier({ repository: { getGuest: async () => [] } }).send(booking))
+    .rejects.toMatchObject({ terminal: true, safeToRetry: false });
 });
 
 test("release clears claims only on unsent SENDING rows", async () => {
@@ -247,7 +248,7 @@ test("release clears claims only on unsent SENDING rows", async () => {
   Database.getInstance.mockResolvedValue({ getRepository: () => ({ update }) });
   await new ReviewRepository().finishReviewRequest("r1", "OPEN", now);
   expect(update.mock.calls[0][0]).toMatchObject({ id: "r1", status: "SENDING", lastSentAt: expect.objectContaining({ _type: "isNull" }) });
-  expect(update.mock.calls[0][1]).toEqual({ status: "OPEN", claimedAt: null, sendCount: 0, updatedAt: now });
+  expect(update.mock.calls[0][1]).toEqual({ status: "OPEN", claimedAt: null, updatedAt: now });
 });
 
 
@@ -270,7 +271,7 @@ test("release preserves concurrent completion", async () => {
 
 test("bounds dependency invocation with an abort signal", async () => {
   const client = { send: jest.fn().mockResolvedValue({ Payload: Buffer.from('{"statusCode":200,"body":[]}') }) };
-  await new ReviewRequestNotifier(client).invoke("GetUserInfo", {});
+  await new ReviewNotificationRepository({ client }).invoke("GetUserInfo", {});
   expect(client.send.mock.calls[0][1].abortSignal).toBeInstanceOf(AbortSignal);
 });
 
@@ -280,4 +281,182 @@ test("forwards Lambda context through scheduled controller dispatch", async () =
   await handler({ source: "aws.events", "detail-type": "Scheduled Event",
     resources: ["arn:aws:events:eu-north-1:123456789012:rule/domits-review-requests"] }, context);
   expect(run).toHaveBeenCalledWith(context);
+});
+
+
+test("preserves the attempt count when releasing a retryable claim", async () => {
+  const record = { status: "SENDING", sendCount: 2, claimedAt: now, lastSentAt: null };
+  const update = jest.fn(async (_where, fields) => { Object.assign(record, fields); return { affected: 1 }; });
+  Database.getInstance.mockResolvedValue({ getRepository: () => ({ update }) });
+  await new ReviewRepository().finishReviewRequest("r1", "OPEN", now);
+  expect(record).toMatchObject({ status: "OPEN", sendCount: 2, claimedAt: null });
+});
+
+test.each([0, 1, 2, null])("atomically claims and increments previous attempts %s", async previous => {
+  const db = new DataSource({ type: "postgres", schema: "main", entities: [Booking, Review, Review_Request] });
+  await db.buildMetadatas();
+  Database.getInstance.mockResolvedValue(db);
+  jest.spyOn(InsertQueryBuilder.prototype, "execute").mockResolvedValue({});
+  jest.spyOn(db.getRepository(Review_Request), "findOne").mockResolvedValue({ id: "r1", sendCount: previous });
+  const execute = jest.spyOn(UpdateQueryBuilder.prototype, "execute").mockResolvedValue({ affected: 1 });
+  expect(await new ReviewRepository().claimReviewRequest(booking, now)).toMatchObject({ sendCount: (previous ?? 0) + 1 });
+  const query = execute.mock.instances[0];
+  expect(query.getQuery()).toContain('"send_count" = COALESCE("send_count", 0) + 1');
+  expect(query.getQuery()).toContain('COALESCE("send_count", 0) <');
+  expect(query.getQuery()).toContain('COALESCE("send_count", 0) =');
+  expect(query.getParameters()).toMatchObject({ maxAttempts: 3, previousAttempts: previous ?? 0 });
+});
+
+test("excludes exhausted OPEN attempts before limiting candidates to fifty", async () => {
+  const db = new DataSource({ type: "postgres", schema: "main", entities: [Booking, Review, Review_Request] });
+  await db.buildMetadatas();
+  Database.getInstance.mockResolvedValue(db);
+  const getMany = jest.spyOn(SelectQueryBuilder.prototype, "getMany").mockResolvedValue([]);
+  await new ReviewRepository().findReviewRequestCandidates(now);
+  const query = getMany.mock.instances[0];
+  const sql = query.getQuery();
+  expect(sql).toContain('COALESCE("request"."send_count", 0) <');
+  expect(query.getParameters().maxAttempts).toBe(3);
+  expect(query.expressionMap.take).toBe(50);
+});
+
+test("marks the third retryable processing failure terminal", async () => {
+  repository.claimReviewRequest.mockResolvedValue({ id: "r1", sendCount: 3 });
+  notifier.send.mockRejectedValue(Object.assign(new Error("temporary"), { safeToRetry: true }));
+  expect((await service.processReviewRequests())[0].status).toBe("FAILED");
+  expect(repository.finishReviewRequest).toHaveBeenCalledWith("r1", "FAILED", now);
+});
+
+test.each([
+  [[], "GetUserInfo_USER_NOT_FOUND"],
+  [[{ Attributes: [] }], "GUEST_EMAIL_UNAVAILABLE"],
+  [[{ Attributes: [{ Name: "email", Value: "  " }] }], "GUEST_EMAIL_UNAVAILABLE"],
+])("treats a confirmed missing account/email as terminal: %j", async (users, code) => {
+  const notificationRepository = { getGuest: jest.fn().mockResolvedValue(users), sendEmail: jest.fn() };
+  service.notifier = new ReviewRequestNotifier({ repository: notificationRepository });
+  await expect(service.notifier.send(booking)).rejects.toMatchObject({ code, terminal: true, safeToRetry: false });
+  expect((await service.processReviewRequests())[0].status).toBe("FAILED");
+  expect(notificationRepository.sendEmail).not.toHaveBeenCalled();
+});
+
+test.each([
+  { FunctionError: "Unhandled", response: { errorType: "UserNotFoundException" } },
+  { response: { statusCode: 404, body: JSON.stringify({ code: "UserNotFoundException" }) } },
+])("recognizes confirmed Cognito lookup failure %j", async ({ FunctionError, response }) => {
+  const client = { send: jest.fn().mockResolvedValue({ FunctionError, Payload: Buffer.from(JSON.stringify(response)) }) };
+  const notificationRepository = new ReviewNotificationRepository({ client });
+  await expect(notificationRepository.getGuest(booking.guestid)).rejects.toMatchObject({ terminal: true, code: "GetUserInfo_USER_NOT_FOUND" });
+  service.notifier = new ReviewRequestNotifier({ repository: notificationRepository });
+  expect((await service.processReviewRequests())[0].status).toBe("FAILED");
+});
+
+test.each([
+  { statusCode: 429 },
+  { statusCode: 503 },
+  { statusCode: 404, body: "route unavailable" },
+  { statusCode: 200, body: "invalid json" },
+  { statusCode: 200, body: {} },
+])("temporary or unconfirmed lookup failures release the claim: %j", async response => {
+  const client = { send: jest.fn().mockResolvedValue({ Payload: Buffer.from(JSON.stringify(response)) }) };
+  service.notifier = new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client }) });
+  expect((await service.processReviewRequests())[0].status).toBe("OPEN");
+  expect(client.send).toHaveBeenCalledTimes(1);
+});
+
+test("fifty failing old bookings cannot indefinitely starve a newer booking", async () => {
+  const bookings = Array.from({ length: 51 }, (_, i) => ({ ...booking, id: `b${i}` }));
+  const requests = new Map();
+  repository.findReviewRequestCandidates.mockImplementation(async () => bookings.filter(row => {
+    const request = requests.get(row.id);
+    return !request || request.status === "OPEN" && request.sendCount < 3;
+  }).slice(0, 50));
+  repository.claimReviewRequest.mockImplementation(async row => {
+    const request = requests.get(row.id) || { id: row.id, status: "OPEN", sendCount: 0 };
+    if (request.status !== "OPEN" || request.sendCount >= 3) return null;
+    request.status = "SENDING";
+    request.sendCount++;
+    requests.set(row.id, request);
+    return { ...request };
+  });
+  repository.findBookingById.mockImplementation(async id => bookings.find(row => row.id === id));
+  repository.finishReviewRequest.mockImplementation(async (id, status) => { requests.get(id).status = status; });
+  notifier.send.mockImplementation(async row => {
+    if (row.id !== "b50") throw Object.assign(new Error("temporary lookup failure"), { safeToRetry: true });
+  });
+  await service.processReviewRequests();
+  await service.processReviewRequests();
+  await service.processReviewRequests();
+  expect([...requests.values()].every(row => row.status === "FAILED" && row.sendCount === 3)).toBe(true);
+  expect((await service.processReviewRequests()).map(row => row.status)).toEqual(["SENT"]);
+  expect(requests.get("b50").sendCount).toBe(1);
+});
+
+test("emits a content-free warning with progress when the budget stops a batch", async () => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  repository.findReviewRequestCandidates.mockResolvedValue([booking, { ...booking, id: "b2" }]);
+  const context = { getRemainingTimeInMillis: jest.fn()
+    .mockReturnValueOnce(60000).mockReturnValueOnce(60000).mockReturnValue(29000) };
+  await service.processReviewRequests(context);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(warn.mock.calls[0][0])).toEqual({ event: "REVIEW_REQUEST_TIME_BUDGET_EXHAUSTED",
+    remainingTimeMs: 29000, processedCount: 1, unprocessedCandidateCount: 1 });
+  expect(repository.claimReviewRequest).toHaveBeenCalledTimes(1);
+});
+
+test("direct processing does not claim below the safety threshold", async () => {
+  expect((await service.processReviewRequest(booking, { getRemainingTimeInMillis: () => 29999 })).status).toBe("TIME_BUDGET_EXHAUSTED");
+  expect(repository.claimReviewRequest).not.toHaveBeenCalled();
+});
+
+test("does not flag terminal lookup failures as uncertain email delivery", async () => {
+  const log = jest.spyOn(console, "error").mockImplementation(() => {});
+  service.notifier = new ReviewRequestNotifier({ repository: { getGuest: async () => [{ Attributes: [] }] } });
+  await service.processReviewRequests();
+  expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({ status: "FAILED", terminal: true, requiresReconciliation: false });
+});
+
+
+test.each([3, 4])("refuses an exhausted claim with %s prior attempts", async previous => {
+  const db = new DataSource({ type: "postgres", schema: "main", entities: [Booking, Review, Review_Request] });
+  await db.buildMetadatas();
+  Database.getInstance.mockResolvedValue(db);
+  jest.spyOn(InsertQueryBuilder.prototype, "execute").mockResolvedValue({});
+  jest.spyOn(db.getRepository(Review_Request), "findOne").mockResolvedValue({ id: "r1", sendCount: previous });
+  jest.spyOn(UpdateQueryBuilder.prototype, "execute").mockImplementation(async function () {
+    const { maxAttempts, previousAttempts } = this.getParameters();
+    expect(this.getQuery()).toContain('COALESCE("send_count", 0) <');
+    return { affected: previousAttempts < maxAttempts ? 1 : 0 };
+  });
+  expect(await new ReviewRepository().claimReviewRequest(booking, now)).toBeNull();
+});
+
+test("uncertain email delivery retains a claim instead of releasing it", async () => {
+  const client = { send: jest.fn()
+    .mockResolvedValueOnce({ Payload: Buffer.from(JSON.stringify({ statusCode: 200,
+      body: [{ Attributes: [{ Name: "email", Value: "guest@example.com" }] }] })) })
+    .mockRejectedValue(new Error("connection reset after invocation")) };
+  service.notifier = new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client }) });
+  expect((await service.processReviewRequests())[0].status).toBe("FAILED");
+  expect(repository.finishReviewRequest).toHaveBeenCalledWith("r1", "FAILED", now);
+  expect(repository.finishReviewRequest).not.toHaveBeenCalledWith("r1", "OPEN", now);
+  expect(client.send).toHaveBeenCalledTimes(2);
+});
+
+
+test("successful delivery followed by acknowledgement failure never releases the claim", async () => {
+  repository.finishReviewRequest.mockRejectedValue(new Error("acknowledgement database failure"));
+  expect((await service.processReviewRequests())[0].status).toBe("RECONCILIATION_REQUIRED");
+  expect(notifier.send).toHaveBeenCalledTimes(1);
+  expect(repository.finishReviewRequest).toHaveBeenCalledWith("r1", "SENT", now);
+  expect(repository.finishReviewRequest).not.toHaveBeenCalledWith("r1", "OPEN", now);
+});
+
+test("a terminal failure cannot overwrite concurrent publication completion", async () => {
+  const record = { status: "COMPLETED", completedAt: now, sendCount: 1 };
+  Database.getInstance.mockResolvedValue({ getRepository: () => ({ update: async (where, fields) => {
+    if (where.status === record.status) Object.assign(record, fields);
+    return { affected: 0 };
+  } }) });
+  await new ReviewRepository().finishReviewRequest("r1", "FAILED", now);
+  expect(record).toEqual({ status: "COMPLETED", completedAt: now, sendCount: 1 });
 });

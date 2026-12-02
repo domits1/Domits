@@ -4,7 +4,7 @@ Pull request: #3646
 Issue: #90
 Reviewed commit: 09e06666b
 Baseline: merged fix/guest-review-history-ui (bec620ffcb61df0c87ee98cc30d12db210073fff)
-Status: historical review; see 2026-12-02 correction below.
+Status: historical review; see remaining-feedback review on 2026-12-02 below.
 
 ## Findings
 
@@ -252,7 +252,7 @@ test/ReviewSystem/handler.test.js --silent`: 2 suites, 53 tests passed.
 
 ## Feedback corrections on 2026-12-02
 
-Status: current branch corrections implemented; live deployment checks remain pending.
+Status: superseded by remaining-feedback review below; this section records the earlier correction.
 Earlier review results and working-tree status statements above are historical.
 
 - Candidate SQL and fresh booking validation now require an account UUID guest ID,
@@ -269,10 +269,161 @@ Earlier review results and working-tree status statements above are historical.
 - Deployment checklist covers configuration, both schemas' indexes/columns, timeout,
   code before schedule, monitoring, and squash merge.
 
-The deployed timeout and indexes are unverified: AWS CLI returned NoCredentials.
+At this earlier review, deployed timeout and indexes were unverified because AWS CLI returned NoCredentials. Owner-supplied verification is recorded below.
 No infrastructure deployed, real email sent, or uncertain delivery claim reset.
 
 Validation after corrections: backend ReviewSystem passed all 21 suites / 515 tests.
 Regressions cover non-account guests, retryable preparation errors, uncertain sends,
 budget exhaustion, conditional release/completion races, abort signals and context
 forwarding. CloudFormation YAML parsed with intrinsic tags; git diff --check passed.
+
+
+## Remaining-feedback engineering review on 2026-12-02
+
+Scope: current branch diff on feat/automated-review-requests, PR #3646, against
+4cb54289e. Applied .claude/skills/eng-review/SKILL.md. The owner explicitly
+requested these fixes and their retry policy; no additional scope approval needed.
+Current status: listed findings corrected. Deployment configuration supplied by
+the owner is recorded; full-batch execution capacity remains unvalidated.
+
+### Verified findings and corrections
+
+- [P2] (confidence: 10/10) backend/functions/ReviewSystem/data/reviewRepository.js:278
+  at 4cb54289e: `{ status: "OPEN", claimedAt: null, sendCount: 0, updatedAt: now }`
+  erased attempts, while line 266 set `sendCount: 1` for every claim. Combined with
+  oldest-first LIMIT 50 this permitted repeated failing bookings to starve later
+  guests. Fixed: preserve counts on release; atomically increment COALESCE count,
+  compare the previously read count to prevent stale claimants, and enforce count
+  less than three in both candidate SQL and claim UPDATE. Third retryable failure
+  becomes FAILED. Nullable legacy counters count as zero. SQL predicates run before
+  batching; no new schema or database state added.
+- [P2] (confidence: 10/10) backend/functions/ReviewSystem/business/service/reviewRequestNotifier.js:35
+  at 4cb54289e: `if (error.dependency !== "EmailNotificationService") error.safeToRetry = true;`
+  included missing email and confirmed absent users. Fixed: explicit terminal
+  missing-email / empty-account / UserNotFoundException handling; unconfirmed 404s,
+  malformed replies, lookup throttling and transport failures remain retryable
+  preparation errors. Email invocation sits outside preparation catch: uncertain
+  delivery errors never acquire safeToRetry. Logs distinguish terminal preparation
+  failures from requiresReconciliation delivery/acknowledgement errors.
+- [P2] (confidence: 10/10) backend/functions/ReviewSystem/business/service/reviewService.js:177
+  at 4cb54289e: `if (context?.getRemainingTimeInMillis?.() < 30000) break;`
+  silently stopped the batch. Fixed: one pre-claim guard logs a structured warning
+  with remainingTimeMs, processedCount, unprocessedCandidateCount and no guest data.
+  The batch excludes the unclaimed candidate from results. The independent reviewer
+  found an intermediate second-guard race returning SKIPPED silently; the final
+  unified guard removes that race. Direct calls receive the same guard.
+- [P2] (confidence: 10/10) backend/functions/ReviewSystem/business/service/reviewRequestNotifier.js:1
+  at 4cb54289e: `import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";`
+  crossed the business/data boundary. Fixed: data/reviewNotificationRepository.js
+  owns invocation, aborts, envelope parsing and safe structured errors. The injected
+  business notifier owns URL/email composition and retry eligibility.
+- [P2] (confidence: 10/10) backend/infrastructure/review-requests was absent in
+  4cb54289e (`git ls-tree HEAD backend/infrastructure/review-requests/` returned no
+  files). Restored README and template with fifteen-minute scheduling disabled by
+  default, source-rule/account Lambda permission, two exact dependency ARNs, SNS
+  alarms for reconciliation, Lambda Errors and EventBridge FailedInvocations.
+  The deployment checklist covers environment isolation and controlled activation.
+
+### Four passes
+
+- Architecture: controller dispatch is retained. Service coordinates candidate and
+  claim repository plus injected notifier; only the notification repository imports
+  AWS Lambda SDK. No HTTP sending route, schema migration or new external service.
+- Code quality: nullable counters, stale reads, conditional claims, preparation vs
+  delivery failures and concurrent COMPLETED transitions are handled explicitly.
+  Existing FAILED/SENDING requests are not reset. No unnecessary code comments added.
+- Tests: regressions cover release/count preservation, atomic increments, maximum
+  enforcement in SQL and service, terminal/transient lookup, fifty failing old
+  bookings yielding to the next booking, budget warnings, and direct-call guard.
+  Transport, envelope, completion and acknowledgement regressions remain covered.
+- Performance: candidates stay bounded to 50. Retryable poisoning consumes at most
+  three processing attempts per request before exclusion. Sequential dependency
+  calls remain deliberate; configured timeout/memory do not prove full-batch capacity.
+
+### What already exists / decisions
+
+Reuse review_request.send_count and nullable claim/timestamp columns, existing
+unique identity, insert-or-ignore, conditional state transitions, publication
+completion, controller dispatch and existing notification Lambdas. Keep the
+approved production URL fallback while requiring explicit environment URL setup.
+
+Decision: cap processing attempts at three instead of resetting counts or adding
+an unbounded retry queue. Consequence: temporary preparation failure on the third
+attempt stops automatic processing. Delivery uncertainty always stops automatic
+processing, even on attempt one. Existing uncertain claims require reconciliation.
+
+### Failure modes
+
+| Path | Handling and visibility | Validation |
+|---|---|---|
+| Temporary lookup / malformed reply | OPEN with preserved count, then FAILED at three; structured preparation code | Notifier/service and counter/SQL tests |
+| Missing email / confirmed absent account | Terminal FAILED; no email call, requiresReconciliation false | Missing/blank email, empty users and structured Cognito error tests |
+| Fifty permanently failing old bookings | Excluded after terminal failure or third attempt; later booking advances | Four-run in-memory policy regression plus real TypeORM candidate SQL assertions; no live capacity claim |
+| Two claimants / stale attempt snapshot | Atomic status/count predicates permit one increment/winner | Existing competing claim test plus atomic/count-limit SQL tests |
+| Email transport/function/bad acknowledgement | FAILED retained claim; requiresReconciliation true; never automatically release | Data-layer error and uncertain-send tests |
+| Database acknowledgement fails after send | Retained claim, batch reconciliation diagnostic, no release | Successful-send acknowledgement failure test |
+| Publication races release/failure/ack | Conditional status changes retain COMPLETED | Release, FAILED and SENT completion tests |
+| Budget below thirty seconds | Warning includes exact progress counts; no new claim | Batch warning and direct-call guard tests |
+| Crash / slow database operation | May retain SENDING; operator reconciles; alarms for function errors | Documented operational limitation; live crash/latency test deferred |
+
+No critical gap with absent handling, tests and visible symptom remains in the
+changed paths. Runtime capacity and real dependency behavior remain deployment checks.
+
+### Data flow (component level)
+
+```text
+EventBridge (disabled) -> controller -> service -> candidate/claim repository
+                                          |
+                                          v
+                              business notifier -> data notification repository
+                                                           |
+                                                           v
+                                                   user/email Lambdas
+
+OPEN -> SENDING (+1 processing attempt)
+          temporary preparation error -> OPEN, or FAILED at attempt three
+          missing account/email       -> FAILED (terminal)
+          uncertain email             -> FAILED (manual reconciliation)
+          acknowledgement             -> SENT
+publication                           -> COMPLETED (never reopened)
+remaining time < 30s                  -> warning + stop before claim
+```
+
+### Deployment evidence and limits
+
+Owner-supplied verified deployment record: timeout **120 seconds**, memory **256 MB**,
+required request columns and unique (booking_id, review_type, guest_id) indexes
+present in **both main and test**. These results supersede the earlier unknown
+configuration status. No new live inspection is claimed by this change.
+Timeout must exceed the thirty-second safety threshold. **Full-batch execution
+capacity has not been validated**. The restored checklist keeps that validation
+pending before controlled schedule activation.
+
+### Independent second opinion
+
+A separate read-only reviewer agreed with the retry/data-boundary design and
+identified the intermediate duplicate-budget-guard observability issue. Fixed by
+unifying the guard and excluding unclaimed candidates from processed results.
+The reviewer rechecked the final implementation: no additional verified bugs.
+No design disagreement on bounded retry, uncertain-send protection or completion.
+
+### Not in scope
+
+- Infrastructure deployment and scheduler activation: expressly excluded by owner.
+- Real email sending and full-batch live capacity testing: excluded here; isolated
+  capacity validation remains a deployment prerequisite.
+- Database schema changes: existing columns/indexes meet the verified requirements.
+- Retrying historical uncertain FAILED/SENDING deliveries: requires manual reconciliation.
+- Unrelated guest review UI/authentication or PR/branch replacement: no changes needed.
+
+### Validation and checklist
+
+- Backend `npm --prefix backend test -- --runInBand test/ReviewSystem --silent`:
+  **22 suites, 544 tests passed** on the final application/test tree.
+- Infrastructure tests parse actual CloudFormation YAML including intrinsic tags,
+  verifying disabled fifteen-minute schedule, exact invocation scopes and alarms.
+- `git diff --check`: passed. Dependencies/SQL execution are mocked; these results
+  do not establish deployed runtime capacity or actual email delivery.
+- [x] Engineering review skill applied; findings fixed or explained.
+- [x] Findings, independent review, deployment evidence and limits recorded here.
+- [ ] Full-batch runtime capacity validation (operational prerequisite, not performed).

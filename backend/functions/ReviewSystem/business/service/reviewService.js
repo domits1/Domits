@@ -1,3 +1,4 @@
+import { MAX_REVIEW_REQUEST_ATTEMPTS } from "../../util/constant/reviewRequest.js";
 import { ReviewRequestNotifier } from "./reviewRequestNotifier.js";
 import { randomUUID } from "node:crypto";
 import { ReviewRepository } from "../../data/reviewRepository.js";
@@ -174,9 +175,12 @@ export class ReviewService {
     const bookings = await this.repository.findReviewRequestCandidates(this.now());
     const results = [];
     for (const booking of bookings) {
-      if (context?.getRemainingTimeInMillis?.() < 30000) break;
       try {
-        results.push(await this.processReviewRequest(booking, context));
+        const result = await this.processReviewRequest(booking, context, {
+          processedCount: results.length, unprocessedCandidateCount: bookings.length - results.length,
+        });
+        if (result.status === "TIME_BUDGET_EXHAUSTED") break;
+        results.push(result);
       } catch (error) {
         this.logReviewRequestFailure("REVIEW_REQUEST_PROCESSING_FAILED", booking.id, null, error);
         results.push({ bookingId: booking.id, status: "RECONCILIATION_REQUIRED" });
@@ -191,7 +195,12 @@ export class ReviewService {
       dependency: error?.dependency, requiresReconciliation: true }));
   }
 
-  async processReviewRequest(candidate, context) {
+  async processReviewRequest(candidate, context, progress = { processedCount: 0, unprocessedCandidateCount: 1 }) {
+    const remainingTimeMs = context?.getRemainingTimeInMillis?.();
+    if (remainingTimeMs < 30000) {
+      console.warn(JSON.stringify({ event: "REVIEW_REQUEST_TIME_BUDGET_EXHAUSTED", remainingTimeMs, ...progress }));
+      return { bookingId: candidate.id, status: "TIME_BUDGET_EXHAUSTED" };
+    }
     const request = await this.repository.claimReviewRequest(candidate, this.now());
     if (!request) return { bookingId: candidate.id, status: "SKIPPED" };
     let status = "CANCELLED";
@@ -215,11 +224,14 @@ export class ReviewService {
         }
       }
     } catch (error) {
-      status = !deliveryStarted || error.safeToRetry === true ? "OPEN" : "FAILED";
-      if (status === "FAILED") {
+      const retryable = !deliveryStarted || error.safeToRetry === true;
+      const exhausted = request.sendCount >= MAX_REVIEW_REQUEST_ATTEMPTS;
+      status = retryable && !exhausted ? "OPEN" : "FAILED";
+      if (!retryable && error.terminal !== true) {
         this.logReviewRequestFailure("REVIEW_REQUEST_DELIVERY_FAILED", candidate.id, request.id, error);
       } else {
-        console.error(JSON.stringify({ event: "REVIEW_REQUEST_PREPARATION_FAILED", bookingId: candidate.id,
+        console.error(JSON.stringify({ event: "REVIEW_REQUEST_PREPARATION_FAILED", status, attempts: request.sendCount,
+          terminal: error.terminal === true || exhausted, bookingId: candidate.id,
           requestId: request.id, errorCode: error?.code || "UNKNOWN", requiresReconciliation: false }));
       }
     }
