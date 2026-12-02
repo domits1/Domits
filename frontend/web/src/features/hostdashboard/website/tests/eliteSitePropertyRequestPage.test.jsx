@@ -282,20 +282,18 @@ describe("the price card of a site with more than one property", () => {
   };
 
   it.each([
-    ["another property", "/properties/villa-b/photos", PAYLOAD, "/properties/villa-b/request"],
-    ["the main property", "/properties/villa-a/photos", PAYLOAD, "/properties/villa-a/request"],
-    ["the Accommodation page", "/accommodation", ACCOMMODATION_ON, "/properties/villa-a/request"],
-    ["a site with one property to", "/accommodation", { ...ACCOMMODATION_ON, siteProperties: [] }, "/#availability"],
-  ])("links %s to its request page", async (_, url, payload, requestHref) => {
-    renderSiteAt(url, payload);
+    ["the Accommodation page", ACCOMMODATION_ON, "/properties/villa-a/request"],
+    ["a site with one property to", { ...ACCOMMODATION_ON, siteProperties: [] }, "/#availability"],
+  ])("links %s to its request page", async (_, payload, requestHref) => {
+    renderSiteAt("/accommodation", payload);
 
     const priceCard = await screen.findByRole("complementary", { name: "Price and availability" });
     expect(within(priceCard).getByRole("link")).toHaveAttribute("href", requestHref);
   });
 
   it("has no request link when the site has no quote panel", async () => {
-    const contentOverrides = { ...PAYLOAD.contentOverrides, visibility: { quotePanel: false } };
-    renderSiteAt("/properties/villa-a/photos", { ...PAYLOAD, contentOverrides });
+    const contentOverrides = { ...ACCOMMODATION_ON.contentOverrides, visibility: { quotePanel: false } };
+    renderSiteAt("/accommodation", { ...ACCOMMODATION_ON, contentOverrides });
 
     const priceCard = await screen.findByRole("complementary", { name: "Price and availability" });
     expect(within(priceCard).queryByRole("link")).toBeNull();

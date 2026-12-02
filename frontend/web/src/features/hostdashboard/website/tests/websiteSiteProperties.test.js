@@ -12,6 +12,7 @@ import {
   readSitePropertyStayQuery,
   resolveSitePropertyPageTitle,
   resolveSitePropertyRoute,
+  withEveryListingPhoto,
 } from "../rendering/websiteSiteProperties";
 
 const VILLA_B_SNAPSHOT = {
@@ -233,6 +234,39 @@ describe("buildSitePropertyModel", () => {
 
     expect(resolveSitePropertyPageTitle(buildVillaB(siteModel))).toBe("Villa B");
     expect(resolveSitePropertyPageTitle({ ...siteModel, hero: { title: siteModel.site.title } })).toBe("");
+  });
+});
+
+describe("withEveryListingPhoto", () => {
+  it.each([
+    ["a slot holds another photo", ["chosen-a", "b"], ["a", "b", "c", "d"], ["chosen-a", "b", "a", "c", "d"]],
+    ["as many photos as slots, one replaced", ["chosen-a", "b"], ["a", "b"], ["chosen-a", "b", "a"]],
+    ["a photo is in two slots", ["c", "b", "c"], ["a", "b", "c"], ["c", "b", "a"]],
+    ["a photo is in two slots and the listing has no other", ["c", "b", "c"], ["b", "c"], ["c", "b"]],
+  ])("keeps the slots in order and shows each photo of the listing once when %s", (_, slots, listing, expected) => {
+    const media = { galleryImages: slots, listingGalleryImages: listing };
+
+    expect(withEveryListingPhoto({ hero: {}, media }).media.galleryImages).toEqual(expected);
+  });
+
+  it("counts a slot that holds another form of a listing photo's address as that photo", () => {
+    const slotAssets = [{ src: "https://cdn/a/web.jpg" }, { src: "b" }];
+    const otherForm = { galleryImages: ["a/thumb.jpg", "b"], galleryImageAssets: slotAssets };
+    const listing = { listingGalleryImages: ["https://cdn/a/web.jpg", "b", "c"] };
+
+    expect(withEveryListingPhoto({ media: { ...otherForm, ...listing } }).media.galleryImages).toEqual([
+      "a/thumb.jpg",
+      "b",
+      "c",
+    ]);
+  });
+
+  it.each([
+    ["no more photos than slots", { galleryImages: ["a", "b"], listingGalleryImages: ["a", "b"] }],
+    ["no listing photos", { galleryImages: ["a"] }],
+  ])("leaves the model as it is with %s", (_, sameMedia) => {
+    const model = { media: sameMedia };
+    expect(withEveryListingPhoto(model)).toBe(model);
   });
 });
 
