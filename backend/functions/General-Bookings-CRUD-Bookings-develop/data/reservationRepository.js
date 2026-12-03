@@ -11,7 +11,7 @@ import { Property_Rule } from "database/models/Property_Rule";
 import { withDsqlRetry } from "../.shared/dsqlRetry.js";
 import ChannexAriOutboxWriter from "../.shared/channelManagement/services/channexAriOutboxWriter.js";
 import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/channexBookingChange.js";
-import { CHANNEX_ARI_OUTBOX_SOURCE } from "../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 import { BookingAutomationOutbox } from "database/models/automation/BookingAutomationOutbox";
 import { parseBookingDateToMs } from "../util/bookingDateParser.js";
 
@@ -428,6 +428,9 @@ class ReservationRepository {
         "booking.cancellation_policy",
         "booking.bookingtype",
         "booking.total_price",
+        "booking.total_price_minor",
+        "booking.currency",
+        "booking.refund_requested_amount",
         "booking.refunded_amount",
         "booking.stripe_refund_id",
         "booking.refund_error",
@@ -470,7 +473,7 @@ class ReservationRepository {
 
   async createPublicSiteBookingRequest(values) {
     const client = await Database.getInstance();
-    await client.createQueryBuilder().insert().into(Booking).values(values).execute();
+    await client.createQueryBuilder().insert().into(Booking, Object.keys(values)).values(values).execute();
     return values;
   }
 
@@ -479,6 +482,7 @@ class ReservationRepository {
     const booking = await client
       .getRepository(Booking)
       .createQueryBuilder("booking")
+      .addSelect(["booking.guest_phone", "booking.house_rules_accepted_at"])
       .where("booking.idempotency_key = :idempotencyKey", { idempotencyKey })
       .getOne();
     return booking || null;
@@ -610,7 +614,7 @@ class ReservationRepository {
 
       // The accepted booking now blocks its nights, so Channex has to close them too. The
       // locked row has the current dates; the ones passed in were read before the lock.
-      const channexChange = bookingAvailabilityChange(propertyId, CHANNEX_ARI_OUTBOX_SOURCE.BOOKING, {
+      const channexChange = bookingAvailabilityChange(propertyId, ARI_CHANGE_SOURCE.BOOKING, {
         arrivalMs: Number(targetRow.arrivaldate),
         departureMs: Number(targetRow.departuredate),
       });
@@ -697,6 +701,9 @@ class ReservationRepository {
   async recordGuestRefund(id, refundInfo = {}) {
     const client = await Database.getInstance();
     const updateData = {};
+    if (refundInfo.requestedAmount !== undefined) {
+      updateData.refund_requested_amount = refundInfo.requestedAmount;
+    }
     if (refundInfo.refundedAmount !== undefined) {
       updateData.refunded_amount = refundInfo.refundedAmount;
     }

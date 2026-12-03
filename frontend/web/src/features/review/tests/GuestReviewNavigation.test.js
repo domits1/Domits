@@ -73,6 +73,7 @@ test("loads typed reservation detail and removes its linked card after deletion"
     render(<MemoryRouter initialEntries={[`/guestdashboard/reviews?reviewId=${id}&review_type=${type}`]}><GuestReviews /></MemoryRouter>);
     expect(await screen.findByRole("heading", { name: "Booking #b1" })).toBeInTheDocument();
     expect(requestReview).toHaveBeenCalledWith("GET", { reviewId: id, view: "history", review_type: type });
+    fireEvent.click(screen.getByRole("button", { name: "Review actions" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete review" }));
     await waitFor(() => expect(screen.queryByRole("article")).not.toBeInTheDocument());
     expect(requestReview).toHaveBeenCalledWith("DELETE", { reviewId: id });

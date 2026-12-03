@@ -158,16 +158,22 @@ describe('Review entities and creation persistence', () => {
     });
   });
 
-// Deletion retains supporting records and scopes the update to the author.
+// Deletion: enforce reviewer ownership, retain related records and preserve legacy rejected filtering.
 it("soft deletes only the author while retaining supporting records", async () => {
-  const query = { execute: jest.fn().mockResolvedValue({ affected: 1 }) };
-  for (const method of ["update", "set", "where", "andWhere"]) query[method] = jest.fn(() => query);
+  const source = new DataSource({ type: "postgres", schema: "main", entities: [Review] });
+  await source.buildMetadatas();
+  const query = source.getRepository(Review).createQueryBuilder().update(Review);
+  const execute = jest.spyOn(query, "execute").mockResolvedValue({ affected: 1 });
   repositories.get(Review).createQueryBuilder = jest.fn(() => query);
-  await repository.deleteOwnReview("legacy-review", "guest-1", 123);
-  expect(query.where).toHaveBeenCalledWith("id = :id", { id: "legacy-review" });
-  expect(query.andWhere).toHaveBeenCalledWith("reviewer_user_id = :reviewerUserId", { reviewerUserId: "guest-1" });
-  expect(query.set).toHaveBeenCalledWith({ status: "DELETED", updated_at: 123 });
-  expect(query.execute).toHaveBeenCalledTimes(1);
+
+  await expect(repository.softDelete("legacy-review", "guest-1", 123)).resolves.toEqual({ affected: 1 });
+
+  const [sql, parameters] = query.getQueryAndParameters();
+  expect(sql).toContain('UPDATE "main"."review" SET "status" = $1, "updated_at" = $2');
+  expect(sql).toContain('WHERE "id" = $3 AND "reviewer_user_id" = $4 AND "status" NOT IN ($5, $6)');
+  expect(parameters).toEqual(["DELETED", 123, "legacy-review", "guest-1", "DELETED", "REJECTED"]);
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(repositories.get(Review).update).not.toHaveBeenCalled();
   for (const entity of [Review_Rating, Review_Request, Review_Response]) {
     expect(repositories.get(entity).update).not.toHaveBeenCalled();
   }
@@ -589,6 +595,15 @@ describe('Review transactional writes', () => {
           reviewId: "r1", eventTimestamp: result.updated_at });
       current = committed.get(Review)[0];
     }
+  });
+
+  it.each(["OPEN", "SENDING", "SENT", "FAILED", "CANCELLED"])("publishes and completes a %s request with completed-stay verification", async (status) => {
+    committed.get(Review_Request)[0].status = status;
+    committed.get(Review)[0].status = "APPROVED";
+    const result = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
+      updatedAt: now, authorize: async () => true });
+    expect(result).toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
+    expect(committed.get(Review_Request)[0]).toMatchObject({ status: "COMPLETED", completedAt: now, nextSendAt: null, claimedAt: now - 100 });
   });
 
   it.each(["Cancelled", "Refunded"])("allows approval and publication after a verified booking becomes %s", async (status) => {

@@ -1,10 +1,8 @@
-import { ReviewService } from "./business/service/reviewService.js";
 import { ReviewAlertProcessingService } from "./business/service/reviewAlertProcessingService.js";
 import { Controller } from "./controller/controller.js";
 import responseHeaders from "./util/constant/responseHeader.json" with { type: "json" };
 
 let controller;
-let scheduledService;
 let alertProcessor;
 
 const routes = new Map([
@@ -38,17 +36,17 @@ const jsonResponse = (statusCode, message, extraHeaders = {}) => ({
   body: JSON.stringify({ message }),
 });
 
-export const handler = async (event) => {
+export const handler = async (event, context) => {
+  if (event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event" &&
+      event?.resources?.some(arn => arn.endsWith("/domits-review-requests"))) {
+    controller ??= new Controller();
+    return controller.processReviewRequests(context);
+  }
   try {
     if (event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event" &&
         event?.resources?.some(arn => arn.endsWith("/domits-review-alerts"))) {
       alertProcessor ??= new ReviewAlertProcessingService();
       return { statusCode: 200, body: JSON.stringify(await alertProcessor.run()) };
-    }
-    if (event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event" &&
-        event?.resources?.some(arn => arn.endsWith("/domits-review-requests"))) {
-      scheduledService ??= new ReviewService();
-      return { statusCode: 200, body: JSON.stringify(await scheduledService.processReviewRequests()) };
     }
     const method = event?.httpMethod;
     const resourceRoutes = routes.get(event?.resource);
