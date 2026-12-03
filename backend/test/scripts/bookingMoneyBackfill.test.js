@@ -11,6 +11,49 @@ import {
   resolveSourceCurrency,
 } from "../../scripts/lib/bookingMoneyBackfill.js";
 
+const makePaymentIntentStripe = (overrides = {}) => ({
+  paymentIntents: {
+    retrieve: jest.fn().mockResolvedValue({
+      id: "pi_123",
+      currency: "eur",
+      status: "succeeded",
+      amount: 12500,
+      amount_received: 12500,
+      ...overrides,
+    }),
+  },
+});
+
+const makeRefundStripe = (overrides = {}) => ({
+  refunds: {
+    retrieve: jest.fn().mockResolvedValue({
+      id: "re_123",
+      payment_intent: "pi_expected",
+      currency: "eur",
+      status: "succeeded",
+      amount: 2500,
+      ...overrides,
+    }),
+  },
+});
+
+const makeRefundBooking = (overrides = {}) => ({
+  id: "booking-6",
+  paymentid: "pi_expected",
+  stripe_refund_id: "re_123",
+  currency: "EUR",
+  ...overrides,
+});
+
+const makeRefundClient = (affected = 1) => {
+  const execute = jest.fn().mockResolvedValue({ affected });
+  const query = Object.fromEntries(
+    ["update", "set", "where", "andWhere"].map((method) => [method, jest.fn(() => query)])
+  );
+  query.execute = execute;
+  return { client: { createQueryBuilder: jest.fn(() => query) }, query };
+};
+
 describe("Owner Statements booking money backfill", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -68,17 +111,7 @@ describe("Owner Statements booking money backfill", () => {
   });
 
   test("reports a valid direct EUR PaymentIntent as wouldUpdate in dry-run mode", async () => {
-    const stripe = {
-      paymentIntents: {
-        retrieve: jest.fn().mockResolvedValue({
-          id: "pi_123",
-          currency: "eur",
-          status: "succeeded",
-          amount: 12500,
-          amount_received: 12500,
-        }),
-      },
-    };
+    const stripe = makePaymentIntentStripe();
     const booking = {
       id: "booking-4",
       bookingtype: "direct",
@@ -95,17 +128,7 @@ describe("Owner Statements booking money backfill", () => {
   });
 
   test("skips a direct booking whose stored amount differs from Stripe", async () => {
-    const stripe = {
-      paymentIntents: {
-        retrieve: jest.fn().mockResolvedValue({
-          id: "pi_123",
-          currency: "eur",
-          status: "succeeded",
-          amount: 12500,
-          amount_received: 12500,
-        }),
-      },
-    };
+    const stripe = makePaymentIntentStripe();
     const booking = {
       id: "booking-5",
       bookingtype: "direct",
@@ -121,86 +144,30 @@ describe("Owner Statements booking money backfill", () => {
   });
 
   test("does not reconcile a refund linked to a different PaymentIntent", async () => {
-    const stripe = {
-      refunds: {
-        retrieve: jest.fn().mockResolvedValue({
-          id: "re_123",
-          payment_intent: "pi_other",
-          currency: "eur",
-          status: "succeeded",
-          amount: 2500,
-        }),
-      },
-    };
+    const stripe = makeRefundStripe({ payment_intent: "pi_other" });
     const client = { createQueryBuilder: jest.fn() };
-    const booking = {
-      id: "booking-6",
-      paymentid: "pi_expected",
-      stripe_refund_id: "re_123",
-      currency: "EUR",
-    };
 
-    const result = await reconcileBookingRefund(booking, stripe, client, true);
+    const result = await reconcileBookingRefund(makeRefundBooking(), stripe, client, true);
 
     expect(result).toBe("skipped");
     expect(client.createQueryBuilder).not.toHaveBeenCalled();
   });
 
   test("skips a pending refund without changing stored refund fields", async () => {
-    const stripe = {
-      refunds: {
-        retrieve: jest.fn().mockResolvedValue({
-          id: "re_123",
-          payment_intent: "pi_expected",
-          currency: "eur",
-          status: "pending",
-          amount: 2500,
-        }),
-      },
-    };
+    const stripe = makeRefundStripe({ status: "pending" });
     const client = { createQueryBuilder: jest.fn() };
-    const booking = {
-      id: "booking-7",
-      paymentid: "pi_expected",
-      stripe_refund_id: "re_123",
-      currency: "EUR",
-    };
 
-    const result = await reconcileBookingRefund(booking, stripe, client, true);
+    const result = await reconcileBookingRefund(makeRefundBooking(), stripe, client, true);
 
     expect(result).toBe("skipped");
     expect(client.createQueryBuilder).not.toHaveBeenCalled();
   });
 
   test("reconciles only when the refund and booking PaymentIntent IDs match", async () => {
-    const execute = jest.fn().mockResolvedValue({ affected: 1 });
-    const query = {
-      update: jest.fn(() => query),
-      set: jest.fn(() => query),
-      where: jest.fn(() => query),
-      andWhere: jest.fn(() => query),
-      execute,
-    };
-    const client = { createQueryBuilder: jest.fn(() => query) };
-    const stripe = {
-      refunds: {
-        retrieve: jest.fn().mockResolvedValue({
-          id: "re_123",
-          payment_intent: { id: "pi_expected" },
-          currency: "eur",
-          status: "succeeded",
-          amount: 2500,
-        }),
-      },
-    };
-    const booking = {
-      id: "booking-8",
-      paymentid: "pi_expected",
-      stripe_refund_id: "re_123",
-      currency: "EUR",
-    };
+    const stripe = makeRefundStripe({ payment_intent: { id: "pi_expected" } });
+    const { client, query } = makeRefundClient();
 
-    const result = await reconcileBookingRefund(booking, stripe, client, true);
+    const result = await reconcileBookingRefund(makeRefundBooking(), stripe, client, true);
 
     expect(result).toBe("verified");
     expect(query.update).toHaveBeenCalled();
@@ -210,34 +177,10 @@ describe("Owner Statements booking money backfill", () => {
   });
 
   test("treats a zero-row refund update as skipped", async () => {
-    const execute = jest.fn().mockResolvedValue({ affected: 0 });
-    const query = {
-      update: jest.fn(() => query),
-      set: jest.fn(() => query),
-      where: jest.fn(() => query),
-      andWhere: jest.fn(() => query),
-      execute,
-    };
-    const client = { createQueryBuilder: jest.fn(() => query) };
-    const stripe = {
-      refunds: {
-        retrieve: jest.fn().mockResolvedValue({
-          id: "re_123",
-          payment_intent: "pi_expected",
-          currency: "eur",
-          status: "failed",
-          amount: 2500,
-        }),
-      },
-    };
-    const booking = {
-      id: "booking-9",
-      paymentid: "pi_expected",
-      stripe_refund_id: "re_123",
-      currency: "EUR",
-    };
+    const stripe = makeRefundStripe({ status: "failed" });
+    const { client } = makeRefundClient(0);
 
-    const result = await reconcileBookingRefund(booking, stripe, client, true);
+    const result = await reconcileBookingRefund(makeRefundBooking(), stripe, client, true);
 
     expect(result).toBe("skipped");
   });
