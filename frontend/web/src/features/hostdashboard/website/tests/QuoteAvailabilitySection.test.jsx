@@ -396,14 +396,21 @@ describe("QuoteAvailabilitySection", () => {
         );
       });
 
-      it("unticks the box when the house rules change", async () => {
+      it.each([
+        ["the house rules change", RULES_MODEL.policies.rules, [{ rule: "SmokingAllowed", value: false }]],
+        [
+          "the rules behind the same shown text change",
+          [{ rule: "EventsAllowed", value: false }],
+          [{ rule: "PartiesAllowed", value: false }],
+        ],
+      ])("unticks the box when %s", async (_, rules, changedRules) => {
         requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
-        const { rerender } = renderSection(RULES_MODEL);
+        const { rerender } = renderSection({ ...RULES_MODEL, policies: { rules } });
         await getQuote();
         fireEvent.click(houseRulesBox());
         expect(houseRulesBox()).toBeChecked();
 
-        const changed = { ...RULES_MODEL, policies: { rules: [{ rule: "SmokingAllowed", value: false }] } };
+        const changed = { ...RULES_MODEL, policies: { rules: changedRules } };
         rerender(
           <QuoteAvailabilitySection
             model={changed}

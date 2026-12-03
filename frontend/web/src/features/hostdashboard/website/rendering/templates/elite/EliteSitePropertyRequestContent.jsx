@@ -152,11 +152,11 @@ export default function EliteSitePropertyRequestContent({
     () => listRequestHouseRules({ rules, checkInLabel, checkOutLabel }),
     [rules, checkInLabel, checkOutLabel]
   );
-  const houseRulesKey = JSON.stringify(houseRules);
   const houseRulesFingerprint = useMemo(
     () => fingerprintRequestHouseRules({ rules, checkInLabel, checkOutLabel }),
     [rules, checkInLabel, checkOutLabel]
   );
+  const houseRulesKey = JSON.stringify([houseRulesFingerprint, ...houseRules]);
   const [shownHouseRulesKey, setShownHouseRulesKey] = useState(houseRulesKey);
   if (shownHouseRulesKey !== houseRulesKey) {
     setShownHouseRulesKey(houseRulesKey);

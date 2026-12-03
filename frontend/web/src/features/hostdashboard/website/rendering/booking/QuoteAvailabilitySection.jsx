@@ -65,11 +65,11 @@ export default function QuoteAvailabilitySection({
     () => listRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutLabel }),
     [model?.policies?.rules, checkInLabel, checkOutLabel]
   );
-  const houseRulesKey = houseRules.join("\n");
   const houseRulesFingerprint = useMemo(
     () => fingerprintRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutLabel }),
     [model?.policies?.rules, checkInLabel, checkOutLabel]
   );
+  const houseRulesKey = [houseRulesFingerprint, ...houseRules].join("\n");
   const [acceptedHouseRulesKey, setAcceptedHouseRulesKey] = useState(null);
   const acceptsHouseRules = houseRules.length > 0 && acceptedHouseRulesKey === houseRulesKey;
   const { requestQuote, notifySelectionChanged, markStale, ...quoteState } = useWebsiteQuote({ siteId, sessionId });
