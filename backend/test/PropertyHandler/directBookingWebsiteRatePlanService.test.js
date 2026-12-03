@@ -37,6 +37,11 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       expireSubscriptionAndCreateEssentials: jest.fn(),
     };
     stripeRepository = {
+      findWebsiteCustomer: jest.fn().mockResolvedValue(null),
+      createWebsiteCustomer: jest.fn().mockResolvedValue({ id: "cus_1" }),
+      listSubscriptions: jest.fn().mockResolvedValue([]),
+      listOpenCheckoutSessions: jest.fn().mockResolvedValue([]),
+      expireCheckoutSession: jest.fn(),
       createEliteCheckoutSession: jest.fn(),
       cancelSubscriptionAtPeriodEnd: jest.fn(),
       resumeSubscription: jest.fn(),

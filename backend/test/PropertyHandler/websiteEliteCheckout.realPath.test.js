@@ -9,13 +9,101 @@ jest.mock("database", () => ({
 }));
 
 jest.mock("stripe", () => {
+  const fake = {};
+  const reset = () =>
+    Object.assign(fake, {
+      customers: [],
+      sessions: [],
+      subscriptions: [],
+      failures: new Map(),
+      idempotency: new Map(),
+      sequence: 0,
+      clock: 1900000000,
+      heldCreates: 0,
+      waiting: [],
+    });
+  const step = async (name) => {
+    await Promise.resolve();
+    const failure = fake.failures.get(name);
+    if (failure) throw failure;
+  };
+  const nextId = (prefix) => `${prefix}_${(fake.sequence += 1)}`;
+  const holdCreate = () =>
+    fake.heldCreates === 0
+      ? Promise.resolve()
+      : new Promise((release) => {
+          fake.waiting.push(release);
+          if (fake.waiting.length < fake.heldCreates) return;
+          fake.heldCreates = 0;
+          fake.waiting.splice(0).forEach((go) => go());
+        });
   const client = {
-    checkout: { sessions: { create: jest.fn() } },
-    subscriptions: { retrieve: jest.fn(), update: jest.fn() },
+    customers: {
+      search: jest.fn(async ({ query }) => {
+        await step("customers.search");
+        const accountId = /:'(.*)'$/.exec(query)?.[1];
+        return {
+          data: fake.customers.filter(
+            (customer) => customer.searchable && customer.metadata.domitsWebsiteAccountId === accountId
+          ),
+        };
+      }),
+      create: jest.fn(async (params, options) => {
+        await step("customers.create");
+        const key = options?.idempotencyKey;
+        if (key && fake.idempotency.has(key)) return fake.idempotency.get(key);
+        const customer = { id: nextId("cus"), email: params.email, metadata: params.metadata, searchable: false };
+        fake.customers.push(customer);
+        if (key) fake.idempotency.set(key, customer);
+        return customer;
+      }),
+    },
+    subscriptions: {
+      list: jest.fn(async ({ customer }) => {
+        await step("subscriptions.list");
+        return { data: fake.subscriptions.filter((subscription) => subscription.customer === customer) };
+      }),
+      retrieve: jest.fn(),
+      update: jest.fn(),
+    },
+    checkout: {
+      sessions: {
+        create: jest.fn(async (params) => {
+          await step("checkout.sessions.create");
+          await holdCreate();
+          const id = nextId("cs");
+          const session = {
+            id,
+            url: `https://checkout.example.test/${id}`,
+            status: "open",
+            created: (fake.clock += 1),
+            customer: params.customer,
+            metadata: params.metadata,
+          };
+          fake.sessions.push(session);
+          return session;
+        }),
+        list: jest.fn(async ({ customer, status }) => {
+          await step("checkout.sessions.list");
+          return {
+            data: fake.sessions.filter((session) => session.customer === customer && session.status === status),
+          };
+        }),
+        expire: jest.fn(async (id) => {
+          await step("checkout.sessions.expire");
+          const session = fake.sessions.find((candidate) => candidate.id === id);
+          session.status = "expired";
+          return session;
+        }),
+      },
+    },
     webhooks: { constructEvent: jest.fn() },
   };
+  reset();
   const StripeClient = jest.fn(() => client);
   StripeClient.client = client;
+  StripeClient.fake = fake;
+  StripeClient.resetFake = reset;
   return { __esModule: true, default: StripeClient };
 });
 
@@ -30,6 +118,9 @@ const CHECKOUT_ON = Object.freeze({
 });
 const ALLOWLIST = "DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS";
 const NOT_OPEN = "Elite checkout is not open for your account yet.";
+const ALREADY_SUBSCRIBED =
+  "You already have an Elite subscription. It can take a minute before it shows here, so refresh this page instead of paying again.";
+const UNAVAILABLE = "We could not start the checkout with Stripe. Please try again in a moment.";
 
 const hostUser = (username) => ({
   Username: username,
@@ -40,6 +131,7 @@ const hostUser = (username) => ({
 });
 const USERS_BY_TOKEN = { "token-host-1": hostUser("host-1"), "token-host-2": hostUser("host-2") };
 const HOST_2_PLAN = planRow({ id: "plan-host-2", account_id: "host-2" });
+const stripeError = (message) => Object.assign(new Error(message), { type: "StripeAPIError", statusCode: 500 });
 
 const buildController = () => {
   const controller = new PropertyController();
@@ -60,14 +152,22 @@ const call = async (method, token, body) => {
   return { statusCode: response.statusCode, body: JSON.parse(response.body) };
 };
 
-describe("Elite checkout for the accounts on the checkout list", () => {
+const startElite = (token = "token-host-1") => call("PATCH", token, { plan: "elite" });
+const openSessions = () => Stripe.fake.sessions.filter((session) => session.status === "open");
+const customerOf = (accountId) =>
+  Stripe.fake.customers.find((customer) => customer.metadata.domitsWebsiteAccountId === accountId);
+const subscribe = (customer, status) =>
+  Stripe.fake.subscriptions.push({ id: `sub_${status}`, customer: customer.id, status, metadata: { plan: "elite" } });
+const closeSessions = (status) => Stripe.fake.sessions.forEach((session) => Object.assign(session, { status }));
+
+describe("Elite checkout on the real call path", () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
     process.env = { ...originalEnv, ...CHECKOUT_ON };
     delete process.env[ALLOWLIST];
+    Stripe.resetFake();
     jest.spyOn(console, "error").mockImplementation(() => undefined);
-    Stripe.client.checkout.sessions.create.mockResolvedValue({ id: "cs_1", url: "https://checkout.example.test/cs_1" });
   });
 
   afterEach(() => {
@@ -76,73 +176,216 @@ describe("Elite checkout for the accounts on the checkout list", () => {
     jest.restoreAllMocks();
   });
 
-  it.each([
-    ["missing", undefined],
-    ["empty", ""],
-    ["only spaces and commas", " , ; "],
-  ])("is closed to everyone when the list is %s, on the server as in the plan answer", async (_, list) => {
-    if (list !== undefined) process.env[ALLOWLIST] = list;
-    const store = buildRatePlanStore({ plans: [planRow(), HOST_2_PLAN] });
+  describe("the checkout list", () => {
+    it.each([
+      ["missing", undefined],
+      ["empty", ""],
+      ["only spaces and commas", " , ; "],
+    ])("is closed to everyone when the list is %s, on the server as in the plan answer", async (_, list) => {
+      if (list !== undefined) process.env[ALLOWLIST] = list;
+      const store = buildRatePlanStore({ plans: [planRow(), HOST_2_PLAN] });
 
-    const answer = await call("GET", "token-host-1");
-    const change = await call("PATCH", "token-host-1", { plan: "elite" });
+      const answer = await call("GET", "token-host-1");
+      const change = await startElite();
 
-    expect(answer.body.checkoutEnabled).toBe(false);
-    expect(change).toEqual({ statusCode: 403, body: NOT_OPEN });
-    expect(Stripe.client.checkout.sessions.create).not.toHaveBeenCalled();
-    expect(store.plans).toEqual([planRow(), HOST_2_PLAN]);
-  });
-
-  it("opens only for a listed account, also when the other host sends the listed account in the body", async () => {
-    process.env[ALLOWLIST] = "host-9, host-1";
-    buildRatePlanStore({ plans: [planRow(), HOST_2_PLAN] });
-
-    const listed = await call("GET", "token-host-1");
-    const other = await call("GET", "token-host-2");
-    const otherChange = await call("PATCH", "token-host-2", { plan: "elite", accountId: "host-1" });
-    const listedChange = await call("PATCH", "token-host-1", { plan: "elite" });
-
-    expect([listed.body.checkoutEnabled, other.body.checkoutEnabled]).toEqual([true, false]);
-    expect(otherChange).toEqual({ statusCode: 403, body: NOT_OPEN });
-    expect(listedChange.body).toMatchObject({
-      action: "checkout_required",
-      checkoutUrl: "https://checkout.example.test/cs_1",
+      expect(answer.body.checkoutEnabled).toBe(false);
+      expect(change).toEqual({ statusCode: 403, body: NOT_OPEN });
+      expect(Stripe).not.toHaveBeenCalled();
+      expect(store.plans).toEqual([planRow(), HOST_2_PLAN]);
     });
-    expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
-    expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledWith(
-      expect.objectContaining({ client_reference_id: "host-1" })
+
+    it("opens only for a listed account, also when the other host sends the listed account in the body", async () => {
+      process.env[ALLOWLIST] = "host-9, host-1";
+      buildRatePlanStore({ plans: [planRow(), HOST_2_PLAN] });
+
+      const listed = await call("GET", "token-host-1");
+      const other = await call("GET", "token-host-2");
+      const otherChange = await call("PATCH", "token-host-2", { plan: "elite", accountId: "host-1" });
+      const listedChange = await startElite();
+
+      expect([listed.body.checkoutEnabled, other.body.checkoutEnabled]).toEqual([true, false]);
+      expect(otherChange).toEqual({ statusCode: 403, body: NOT_OPEN });
+      expect(listedChange.body).toMatchObject({ action: "checkout_required", checkoutUrl: openSessions()[0].url });
+      expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
+      expect(Stripe.client.checkout.sessions.create.mock.calls[0][0]).toMatchObject({
+        client_reference_id: "host-1",
+        customer: customerOf("host-1").id,
+        metadata: { accountId: "host-1", plan: "elite" },
+      });
+    });
+
+    it("opens for every account with *", async () => {
+      process.env[ALLOWLIST] = "*";
+      buildRatePlanStore({ plans: [planRow(), HOST_2_PLAN] });
+
+      const change = await startElite("token-host-2");
+
+      expect(change.body).toMatchObject({ action: "checkout_required" });
+    });
+
+    it("stays closed for a listed account while the checkout itself is off", async () => {
+      process.env[ALLOWLIST] = "*";
+      process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED = "false";
+      buildRatePlanStore({ plans: [planRow()] });
+
+      const answer = await call("GET", "token-host-1");
+      const change = await startElite();
+
+      expect(answer.body.checkoutEnabled).toBe(false);
+      expect(change.statusCode).toBe(503);
+      expect(Stripe).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("one checkout per host", () => {
+    beforeEach(() => {
+      process.env[ALLOWLIST] = "*";
+    });
+
+    it("asks Stripe for a card payment only, whatever the account's default payment methods are", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+
+      await startElite();
+
+      expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
+      expect(Stripe.client.checkout.sessions.create.mock.calls[0][0].payment_method_types).toEqual(["card"]);
+    });
+
+    it("creates one Stripe customer for the account and finds it again by search the next time", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+
+      await startElite();
+      closeSessions("expired");
+      Stripe.fake.idempotency.clear();
+      Stripe.fake.customers.forEach((customer) => Object.assign(customer, { searchable: true }));
+      await startElite();
+
+      expect(Stripe.fake.customers).toHaveLength(1);
+      expect(Stripe.client.customers.search.mock.calls[1][0].query).toBe("metadata['domitsWebsiteAccountId']:'host-1'");
+      expect(Stripe.client.checkout.sessions.create.mock.calls.map(([params]) => params.customer)).toEqual([
+        customerOf("host-1").id,
+        customerOf("host-1").id,
+      ]);
+    });
+
+    it("uses the customer of the account's own plan row and never searches or creates one", async () => {
+      buildRatePlanStore({ plans: [planRow({ stripe_customer_id: "cus_known" }), HOST_2_PLAN] });
+
+      await startElite();
+
+      expect(Stripe.client.customers.search).not.toHaveBeenCalled();
+      expect(Stripe.client.customers.create).not.toHaveBeenCalled();
+      expect(Stripe.client.checkout.sessions.create.mock.calls[0][0].customer).toBe("cus_known");
+    });
+
+    it("sends the host back to the session he opened before instead of making a new one", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+
+      const first = await startElite();
+      const second = await startElite();
+
+      expect(second.body.checkoutUrl).toBe(first.body.checkoutUrl);
+      expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
+      expect(openSessions()).toHaveLength(1);
+    });
+
+    it("gives two tabs that start at the same moment the same session and leaves one open", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+      Stripe.fake.heldCreates = 2;
+
+      const [left, right] = await Promise.all([startElite(), startElite()]);
+
+      expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(2);
+      expect(Stripe.fake.customers).toHaveLength(1);
+      expect(left.body.checkoutUrl).toBe(right.body.checkoutUrl);
+      expect(openSessions().map((session) => session.url)).toEqual([left.body.checkoutUrl]);
+    });
+
+    it.each(["active", "trialing", "past_due", "unpaid"])(
+      "refuses a second checkout while Stripe already has a %s subscription that the plan does not show yet",
+      async (status) => {
+        const store = buildRatePlanStore({ plans: [planRow()] });
+        await startElite();
+        subscribe(customerOf("host-1"), status);
+        closeSessions("complete");
+
+        const again = await startElite();
+
+        expect(again).toEqual({ statusCode: 409, body: ALREADY_SUBSCRIBED });
+        expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect(store.plans).toEqual([planRow()]);
+      }
     );
-  });
 
-  it("asks Stripe for a card payment only, whatever the account's default payment methods are", async () => {
-    process.env[ALLOWLIST] = "host-1";
-    buildRatePlanStore({ plans: [planRow()] });
+    it.each(["canceled", "incomplete_expired"])("starts a new checkout after a %s subscription", async (status) => {
+      buildRatePlanStore({ plans: [planRow()] });
+      await startElite();
+      subscribe(customerOf("host-1"), status);
+      closeSessions("expired");
 
-    await call("PATCH", "token-host-1", { plan: "elite" });
+      const again = await startElite();
 
-    expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
-    expect(Stripe.client.checkout.sessions.create.mock.calls[0][0].payment_method_types).toEqual(["card"]);
-  });
+      expect(again.body).toMatchObject({ action: "checkout_required" });
+      expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(2);
+    });
 
-  it("opens for every account with *", async () => {
-    process.env[ALLOWLIST] = "*";
-    buildRatePlanStore({ plans: [planRow(), HOST_2_PLAN] });
+    it.each([
+      ["the customer search", "customers.search"],
+      ["the customer creation", "customers.create"],
+      ["the subscription list", "subscriptions.list"],
+      ["the open session list", "checkout.sessions.list"],
+      ["the session creation", "checkout.sessions.create"],
+    ])("answers 502 without Stripe details and writes no plan when %s fails", async (_, failing) => {
+      const store = buildRatePlanStore({ plans: [planRow()] });
+      Stripe.fake.failures.set(failing, stripeError("Invalid API Key provided: sk_live_****"));
 
-    const change = await call("PATCH", "token-host-2", { plan: "elite" });
+      const response = await startElite();
 
-    expect(change.body).toMatchObject({ action: "checkout_required" });
-  });
+      expect(response).toEqual({ statusCode: 502, body: UNAVAILABLE });
+      expect(openSessions()).toHaveLength(0);
+      expect(store.plans).toEqual([planRow()]);
+      expect(console.error).toHaveBeenCalledWith(
+        "Website Elite checkout: a Stripe call failed.",
+        expect.objectContaining({ accountId: "host-1" })
+      );
+    });
 
-  it("stays closed for a listed account while the checkout itself is off", async () => {
-    process.env[ALLOWLIST] = "*";
-    process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED = "false";
-    buildRatePlanStore({ plans: [planRow()] });
+    it("still sends the host to the session it made when the open sessions can't be read afterwards", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+      Stripe.client.checkout.sessions.list
+        .mockImplementationOnce(async () => ({ data: [] }))
+        .mockImplementationOnce(async () => {
+          throw stripeError("Stripe is down");
+        });
 
-    const answer = await call("GET", "token-host-1");
-    const change = await call("PATCH", "token-host-1", { plan: "elite" });
+      const response = await startElite();
 
-    expect(answer.body.checkoutEnabled).toBe(false);
-    expect(change.statusCode).toBe(503);
-    expect(Stripe.client.checkout.sessions.create).not.toHaveBeenCalled();
+      expect(response.body).toMatchObject({ action: "checkout_required", checkoutUrl: openSessions()[0].url });
+    });
+
+    it("keeps the oldest session for both tabs when the extra one can't be expired, and says so in the log", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+      Stripe.fake.heldCreates = 2;
+      Stripe.fake.failures.set("checkout.sessions.expire", stripeError("Stripe is down"));
+
+      const [left, right] = await Promise.all([startElite(), startElite()]);
+
+      expect(left.body.checkoutUrl).toBe(Stripe.fake.sessions[0].url);
+      expect(right.body.checkoutUrl).toBe(Stripe.fake.sessions[0].url);
+      expect(console.error).toHaveBeenCalledWith(
+        "Website Elite checkout: an extra open session could not be expired.",
+        expect.objectContaining({ accountId: "host-1", sessionId: Stripe.fake.sessions[1].id })
+      );
+    });
+
+    it("refuses with 503 before any Stripe call when a return address is missing", async () => {
+      delete process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL;
+      buildRatePlanStore({ plans: [planRow()] });
+
+      const response = await startElite();
+
+      expect(response).toEqual({ statusCode: 503, body: "Elite checkout is not fully configured yet." });
+      expect(Stripe).not.toHaveBeenCalled();
+    });
   });
 });

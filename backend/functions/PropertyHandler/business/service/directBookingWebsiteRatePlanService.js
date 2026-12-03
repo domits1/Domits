@@ -5,6 +5,7 @@ import {
 import { DirectBookingWebsiteStripeRepository } from "../../data/repository/directBookingWebsiteStripeRepository.js";
 import { isEliteSelfSelectOnFor } from "../../util/websiteEliteSelfSelect.js";
 import { listsAccount } from "../../util/websiteAccountList.js";
+import { WebsiteEliteCheckout } from "./websiteEliteCheckout.js";
 
 export const ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE = "DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS";
 
@@ -175,6 +176,7 @@ export class DirectBookingWebsiteRatePlanService {
   ) {
     this.repository = repository;
     this.stripeRepository = stripeRepository;
+    this.eliteCheckout = new WebsiteEliteCheckout(stripeRepository);
   }
 
   async getCurrentPlan(accountId) {
@@ -267,9 +269,10 @@ export class DirectBookingWebsiteRatePlanService {
         throw serviceError("Elite checkout is not open for your account yet.", 403);
       }
 
-      const session = await this.stripeRepository.createEliteCheckoutSession({
+      const session = await this.eliteCheckout.start({
         accountId,
         email: customerEmail,
+        knownCustomerId: current.stripeCustomerId,
         priceId: String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim(),
         successUrl: withCheckoutStatus(
           process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL,
