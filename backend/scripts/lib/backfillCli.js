@@ -52,3 +52,17 @@ export async function runBackfill(main) {
     process.exitCode = 1;
   }
 }
+
+export async function processBackfillRows(rows, processRow, counts, {
+  successResult,
+  successCount = successResult,
+  previewResult,
+}) {
+  for (const row of rows) {
+    const result = await processRow(row);
+    if (result === successResult) counts[successCount]++;
+    else if (previewResult && result === previewResult) counts[previewResult]++;
+    else if (result === "error") counts.errors++;
+    else counts.skipped++;
+  }
+}
