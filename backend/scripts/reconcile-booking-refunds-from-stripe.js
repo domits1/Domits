@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { fetchStripeSecret, parseBackfillArgs, runBackfill } from "./lib/backfillCli.js";
+import { fetchStripeSecret, parseBackfillArgs, processBackfillRows, runBackfill } from "./lib/backfillCli.js";
 import { reconcileBookingRefund } from "./lib/bookingMoneyBackfill.js";
 import Database from "database";
 import Stripe from "stripe";
@@ -26,13 +26,12 @@ async function main() {
   const stripe = new Stripe(stripeSecret);
   const counts = { reconciled: 0, wouldReconcile: 0, skipped: 0, errors: 0 };
 
-  await bookings.reduce((pending, booking) => pending.then(async () => {
-    const result = await reconcileBookingRefund(booking, stripe, client, commit);
-    if (result === "verified") counts.reconciled++;
-    else if (result === "wouldReconcile") counts.wouldReconcile++;
-    else if (result === "error") counts.errors++;
-    else counts.skipped++;
-  }), Promise.resolve());
+  await processBackfillRows(
+    bookings,
+    (booking) => reconcileBookingRefund(booking, stripe, client, commit),
+    counts,
+    { successResult: "verified", successCount: "reconciled", previewResult: "wouldReconcile" }
+  );
 
   console.info(
     `Finished. reconciled=${counts.reconciled} wouldReconcile=${counts.wouldReconcile} skipped=${counts.skipped} errors=${counts.errors}`
