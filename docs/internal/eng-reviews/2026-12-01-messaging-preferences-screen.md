@@ -1,6 +1,6 @@
 # feat(messaging-preferences): let a host switch inbox channels on and off (#2260)
 
-Pull request: to be opened (#4109 is merged; the inbox filter is #4128)
+Pull request: #4129 (the API is #4109 and the inbox filter is #4128, both merged)
 Issue: #2260 (messaging preferences: a host chooses which channels show in the Unified Inbox)
 Reviewed commit: staged diff on feat/messaging-preferences-screen
 Result: no blocking findings
@@ -30,7 +30,7 @@ The list becomes a grid of cards in the style of the Distribution page: the plat
 
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
-| P2 (7/10) | MessagingPreferencesPage.jsx `CHANNEL_CARDS` BOOKING_COM | The Booking.com switch saves CHANNEX, which covers every platform that comes in through Channex. Once Airbnb or Expedia is connected through Channex, switching Booking.com off would also hide those guests. | Accepted for now: Booking.com is the only connected platform. Splitting CHANNEX per platform in the backend is the next step before a second platform is connected; the Airbnb, Vrbo and Expedia switches stay disabled until then. |
+| P2 (7/10) | MessagingPreferencesPage.jsx `CHANNEL_CARDS` BOOKING_COM | The Booking.com switch saves CHANNEX, which covers every platform that comes in through Channex. Once Airbnb or Expedia is connected through Channex, switching Booking.com off would also hide those guests. | First accepted, then raised in review. Fixed: see "Review answers (#4129)". |
 | P3 (6/10) | MessagingPreferencesPage.jsx not connected cards | The cards say "Not connected" for every host, even a host who connected Airbnb or Vrbo in Distribution. | Accepted: their messages arrive as CHANNEX and show under Booking.com's switch. The card text changes with the per-platform split. |
 | P3 (5/10) | messagingPreferences.scss | The card look repeats parts of HostChannelDistribution.css instead of using its `chdist-` classes. | Accepted: those classes belong to the Distribution feature; sharing them would tie the two pages together. |
 | P3 (4/10) | messagingPreferences.scss grid | Three columns above 1100px, two below, one below 640px. Checked with the rendered page at 1160px only. | To check on mobile, tablet and desktop for the PR's Responsiveness list. |
@@ -41,9 +41,21 @@ After a look in the browser, the "Not connected" badges and the channel counter 
 
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
-| P3 (6/10) | MessagingPreferencesPage.jsx WhatsApp card | WhatsApp is shown switched off for every host, also for a host who connected WhatsApp Business. Its threads still follow the saved WHATSAPP choice, which nobody can change here. | Accepted for now as a product choice. Not checked: whether a host already has WhatsApp Business connected. For such a host the card says off while the inbox still shows the threads, so the card should use the WHATSAPP choice before WhatsApp is promoted to hosts. |
+| P3 (6/10) | MessagingPreferencesPage.jsx WhatsApp card | WhatsApp is shown switched off for every host, also for a host who connected WhatsApp Business. Its threads still follow the saved WHATSAPP choice, which nobody can change here. | Accepted for now as a product choice. Not checked: whether a host already has WhatsApp Business connected. For such a host the card says off while the inbox still shows the threads, so the card should use the WHATSAPP choice before WhatsApp is promoted to hosts. Fixed later: see "Review answers (#4129)". |
 | P3 (5/10) | disabled switches | A disabled switch has no text that says why it cannot be used. | Accepted: product choice after a look in the browser; the page should stay clean. |
 | P3 (5/10) | images/icon-channex.png | A third-party logo, taken from channex.io. | Accepted: Channex is our channel manager partner; the logo is used the same way as the Booking.com and Airbnb icons. Mentioned in the pull request. |
+
+## Review answers (#4129)
+
+| Reviewer point | Answer |
+|---|---|
+| Switching Booking.com off also hides Airbnb, Vrbo and Expedia, and the page does not say so. | Fixed. The Booking.com card says its switch also covers Airbnb, Vrbo and Expedia for now. Those three cards show the saved CHANNEX state and say they follow the Booking.com switch. Their switches stay disabled. |
+| The WhatsApp card always looks off while its threads show in the inbox. | Fixed. The card uses the saved WHATSAPP choice and its switch works. It is on until the host switches it off, the same as the inbox. The test fails without the change. |
+| File an issue for the per-platform split. | To be opened: the backend keeps one CHANNEX choice until then. |
+| Make sure Jest runs. | The "build" check runs `npm test` before the build. |
+| SonarCloud S6772: unclear spacing next to the Channex logo. | Fixed: the label text has its own element. |
+
+Size after these changes: about 590 added lines, under the 1000-line limit.
 
 ## Not in scope
 
