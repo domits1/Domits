@@ -1,6 +1,6 @@
 # feat(channex): worker step that closes a listing and takes it off one OTA's channel (#506)
 
-Pull request: pending
+Pull request: #4133
 Issue: #506
 Reviewed commit: staged diff on feat/506-channel-disconnect-worker (base acceptance at e9a94faf8)
 Result: no blocking findings
