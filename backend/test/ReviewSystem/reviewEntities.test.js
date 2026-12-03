@@ -156,12 +156,22 @@ describe('Review entities and creation persistence', () => {
     });
   });
 
-// Deletion: enforce reviewer ownership, retain related records and hide rejected reviews on reload.
+// Deletion: enforce reviewer ownership, retain related records and preserve legacy rejected filtering.
 it("soft deletes only the author while retaining supporting records", async () => {
-  await repository.deleteOwnReview("legacy-review", "guest-1", 123);
-  expect(repositories.get(Review).update).toHaveBeenCalledWith({ id: "legacy-review", reviewer_user_id: "guest-1" }, {
-    status: "REJECTED", publication_status: "REJECTED", updated_at: 123,
-  });
+  const source = new DataSource({ type: "postgres", schema: "main", entities: [Review] });
+  await source.buildMetadatas();
+  const query = source.getRepository(Review).createQueryBuilder().update(Review);
+  const execute = jest.spyOn(query, "execute").mockResolvedValue({ affected: 1 });
+  repositories.get(Review).createQueryBuilder = jest.fn(() => query);
+
+  await expect(repository.softDelete("legacy-review", "guest-1", 123)).resolves.toEqual({ affected: 1 });
+
+  const [sql, parameters] = query.getQueryAndParameters();
+  expect(sql).toContain('UPDATE "main"."review" SET "status" = $1, "updated_at" = $2');
+  expect(sql).toContain('WHERE "id" = $3 AND "reviewer_user_id" = $4 AND "status" NOT IN ($5, $6)');
+  expect(parameters).toEqual(["DELETED", 123, "legacy-review", "guest-1", "DELETED", "REJECTED"]);
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(repositories.get(Review).update).not.toHaveBeenCalled();
   for (const entity of [Review_Rating, Review_Request, Review_Response]) {
     expect(repositories.get(entity).update).not.toHaveBeenCalled();
   }
@@ -569,6 +579,15 @@ describe('Review transactional writes', () => {
     }
   });
 
+  it.each(["OPEN", "SENDING", "SENT", "FAILED", "CANCELLED"])("publishes and completes a %s request with completed-stay verification", async (status) => {
+    committed.get(Review_Request)[0].status = status;
+    committed.get(Review)[0].status = "APPROVED";
+    const result = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
+      updatedAt: now, authorize: async () => true });
+    expect(result).toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
+    expect(committed.get(Review_Request)[0]).toMatchObject({ status: "COMPLETED", completedAt: now, nextSendAt: null, claimedAt: now - 100 });
+  });
+
   it.each(["Cancelled", "Refunded"])("allows approval and publication after a verified booking becomes %s", async (status) => {
     const submitted = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
       updatedAt: now, from: "DRAFT", to: "PENDING_APPROVAL", authorize: async () => true });
@@ -587,7 +606,7 @@ describe('Review transactional writes', () => {
     const result = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
       updatedAt: now, authorize: async () => true });
     expect(result).toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
-    expect(committed.get(Review_Request)[0]).toMatchObject({ status: "COMPLETED", completedAt: now, nextSendAt: null, claimedAt: null });
+    expect(committed.get(Review_Request)[0]).toMatchObject({ status: "COMPLETED", completedAt: now, nextSendAt: null, claimedAt: now - 100 });
     committed.get(Booking)[0].status = "Cancelled";
     expect(committed.get(Review)[0]).toMatchObject({ status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
     committed.get(Booking)[0].status = "Refunded";

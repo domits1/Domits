@@ -30,7 +30,12 @@ const jsonResponse = (statusCode, message, extraHeaders = {}) => ({
   body: JSON.stringify({ message }),
 });
 
-export const handler = async (event) => {
+export const handler = async (event, context) => {
+  if (event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event" &&
+      event?.resources?.some(arn => arn.endsWith("/domits-review-requests"))) {
+    controller ??= new Controller();
+    return controller.processReviewRequests(context);
+  }
   try {
     const method = event?.httpMethod;
     const resourceRoutes = routes.get(event?.resource);

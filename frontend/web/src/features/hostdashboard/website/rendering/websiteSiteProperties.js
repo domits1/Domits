@@ -10,6 +10,7 @@ export const SITE_PROPERTY_PAGE_KINDS = Object.freeze({
   property: "property",
   photos: "photos",
   request: "request",
+  sent: "sent",
 });
 
 const SITE_CONTENT_OVERRIDE_KEYS = new Set(
@@ -32,6 +33,7 @@ const DAY_MS = 86_400_000;
 const PAGE_KIND_BY_SEGMENT = new Map([
   [SITE_PROPERTY_PAGE_KINDS.photos, SITE_PROPERTY_PAGE_KINDS.photos],
   [SITE_PROPERTY_PAGE_KINDS.request, SITE_PROPERTY_PAGE_KINDS.request],
+  [SITE_PROPERTY_PAGE_KINDS.sent, SITE_PROPERTY_PAGE_KINDS.sent],
 ]);
 const SITE_PROPERTY_NOT_FOUND = Object.freeze({ isFound: false, property: null, pageKind: "" });
 
@@ -135,6 +137,22 @@ export const buildSitePropertyModel = ({ siteModel, property, contentOverrides, 
   return { ...propertyModel, host: siteModel.host };
 };
 
+const readList = (value) => (Array.isArray(value) ? value : []);
+
+export const withEveryListingPhoto = (model) => {
+  const slotImages = readList(model?.media?.galleryImages);
+  const shownImages = new Set([
+    ...slotImages,
+    ...readList(model?.media?.galleryImageAssets).map((asset) => asset?.src),
+  ]);
+  const otherImages = readList(model?.media?.listingGalleryImages).filter((imageUrl) => !shownImages.has(imageUrl));
+  const photos = [...new Set([...slotImages, ...otherImages])];
+  if (otherImages.length === 0 && photos.length === slotImages.length) {
+    return model;
+  }
+  return { ...model, media: { ...model.media, galleryImages: photos } };
+};
+
 export const resolveSitePropertyPageTitle = (propertyModel) => {
   const propertyTitle = String(propertyModel?.hero?.title || "").trim();
   return propertyTitle === String(propertyModel?.site?.title || "").trim() ? "" : propertyTitle;
@@ -167,6 +185,9 @@ export const readSitePropertyStayQuery = (search, todayKey = getTodayDateKey()) 
     guests: STAY_GUESTS_PATTERN.test(guests ?? "") ? Number(guests) : null,
   };
 };
+
+export const limitSitePropertyStayGuests = (stay, capacity) =>
+  Number.isInteger(capacity) && capacity > 0 && stay.guests > capacity ? { ...stay, guests: capacity } : stay;
 
 export const buildSitePropertyStayQuery = (search, stay) => {
   const params = new URLSearchParams(typeof search === "string" ? search : "");

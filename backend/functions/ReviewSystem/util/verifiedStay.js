@@ -9,3 +9,7 @@ export const completedStayError = (booking, now) => {
   }
   return null;
 };
+
+export const applyCompletedStayConditions = (query, now) => query
+  .andWhere("LOWER(TRIM(stay.status)) IN (:...stayStatuses)", { stayStatuses: REVIEWABLE_BOOKING_STATUSES })
+  .andWhere("stay.departuredate > 0 AND stay.departuredate <= :stayNow", { stayNow: now });

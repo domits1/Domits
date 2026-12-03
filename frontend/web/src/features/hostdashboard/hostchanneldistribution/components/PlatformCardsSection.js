@@ -1,40 +1,55 @@
 import React, { useEffect, useState } from "react";
 import { HOST_DISTRIBUTION_STATE, useHostDistribution } from "../hooks/useHostDistribution";
 import {
+  DISTRIBUTION_STATUS,
   LISTING_VIEW,
   PLATFORMS,
   describeListingView,
   describeMissingItems,
   describePlatformCard,
 } from "../utils/distributionStates";
-import { CONNECT_STEP, useConnectFlow } from "../hooks/useConnectFlow";
+import { useConnectFlow } from "../hooks/useConnectFlow";
+import { DISCONNECT_STEP, useDisconnectFlow } from "../hooks/useDisconnectFlow";
+import { DISCONNECT_AVAILABLE } from "../services/hostDistributionApi";
 import PlatformCard from "./PlatformCard";
-import ConnectChecklistModal from "./ConnectChecklistModal";
-import ChannexIframeModal from "./ChannexIframeModal";
-import { NotReadyNotice } from "./DistributionNotices";
+import ConnectFlowLayer from "./ConnectFlowLayer";
+import DisconnectFlowLayer from "./DisconnectFlowLayer";
+import { describeListingTitle } from "../utils/listingTitle";
+import { NotReadyNotice, SettingUpNotice } from "./DistributionNotices";
 
 const LOADING_MESSAGE = "Loading your listings…";
 const NO_LISTINGS_MESSAGE = "You have no listings yet.";
 const LOAD_ERROR_MESSAGE = "We couldn't load your listings.";
 const REFRESHING_MESSAGE = "Refreshing…";
 const REFRESH_ERROR_MESSAGE = "We couldn't refresh your connections.";
-const CONNECTING_MESSAGE = "Connecting…";
-const DISTRIBUTION_READY = "READY";
+const STARTABLE_STATUSES = [DISTRIBUTION_STATUS.READY, DISTRIBUTION_STATUS.NOT_ENABLED];
 
-// The three OTA cards of the picked listing (design note #3954, D7), or the notice that explains why
-// there are none. Orchestration only: what each card says lives in utils/distributionStates.js.
 function PlatformCardsSection() {
-  const { listings, loadState, reload, rereadListings, refresh, refreshingPropertyId, refreshFailedPropertyId } =
-    useHostDistribution();
+  const {
+    listings,
+    loadState,
+    reload,
+    rereadListings,
+    refresh,
+    applyListing,
+    refreshingPropertyId,
+    refreshFailedPropertyId,
+  } = useHostDistribution();
   const [pickedPropertyId, setPickedPropertyId] = useState("");
   const connectFlow = useConnectFlow({ refresh, rereadListings });
+  const disconnectFlow = useDisconnectFlow({ refresh, applyListing });
   const { isActive: flowActive, propertyId: flowPropertyId, reset: resetFlow } = connectFlow;
-  const flowListingGone = flowActive && !listings.some((listing) => listing.propertyId === flowPropertyId);
+  const { isActive: disconnectActive, propertyId: disconnectPropertyId, reset: resetDisconnect } = disconnectFlow;
+  const hasListing = (propertyId) => listings.some((listing) => listing.propertyId === propertyId);
+  const flowListingGone = flowActive && !hasListing(flowPropertyId);
+  const disconnectListingGone = disconnectActive && !hasListing(disconnectPropertyId);
 
-  // A reload or a vanished listing unmounts the flow's modals, so the flow ends with them.
   useEffect(() => {
     if (loadState !== HOST_DISTRIBUTION_STATE.LOADED || flowListingGone) resetFlow();
   }, [loadState, flowListingGone, resetFlow]);
+  useEffect(() => {
+    if (loadState !== HOST_DISTRIBUTION_STATE.LOADED || disconnectListingGone) resetDisconnect();
+  }, [loadState, disconnectListingGone, resetDisconnect]);
 
   if (loadState === HOST_DISTRIBUTION_STATE.LOADING) {
     return <output className="host-chdist__empty-text">{LOADING_MESSAGE}</output>;
@@ -57,21 +72,28 @@ function PlatformCardsSection() {
 
   // Defaults to the first listing, and falls back to it if the picked one disappears.
   const selected = listings.find((listing) => listing.propertyId === pickedPropertyId) ?? listings[0];
-  const listingView = describeListingView(selected);
+  const setupUnconfirmed = connectFlow.unconfirmedSetupPropertyId === selected.propertyId;
+  const baseView = describeListingView(selected);
+  const listingView = setupUnconfirmed && baseView === LISTING_VIEW.CARDS ? LISTING_VIEW.SETTING_UP : baseView;
   const isRefreshing = refreshingPropertyId === selected.propertyId;
 
-  // A listing that is not set up yet has nothing to connect to: its switches stay disabled until
-  // PR B2 adds the enable step. While a flow is open every switch and the picker are locked: a
-  // second flow cannot start underneath the first, and the host cannot move to a listing whose view
-  // has no cards, which would unmount the flow's modals and leave the step stuck.
-  const canStartConnect = selected.distribution?.status === DISTRIBUTION_READY && !connectFlow.isActive;
+  const flowBusy = connectFlow.isActive || disconnectFlow.isActive;
+  const canToggle = STARTABLE_STATUSES.includes(selected.distribution?.status) && !flowBusy;
+  const channelOf = (otaCode) => selected.channels?.find((candidate) => candidate.otaCode === otaCode);
   const handleToggle = ({ otaCode, turnOn }) => {
-    if (!turnOn) return;
-    connectFlow.start({
-      platform: PLATFORMS.find((platform) => platform.otaCode === otaCode),
-      propertyId: selected.propertyId,
-    });
+    const platform = PLATFORMS.find((candidate) => candidate.otaCode === otaCode);
+    if (turnOn) {
+      disconnectFlow.clearError();
+      connectFlow.start({ platform, listing: selected });
+      return;
+    }
+    const channel = channelOf(otaCode);
+    if (!channel) return;
+    connectFlow.clearError();
+    disconnectFlow.start({ platform, propertyId: selected.propertyId, channel });
   };
+  const isTurningOff = (otaCode) =>
+    disconnectFlow.step === DISCONNECT_STEP.DISCONNECTING && disconnectFlow.platform?.otaCode === otaCode;
 
   return (
     <div className="chdist-card-list">
@@ -81,11 +103,11 @@ function PlatformCardsSection() {
           <select
             className="host-chdist__picker-select"
             value={selected.propertyId}
-            disabled={connectFlow.isActive}
+            disabled={flowBusy}
             onChange={(event) => setPickedPropertyId(event.target.value)}>
             {listings.map((listing) => (
               <option key={listing.propertyId} value={listing.propertyId}>
-                {listing.title || listing.propertyId}
+                {describeListingTitle(listing)}
               </option>
             ))}
           </select>
@@ -96,43 +118,26 @@ function PlatformCardsSection() {
         <NotReadyNotice items={describeMissingItems(selected.distribution?.missing)} />
       )}
 
+      {listingView === LISTING_VIEW.SETTING_UP && (
+        <SettingUpNotice onRetry={() => connectFlow.retry({ listing: selected })} busy={connectFlow.isActive} />
+      )}
+
       {listingView === LISTING_VIEW.CARDS && (
         <>
           {PLATFORMS.map((platform) => (
             <PlatformCard
               key={platform.otaCode}
               platform={platform}
-              state={describePlatformCard(selected, platform.otaCode)}
-              onToggle={canStartConnect ? handleToggle : undefined}
+              state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
+              onToggle={canToggle ? handleToggle : undefined}
+              turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channelId)}
             />
           ))}
-          {connectFlow.errorMessage && (
-            <p className="host-chdist__error-text" role="alert">
-              {connectFlow.errorMessage}
-            </p>
-          )}
-          {connectFlow.step === CONNECT_STEP.CONNECTING && (
-            <output className="host-chdist__empty-text">{CONNECTING_MESSAGE}</output>
-          )}
-          {connectFlow.step === CONNECT_STEP.CHECKLIST && (
-            <ConnectChecklistModal
-              platform={connectFlow.platform}
-              onContinue={connectFlow.continueFromChecklist}
-              onClose={connectFlow.cancel}
-            />
-          )}
-          {connectFlow.step === CONNECT_STEP.IFRAME && (
-            <ChannexIframeModal
-              platform={connectFlow.platform}
-              url={connectFlow.url}
-              onClose={connectFlow.closeIframe}
-            />
-          )}
           <div className="chdist-card__row">
             <button
               type="button"
               className="chdist-btn chdist-btn--secondary"
-              disabled={isRefreshing}
+              disabled={isRefreshing || flowBusy}
               onClick={() => refresh(selected.propertyId)}>
               Refresh
             </button>
@@ -145,6 +150,13 @@ function PlatformCardsSection() {
           )}
         </>
       )}
+
+      <DisconnectFlowLayer disconnectFlow={disconnectFlow} />
+      <ConnectFlowLayer
+        connectFlow={connectFlow}
+        listingId={selected.propertyId}
+        showEnabling={listingView !== LISTING_VIEW.SETTING_UP}
+      />
     </div>
   );
 }

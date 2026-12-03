@@ -1,5 +1,8 @@
+import { MAX_REVIEW_REQUEST_ATTEMPTS } from "../util/constant/reviewRequest.js";
+import { applyCompletedStayConditions } from "../util/verifiedStay.js";
+import { attachPublicDetails } from "./reviewRepositoryShared.js";
 import { randomUUID } from "node:crypto";
-import { In } from "typeorm";
+import { In, IsNull } from "typeorm";
 import Database from "database";
 import { Booking } from "database/models/Booking";
 import { Property } from "database/models/Property";
@@ -22,6 +25,14 @@ import { nextTimestamp, REVIEW_FIELDS, runTransaction } from "./reviewRepository
 
 const REVIEW_REQUEST_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
+const reviewRequestCutoff = (now) => {
+  const startAt = Number(process.env.REVIEW_REQUEST_START_AT);
+  if (!Number.isSafeInteger(startAt) || startAt <= 0) {
+    throw new Error("REVIEW_REQUEST_START_AT must be a positive epoch timestamp.");
+  }
+  return Math.max(startAt, now - REVIEW_REQUEST_DURATION_MS);
+};
+
 const isMatchingDraft = (review, expectedUpdatedAt) =>
   review?.status === "DRAFT" &&
   review.publication_status === "UNPUBLISHED" &&
@@ -37,6 +48,25 @@ const buildRatingRecords = (reviewId, categoryRatings, createdAt) =>
   }));
 
 export class ReviewRepository {
+  async findGuestReviewHistory(guestId, { offset = 0, id } = {}) {
+    const database = await Database.getInstance();
+    const query = database.getRepository(Review).createQueryBuilder("review")
+      .select(REVIEW_FIELDS.map((field) => `review.${field}`))
+      .where("review.reviewer_user_id = :guestId", { guestId })
+      .andWhere("review.status <> :deletedStatus", { deletedStatus: "DELETED" })
+      .andWhere("review.review_type = :reviewType", { reviewType: "GUEST_TO_PROPERTY" });
+    if (id !== undefined) query.andWhere("review.id = :id", { id });
+    const reviews = await query.orderBy("review.created_at", "DESC").addOrderBy("review.id", "DESC")
+      .offset(offset).limit(id === undefined ? 11 : 1).getMany();
+    if (!reviews.length) return [];
+    const properties = await database.getRepository(Property).find({
+      where: { id: In([...new Set(reviews.map((review) => review.property_id))]) }, select: ["id", "title"],
+    });
+    const names = new Map(properties.map((property) => [property.id, property.title]));
+    const detailed = await attachPublicDetails(database, reviews);
+    return detailed.map((review) => ({ ...review, property_name: names.get(review.property_id) ?? null }));
+  }
+
   #hostReviews = new HostReviewRepository();
   #publicReviews = new PublicReviewRepository();
 
@@ -204,6 +234,56 @@ export class ReviewRepository {
     return dataSource.getRepository(Review).findOne({
       where: { id },
     });
+  }
+
+  async findReviewRequestCandidates(now) {
+    const db = await Database.getInstance();
+    const query = db.getRepository(Booking).createQueryBuilder("stay")
+      .leftJoin(Review_Request, "request", "request.bookingId = stay.id AND request.guestId = stay.guestid AND request.reviewType = :type", { type: "GUEST_TO_PROPERTY" })
+      .leftJoin(Review, "existing", "existing.booking_id = stay.id AND existing.reviewer_user_id = stay.guestid AND existing.review_type = :type")
+      .where("existing.id IS NULL")
+      .andWhere("(request.id IS NULL OR (request.status = :open AND request.claimedAt IS NULL AND request.lastSentAt IS NULL AND request.expiresAt > :now AND COALESCE(request.sendCount, 0) < :maxAttempts))", { open: "OPEN", now, maxAttempts: MAX_REVIEW_REQUEST_ATTEMPTS });
+    for (const field of ["guestid", "hostid", "property_id"]) query.andWhere(`TRIM(stay.${field}) <> ''`);
+    query.andWhere("stay.guestid ~* :accountGuestPattern", {
+      accountGuestPattern: "^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$",
+    });
+    applyCompletedStayConditions(query, now);
+    query.andWhere("stay.departuredate >= :requestCutoff", { requestCutoff: reviewRequestCutoff(now) });
+    return query.orderBy("stay.departuredate", "ASC").addOrderBy("stay.id", "ASC").take(50).getMany();
+  }
+
+  async claimReviewRequest(booking, now) {
+    const db = await Database.getInstance();
+    const requests = db.getRepository(Review_Request);
+    const key = { bookingId: booking.id, guestId: booking.guestid, reviewType: "GUEST_TO_PROPERTY" };
+    await requests.createQueryBuilder().insert().values({
+      ...key, id: randomUUID(), propertyId: booking.property_id, hostId: booking.hostid,
+      status: "OPEN", requestedAt: now, expiresAt: Number(booking.departuredate) + REVIEW_REQUEST_DURATION_MS,
+      createdAt: now, updatedAt: now, sendCount: 0,
+    }).orIgnore().execute();
+    const request = await requests.findOne({ where: key });
+    if (!request) return null;
+    const result = await requests.createQueryBuilder().update(Review_Request)
+      .set({ status: "SENDING", claimedAt: now, updatedAt: now, sendCount: () => "COALESCE(send_count, 0) + 1" })
+      .where("id = :id", { id: request.id }).andWhere("status = :open", { open: "OPEN" })
+      .andWhere("claimed_at IS NULL AND last_sent_at IS NULL")
+      .andWhere("expires_at > :now", { now })
+      .andWhere("COALESCE(send_count, 0) < :maxAttempts", { maxAttempts: MAX_REVIEW_REQUEST_ATTEMPTS })
+      .andWhere("COALESCE(send_count, 0) = :previousAttempts", { previousAttempts: request.sendCount ?? 0 }).execute();
+    return Number(result.affected) === 1 ? { ...request, sendCount: (request.sendCount ?? 0) + 1 } : null;
+  }
+
+  async finishReviewRequest(id, status, now) {
+    const db = await Database.getInstance();
+    const requests = db.getRepository(Review_Request);
+    if (status === "OPEN") {
+      return requests.update({ id, status: "SENDING", lastSentAt: IsNull() },
+        { status: "OPEN", claimedAt: null, updatedAt: now });
+    }
+    if (status === "SENT") {
+      await requests.update({ id, status: In(["SENDING", "COMPLETED"]) }, { lastSentAt: now });
+    }
+    return requests.update({ id, status: "SENDING" }, { status, updatedAt: now });
   }
 
   async findBookingById(bookingId) {
@@ -475,19 +555,6 @@ export class ReviewRepository {
       .execute();
   }
 
-  async deleteOwnReview(id, reviewerUserId, now) {
-    const dataSource = await Database.getInstance();
-
-    return dataSource.getRepository(Review).update(
-      { id, reviewer_user_id: reviewerUserId },
-      {
-        status: "REJECTED",
-        publication_status: "REJECTED",
-        updated_at: now,
-      }
-    );
-  }
-
   async createReviewFlag(flag) {
     try {
       return await runTransaction(async (manager) => {
@@ -671,14 +738,13 @@ export class ReviewRepository {
         bookingId: review.booking_id,
         reviewType: review.review_type,
         guestId: review.reviewer_user_id,
-        status: "OPEN",
+        status: In(["OPEN", "SENDING", "SENT", "FAILED", "CANCELLED"]),
       },
       {
         status: "COMPLETED",
         completedAt: timestamp,
         updatedAt: timestamp,
         nextSendAt: null,
-        claimedAt: null,
       }
     );
   }
