@@ -412,23 +412,34 @@ describe("the details on the request to book page", () => {
     });
   });
 
-  it("asks again to accept the house rules when the main property's details change a rule after the box was ticked", async () => {
-    answerWith({ quotes: [quoteAnswer({ propertyId: MAIN_ID })] });
-    let finishDetails;
-    enrichWebsitePropertyDetails.mockImplementationOnce(() => new Promise((resolve) => (finishDetails = resolve)));
-    const snapshot = (maxGuests) => ({ ...PAYLOAD.propertySnapshot, rules: [{ rule: "MaxGuests", value: maxGuests }] });
-    renderSiteAt(`/properties/villa-a/request?${STAY_QUERY}`, { ...PAYLOAD, propertySnapshot: snapshot(4) });
-    await findForm();
-    fireEvent.click(houseRulesBox());
+  it.each([
+    ["a rule", [{ rule: "MaxGuests", value: 4 }], [{ rule: "MaxGuests", value: 2 }], "Max guests limit: 2"],
+    [
+      "the rule behind the same shown text",
+      [{ rule: "EventsAllowed", value: false }],
+      [{ rule: "PartiesAllowed", value: false }],
+      "No parties or events",
+    ],
+  ])(
+    "asks again to accept the house rules when the main property's details change %s after the box was ticked",
+    async (_, rules, changedRules, shownText) => {
+      answerWith({ quotes: [quoteAnswer({ propertyId: MAIN_ID })] });
+      let finishDetails;
+      enrichWebsitePropertyDetails.mockImplementationOnce(() => new Promise((resolve) => (finishDetails = resolve)));
+      const propertySnapshot = { ...PAYLOAD.propertySnapshot, rules };
+      renderSiteAt(`/properties/villa-a/request?${STAY_QUERY}`, { ...PAYLOAD, propertySnapshot });
+      await findForm();
+      fireEvent.click(houseRulesBox());
 
-    await act(async () => finishDetails(snapshot(2)));
+      await act(async () => finishDetails({ ...propertySnapshot, rules: changedRules }));
 
-    expect(await screen.findByText("Max guests limit: 2")).toBeInTheDocument();
-    expect(houseRulesBox()).not.toBeChecked();
-    await fillAndSend();
-    expect(houseRulesBox()).toHaveAccessibleDescription("Please accept the house rules to send your request.");
-    expect(sends()).toHaveLength(0);
-  });
+      expect(await screen.findByText(shownText)).toBeInTheDocument();
+      expect(houseRulesBox()).not.toBeChecked();
+      await fillAndSend();
+      expect(houseRulesBox()).toHaveAccessibleDescription("Please accept the house rules to send your request.");
+      expect(sends()).toHaveLength(0);
+    }
+  );
 
   it("asks to accept the check-in and check-out times of a listing without other house rules", async () => {
     answerWith({ quotes: [quoteAnswer({ propertyId: MAIN_ID })] });
