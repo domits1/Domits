@@ -1,6 +1,6 @@
 # feat(channex): Channex calls to read a channel, take a listing off it, switch it off and import its bookings (#506)
 
-Pull request: pending
+Pull request: #4132
 Issue: #506, #3582
 Reviewed commit: staged diff on feat/506-channex-channel-calls (base acceptance at e9a94faf8)
 Result: no blocking findings
