@@ -9,6 +9,7 @@ import { Booking } from "database/models/Booking";
 import { Review } from "database/models/Review";
 import { Review_Request } from "database/models/Review_Request";
 import { ReviewService } from "../../functions/ReviewSystem/business/service/reviewService.js";
+import { ReservationReviewService } from "../../functions/ReviewSystem/business/service/reservationReviewService.js";
 import { ReviewRepository } from "../../functions/ReviewSystem/data/reviewRepository.js";
 import { handler } from "../../functions/ReviewSystem/index.js";
 import { ReviewNotificationRepository } from "../../functions/ReviewSystem/data/reviewNotificationRepository.js";
@@ -46,6 +47,7 @@ test.each([
 
 let repository, notifier, service;
 beforeEach(() => {
+  jest.spyOn(ReservationReviewService.prototype, "process").mockResolvedValue(undefined);
   delete process.env.FRONTEND_URL;
   process.env.REVIEW_REQUEST_START_AT = String(now - 1000);
   repository = {
@@ -65,6 +67,14 @@ afterEach(() => {
   if (originalStartAt === undefined) delete process.env.REVIEW_REQUEST_START_AT;
   else process.env.REVIEW_REQUEST_START_AT = originalStartAt;
   jest.restoreAllMocks();
+});
+
+test("reservation invitation failures do not interrupt post-checkout invitations", async () => {
+  ReservationReviewService.prototype.process.mockRejectedValue(new Error("database unavailable"));
+  const log = jest.spyOn(console, "error").mockImplementation(() => {});
+  expect((await service.processReviewRequests())[0].status).toBe("SENT");
+  expect(notifier.send).toHaveBeenCalledTimes(1);
+  log.mockRestore();
 });
 test.each(["paid", "confirmed"])("sends for completed %s bookings", async status => {
   repository.findBookingById.mockResolvedValue({ ...booking, status });

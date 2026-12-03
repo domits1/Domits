@@ -4,6 +4,18 @@ import { ReviewRequestNotifier } from "../../functions/ReviewSystem/business/ser
 const originalEnv = { ...process.env };
 afterEach(() => { process.env = { ...originalEnv }; });
 
+test("reservation invitations use trusted account email and do not load accommodation content", async () => {
+  const repository = { getGuest: jest.fn().mockResolvedValue([{ Attributes: [
+    { Name: "email", Value: "trusted@example.com" }, { Name: "given_name", Value: "Guest" },
+  ] }]), sendEmail: jest.fn() };
+  const invitationRepository = { getDetails: jest.fn() };
+  await new ReviewRequestNotifier({ repository, invitationRepository }).send({ id: "b1", guestid: "g1" }, "https://domits.com", "GUEST_TO_PLATFORM");
+  expect(repository.getGuest).toHaveBeenCalledWith("g1");
+  expect(invitationRepository.getDetails).not.toHaveBeenCalled();
+  expect(repository.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ toEmail: "trusted@example.com",
+    subject: "How was your booking experience with Domits?", body: expect.stringContaining("reviewType=GUEST_TO_PLATFORM") }));
+});
+
 test("sends personalized HTML and plain text using real context fields", async () => {
   process.env.FRONTEND_URL = "https://acceptance.example.com";
   process.env.EMAIL_PROPERTY_IMAGE_BASE_URL = "https://images.example.com/";

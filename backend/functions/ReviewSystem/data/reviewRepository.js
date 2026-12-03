@@ -1,5 +1,5 @@
 import { MAX_REVIEW_REQUEST_ATTEMPTS } from "../util/constant/reviewRequest.js";
-import { applyCompletedStayConditions } from "../util/verifiedStay.js";
+import { applyCompletedStayConditions, REVIEWABLE_BOOKING_STATUSES } from "../util/verifiedStay.js";
 import { attachPublicDetails } from "./reviewRepositoryShared.js";
 import { randomUUID } from "node:crypto";
 import { In, IsNull } from "typeorm";
@@ -13,6 +13,8 @@ import { Review } from "database/models/Review";
 import { Review_Rating } from "database/models/Review_Rating";
 import { Review_Category } from "database/models/Review_Category";
 import { Review_Request } from "database/models/Review_Request";
+import { BookingAutomationOutbox } from "database/models/automation/BookingAutomationOutbox";
+import { RESERVATION_REVIEW_TYPE } from "../business/service/reservationReviewService.js";
 import { Review_Flag } from "database/models/Review_Flag";
 import { Team_Member } from "database/models/Team_Member";
 import { NotFoundException } from "../util/exception/notFoundException.js";
@@ -48,6 +50,49 @@ const buildRatingRecords = (reviewId, categoryRatings, createdAt) =>
   }));
 
 export class ReviewRepository {
+  async findReservationReviewEvents(now) {
+    const db = await Database.getInstance();
+    return db.getRepository(BookingAutomationOutbox).createQueryBuilder("event")
+      .innerJoin(Booking, "booking", "booking.id = event.bookingId")
+      .leftJoin(Review_Request, "request", "request.bookingId = event.bookingId AND request.reviewType = :type", { type: RESERVATION_REVIEW_TYPE })
+      .leftJoin(Review, "review", "review.booking_id = event.bookingId AND review.review_type = :type AND review.reviewer_user_id = booking.guestid")
+      .where("event.eventType = :eventType", { eventType: "BOOKING_PAID" })
+      .andWhere("event.occurredAt >= :cutoff AND event.occurredAt <= :now", { cutoff: reviewRequestCutoff(now), now })
+      .andWhere("LOWER(TRIM(booking.status)) IN (:...statuses)", { statuses: REVIEWABLE_BOOKING_STATUSES })
+      .andWhere("booking.guestid ~* :pattern", { pattern: "^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$" })
+      .andWhere("request.id IS NULL AND review.id IS NULL AND booking.guestid <> booking.hostid")
+      .andWhere("TRIM(booking.hostid) <> '' AND TRIM(booking.property_id) <> ''")
+      .orderBy("event.occurredAt", "ASC").addOrderBy("event.id", "ASC").take(50).getMany();
+  }
+
+  async scheduleReservationReview(request) {
+    const db = await Database.getInstance();
+    // The existing unique booking/type/guest index preserves the first deadline.
+    return db.getRepository(Review_Request).createQueryBuilder().insert().values(request).orIgnore().execute();
+  }
+
+  async findDueReservationReviews(now) {
+    const db = await Database.getInstance();
+    return db.getRepository(Review_Request).createQueryBuilder("request")
+      .where("request.reviewType = :type AND request.status = :open", { type: RESERVATION_REVIEW_TYPE, open: "OPEN" })
+      .andWhere("request.nextSendAt <= :now AND request.expiresAt > :now", { now })
+      .andWhere("request.claimedAt IS NULL AND request.lastSentAt IS NULL")
+      .andWhere("COALESCE(request.sendCount, 0) < :max", { max: MAX_REVIEW_REQUEST_ATTEMPTS })
+      .orderBy("request.nextSendAt", "ASC").addOrderBy("request.id", "ASC").take(50).getMany();
+  }
+
+  async claimReservationReview(request, now) {
+    const db = await Database.getInstance();
+    const result = await db.getRepository(Review_Request).createQueryBuilder().update(Review_Request)
+      .set({ status: "SENDING", claimedAt: now, updatedAt: now, sendCount: () => "COALESCE(send_count, 0) + 1" })
+      .where("id = :id AND review_type = :type AND status = :open", { id: request.id, type: RESERVATION_REVIEW_TYPE, open: "OPEN" })
+      .andWhere("next_send_at <= :now AND expires_at > :now", { now })
+      .andWhere("claimed_at IS NULL AND last_sent_at IS NULL")
+      .andWhere("COALESCE(send_count, 0) = :attempts AND COALESCE(send_count, 0) < :max", {
+        attempts: request.sendCount ?? 0, max: MAX_REVIEW_REQUEST_ATTEMPTS }).execute();
+    return Number(result.affected) === 1;
+  }
+
   async findGuestReviewHistory(guestId, { offset = 0, id } = {}) {
     const database = await Database.getInstance();
     const query = database.getRepository(Review).createQueryBuilder("review")
@@ -175,6 +220,7 @@ export class ReviewRepository {
       );
 
       await this.createReviewRequestIfMissing(manager, record);
+      if (record.review_type === RESERVATION_REVIEW_TYPE) await this.completeReviewRequest(manager, record, record.created_at);
 
       return review;
     });

@@ -299,6 +299,7 @@ export const submitReviewForApproval = async (reviewId) => {
 
 // Create a new review
 export const createReview = async ({
+  reviewType,
   bookingId,
   rating,
   title,
@@ -314,6 +315,7 @@ export const createReview = async ({
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
+      ...(reviewType ? { review_type: reviewType } : {}),
       booking_id: bookingId,
       overall_rating: Number(rating),
       title,

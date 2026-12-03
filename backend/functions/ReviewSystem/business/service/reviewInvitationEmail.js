@@ -2,6 +2,29 @@ const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, character =
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[character]);
 
+export function buildReservationReviewEmail({ booking, guestName, frontendUrl, logoUrl }) {
+  const base = httpsUrl(frontendUrl);
+  if (!base) throw new Error("Reservation review links require an HTTPS frontend URL.");
+  const url = new URL("/review", base);
+  url.searchParams.set("bookingId", booking.id);
+  url.searchParams.set("reviewType", "GUEST_TO_PLATFORM");
+  const subject = "How was your booking experience with Domits?";
+  const paragraphs = [`Hi ${guestName?.trim() || booking.guestname?.trim() || "there"},`,
+    "Thank you for making a reservation with Domits!",
+    "We would love to hear about your recent booking experience. Your feedback helps us improve our platform and make reservations easier for everyone.",
+    "Thank you for choosing Domits!", "The Domits Team"];
+  const label = "Review Your Reservation Experience";
+  const logo = httpsUrl(logoUrl);
+  const text = [...paragraphs.slice(0, 3), `${label}: ${url.href}`, ...paragraphs.slice(3)].join("\n\n");
+  const html = `<!doctype html><html lang="en"><body style="background:#f4f6f8;font-family:Arial,Helvetica,sans-serif;color:#101940;padding:24px;">
+<div style="max-width:640px;margin:auto;background:white;padding:24px;border-radius:16px;">
+${logo ? `<img src="${escapeHtml(logo)}" width="150" alt="Domits">` : '<h1>Domits</h1>'}
+${paragraphs.slice(0, 3).map(p => `<p style="line-height:26px;">${escapeHtml(p)}</p>`).join("")}
+<p><a href="${escapeHtml(url.href)}" style="display:inline-block;background:#009f43;color:white;padding:16px 24px;border-radius:10px;text-decoration:none;">${label}</a></p>
+${paragraphs.slice(3).map(p => `<p>${escapeHtml(p)}</p>`).join("")}</div></body></html>`;
+  return { subject, text, html };
+}
+
 export const httpsUrl = value => {
   try {
     const url = new URL(value);

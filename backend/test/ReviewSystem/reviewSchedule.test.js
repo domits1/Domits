@@ -1,5 +1,8 @@
 jest.mock("../../functions/ReviewSystem/data/reviewRepository.js", () => ({ ReviewRepository: jest.fn() }));
 import { ReviewService } from "../../functions/ReviewSystem/business/service/reviewService.js";
+jest.mock("../../functions/ReviewSystem/business/service/reservationReviewService.js", () => ({
+  ReservationReviewService: jest.fn(() => ({ process: jest.fn() })),
+}));
 import { Controller } from "../../functions/ReviewSystem/controller/controller.js";
 const now = 1800000000000;
 const booking = { id: "b1", property_id: "p1", departuredate: now - 24 * 3600000, guestid: "12345678-1234-1234-1234-123456789abc", hostid: "h", status: "paid" };

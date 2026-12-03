@@ -42,6 +42,28 @@ const booking = {
   departuredate: Date.now() - 60000,
 };
 
+it("submits reservation feedback before checkout using the platform review type", async () => {
+  mockSearch += "&reviewType=GUEST_TO_PLATFORM";
+  getGuestBookings.mockResolvedValue([{ ...booking, departuredate: Date.now() + 86400000 }]);
+  render(<ReviewPage />);
+  await screen.findByRole("heading", { name: "Review your reservation experience" });
+  expect(screen.queryByLabelText("Do you have any feedback? (not required)")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Review title (required)"), { target: { value: "Easy booking" } });
+  fireEvent.change(screen.getByLabelText("Written review (required)"), { target: { value: "Booking was simple" } });
+  fireEvent.click(screen.getAllByRole("radio")[4]);
+  fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+  await waitFor(() => expect(createReview).toHaveBeenCalledWith(expect.objectContaining({ reviewType: "GUEST_TO_PLATFORM", bookingId: booking.id })));
+  await screen.findByText("Thank you for sharing your reservation experience.");
+});
+
+it.each([{ status: "Cancelled" }, { guestid: "another-guest" }])("rejects ineligible platform reviews: %o", async changes => {
+  mockSearch += "&reviewType=GUEST_TO_PLATFORM";
+  getGuestBookings.mockResolvedValue([{ ...booking, ...changes }]);
+  render(<ReviewPage />);
+  await screen.findByRole("heading", { name: "Review unavailable" });
+  expect(screen.queryByRole("button", { name: "Submit review" })).toBeNull();
+});
+
 it.each([false, true])("prefills editing and preserves changes on failure: %s", async (fails) => {
   mockSearch = "?reviewId=review-1";
   getEditableReview.mockResolvedValue({ id: "review-1", overall_rating: 4,

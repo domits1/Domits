@@ -38,6 +38,7 @@ const ReviewPage = () => {
   // Keep existing emailed/bookmarked reservation links working during the URL transition.
   const bookingId = searchParams.get("bookingId") ?? searchParams.get("reservationId") ?? "";
   const reviewId = searchParams.get("reviewId") || "";
+  const platformReview = searchParams.get("reviewType") === "GUEST_TO_PLATFORM" && !reviewId;
   const targetId = reviewId || bookingId;
   const [editingReview, setEditingReview] = useState(null);
 
@@ -100,8 +101,11 @@ const ReviewPage = () => {
             String(item.guestid ?? item.guestId) === String(guestId)
         );
 
-        if (!booking || !canLeaveReview(booking)) {
-          setEligibilityError("You can only review your own completed reservations.");
+        const eligible = platformReview
+          ? ["paid", "confirmed"].includes(String(booking?.status).trim().toLowerCase())
+          : booking && canLeaveReview(booking);
+        if (!booking || !eligible) {
+          setEligibilityError(platformReview ? "You can only review your own confirmed reservations." : "You can only review your own completed reservations.");
         }
       } catch (error) {
         if (active) {
@@ -123,7 +127,7 @@ const ReviewPage = () => {
       active = false;
     };
 
-  }, [navigate, bookingId, reviewId, targetId, location.pathname, location.search]);
+  }, [navigate, bookingId, reviewId, targetId, platformReview, location.pathname, location.search]);
 
 
   const updateField = (field) => (event) => {
@@ -160,7 +164,7 @@ const ReviewPage = () => {
     const publicReview = form.publicReview.replace(/\r\n?/g, "\n").trim();
     let validationMessage = "";
     if (publicReview.length < REVIEW_MIN_LENGTH) {
-      validationMessage = "Please describe your stay before submitting your review.";
+      validationMessage = platformReview ? "Please describe your booking experience." : "Please describe your stay before submitting your review.";
     } else if (publicReview.length > REVIEW_MAX_LENGTH) {
       validationMessage = `Your written review must be ${REVIEW_MAX_LENGTH} characters or fewer.`;
     } else if (INVALID_TEXT_CONTROLS.test(form.publicReview)) {
@@ -181,6 +185,7 @@ const ReviewPage = () => {
         await updateReview({ reviewId, rating: Number(form.rating), publicReview, updatedAt: editingReview.updated_at });
       } else {
         await createReview({
+          ...(platformReview ? { reviewType: "GUEST_TO_PLATFORM" } : {}),
           bookingId,
           title: form.title.trim(),
           rating: Number(form.rating),
@@ -250,6 +255,7 @@ const ReviewPage = () => {
         <h1>{reviewId ? "Review updated" : "Review submitted"}</h1>
         <p className={styles.comment}>
           {reviewId ? "Your changes have been saved as a draft for review."
+            : platformReview ? "Thank you for sharing your reservation experience."
             : "Thank you for sharing your experience. Your review was saved as a draft."}
         </p>
         <button type="button" onClick={() => navigate("/guestdashboard/bookings")}>
@@ -261,7 +267,7 @@ const ReviewPage = () => {
 
   return (
     <main className={styles.main}>
-      <h1>{reviewId ? "Edit review" : `Review ${propertyTitle}`}</h1>
+      <h1>{reviewId ? "Edit review" : platformReview ? "Review your reservation experience" : `Review ${propertyTitle}`}</h1>
       <form onSubmit={handleSubmit} noValidate>
         <fieldset className={styles.rating} disabled={isSubmitting}>
           <legend>Overall experience (required)</legend>
@@ -279,7 +285,7 @@ const ReviewPage = () => {
         <section className={styles.content}>
           <label htmlFor="publicReview">Written review (required)</label>
           <p id="publicReview-help">
-            Describe your stay in your own words, including anything you liked or disliked.
+            {platformReview ? "Describe your booking experience with Domits." : "Describe your stay in your own words, including anything you liked or disliked."}
             Use up to {REVIEW_MAX_LENGTH} characters.
           </p>
           <textarea
@@ -287,7 +293,7 @@ const ReviewPage = () => {
             className={styles.textarea}
             value={form.publicReview}
             onChange={updateField("publicReview")}
-            placeholder="What would you like future guests to know about your stay?"
+            placeholder={platformReview ? "How was making your reservation?" : "What would you like future guests to know about your stay?"}
             required
             minLength={REVIEW_MIN_LENGTH}
             maxLength={REVIEW_MAX_LENGTH}
@@ -300,7 +306,7 @@ const ReviewPage = () => {
           {reviewError && <p id="publicReview-error" role="alert">{reviewError}</p>}
         </section>
 
-        {!reviewId && <section className={styles.content}>
+        {!reviewId && !platformReview && <section className={styles.content}>
           <label htmlFor="privateFeedback">Do you have any feedback? (not required)</label>
           <textarea
             id="privateFeedback"

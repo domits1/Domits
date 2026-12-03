@@ -1,4 +1,4 @@
-import { buildReviewInvitationEmail, httpsUrl } from "./reviewInvitationEmail.js";
+import { buildReviewInvitationEmail, buildReservationReviewEmail, httpsUrl } from "./reviewInvitationEmail.js";
 import { ReviewInvitationRepository } from "../../data/reviewInvitationRepository.js";
 import { ReviewNotificationRepository } from "../../data/reviewNotificationRepository.js";
 
@@ -8,7 +8,7 @@ export class ReviewRequestNotifier {
     this.invitationRepository = invitationRepository;
   }
 
-  async send(booking, frontendUrl = process.env.FRONTEND_URL || "https://domits.com") {
+  async send(booking, frontendUrl = process.env.FRONTEND_URL || "https://domits.com", reviewType = "GUEST_TO_PROPERTY") {
     let email, emailContent;
     try {
       const body = await this.repository.getGuest(booking.guestid);
@@ -26,7 +26,7 @@ export class ReviewRequestNotifier {
         throw Object.assign(new Error("Guest email is unavailable."), { code: "GUEST_EMAIL_UNAVAILABLE", terminal: true });
       }
       let details;
-      try { details = await this.invitationRepository.getDetails(booking.property_id); }
+      try { details = reviewType === "GUEST_TO_PLATFORM" ? {} : await this.invitationRepository.getDetails(booking.property_id); }
       catch {
         throw Object.assign(new Error("Property details are unavailable."), { code: "PROPERTY_DETAILS_UNAVAILABLE", dependency: "database" });
       }
@@ -35,7 +35,7 @@ export class ReviewRequestNotifier {
         ? `${imageBase.replace(/\/$/, "")}/${details.imageKey.split("/").map(encodeURIComponent).join("/")}`
         : null;
       const guestName = users[0].Attributes.find(attribute => attribute?.Name === "given_name")?.Value;
-      emailContent = buildReviewInvitationEmail({
+      emailContent = (reviewType === "GUEST_TO_PLATFORM" ? buildReservationReviewEmail : buildReviewInvitationEmail)({
         booking, guestName, propertyTitle: details.propertyTitle, city: details.city, propertyImageUrl,
         logoUrl: process.env.EMAIL_LOGO_URL, frontendUrl,
       });

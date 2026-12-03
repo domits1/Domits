@@ -12,6 +12,7 @@ import { DomitsAdminReviewService } from "./domitsAdminReviewService.js";
 import { HostReviewService } from "./hostReviewService.js";
 
 import { completedStayError } from "../../util/verifiedStay.js";
+import { ReservationReviewService, RESERVATION_REVIEW_TYPE, reservationReviewEligible } from "./reservationReviewService.js";
 
 const REVIEW_MIN_LENGTH = 1;
 const REVIEW_MAX_LENGTH = 500;
@@ -207,6 +208,19 @@ export class ReviewService {
 
   async processReviewRequests(context) {
     const frontendUrl = this.reviewRequestFrontendUrl();
+    // Reserve half the observed runtime for checkout work; retain both flows' safety margins.
+    let reservedTimeMs;
+    const reservationContext = context?.getRemainingTimeInMillis ? { getRemainingTimeInMillis: () => {
+      const remaining = context.getRemainingTimeInMillis();
+      reservedTimeMs ??= remaining / 2;
+      return remaining - reservedTimeMs;
+    } } : context;
+    try {
+      await new ReservationReviewService({ repository: this.repository,
+        notifier: this.notifier ?? new ReviewRequestNotifier(), now: this.now }).process(reservationContext);
+    } catch (error) {
+      this.logReviewRequestFailure("RESERVATION_REVIEW_PROCESSING_FAILED", null, null, error);
+    }
     const bookings = await this.repository.findReviewRequestCandidates(this.now());
     const results = [];
     for (const booking of bookings) {
@@ -613,16 +627,18 @@ export class ReviewService {
     }
 
     const now = this.now();
-    const stayError = completedStayError(booking, now);
+    const reviewType = reviewData.review_type === RESERVATION_REVIEW_TYPE ? RESERVATION_REVIEW_TYPE : GUEST_REVIEW_TYPE;
+    const platform = reviewType === RESERVATION_REVIEW_TYPE;
+    const stayError = platform ? (reservationReviewEligible(booking) ? null : "Only confirmed reservations can be reviewed.") : completedStayError(booking, now);
     if (stayError) throw new BadRequestException(stayError);
 
-    const duplicateKey = { booking_id: bookingId, review_type: GUEST_REVIEW_TYPE, reviewer_user_id: callerUserId };
+    const duplicateKey = { booking_id: bookingId, review_type: reviewType, reviewer_user_id: callerUserId };
     if (await this.repository.findReviewByBookingTypeAndReviewer(duplicateKey)) {
       throw new ConflictException("This reservation already has a review.");
     }
     const categoryRatings = reviewData.category_ratings || {};
     if (Object.keys(categoryRatings).length) {
-      const supported = await this.repository.findActiveCategoryKeys(GUEST_REVIEW_TYPE);
+      const supported = await this.repository.findActiveCategoryKeys(reviewType);
       if (Object.keys(categoryRatings).some((key) => !supported.has(key))) {
         throw new BadRequestException("Unsupported rating category.");
       }
@@ -635,14 +651,14 @@ export class ReviewService {
           ...duplicateKey,
           property_id: booking.property_id,
           host_id: booking.hostid,
-          reviewee_user_id: booking.hostid,
+          reviewee_user_id: platform ? null : booking.hostid,
           overall_rating: reviewData.overall_rating,
           title: reviewData.title.trim(),
           public_review: publicReview,
           private_feedback: this.normalizeOptionalText(reviewData.private_feedback),
-          verification_status: "VERIFIED_STAY",
+          verification_status: platform ? "VERIFIED_RESERVATION" : "VERIFIED_STAY",
           publication_status: "UNPUBLISHED",
-          status: "DRAFT",
+          status: platform ? "SUBMITTED" : "DRAFT",
           created_at: now,
           updated_at: now,
         },

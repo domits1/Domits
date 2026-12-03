@@ -1,5 +1,28 @@
 # Automated review requests
 
+## Reservation experience invitations
+
+The same scheduled worker also reads durable BOOKING_PAID outbox events without
+changing their messaging status. occurredAt is the confirmation transaction's UTC
+epoch timestamp in milliseconds; booking.createdat is not a confirmation time.
+It inserts GUEST_TO_PLATFORM review_request records with next_send_at exactly
+10,800,000 ms later. Existing unique indexes preserve the first deadline across
+duplicate events and deployments. No schema migration or new scheduler is needed.
+The existing REVIEW_REQUEST_START_AT rollout cutoff and 30-day expiry also apply.
+Deploy the updated frontend and ReviewSystem Lambda together before enabling
+the existing schedule. Delivery occurs on the first worker run at or after the
+deadline (normally within the existing 15-minute polling interval).
+
+Account guests must log in; the form and API verify ownership and confirmed/paid
+status without requiring checkout. Platform feedback is stored as SUBMITTED,
+UNPUBLISHED and VERIFIED_RESERVATION, with no host reviewee. It is not published
+or counted in property ratings. Existing communication preferences treat
+reservation emails as enabled; no new preference category is introduced.
+Claims, attempt limits and uncertain-delivery reconciliation follow the existing
+policy below. SES SendEmail has no idempotency key in this integration, so an
+uncertain email invocation is not automatically retried. Confirmation transactions
+and confirmation email delivery are untouched.
+
 The existing ReviewSystem Lambda processes at most 50 oldest eligible account
 bookings every 15 minutes. The template creates an EventBridge rule, permission
 limited to that rule/account, and execution-role permissions limited to GetUserInfo
