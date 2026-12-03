@@ -10,7 +10,7 @@ Connect as in [dsql_booking_columns_runbook.md](./dsql_booking_columns_runbook.m
 
 ## What changes
 
-- A new, empty table `channel_integration_channel`: one row per Channex channel a host disconnects. Columns as in design note D7, quoted camelCase like the other `channel_integration_*` tables. Nothing reads or writes it until the disconnect route ships, so the order against the code deploy does not matter.
+- A new, empty table `channel_integration_channel`: one row per Channex channel a host disconnects. Columns as in design note D7, quoted camelCase like the other `channel_integration_*` tables. Apply it before the pull request that adds the disconnect route is merged: from then on the outbox worker reads this table on every run for every listing with waiting changes, and the listings route reads it too. Without the table no price or availability change reaches Channex, and the only sign is a "property failed" log line per listing.
 - A unique index on `"channexChannelId"`: one row per channel. A second disconnect of the same channel reuses its row, and two disconnects at once cannot both start (decided 30 Nov, option A).
 - An index on `("domitsPropertyId", status)`: the outbox worker asks whether a listing has a channel that is `DISCONNECTING`.
 
