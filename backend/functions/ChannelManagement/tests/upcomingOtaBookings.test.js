@@ -38,7 +38,8 @@ describe("ChannexBookingAvailabilityRepository.countUpcomingBookingsBySource", (
 
     expect(rows).toEqual([{ bookingSource: "BookingCom", count: 2 }]);
     const [sql, params] = query.mock.calls[0];
-    expect(sql).toMatch(/FROM "main"\."booking"/);
+    // The schema is "test" when CI sets TEST=true and the client's schema otherwise; the table is what counts here.
+    expect(sql).toMatch(/FROM "\w+"\."booking"/);
     expect(sql).toMatch(/property_id = \$1/);
     expect(sql).toMatch(/departuredate > \$2/);
     expect(sql).toMatch(/LOWER\(status\) IN \(\$3, \$4\)/);
