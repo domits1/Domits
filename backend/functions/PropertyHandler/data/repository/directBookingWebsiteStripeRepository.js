@@ -37,6 +37,10 @@ export class DirectBookingWebsiteStripeRepository {
     });
   }
 
+  async createBillingPortalSession({ customerId, returnUrl }) {
+    return this.getStripeClient().billingPortal.sessions.create({ customer: customerId, return_url: returnUrl });
+  }
+
   async getSubscription(subscriptionId) {
     return this.getStripeClient().subscriptions.retrieve(subscriptionId);
   }

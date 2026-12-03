@@ -195,6 +195,7 @@ describe("website plan change on the real call path", () => {
           stripeSubscriptionId: null,
           entitlements: ["website.basic", "website.booking", "website.basic_customization", "website.basic_seo"],
           eliteSelfSelectAvailable: false,
+          billingPortalAvailable: false,
         },
       });
       expectNoStripeCall();

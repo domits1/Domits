@@ -55,6 +55,9 @@ export const isWebsiteCheckoutEnabled = () =>
   Boolean(getConfiguredElitePriceCents()) &&
   Boolean(String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim());
 
+export const BILLING_PORTAL_RETURN_URL_VARIABLE = "DIRECT_BOOKING_WEBSITE_BILLING_PORTAL_RETURN_URL";
+const getBillingPortalReturnUrl = () => String(process.env[BILLING_PORTAL_RETURN_URL_VARIABLE] || "").trim();
+
 export const getWebsiteEntitlements = (plan) =>
   WEBSITE_PLAN_ENTITLEMENTS[plan] ? [...WEBSITE_PLAN_ENTITLEMENTS[plan]] : [];
 
@@ -154,6 +157,7 @@ const toView = (plan) => ({
   stripeSubscriptionId: plan.stripe_subscription_id || null,
   entitlements: getWebsiteEntitlements(plan.plan),
   eliteSelfSelectAvailable: canChoosePlanWithoutPayment(plan.account_id, plan.stripe_subscription_id),
+  billingPortalAvailable: Boolean(plan.stripe_customer_id && getBillingPortalReturnUrl()),
 });
 
 const toEntitlementsView = (plan) => ({
@@ -309,6 +313,34 @@ export class DirectBookingWebsiteRatePlanService {
       stripe_subscription_id: null,
     });
     return { action: "downgraded", plan: toView(essentials) };
+  }
+
+  async openBillingPortal(accountId) {
+    const current = await this.getCurrentPlan(accountId);
+    if (!current.stripeCustomerId) {
+      throw serviceError("There is no billing account for your website plan yet.", 409);
+    }
+    const returnUrl = getBillingPortalReturnUrl();
+    if (!returnUrl) {
+      throw serviceError("Billing management is not set up yet. Please try again later.", 503);
+    }
+
+    let session;
+    try {
+      session = await this.stripeRepository.createBillingPortalSession({
+        customerId: current.stripeCustomerId,
+        returnUrl,
+      });
+    } catch (error) {
+      console.error("Website billing portal could not be opened.", {
+        accountId,
+        type: error?.type,
+        code: error?.code,
+        message: error?.message,
+      });
+      throw serviceError("We could not open billing management with Stripe. Please try again in a moment.", 502);
+    }
+    return { action: "billing_portal", url: session.url };
   }
 
   async changePlanWithoutPayment(accountId, targetPlan) {
