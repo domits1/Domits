@@ -14,6 +14,7 @@ import {
   isEliteRestyledPage,
   listEliteHighlights,
   listEliteHouseRules,
+  listElitePropertyPhotoSlots,
   resolveEliteGalleryIntro,
   resolveEliteGalleryLayout,
   resolveEliteAvailabilityLabel,
@@ -22,6 +23,7 @@ import {
   selectEliteAccommodationPhotos,
   selectEliteGallerySlots,
 } from "../rendering/templates/elite/eliteSitePageContent";
+import { listRequestHouseRules } from "../rendering/templates/elite/eliteSitePropertyRequestDetails";
 
 const FULL_STAY = {
   guests: 6,
@@ -213,24 +215,62 @@ describe("the highlights and house rules on Elite site pages", () => {
     expect(listEliteHighlights(undefined)).toEqual([]);
   });
 
-  it("lists every house rule with the rule it comes from", () => {
+  it("lists every house rule once with the rule it comes from", () => {
     expect(
       listEliteHouseRules({
-        featured: ["No smoking"],
-        all: ["No smoking", "No pets", "No parties or events", "Quiet Hours", "no pets"],
+        rules: [
+          { rule: "SmokingAllowed", value: false },
+          { rule: "PetsAllowed", value: "false" },
+          { rule: "Parties/EventsAllowed", value: false },
+          { rule: "QuietHours", value: true },
+          { rule: "PetsAllowed", value: false },
+        ],
       })
     ).toEqual([
       { label: "No smoking", rule: "SmokingAllowed" },
       { label: "No pets", rule: "PetsAllowed" },
       { label: "No parties or events", rule: "Parties/EventsAllowed" },
-      { label: "Quiet Hours", rule: "" },
+      { label: "Quiet hours enforced", rule: "" },
     ]);
   });
 
-  it("falls back to the featured rules and to none", () => {
-    expect(listEliteHouseRules({ featured: ["No pets"] })).toEqual([{ label: "No pets", rule: "PetsAllowed" }]);
+  it("lists none without the rules of the listing, whatever labels the model has", () => {
+    expect(listEliteHouseRules({ featured: ["No pets"], all: ["No pets"] })).toEqual([]);
     expect(listEliteHouseRules({})).toEqual([]);
     expect(listEliteHouseRules(null)).toEqual([]);
+  });
+
+  it.each([
+    [
+      [
+        { rule: "SuitableForChildren", value: false },
+        { rule: "SuitableForInfants", value: "false" },
+        { rule: "PetsAllowed", value: false },
+        { rule: "SmokingAllowed", value: "false" },
+        { rule: "Parties/EventsAllowed", value: false },
+        { rule: "CookingAllowed", value: "false" },
+        { rule: "QuietHours", value: "true" },
+        { rule: "MaxGuests", value: 4 },
+      ],
+    ],
+    [
+      [
+        { rule: "ChildrenAllowed", value: true },
+        { rule: "SuitableForChildren", value: "false" },
+        { rule: "CookingAllowed", value: true },
+        { rule: "SmokeDetector", value: "true" },
+        { rule: "PetsAllowed", value: "Small dogs only" },
+        { rule: "CancellationPolicy:Strict", value: true },
+        { rule: "EventsAllowed", value: true },
+        { rule: "Parties/EventsAllowed", value: "false" },
+      ],
+    ],
+  ])("lists every house rule of the request form in its words and order: %j", (rules) => {
+    const requestHouseRules = listRequestHouseRules({ rules, checkInLabel: "", checkOutLabel: "" });
+    const pageLabels = listEliteHouseRules({ rules }).map(({ label }) => label);
+
+    expect(requestHouseRules).not.toEqual([]);
+    expect(pageLabels.filter((label) => requestHouseRules.includes(label))).toEqual(requestHouseRules);
   });
 });
 
@@ -281,6 +321,19 @@ describe("the photos on Elite site pages", () => {
     expect(selectEliteGallerySlots([galleryPhoto], { galleryImages: [placeholderImage] })).toEqual([]);
     expect(selectEliteGallerySlots([galleryPhoto, secondPhoto], { galleryImages: ["a"] })).toEqual([galleryPhoto]);
     expect(selectEliteGallerySlots(undefined, {})).toEqual([]);
+  });
+
+  it("lists every real gallery photo of a property, past the sixth, with its own index", () => {
+    const galleryImages = ["a", placeholderImage, " ", "b", "c", "d", "e", "f", "g"];
+    const slots = listElitePropertyPhotoSlots({ galleryImages }, "Villa B");
+
+    expect(slots.map(({ slot }) => slot.index)).toEqual([0, 3, 4, 5, 6, 7, 8]);
+    expect(slots[1]).toEqual({
+      key: "photo-3",
+      alt: "Villa B view 2",
+      slot: { kind: "gallery", index: 3, sectionId: "gallery" },
+    });
+    expect(listElitePropertyPhotoSlots({ heroImage: "a" }, "Villa B")).toEqual([]);
   });
 
   it("knows whether the listing has a gallery photo", () => {

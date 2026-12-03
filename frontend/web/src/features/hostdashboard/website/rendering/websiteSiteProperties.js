@@ -137,6 +137,22 @@ export const buildSitePropertyModel = ({ siteModel, property, contentOverrides, 
   return { ...propertyModel, host: siteModel.host };
 };
 
+const readList = (value) => (Array.isArray(value) ? value : []);
+
+export const withEveryListingPhoto = (model) => {
+  const slotImages = readList(model?.media?.galleryImages);
+  const shownImages = new Set([
+    ...slotImages,
+    ...readList(model?.media?.galleryImageAssets).map((asset) => asset?.src),
+  ]);
+  const otherImages = readList(model?.media?.listingGalleryImages).filter((imageUrl) => !shownImages.has(imageUrl));
+  const photos = [...new Set([...slotImages, ...otherImages])];
+  if (otherImages.length === 0 && photos.length === slotImages.length) {
+    return model;
+  }
+  return { ...model, media: { ...model.media, galleryImages: photos } };
+};
+
 export const resolveSitePropertyPageTitle = (propertyModel) => {
   const propertyTitle = String(propertyModel?.hero?.title || "").trim();
   return propertyTitle === String(propertyModel?.site?.title || "").trim() ? "" : propertyTitle;

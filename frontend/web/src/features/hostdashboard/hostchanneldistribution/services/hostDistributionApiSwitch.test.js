@@ -32,15 +32,46 @@ describe("REACT_APP_REAL_DISTRIBUTION switch", () => {
     expect(channex.requestChannex).toHaveBeenCalledWith("/integrations/channex/host/listings");
   });
 
-  test('enableDistribution stays mock even when the variable is "true"', async () => {
+  test('enableDistribution uses the real route when the variable is "true"', async () => {
     const { api, channex } = loadWithEnv("true");
+    channex.requestChannex.mockResolvedValue({ status: "PROVISIONED" });
+
+    await expect(api.enableDistribution({ propertyId: "p1" })).resolves.toEqual({ status: "PROVISIONED" });
+    expect(channex.requestChannex).toHaveBeenCalledWith("/integrations/channex/host/listings/p1/distribution", {
+      method: "POST",
+      body: {},
+    });
+  });
+
+  test("enableDistribution stays mock when the variable is unset", async () => {
+    const { api, channex } = loadWithEnv(undefined);
     jest.spyOn(global, "setTimeout").mockImplementation((callback) => {
       callback();
       return 0;
     });
 
-    await api.enableDistribution({ propertyId: "mock-property" }).catch(() => {});
+    await expect(api.enableDistribution({ propertyId: "mock-listing-not-turned-on" })).resolves.toEqual({
+      status: "PROVISIONED",
+    });
     expect(channex.requestChannex).not.toHaveBeenCalled();
     jest.restoreAllMocks();
+  });
+
+  test("disconnectChannel is available with the mock, and not with the real routes", () => {
+    expect(loadWithEnv(undefined).api.DISCONNECT_AVAILABLE).toBe(true);
+    expect(loadWithEnv("true").api.DISCONNECT_AVAILABLE).toBe(false);
+  });
+
+  test('disconnectChannel rejects with "not available yet" when the variable is "true", and never reaches the mock', async () => {
+    const { api, channex } = loadWithEnv("true");
+    const timer = jest.spyOn(global, "setTimeout");
+
+    await expect(api.disconnectChannel({ channelId: "mock-channel-BookingCom" })).rejects.toThrow(
+      "Turning off isn't available yet."
+    );
+
+    expect(timer).not.toHaveBeenCalled();
+    expect(channex.requestChannex).not.toHaveBeenCalled();
+    timer.mockRestore();
   });
 });

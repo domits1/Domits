@@ -118,7 +118,7 @@ const amenities = [
   { category: "Essentials", amenity: "TV with cable/satellite", id: "4", icon: wrap(<TvIcon />) },
   { category: "Essentials", amenity: "Extra pillows and blankets", id: "7", icon: wrap(<BedIcon />) },
   { category: "Essentials", amenity: "Heating", id: "3", icon: wrap(<HvacIcon />) },
-  { category: "Essentials", amenity: "Elevator", id: "94", icon: wrap(<DoorSlidingIcon />) },
+  { category: "Essentials", amenity: "Towels", id: "94", icon: wrap(<CheckroomIcon />) },
 
   // ExtraServices
   {
