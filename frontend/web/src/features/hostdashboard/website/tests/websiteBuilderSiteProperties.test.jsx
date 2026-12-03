@@ -162,7 +162,7 @@ describe("choosing the properties of an Elite website while creating it", () => 
     ],
     [
       "the listings cannot be read",
-      () => Promise.reject(new Error("503")),
+      () => Promise.reject(new Error("Failed to load your properties.")),
       "We could not check your listings. Try again in a moment.",
     ],
   ])("creates nothing and says so when %s before creating", async (_, recheck, message) => {
