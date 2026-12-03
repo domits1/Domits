@@ -5,6 +5,10 @@ import { PublicBookingRequestError } from "../../functions/General-Bookings-CRUD
 import ConflictException from "../../functions/General-Bookings-CRUD-Bookings-develop/util/exception/ConflictException.js";
 import { parseBookingDateToMs } from "../../functions/General-Bookings-CRUD-Bookings-develop/util/bookingDateParser.js";
 import { signWebsiteQuoteToken } from "../../functions/.shared/websiteQuoteToken.js";
+import {
+  fingerprintGuestHouseRules,
+  listGuestHouseRules,
+} from "../../functions/PropertyHandler/business/service/websiteGuestHouseRules.js";
 
 const SECRET = "quote-secret";
 const NOW = Date.parse("2026-09-07T10:00:00.000Z");
@@ -31,7 +35,11 @@ const TOKEN_PAYLOAD = {
   expiresAt: new Date(NOW + THIRTY_MINUTES_MS).toISOString(),
 };
 const QUOTE_TOKEN = signWebsiteQuoteToken(TOKEN_PAYLOAD, SECRET);
-const FRESH_QUOTE = { ...TOKEN_PAYLOAD, quoteId: "quote_2", quoteToken: "qtok_fresh" };
+const FRESH_QUOTE = {
+  ...TOKEN_PAYLOAD,
+  quoteId: "quote_2",
+  quoteToken: signWebsiteQuoteToken({ ...TOKEN_PAYLOAD, quoteId: "quote_2" }, SECRET),
+};
 const ARRIVAL_MS = parseBookingDateToMs("2026-10-01", "checkIn");
 const DEPARTURE_MS = parseBookingDateToMs("2026-10-05", "checkOut");
 const EXISTING_ROW = {
@@ -745,14 +753,22 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
         ...REQUEST,
         quoteToken: signWebsiteQuoteToken({ ...TOKEN_PAYLOAD, requiresHouseRules: true }, SECRET),
       };
-      const buildWithSetting = (value) => {
+      const buildWithSetting = (value, overrides) => {
         if (value === undefined) {
           delete process.env[SETTING];
         } else {
           process.env[SETTING] = value;
         }
-        return buildService();
+        return buildService(overrides);
       };
+      const requotingWith = (fields) => ({
+        quoteRevalidationClient: {
+          requoteSite: jest.fn().mockResolvedValue({
+            ok: true,
+            quote: { ...FRESH_QUOTE, quoteToken: signWebsiteQuoteToken({ ...TOKEN_PAYLOAD, ...fields }, SECRET) },
+          }),
+        },
+      });
 
       afterEach(() => {
         delete process.env[SETTING];
@@ -817,7 +833,10 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
         };
 
         it("stores a request accepted for the same list, when the setting is on", async () => {
-          const { service, deps } = buildWithSetting("true");
+          const { service, deps } = buildWithSetting(
+            "true",
+            requotingWith({ requiresHouseRules: true, houseRulesFingerprint: FINGERPRINT })
+          );
 
           await service.createBookingRequest({ ...ASKING_FOR_LIST, houseRulesFingerprint: FINGERPRINT });
 
@@ -861,6 +880,61 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
           await service.createBookingRequest({ ...ASKING, acceptsHouseRules: true, houseRulesFingerprint: "8eff9f01" });
 
           expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalled();
+        });
+      });
+
+      describe("and a host who publishes new house rules between the quote and the request", () => {
+        const PUBLISHED = { rules: [{ rule: "PetsAllowed", value: false }], checkIn: { checkIn: { from: "15:00" } } };
+        const quotedFor = (listing) => ({
+          requiresHouseRules: true,
+          houseRulesFingerprint: fingerprintGuestHouseRules(listGuestHouseRules(listing)),
+        });
+        const REPUBLISHED = quotedFor({
+          ...PUBLISHED,
+          rules: [...PUBLISHED.rules, { rule: "QuietHours", value: "22:00" }],
+        });
+        const ACCEPTED_BEFORE = {
+          ...REQUEST,
+          quoteToken: signWebsiteQuoteToken({ ...TOKEN_PAYLOAD, ...quotedFor(PUBLISHED) }, SECRET),
+          acceptsHouseRules: true,
+          houseRulesFingerprint: quotedFor(PUBLISHED).houseRulesFingerprint,
+        };
+
+        it.each([
+          ["accepted the rules from before", ACCEPTED_BEFORE],
+          ["was quoted before the listing had house rules", REQUEST],
+        ])("refuses a guest who %s with house_rules_changed, when the setting is on", async (_, request) => {
+          const { service, deps } = buildWithSetting("true", requotingWith(REPUBLISHED));
+
+          await expect(service.createBookingRequest(request)).rejects.toMatchObject({
+            code: "house_rules_changed",
+            statusCode: 422,
+          });
+          expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+        });
+
+        it("takes the request while the setting is off", async () => {
+          const { service, deps } = buildWithSetting(undefined, requotingWith(REPUBLISHED));
+
+          await service.createBookingRequest(ACCEPTED_BEFORE);
+
+          expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalled();
+        });
+
+        it("answers booking_service_unavailable when the live quote token can't be read, when the setting is on", async () => {
+          const unreadable = {
+            quoteRevalidationClient: {
+              requoteSite: jest
+                .fn()
+                .mockResolvedValue({ ok: true, quote: { ...FRESH_QUOTE, quoteToken: "qtok_unreadable" } }),
+            },
+          };
+          const { service, deps } = buildWithSetting("true", unreadable);
+
+          await expect(service.createBookingRequest(REQUEST)).rejects.toMatchObject({
+            code: "booking_service_unavailable",
+          });
+          expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
         });
       });
 

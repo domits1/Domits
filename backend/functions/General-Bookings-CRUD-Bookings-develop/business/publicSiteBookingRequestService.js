@@ -75,6 +75,9 @@ const isUniqueViolationOn = (error, constraintFragment) =>
 const otherPropertyFields = (site, stay) =>
   stay.propertyId === site.propertyId ? {} : { propertyId: stay.propertyId };
 
+const readHouseRulesFingerprint = (payload) =>
+  typeof payload.houseRulesFingerprint === "string" ? payload.houseRulesFingerprint : null;
+
 const isAvailabilityConflict = (error) =>
   error instanceof ConflictException || error?.name === "ConflictException" || error?.statusCode === 409;
 
@@ -136,7 +139,8 @@ class PublicSiteBookingRequestService {
       this.assertHouseRulesAccepted(stay, { houseRulesAccepted, houseRulesFingerprint });
 
       const site = await this.loadPublishedSite(normalizedSiteId);
-      const total = await this.confirmLivePrice({ site, stay, sessionId, requestId });
+      const { total, liveQuote } = await this.confirmLivePrice({ site, stay, sessionId, requestId });
+      await this.assertHouseRulesUnchanged(stay, liveQuote);
       await this.assertDatesStillAvailable(stay);
 
       const hostContact = await this.lookupHostContact(site.hostId);
@@ -267,7 +271,7 @@ class PublicSiteBookingRequestService {
       guests,
       quotedTotal,
       requiresHouseRules: payload.requiresHouseRules === true,
-      houseRulesFingerprint: typeof payload.houseRulesFingerprint === "string" ? payload.houseRulesFingerprint : null,
+      houseRulesFingerprint: readHouseRulesFingerprint(payload),
     };
   }
 
@@ -307,7 +311,22 @@ class PublicSiteBookingRequestService {
     if (!Number.isSafeInteger(liveTotal) || liveTotal < 0 || liveTotal !== stay.quotedTotal) {
       throw new PublicBookingRequestError(CODES.QUOTE_EXPIRED, MESSAGES.priceChanged);
     }
-    return liveTotal;
+    return { total: liveTotal, liveQuote: requote.quote };
+  }
+
+  async assertHouseRulesUnchanged(stay, liveQuote) {
+    if (!this.requiresHouseRulesAcceptance) {
+      return;
+    }
+    const secret = await this.getQuoteTokenSecret();
+    const live = verifyWebsiteQuoteToken(cleanText(liveQuote?.quoteToken), secret, { now: this.clock() });
+    if (!live) {
+      console.error("The live quote token could not be read.", { siteId: stay.siteId });
+      throw new PublicBookingRequestError(CODES.BOOKING_SERVICE_UNAVAILABLE, MESSAGES.serviceUnavailable);
+    }
+    if (readHouseRulesFingerprint(live) !== stay.houseRulesFingerprint) {
+      throw new PublicBookingRequestError(CODES.HOUSE_RULES_CHANGED, MESSAGES.houseRulesChanged);
+    }
   }
 
   async assertDatesStillAvailable(stay) {
