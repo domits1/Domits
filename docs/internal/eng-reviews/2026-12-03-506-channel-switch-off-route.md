@@ -1,6 +1,6 @@
 # feat(channex): hosts switch an OTA off for one listing from the Distribution tab (#506)
 
-Pull request: (number after opening)
+Pull request: #4138
 Issue: #506
 Reviewed commit: feat/506-disconnect-channel-table at c5b12d56b, diff against acceptance (21 files)
 Result: no blocking findings
