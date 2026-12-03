@@ -36,8 +36,8 @@ export async function updateBookingMinorUnits(client, booking, changes, paymentI
     let query = client.createQueryBuilder().update(Booking).set(changes)
       .where("id = :id", { id: booking.id }).andWhere("total_price_minor IS NULL");
     if (paymentId) query = query.andWhere("paymentid = :paymentId", { paymentId });
-    await query.execute();
-    return "updated";
+    const result = await query.execute();
+    return Number(result?.affected) > 0 ? "updated" : "skipped";
   } catch (error) {
     console.error(`Failed to update booking ${booking.id}:`, error.message || error);
     return "error";
