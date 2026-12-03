@@ -1,5 +1,5 @@
 import { requestChannex } from "../../hostintegrations/channexApi";
-import { createConnectSession, getHostListings, normalizeListing, refreshChannels } from "./hostDistributionRealApi";
+import { createConnectSession, enableDistribution, getHostListings, normalizeListing, refreshChannels } from "./hostDistributionRealApi";
 
 jest.mock("../../hostintegrations/channexApi", () => ({ requestChannex: jest.fn() }));
 
@@ -82,6 +82,46 @@ describe("hostDistributionRealApi", () => {
     await expect(createConnectSession({ propertyId: "p1" })).rejects.toBe(failure);
     expect(requestChannex).toHaveBeenCalledWith("/integrations/channex/host/listings/p1/connect-session", {
       method: "POST",
+    });
+  });
+
+  describe("enableDistribution", () => {
+    test("POSTs to the listing's distribution route with the id encoded", async () => {
+      requestChannex.mockResolvedValue({ status: "PROVISIONED" });
+
+      const answer = await enableDistribution({ propertyId: "a/b c" });
+
+      expect(requestChannex).toHaveBeenCalledWith(
+        "/integrations/channex/host/listings/a%2Fb%20c/distribution",
+        expect.objectContaining({ method: "POST" })
+      );
+      expect(answer).toEqual({ status: "PROVISIONED" });
+    });
+
+    test("sends the timezone the host picked", async () => {
+      requestChannex.mockResolvedValue({ status: "PROVISIONED" });
+
+      await enableDistribution({ propertyId: "p1", chosenTimezone: "Asia/Jakarta" });
+
+      expect(requestChannex.mock.calls[0][1].body).toEqual({ chosenTimezone: "Asia/Jakarta" });
+    });
+
+    test.each([[undefined], [""]])("sends an empty body when the timezone is %p", async (chosenTimezone) => {
+      requestChannex.mockResolvedValue({ status: "ALREADY_CONNECTED" });
+
+      await enableDistribution({ propertyId: "p1", chosenTimezone });
+
+      expect(requestChannex.mock.calls[0][1].body).toEqual({});
+    });
+
+    test("passes an error through unchanged", async () => {
+      const failure = Object.assign(new Error("not ready"), {
+        status: 422,
+        responseBody: { errorCode: "DISTRIBUTION_LISTING_NOT_READY" },
+      });
+      requestChannex.mockRejectedValue(failure);
+
+      await expect(enableDistribution({ propertyId: "p1" })).rejects.toBe(failure);
     });
   });
 });
