@@ -113,8 +113,9 @@ describe("the plan cards of the website builder", () => {
     expect(currentPick(step, copy)).toHaveTextContent(/^Elite$/);
   });
 
-  it("keeps Essentials selected while the plan is read", async () => {
-    getWebsiteEntitlements.mockReturnValue(new Promise(() => {}));
+  it("keeps Essentials selected and Build my website off until the plan is read", async () => {
+    let finishRead;
+    getWebsiteEntitlements.mockReturnValue(new Promise((resolve) => (finishRead = resolve)));
     const copy = getWebsiteTemplateCopy("en");
     renderBuilder();
 
@@ -123,6 +124,8 @@ describe("the plan cards of the website builder", () => {
     expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true");
     expect(planCard(step, "elite")).toHaveTextContent(copy.checkingPlan);
     expect(within(step).queryByRole("link", { name: copy.upgradeToElite })).toBeNull();
+    expect(within(step).getByRole("button", { name: "Build my website" })).toBeDisabled();
+    await act(async () => finishRead(ESSENTIALS_PLAN));
     expect(within(step).getByRole("button", { name: "Build my website" })).toBeEnabled();
   });
 
@@ -155,6 +158,7 @@ describe("the plan cards of the website builder", () => {
 
     expect(planCard(step, "essentials")).toHaveAttribute("aria-current", "true");
     expect(planCard(step, "elite")).toHaveTextContent(copy.planUnavailable);
+    expect(within(step).getByRole("button", { name: "Build my website" })).toBeDisabled();
 
     fireEvent.click(retry);
 

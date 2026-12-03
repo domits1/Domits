@@ -626,6 +626,7 @@ function WebsiteBuilderPage() {
   const selectedPlanCardId = websitePlan.isElitePlan ? WEBSITE_PLAN_CARD_IDS.ELITE : WEBSITE_PLAN_CARD_IDS.ESSENTIALS;
   const selectedPlanCard = templateCopy.plans[selectedPlanCardId];
   const showsPropertiesStep = websitePlan.isElitePlan;
+  const isPlanRead = websitePlan.status === WEBSITE_ENTITLEMENTS_STATUS.READY;
   const sitePropertiesChoice = useWebsiteBuilderSiteProperties({
     mainPropertyId: selectedPropertyId,
     listings: propertyOptions,
@@ -1111,7 +1112,7 @@ function WebsiteBuilderPage() {
   };
 
   const buildWebsitePreview = async () => {
-    if (!selectedProperty || !selectedTemplateIsBuildable || isStartingBuildRef.current) {
+    if (!selectedProperty || !selectedTemplateIsBuildable || !isPlanRead || isStartingBuildRef.current) {
       return;
     }
     const withProperties = showsPropertiesStep && sitePropertiesChoice.hasChosen;
@@ -1733,7 +1734,9 @@ function WebsiteBuilderPage() {
               type="button"
               className={styles.primaryButton}
               onClick={() => void buildWebsitePreview()}
-              disabled={!selectedTemplateIsBuildable || previewStage === PREVIEW_STAGE.loading || isBuildingWebsite}
+              disabled={
+                !selectedTemplateIsBuildable || !isPlanRead || previewStage === PREVIEW_STAGE.loading || isBuildingWebsite
+              }
             >
               {previewStage === PREVIEW_STAGE.loading ? "Building preview..." : "Build my website"}
             </button>
