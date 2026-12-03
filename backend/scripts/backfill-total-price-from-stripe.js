@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { fetchStripeSecret, parseBackfillArgs, runBackfill } from "./lib/backfillCli.js";
+import { fetchStripeSecret, parseBackfillArgs, processBackfillRows, runBackfill } from "./lib/backfillCli.js";
 import { backfillDirectBookingFromPaymentIntent } from "./lib/bookingMoneyBackfill.js";
 import Database from "database";
 import { Booking } from "database/models/Booking";
@@ -33,13 +33,12 @@ async function main() {
   const stripe = new Stripe(stripeSecret);
   const counts = { updated: 0, wouldUpdate: 0, skipped: 0, errors: 0 };
 
-  await bookings.reduce((pending, booking) => pending.then(async () => {
-    const result = await backfillDirectBookingFromPaymentIntent(booking, stripe, client, commit);
-    if (result === "updated") counts.updated++;
-    else if (result === "wouldUpdate") counts.wouldUpdate++;
-    else if (result === "error") counts.errors++;
-    else counts.skipped++;
-  }), Promise.resolve());
+  await processBackfillRows(
+    bookings,
+    (booking) => backfillDirectBookingFromPaymentIntent(booking, stripe, client, commit),
+    counts,
+    { successResult: "updated", previewResult: "wouldUpdate" }
+  );
 
   console.info(
     `Finished. updated=${counts.updated} wouldUpdate=${counts.wouldUpdate} skipped=${counts.skipped} errors=${counts.errors}`
