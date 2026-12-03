@@ -12,6 +12,16 @@ import "./messagingPreferences.scss";
 
 const bookedOn = (platform) => `Messages from guests who booked your listings on ${platform}.`;
 
+const followsBooking = (id, name, logo) => ({
+  id,
+  platform: "CHANNEX",
+  name,
+  logo,
+  viaChannex: true,
+  readOnly: true,
+  description: `${bookedOn(name)} Follows the Booking.com switch for now.`,
+});
+
 const CHANNEL_CARDS = [
   {
     id: "DOMITS",
@@ -20,10 +30,17 @@ const CHANNEL_CARDS = [
     logo: domitsLogo,
     description: "Guests who book directly on Domits. Always shown, so no guest gets missed.",
   },
-  { id: "BOOKING_COM", platform: "CHANNEX", name: "Booking.com", logo: bookingLogo, viaChannex: true },
-  { id: "AIRBNB", name: "Airbnb", logo: airbnbLogo, viaChannex: true },
-  { id: "VRBO", name: "Vrbo", logo: vrboLogo, viaChannex: true },
-  { id: "EXPEDIA", name: "Expedia", logo: expediaLogo, viaChannex: true },
+  {
+    id: "BOOKING_COM",
+    platform: "CHANNEX",
+    name: "Booking.com",
+    logo: bookingLogo,
+    viaChannex: true,
+    description: `${bookedOn("Booking.com")} This switch also covers Airbnb, Vrbo and Expedia for now.`,
+  },
+  followsBooking("AIRBNB", "Airbnb", airbnbLogo),
+  followsBooking("VRBO", "Vrbo", vrboLogo),
+  followsBooking("EXPEDIA", "Expedia", expediaLogo),
   {
     id: "WHATSAPP",
     name: "WhatsApp",
@@ -126,7 +143,7 @@ const MessagingPreferencesPage = () => {
                     <CardLabel channel={channel} viaChannex={card.viaChannex} />
                   </div>
                   <h2 className="messaging-preferences-name">{card.name}</h2>
-                  <p className="messaging-preferences-description">{card.description || bookedOn(card.name)}</p>
+                  <p className="messaging-preferences-description">{card.description}</p>
                   {!channel?.locked && (
                     <label className="messaging-preferences-switch">
                       <input
@@ -134,7 +151,7 @@ const MessagingPreferencesPage = () => {
                         role="switch"
                         aria-label={`Show ${card.name} in the inbox`}
                         checked={Boolean(channel?.enabled)}
-                        disabled={!channel || savingPlatform !== null}
+                        disabled={!channel || card.readOnly || savingPlatform !== null}
                         onChange={() => toggle(channel)}
                       />
                       <span aria-hidden="true" />

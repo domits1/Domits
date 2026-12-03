@@ -46,13 +46,16 @@ describe("MessagingPreferencesPage", () => {
     expect(screen.queryByRole("switch", { name: "Show Domits in the inbox" })).not.toBeInTheDocument();
   });
 
-  test("shows Airbnb, Vrbo, Expedia and WhatsApp switched off until they are connected", async () => {
+  test.each([true, false])("shows Airbnb, Vrbo and Expedia with the Booking.com state when it is %s", async (enabled) => {
+    getMessagingPreferences.mockResolvedValue({ channels: channels({ CHANNEX: enabled }) });
     render(<MessagingPreferencesPage />);
     await screen.findByText("Booking.com");
 
-    ["Airbnb", "Vrbo", "Expedia", "WhatsApp"].forEach((name) => {
+    expect(screen.getByText(/This switch also covers Airbnb, Vrbo and Expedia for now/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Follows the Booking.com switch for now/)).toHaveLength(3);
+    ["Airbnb", "Vrbo", "Expedia"].forEach((name) => {
       expect(switchFor(name)).toBeDisabled();
-      expect(switchFor(name)).not.toBeChecked();
+      expect(switchFor(name).checked).toBe(enabled);
     });
   });
 
