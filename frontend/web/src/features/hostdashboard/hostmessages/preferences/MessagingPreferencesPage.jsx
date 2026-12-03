@@ -43,6 +43,7 @@ const CHANNEL_CARDS = [
   followsBooking("EXPEDIA", "Expedia", expediaLogo),
   {
     id: "WHATSAPP",
+    platform: "WHATSAPP",
     name: "WhatsApp",
     description: "Messages sent to your connected WhatsApp Business number.",
   },

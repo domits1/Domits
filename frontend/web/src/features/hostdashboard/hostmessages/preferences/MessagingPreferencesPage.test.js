@@ -59,6 +59,19 @@ describe("MessagingPreferencesPage", () => {
     });
   });
 
+  test("shows the saved WhatsApp choice and saves a change", async () => {
+    updateMessagingPreference.mockResolvedValue({ channels: channels({ WHATSAPP: false }) });
+    render(<MessagingPreferencesPage />);
+    await screen.findByText("WhatsApp");
+    expect(switchFor("WhatsApp")).toBeChecked();
+
+    fireEvent.click(switchFor("WhatsApp"));
+
+    await waitFor(() => expect(updateMessagingPreference).toHaveBeenCalledWith("WHATSAPP", false));
+    await waitFor(() => expect(switchFor("WhatsApp")).not.toBeChecked());
+    expect(bookingSwitch()).toBeChecked();
+  });
+
   test("saves the switched channel and shows the saved result", async () => {
     updateMessagingPreference.mockResolvedValue({ channels: channels({ CHANNEX: false }) });
     render(<MessagingPreferencesPage />);
