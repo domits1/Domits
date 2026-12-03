@@ -10,39 +10,26 @@ import channexLogo from "../../../../images/icon-channex.png";
 import { getMessagingPreferences, updateMessagingPreference } from "../services/messagingPreferencesService";
 import "./messagingPreferences.scss";
 
-const bookedOn = (platform) => `Messages from guests who booked your listings on ${platform}.`;
-
-const followsBooking = (id, name, logo) => ({
-  id,
-  platform: "CHANNEX",
+const bookingCard = (platform, name, logo) => ({
+  platform,
   name,
   logo,
   viaChannex: true,
-  readOnly: true,
-  description: `${bookedOn(name)} Follows the Booking.com switch for now.`,
+  description: `Messages from guests who booked your listings on ${name}.`,
 });
 
 const CHANNEL_CARDS = [
   {
-    id: "DOMITS",
     platform: "DOMITS",
     name: "Domits",
     logo: domitsLogo,
     description: "Guests who book directly on Domits. Always shown, so no guest gets missed.",
   },
+  bookingCard("BOOKING_COM", "Booking.com", bookingLogo),
+  bookingCard("AIRBNB", "Airbnb", airbnbLogo),
+  bookingCard("VRBO", "Vrbo", vrboLogo),
+  bookingCard("EXPEDIA", "Expedia", expediaLogo),
   {
-    id: "BOOKING_COM",
-    platform: "CHANNEX",
-    name: "Booking.com",
-    logo: bookingLogo,
-    viaChannex: true,
-    description: `${bookedOn("Booking.com")} This switch also covers Airbnb, Vrbo and Expedia for now.`,
-  },
-  followsBooking("AIRBNB", "Airbnb", airbnbLogo),
-  followsBooking("VRBO", "Vrbo", vrboLogo),
-  followsBooking("EXPEDIA", "Expedia", expediaLogo),
-  {
-    id: "WHATSAPP",
     platform: "WHATSAPP",
     name: "WhatsApp",
     description: "Messages sent to your connected WhatsApp Business number.",
@@ -138,7 +125,7 @@ const MessagingPreferencesPage = () => {
             {CHANNEL_CARDS.map((card) => {
               const channel = channelFor(card);
               return (
-                <li key={card.id} className="messaging-preferences-card">
+                <li key={card.platform} className="messaging-preferences-card">
                   <div className="messaging-preferences-card-top">
                     <ChannelLogo logo={card.logo} />
                     <CardLabel channel={channel} viaChannex={card.viaChannex} />
@@ -152,7 +139,7 @@ const MessagingPreferencesPage = () => {
                         role="switch"
                         aria-label={`Show ${card.name} in the inbox`}
                         checked={Boolean(channel?.enabled)}
-                        disabled={!channel || card.readOnly || savingPlatform !== null}
+                        disabled={!channel || savingPlatform !== null}
                         onChange={() => toggle(channel)}
                       />
                       <span aria-hidden="true" />
