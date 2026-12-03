@@ -75,7 +75,7 @@ const CardLabel = ({ channel, viaChannex }) => {
   return (
     <span className="messaging-preferences-badge is-channex">
       <img src={channexLogo} alt="" />
-      Channex
+      <span>Channex</span>
     </span>
   );
 };
