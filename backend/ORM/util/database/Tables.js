@@ -54,6 +54,7 @@ import { MessageAutomation } from "../../models/automation/MessageAutomation.js"
 import { MessageAutomationDelivery } from "../../models/automation/MessageAutomationDelivery.js";
 import { BookingAutomationOutbox } from "../../models/automation/BookingAutomationOutbox.js";
 import { ChannexAriOutbox } from "../../models/channelManagement/ChannexAriOutbox.js";
+import { SiteMinderAriOutbox } from "../../models/channelManagement/SiteMinderAriOutbox.js";
 import { HomeAutomationDevice } from "../../models/homeAutomation/HomeAutomationDevice.js";
 import { AccessCredential } from "../../models/homeAutomation/AccessCredential.js";
 import { CredentialLease } from "../../models/homeAutomation/CredentialLease.js";
@@ -141,6 +142,7 @@ export const Tables = [
   MessageAutomationDelivery,
   BookingAutomationOutbox,
   ChannexAriOutbox,
+  SiteMinderAriOutbox,
   HomeAutomationDevice,
   AccessCredential,
   CredentialLease,
