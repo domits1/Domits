@@ -1,6 +1,6 @@
 # feat(channex): table for the disconnect state per Channex channel (#506)
 
-Pull request: pending
+Pull request: #4130
 Issue: #506
 Reviewed commit: staged diff on feat/506-channel-table (base acceptance at e9a94faf8)
 Result: 1 blocking finding, fixed
