@@ -3,6 +3,8 @@ import { badRequest, forbidden } from "../util/httpErrors.js";
 export const INBOX_PLATFORMS = Object.freeze(["DOMITS", "CHANNEX", "WHATSAPP"]);
 const LOCKED_PLATFORMS = new Set(["DOMITS"]);
 
+export const isAlwaysShown = (platform) => LOCKED_PLATFORMS.has(platform);
+
 const toView = (saved) => {
   const savedEnabled = new Map(saved.map((row) => [row.platform, row.enabled]));
   return INBOX_PLATFORMS.map((platform) => ({

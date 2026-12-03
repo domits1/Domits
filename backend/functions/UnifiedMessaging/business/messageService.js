@@ -1,6 +1,8 @@
 import MessageRepository from "../data/messageRepository.js";
 import ThreadRepository, { isDomitsBookingThreadUniqueError } from "../data/threadRepository.js";
 import BookingRepository from "../data/bookingRepository.js";
+import InboxChannelPreferenceRepository from "../data/inboxChannelPreferenceRepository.js";
+import { isAlwaysShown } from "./inboxChannelPreferenceService.js";
 import IntegrationAccountRepository from "../.shared/integrations/repositories/integrationAccountRepository.js";
 import { createDefaultProviderAdapters, resolveProviderAdapter } from "./providerAdapterRegistry.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
@@ -117,6 +119,7 @@ class MessageService {
     providerAdapters = createDefaultProviderAdapters(),
     integrationAccounts = new IntegrationAccountRepository(),
     attachmentSigner = { signMessage, signMessages },
+    inboxChannelPreferences = new InboxChannelPreferenceRepository(),
   } = {}) {
     this.messageRepository = new MessageRepository();
     this.threadRepository = new ThreadRepository();
@@ -125,6 +128,7 @@ class MessageService {
     this.realtimePublisher = realtimePublisher;
     this.integrationAccounts = integrationAccounts;
     this.attachmentSigner = attachmentSigner;
+    this.inboxChannelPreferences = inboxChannelPreferences;
   }
 
   async resolveDomitsBookingThread(payload, senderId, recipientId) {
@@ -713,20 +717,40 @@ class MessageService {
       }
     }
 
+    const hiddenPlatforms = await this.findHiddenPlatforms(authenticatedUser);
+    const shown = visible.filter(
+      (t) => !(hiddenPlatforms.has(t.platform) && idsEqual(t.hostId, authenticatedUser.userId))
+    );
+
     const unreadCounts = await this.messageRepository.getUnreadCountsForThreads(
-      visible.map((t) => t.id),
+      shown.map((t) => t.id),
       authenticatedUser.userId
     );
-    const bookingDetails = await this.findChannexBookingDetails(visible, authenticatedUser.userId);
+    const bookingDetails = await this.findChannexBookingDetails(shown, authenticatedUser.userId);
 
     return {
       statusCode: 200,
-      response: visible.map((t) => ({
+      response: shown.map((t) => ({
         ...t,
         unreadCount: unreadCounts[t.id] || 0,
         ...(t.platform === "CHANNEX" ? channexBookingDetails(bookingDetails[t.bookingId]) : {}),
       })),
     };
+  }
+
+  async findHiddenPlatforms(authenticatedUser) {
+    if (!authenticatedUser.isHost) return new Set();
+    try {
+      const saved = await this.inboxChannelPreferences.listForHost(authenticatedUser.userId);
+      return new Set(
+        saved.filter((row) => row.enabled === false && !isAlwaysShown(row.platform)).map((row) => row.platform)
+      );
+    } catch (error) {
+      console.warn("Inbox channel preferences unavailable, showing every channel", {
+        code: error?.code || error?.name || "UNKNOWN",
+      });
+      return new Set();
+    }
   }
 
   async findChannexBookingDetails(threads, hostId) {
