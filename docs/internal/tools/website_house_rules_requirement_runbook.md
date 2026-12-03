@@ -7,6 +7,8 @@ The house rules box on the quote panel and on the request page is always require
 - the body has no `acceptsHouseRules: true`: 422 `house_rules_not_accepted`;
 - the token has a `houseRulesFingerprint` and the body's `houseRulesFingerprint` differs or is missing, because the host published other house rules after the page was opened: 422 `house_rules_changed`, which the page shows as "The house rules have changed, please reload the page.".
 
+With the setting on, the server also compares the fingerprint in the token with the one the live quote of the published listing signs, and answers 422 `house_rules_changed` when they differ, also for a quote from before the listing had house rules. A quote token lives 30 minutes, so tokens from before this change are gone long before the setting goes on.
+
 The check runs after the idempotency lookup, so a retry that matches a stored request returns it, also when that request was stored before the setting was on. With no setting, or any other value, every request is taken as before. Quote tokens signed before this change have no `requiresHouseRules` and never ask for it; tokens with `requiresHouseRules` but no fingerprint ask only for the acceptance.
 
 Almost every listing has a check-in or check-out time, so with the setting on almost every request needs the acceptance; the page asks for it on those listings already.
