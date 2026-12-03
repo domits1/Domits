@@ -29,6 +29,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
   beforeEach(() => {
     repository = {
       findCurrentByAccountId: jest.fn(),
+      findCurrentPaidByAccountId: jest.fn(),
       findLatestByAccountId: jest.fn(),
       createPlan: jest.fn(),
       updatePlanById: jest.fn(),

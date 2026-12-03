@@ -5,7 +5,7 @@ import {
 import { DirectBookingWebsiteStripeRepository } from "../../data/repository/directBookingWebsiteStripeRepository.js";
 import { isEliteSelfSelectOnFor } from "../../util/websiteEliteSelfSelect.js";
 import { listsAccount } from "../../util/websiteAccountList.js";
-import { WebsiteEliteCheckout } from "./websiteEliteCheckout.js";
+import { CURRENT_SUBSCRIPTION_STATUSES, WebsiteEliteCheckout } from "./websiteEliteCheckout.js";
 
 export const ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE = "DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS";
 
@@ -418,6 +418,14 @@ export class DirectBookingWebsiteRatePlanService {
     }
   }
 
+  async findOtherCurrentSubscriptionPlan(accountId, subscriptionId) {
+    const current = await this.repository.findCurrentPaidByAccountId(accountId);
+    const otherSubscriptionId = current?.stripe_subscription_id;
+    if (!otherSubscriptionId || otherSubscriptionId === subscriptionId) return null;
+    const other = await this.stripeRepository.getSubscription(otherSubscriptionId);
+    return CURRENT_SUBSCRIPTION_STATUSES.has(String(other?.status || "")) ? current : null;
+  }
+
   async activateEliteFromSubscription(accountId, subscription, stripeCustomerId = null) {
     if (!accountId || !subscription?.id) {
       throw serviceError("Stripe subscription is missing required plan data.");
@@ -446,6 +454,16 @@ export class DirectBookingWebsiteRatePlanService {
 
     if (status === "CANCELLED") {
       return this.repository.expireSubscriptionAndCreateEssentials(subscriptionId, effectiveFrom);
+    }
+
+    const kept = await this.findOtherCurrentSubscriptionPlan(accountId, subscriptionId);
+    if (kept) {
+      console.error("Website Elite: a second subscription for one account was not activated.", {
+        accountId,
+        subscriptionId,
+        keptSubscriptionId: kept.stripe_subscription_id,
+      });
+      return kept;
     }
 
     const configuredPriceCents = getConfiguredElitePriceCents();

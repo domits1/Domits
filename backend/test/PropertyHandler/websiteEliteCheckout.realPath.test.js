@@ -388,4 +388,111 @@ describe("Elite checkout on the real call path", () => {
       expect(Stripe).not.toHaveBeenCalled();
     });
   });
+
+  describe("a second subscription in the webhook", () => {
+    const PERIOD_START = 1893456000;
+    const PAID = planRow({
+      id: "plan-paid",
+      plan: "elite",
+      price_cents: 4300,
+      stripe_customer_id: "cus_1",
+      stripe_subscription_id: "sub_first",
+    });
+    const liveSubscription = (id, status) => ({
+      id,
+      status,
+      customer: "cus_1",
+      cancel_at_period_end: false,
+      metadata: { accountId: "host-1", plan: "elite" },
+      items: { data: [{ current_period_start: PERIOD_START, current_period_end: PERIOD_START + 2592000 }] },
+    });
+    const paidCheckout = (subscriptionId) => ({
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          mode: "subscription",
+          payment_status: "paid",
+          subscription: subscriptionId,
+          customer: "cus_1",
+          metadata: { accountId: "host-1", plan: "elite" },
+        },
+      },
+    });
+    const deliver = async (event) => {
+      Stripe.client.webhooks.constructEvent.mockReturnValueOnce(event);
+      const response = await buildController().handleWebsiteRatePlanWebhook({
+        httpMethod: "POST",
+        headers: { "Stripe-Signature": "t=1,v1=signature" },
+        body: "{}",
+      });
+      return response.statusCode;
+    };
+    const liveStatuses = (statuses) =>
+      Stripe.client.subscriptions.retrieve.mockImplementation(async (id) => {
+        if (!statuses[id]) throw stripeError(`No such subscription: ${id}`);
+        return liveSubscription(id, statuses[id]);
+      });
+    const currentRows = (store) => store.plans.filter((row) => ["ACTIVE", "PAST_DUE", "TRIALING"].includes(row.status));
+
+    it("keeps the first paid Elite, does not activate the second subscription and logs both", async () => {
+      const store = buildRatePlanStore({ plans: [PAID] });
+      liveStatuses({ sub_first: "active", sub_second: "active" });
+
+      const statusCode = await deliver(paidCheckout("sub_second"));
+
+      expect(statusCode).toBe(200);
+      expect(store.plans).toEqual([PAID]);
+      expect(console.error).toHaveBeenCalledWith(
+        "Website Elite: a second subscription for one account was not activated.",
+        {
+          accountId: "host-1",
+          subscriptionId: "sub_second",
+          keptSubscriptionId: "sub_first",
+        }
+      );
+      expect(Stripe.client.subscriptions.update).not.toHaveBeenCalled();
+    });
+
+    it("activates the new subscription when Stripe already ended the one the plan still shows", async () => {
+      const store = buildRatePlanStore({ plans: [PAID] });
+      liveStatuses({ sub_first: "canceled", sub_second: "active" });
+
+      const statusCode = await deliver(paidCheckout("sub_second"));
+
+      expect(statusCode).toBe(200);
+      expect(currentRows(store)).toEqual([
+        expect.objectContaining({ plan: "elite", stripe_subscription_id: "sub_second" }),
+      ]);
+      expect(store.plans.find((row) => row.id === "plan-paid").status).toBe("EXPIRED");
+    });
+
+    it("answers an error so Stripe retries, and writes nothing, when the kept subscription can't be read", async () => {
+      const store = buildRatePlanStore({ plans: [PAID] });
+      liveStatuses({ sub_second: "active" });
+
+      const statusCode = await deliver(paidCheckout("sub_second"));
+
+      expect(statusCode).toBeGreaterThanOrEqual(400);
+      expect(store.plans).toEqual([PAID]);
+    });
+
+    it("keeps one paid Elite when two subscriptions of one host arrive at the same moment", async () => {
+      const store = buildRatePlanStore({ plans: [planRow()] });
+      liveStatuses({ sub_first: "active", sub_second: "active" });
+      store.holdCommitsUntil(2);
+
+      const firstRound = await Promise.all([deliver(paidCheckout("sub_first")), deliver(paidCheckout("sub_second"))]);
+      const failed = firstRound[0] === 200 ? "sub_second" : "sub_first";
+      const retried = await deliver(paidCheckout(failed));
+
+      expect([...firstRound].sort()).toEqual([200, expect.any(Number)]);
+      expect(firstRound.filter((statusCode) => statusCode === 200)).toHaveLength(1);
+      expect(retried).toBe(200);
+      expect(currentRows(store)).toEqual([expect.objectContaining({ plan: "elite" })]);
+      expect(console.error).toHaveBeenCalledWith(
+        "Website Elite: a second subscription for one account was not activated.",
+        expect.objectContaining({ subscriptionId: failed })
+      );
+    });
+  });
 });

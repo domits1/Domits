@@ -2,7 +2,7 @@ export const ELITE_ALREADY_SUBSCRIBED =
   "You already have an Elite subscription. It can take a minute before it shows here, so refresh this page instead of paying again.";
 export const ELITE_CHECKOUT_UNAVAILABLE = "We could not start the checkout with Stripe. Please try again in a moment.";
 const ELITE_CHECKOUT_NOT_CONFIGURED = "Elite checkout is not fully configured yet.";
-const CURRENT_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "past_due", "unpaid"]);
+export const CURRENT_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "past_due", "unpaid"]);
 
 const serviceError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
