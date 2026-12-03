@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 
-import { fetchStripeSecret, parseBackfillArgs, processBackfillRows, runBackfill } from "./lib/backfillCli.js";
+import { createStripeClient, parseBackfillArgs, processBackfillRows, runBackfill } from "./lib/backfillCli.js";
 import { backfillDirectBookingFromPaymentIntent } from "./lib/bookingMoneyBackfill.js";
 import Database from "database";
 import { Booking } from "database/models/Booking";
-import Stripe from "stripe";
 
 async function main() {
   const { commit, limit } = parseBackfillArgs();
@@ -25,12 +24,7 @@ async function main() {
   console.info(`Found ${bookings.length} eligible direct bookings to inspect.`);
   if (bookings.length === 0) return;
 
-  const stripeSecret = await fetchStripeSecret();
-  if (!stripeSecret) {
-    throw new Error("Stripe secret not found. Set STRIPE_SECRET_KEY or ensure SSM access to /stripe/keys/secret/live.");
-  }
-
-  const stripe = new Stripe(stripeSecret);
+  const stripe = await createStripeClient();
   const counts = { updated: 0, wouldUpdate: 0, skipped: 0, errors: 0 };
 
   await processBackfillRows(
