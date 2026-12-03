@@ -6,6 +6,7 @@ import { LanguageContext } from "../../../../context/LanguageContext";
 import WebsiteBuilderPage from "../WebsiteBuilderPage";
 import { useWebsiteBuilderSiteProperties } from "../hooks/useWebsiteBuilderSiteProperties";
 import { buildSitePropertyEntries } from "../websiteBuilderSiteProperties";
+import { SITE_PROPERTY_NOT_LISTED_MESSAGE } from "../editor/websiteEditorSiteProperties";
 import { fetchHostPropertySelectOptions } from "../../services/hostTaskPropertyService";
 import { fetchWebsiteDrafts, upsertWebsiteDraft } from "../services/websiteDraftService";
 import { WEBSITE_ENTITLEMENT_MULTI_PROPERTY, getWebsiteEntitlements } from "../services/websitePlanService";
@@ -102,9 +103,9 @@ describe("choosing the properties of an Elite website while creating it", () => 
 
     click(step, "Build my website");
 
-    await waitFor(() => expect(upsertWebsiteDraft).toHaveBeenCalledTimes(2));
-    expect(upsertWebsiteDraft.mock.calls[0][0]).toMatchObject({ propertyId: "villa", contentOverrides: {} });
-    expect(upsertWebsiteDraft.mock.calls[1][0]).toEqual({
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Website built and ready for review."));
+    expect(upsertWebsiteDraft).toHaveBeenCalledTimes(1);
+    expect(upsertWebsiteDraft.mock.calls[0][0]).toMatchObject({
       propertyId: "villa",
       templateKey: "panorama-landing",
       status: "DRAFT",
@@ -118,7 +119,6 @@ describe("choosing the properties of an Elite website while creating it", () => 
       themeOverrides: {},
     });
     expect(fetchHostPropertySelectOptions).toHaveBeenCalledTimes(2);
-    expect(toast.success).toHaveBeenCalledWith("Website built and ready for review.");
   });
 
   it("creates the website of an Elite host who adds nothing with one property, without checking the listings again", async () => {
@@ -178,26 +178,37 @@ describe("choosing the properties of an Elite website while creating it", () => 
     expect(upsertWebsiteDraft).not.toHaveBeenCalled();
   });
 
-  it("opens the editor with a message when the list cannot be saved after the website is created", async () => {
-    const refusal = 'Your current direct booking website plan does not include "website.multi_property".';
-    upsertWebsiteDraft.mockResolvedValueOnce(CREATED).mockRejectedValueOnce(new Error(refusal));
+  it("refreshes the preview of a website that already has a list in one write, and keeps that list when the server refuses it", async () => {
+    let stored = null;
+    upsertWebsiteDraft.mockImplementation(async (payload) => {
+      if (payload.contentOverrides.siteProperties?.some(({ propertyId }) => propertyId === "beach")) {
+        throw new Error("You must be the owner of the property to access it.");
+      }
+      stored = { ...CREATED, ...payload };
+      return stored;
+    });
     renderBuilder();
     const step = await findPropertiesStep();
     click(step, "Add Garden House");
-
     click(step, "Build my website");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    const savedList = stored.contentOverrides.siteProperties;
+    expect(savedList.map(({ propertyId }) => propertyId)).toEqual(["villa", "garden"]);
 
-    expect(await screen.findByText("Editor page")).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith(
-      `Your website was created, but its other properties could not be saved. ${refusal} Add them under Properties in the editor.`,
-      { autoClose: false }
-    );
-    expect(toast.success).not.toHaveBeenCalled();
+    click(step, "Add Beach Hut");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
+
+    expect(await screen.findByText(SITE_PROPERTY_NOT_LISTED_MESSAGE)).toBeInTheDocument();
+    expect(upsertWebsiteDraft).toHaveBeenCalledTimes(2);
+    expect(upsertWebsiteDraft.mock.calls[1][0].contentOverrides.siteProperties).toHaveLength(3);
+    expect(stored.contentOverrides.siteProperties).toBe(savedList);
+    expect(screen.getByRole("button", { name: "Open editor" })).toBeDisabled();
+    expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the step locked until the list is saved", async () => {
     let finishSave;
-    upsertWebsiteDraft.mockResolvedValueOnce(CREATED).mockImplementationOnce(
+    upsertWebsiteDraft.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           finishSave = resolve;
@@ -209,7 +220,7 @@ describe("choosing the properties of an Elite website while creating it", () => 
 
     click(step, "Build my website");
 
-    await waitFor(() => expect(upsertWebsiteDraft).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(upsertWebsiteDraft).toHaveBeenCalledTimes(1));
     expect(within(step).getByRole("button", { name: "Building preview..." })).toBeDisabled();
     expect(within(step).getByRole("button", { name: "Remove Garden House" })).toBeDisabled();
     await act(async () => finishSave(CREATED));
@@ -229,7 +240,7 @@ describe("choosing the properties of an Elite website while creating it", () => 
 
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(runWebsitePreviewBuildWorkflow).toHaveBeenCalledTimes(1);
-    expect(upsertWebsiteDraft).toHaveBeenCalledTimes(2);
+    expect(upsertWebsiteDraft).toHaveBeenCalledTimes(1);
   });
 });
 

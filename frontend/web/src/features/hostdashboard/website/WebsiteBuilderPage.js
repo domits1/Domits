@@ -1074,7 +1074,7 @@ function WebsiteBuilderPage() {
     }
   };
 
-  const persistSelectedWebsiteDraft = async (buildAttempt = null) => {
+  const persistSelectedWebsiteDraft = async (buildAttempt = null, siteProperties = null) => {
     if (!selectedProperty) {
       return;
     }
@@ -1087,7 +1087,7 @@ function WebsiteBuilderPage() {
         propertyId: selectedProperty.value,
         templateKey: selectedTemplateId,
         status: "DRAFT",
-        contentOverrides: {},
+        contentOverrides: siteProperties ? siteProperties.listOverrides() : {},
         themeOverrides: {},
         buildCompletion: buildAttempt
           ? {
@@ -1102,7 +1102,8 @@ function WebsiteBuilderPage() {
       await loadHostWebsiteDrafts();
       return savedDraft;
     } catch (error) {
-      setPersistWebsiteDraftError(error?.message || "Preview is ready, but saving the website draft failed.");
+      const shownError = siteProperties ? siteProperties.explainSaveError(error) : error;
+      setPersistWebsiteDraftError(shownError?.message || "Preview is ready, but saving the website draft failed.");
       return null;
     } finally {
       setIsPersistingWebsiteDraft(false);
@@ -1146,7 +1147,7 @@ function WebsiteBuilderPage() {
       await waitForNextPaint();
       await waitForNextPaint();
       await recordPreviewReadyForBuildAttempt(buildAttempt);
-      const savedDraft = await persistSelectedWebsiteDraft(buildAttempt);
+      const savedDraft = await persistSelectedWebsiteDraft(buildAttempt, withProperties ? sitePropertiesChoice : null);
       if (!savedDraft) {
         await recordBuildTerminalEvent({
           attempt: buildAttempt,
@@ -1161,19 +1162,6 @@ function WebsiteBuilderPage() {
         draftId: savedDraft.id,
         eventType: WEBSITE_BUILD_SUCCEEDED_EVENT,
       });
-      if (withProperties) {
-        try {
-          await sitePropertiesChoice.saveList(savedDraft);
-        } catch (error) {
-          const reason = error?.message ? ` ${error.message}` : "";
-          toast.error(
-            `Your website was created, but its other properties could not be saved.${reason} Add them under Properties in the editor.`,
-            { autoClose: false }
-          );
-          navigate(`/hostdashboard/website/${savedDraft.propertyId}`);
-          return;
-        }
-      }
       toast.success("Website built and ready for review.");
     } catch (error) {
       await recordBuildTerminalEvent({

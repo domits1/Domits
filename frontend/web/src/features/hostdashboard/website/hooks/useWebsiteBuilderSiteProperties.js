@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { fetchHostPropertySelectOptions } from "../../services/hostTaskPropertyService";
-import { upsertWebsiteDraft } from "../services/websiteDraftService";
 import { applySitePropertiesEdit, explainSitePropertiesSaveError } from "../editor/websiteEditorSiteProperties";
 import {
   MAX_OTHER_SITE_PROPERTIES,
@@ -62,20 +61,9 @@ export const useWebsiteBuilderSiteProperties = ({ mainPropertyId, listings }) =>
     return true;
   };
 
-  const saveList = (draft) => {
+  const listOverrides = () => {
     const mainListing = listingsById.get(mainPropertyId) ?? { value: mainPropertyId, title: "" };
-    return upsertWebsiteDraft({
-      propertyId: draft.propertyId,
-      templateKey: draft.templateKey,
-      status: draft.status || "DRAFT",
-      contentOverrides: applySitePropertiesEdit(
-        draft.contentOverrides || {},
-        buildSitePropertyEntries([mainListing, ...chosenListings])
-      ),
-      themeOverrides: draft.themeOverrides || {},
-    }).catch((error) => {
-      throw explainSitePropertiesSaveError(error);
-    });
+    return applySitePropertiesEdit({}, buildSitePropertyEntries([mainListing, ...chosenListings]));
   };
 
   return {
@@ -90,6 +78,7 @@ export const useWebsiteBuilderSiteProperties = ({ mainPropertyId, listings }) =>
     removeListing: (propertyId) => change((ids) => ids.filter((other) => other !== propertyId)),
     moveListing: (propertyId, offset) => change((ids) => moveId(ids, propertyId, offset)),
     checkStillLive,
-    saveList,
+    listOverrides,
+    explainSaveError: explainSitePropertiesSaveError,
   };
 };
