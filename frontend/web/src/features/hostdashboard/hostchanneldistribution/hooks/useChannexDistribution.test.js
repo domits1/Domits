@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useChannexDistribution } from "./useChannexDistribution";
-import { getChannexStatus, getLatestSyncEvidence } from "../services/channexDistributionService";
+import { getChannexStatus } from "../services/channexDistributionService";
 
 jest.mock("../services/channexDistributionService");
 
@@ -10,7 +10,6 @@ describe("useChannexDistribution", () => {
   beforeEach(() => {
     jest.resetAllMocks();
     getChannexStatus.mockResolvedValue(CONNECTED_STATUS);
-    getLatestSyncEvidence.mockResolvedValue({ item: null });
   });
 
   test("sets error and clears loading when getChannexStatus rejects", async () => {
@@ -45,24 +44,40 @@ describe("useChannexDistribution", () => {
     expect(getChannexStatus).toHaveBeenCalledTimes(2);
   });
 
-  test("does not fetch sync evidence until a property is selected", async () => {
+  test("loads the status once and exposes it", async () => {
     const { result } = renderHook(() => useChannexDistribution());
 
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(getLatestSyncEvidence).not.toHaveBeenCalled();
+    expect(result.current.status).toEqual(CONNECTED_STATUS);
+    expect(getChannexStatus).toHaveBeenCalledTimes(1);
   });
 
-  test("refetches sync evidence for a new property without refetching status", async () => {
-    const { result, rerender } = renderHook(({ domitsPropertyId }) => useChannexDistribution({ domitsPropertyId }), {
-      initialProps: { domitsPropertyId: "property-1" },
-    });
+  test("makes no request and reports nothing while disabled, even after reload", async () => {
+    const { result } = renderHook(() => useChannexDistribution({ enabled: false }));
+    act(() => result.current.reload());
+
+    expect(result.current).toMatchObject({ status: null, loading: false, error: null, errorStatus: null });
+    expect(getChannexStatus).not.toHaveBeenCalled();
+  });
+
+  test("still loads when enabled is passed as true", async () => {
+    const { result } = renderHook(() => useChannexDistribution({ enabled: true }));
+
     await waitFor(() => expect(result.current.status).toEqual(CONNECTED_STATUS));
+    expect(getChannexStatus).toHaveBeenCalledTimes(1);
+  });
 
-    rerender({ domitsPropertyId: "property-2" });
+  test("loads once, without a loading flash, when it becomes enabled", async () => {
+    const { result, rerender } = renderHook(({ enabled }) => useChannexDistribution({ enabled }), {
+      initialProps: { enabled: false },
+    });
+    expect(getChannexStatus).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(getLatestSyncEvidence).toHaveBeenLastCalledWith({ domitsPropertyId: "property-2" }));
-    expect(getLatestSyncEvidence).toHaveBeenCalledTimes(2);
+    rerender({ enabled: true });
+    expect(result.current.loading).toBe(true);
+
+    await waitFor(() => expect(result.current.status).toEqual(CONNECTED_STATUS));
     expect(getChannexStatus).toHaveBeenCalledTimes(1);
   });
 });

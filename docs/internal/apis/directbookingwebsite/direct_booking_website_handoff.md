@@ -109,7 +109,7 @@ The current website foundation routes inside `PropertyHandler` are:
 - `POST /property/website/site/unpublish`
 - `GET /property/website/public/resolve`
 - `GET /property/website/public/render`
-- `GET /property/website/preview`
+- `GET /property/website/preview` (the logged-in host who owns the draft; answers the listing through the public site view, like the live render)
 - `GET /property/website/kpis`
 
 ## What is not implemented yet
@@ -151,16 +151,9 @@ Currently builder-enabled:
 
 - Panorama Landing
 
-Currently visible but marked `Coming soon` in the builder:
+The builder offers two plan cards, Essentials and Elite, and both build Panorama Landing. Only the card of the host's plan can be picked: Elite once the plan read (`GET /property/website/rate-plan?view=entitlements`) gives `website.multi_property`, Essentials otherwise. An Essentials host sees a link to the plan page on the Elite card, an Elite host a note on the Essentials card that the plan includes it; while the plan is read, or when it cannot be read, Essentials stays picked and the Elite card offers "Try again". The saved websites list and the editor badge name Panorama Landing after the host's plan (`getWebsiteTemplateLabel` in `websiteTemplates.js`), and "Website" while the plan is read or when it cannot be read; the features stay per host plan, not per site. The builder and the editor read the plan again, without showing it as loading, when the host comes back to the tab, at most once per ten seconds and never while a read runs; a failed read keeps the plan they know. Step 2 says that the plan decides the website type, with the upgrade link for an Essentials host.
 
-- Trust Signals
-- Experience Journey
-- Amenities Spotlight
-- Gallery Grid
-- Editorial Split
-- Booking Focus
-- Contact Focus
-- Local Guide
+No other template is offered. Saved websites on Trust Signals or another real-rendered template keep rendering and keep opening in the editor, named after their template.
 
 Current practical product state:
 
@@ -208,7 +201,8 @@ Panorama Landing currently has the deepest implementation coverage. That is the 
 
 The internal preview route currently:
 
-- loads a saved draft by `draftId`
+- opens only for the logged-in host who owns the draft; anyone else gets a login message or not found
+- loads a saved draft by `draftId`, with the listing through the public site view and the host block of the live site
 - enriches property details before rendering
 - uses the shared template rendering layer
 - subscribes to preview refresh events so an already-open preview can update after editor changes
@@ -231,7 +225,8 @@ The published public runtime currently:
 The public website currently includes a WhatsApp-based host contact widget when the host has a usable WhatsApp integration. That widget:
 
 - is driven by shared host contact enrichment
-- can be shown or hidden through visibility controls
+- can be shown or hidden through visibility controls (`visibility.chatWidget`, on unless the host turns it off)
+- when the host turns it off, the public render sends an empty `host.whatsapp` block (no number) and the quote panel shows no WhatsApp link
 - is best-effort presentation only and not a public chat platform
 
 ### Availability surface
@@ -452,6 +447,7 @@ Important rules:
 - `Update live site` pushes the current draft into published live state
 - `Publish` creates or updates the published standalone site lifecycle
 - `Unpublish` affects live availability, not the host's working draft
+- a publish the server refuses (any 4xx, or a login that cannot be refreshed) is shown as failed with the API message; only after a 5xx, a dropped connection or an answer that cannot be read does `publishWebsiteSite(propertyId, { draftSavedAt })` read the site again, and it counts the publish as done only when the site's `publishedAt` is at or after the `updatedAt` of the draft saved for that publish (both server times)
 - `main.standalone_site_event` owns the KPI and event layer for builder, preview, live-site, and research metrics
 
 Do not collapse draft state and published state back into one model.
@@ -461,6 +457,7 @@ Do not collapse draft state and published state back into one model.
 Elite websites can have more than one page. The page settings live in the content overrides under one key, `sitePages`, in the draft (`contentOverrides`, `publishedContentOverrides`) and in the published site (`publishedContentOverrides`). No migration is needed.
 
 - Saving a draft accepts the key like any other override and never reads the plan. A host whose Elite has ended can still save, and his settings stay in the draft.
+- `siteProperties` (the properties of an Elite website, `business/service/websiteSiteProperties.js`): saving cleans the whole list (at most 12, main property included, one-segment lowercase slugs, no id or slug twice, else 400) and checks existence and owner only of the properties that the host's stored draft does not hold yet in `contentOverrides` or `publishedContentOverrides` (400 "siteProperties lists a property that does not exist.", 403). A stored property is kept without that check, so a host whose listing was deleted or moved, or whose Elite has ended, can still save. Publishing checks every listed property.
 - `GET /property/website/public/render` and `GET /property/website/preview` serve the key only when the site's own host has the `website.unlimited_pages` entitlement. For every other host the key is removed from the response and everything else is unchanged.
 - The check runs only when the key is present. Overrides without `sitePages` are returned as they are and no plan is read, so existing sites answer exactly as before.
 - The host comes from the site or draft row, never from the request.
@@ -472,7 +469,31 @@ Elite websites can have more than one page. The page settings live in the conten
 
 Code: `business/service/websiteElitePageSettings.js` and `getCurrentEntitlements`. The static page worker does not apply the check yet; its renderer ignores `sitePages`.
 
+Property paths (web): when the render answer has `siteProperties`, `/properties/<slug>`, `/properties/<slug>/photos` and `/properties/<slug>/request` open that property on the host's domain and in the live view (`rendering/websiteSiteProperties.js`, pages per kind in `SITE_PROPERTY_PAGES`, `rendering/WebsiteSitePropertyPage.jsx`). An unknown slug shows the not found page. The list in the content overrides is never read. Without the list nothing changes, except one background render request in the live view on a property path.
+
+Home page of an Elite website (web): with a served `siteProperties` list, `/` shows all properties (`rendering/templates/elite/EliteSitePropertiesHome.jsx`), one card per property from its snapshot (photo, title, city and country, guests, bedrooms, no price), a location filter for more than one city, and, when the site's quote panel is on, a date search that sends one `POST /property/website/public/quote` with `propertyIds` of all served ids (`requestPublicWebsiteQuotes`). Answers are read by `propertyId`: free with the total and a link to `/properties/<slug>?checkIn=YYYY-MM-DD&checkOut=YYYY-MM-DD&guests=N` (after the live view's `?siteId=`), not free with a reason, or a price that could not be loaded with Try again; `property_not_found` is left out, and only the latest search is shown. Without the list the home page is unchanged.
+
+Home page of a Panorama website with one property (web): the main page has the Elite style of the site pages (`panoramaEliteHome`, `rendering/templates/elite/_eliteHome.scss`), with the Elite top bar and footer; the sections, editor targets, `#availability` and the quote panel are the same as before, and the quote panel and calendar take the Elite colours through theme variables. A site with a list keeps the home page above.
+
+Property page (web): on a Panorama site `/properties/<slug>` shows the Elite property page (`rendering/templates/elite/EliteSitePropertyPage.jsx`) with a booking panel when the site's quote panel is on. The stay comes from `?checkIn=YYYY-MM-DD&checkOut=YYYY-MM-DD&guests=N`, after `?siteId=` in the live view (`readSitePropertyStayQuery`, `buildSitePropertyStayQuery`): real dates from today, check-out after check-in, at most 365 nights, guests 1 to 99 and at most the property's capacity when it is known (`limitSitePropertyStayGuests`), anything else left out. The quote sends `propertyId` only for a property that is not the site's own and refuses an answer for another property; "Request to book" opens `/properties/<slug>/request` with the stay of the price shown. Its house rules, like those of the Elite accommodation page, come from the listing's own rules in `model.policies.rules` (`listEliteHouseRules`): every restriction from `readGuestHouseRules`, in the words of the request form, with `true`, `false`, `"true"` and `"false"` read alike, then the safety items, parking, the cancellation policy and other rules that are on.
+
+Photo page (web): on a Panorama site `/properties/<slug>/photos` shows every real photo of that property in the Elite gallery layout (`rendering/templates/elite/EliteSitePropertyPhotos.jsx`, slots from `listElitePropertyPhotoSlots`): the six gallery slots as the site shows them, then the listing photos that are in no slot, each photo once (`media.listingGalleryImages`, `withEveryListingPhoto`), without the rotation of the site pages, under a light header "Photos of <name>" with the crumbs Our properties / <name> / Photos. A photo opens the photo browser at that photo; "Back to <name>" leads to the property page with the same stay. The property page links it with "View all photos" when the property has a real photo; a property without photos says so on the photo page. The photo page has no price card: the guest books from the property page.
+
+Request page (web): on a Panorama site `/properties/<slug>/request` shows the Elite request page (`rendering/templates/elite/EliteSitePropertyRequestPage.jsx`, content in `EliteSitePropertyRequestContent.jsx`). It quotes the stay of the query again and shows the photo, name, location, dates, guests and the breakdown next to the name and email form of the quote panel (`BookingRequestForm`), which sends the existing booking request. Without a usable stay, or when the quote refuses the dates or guests, it shows the booking panel to choose them; without the site's quote panel it says online booking is off. The request keeps one `Idempotency-Key` per site, property and stay until a send succeeds (`idempotencyScope` of `useWebsiteBookingRequest`), so a send after a reload that follows an unknown outcome replays the stored request; the quote panel keeps one key per quote as before. On a site with a served list, the price card and Book of the site pages open the main property's request page when the quote panel is on, and show no link when it is off. Other templates than Panorama show the Accommodation page on every property path.
+
+Request sent page (web): after a request is sent, the request page moves to `/properties/<slug>/sent` in place of itself in the history (`replace`), with the reference and the dates in the router state (`rendering/templates/elite/EliteSitePropertySentPage.jsx`). The page shows "Your request has been sent", the property and the dates with the year ("15 to 22 January 2027"), the three next steps, the booking reference, "Back to our properties" and "Contact the host" (the contact page of the site when it is on, else WhatsApp, else no button). Without that state, as when the address is opened directly, it says it shows a request only right after sending.
+
+Request details (web): the request page has its own form (`rendering/templates/elite/EliteSitePropertyRequestForm.jsx`, checks in `eliteSitePropertyRequestDetails.js`) with the steps "Your details", "Host confirms", "You pay"; first name and an optional last name, sent joined as `guest.name`; email; an optional `guest.phone` and an optional `message`, with the server's limits, the message cleaned as the server cleans it; and, when the listing has house rules, a box to accept them before sending; a ticked box sends `acceptsHouseRules: true` with the request. The house rules are the house category of `parseHouseRules` and the cooking rule of `parsePropertyRules` (`utils/policyDisplayUtils.js`), each rule read on its own with `"true"` and `"false"` read as `true` and `false`, the restrictions the Elite property page names in its words ("No pets", "No parties or events") and the others as "No cooking" or "Not suitable for children", plus the check-in and check-out times (`listRequestHouseRules`), each house rule from `readGuestHouseRules` (`eliteGuestHouseRules.js`), the function the property page takes its restrictions from too; the rules come from the property snapshot of the render answer, and the box is unticked when they change. A send with field errors moves the focus to the first field to fix. Phone and message are only added to the request body when given, so the quote panel sends the same body as before. The server mails phone and message to the host and stores neither, nor the acceptance of the house rules.
+
+Editor: a host with `website.multi_property` on Panorama edits `siteProperties` in a Properties section (`editor/hooks/useWebsiteEditorSiteProperties.js`), from his own listings (`fetchHostPropertySelectOptions`), with the main property always first; the editor checks the server's list rules before a save and holds back a publish with a listing that is not live. Other hosts get no section and no listings read; a stored list is saved back unchanged.
+
 `backend/test/PropertyHandler/__fixtures__/existingSitePublicRender.json` is the public render response of the existing site in `backend/prerender/__fixtures__/renderPayload.json`, captured from the code before page settings existed. `publicWebsiteRender.elitePageSettings.test.js` compares the response with it byte for byte. When the public render response changes on purpose, regenerate that file in the same commit.
+
+`POST /property/website/public/quote` takes an optional `propertyId`. Without it, or with the site's own property, the quote is exactly as before and reads no plan. Another property is quoted only when it is in the site's published `siteProperties`, the site's host has `website.multi_property`, and the render would still serve it (`listServedOtherPropertyIds` in `websiteSitePropertySnapshots.js`: its snapshot of the current publish, `ACTIVE`, the site's host). A failed or slow plan or snapshot read refuses it. Every refusal is the same 404 `property_not_found`, "No property was found for this website."; a `propertyId` that is not a non-empty string is a 400 `invalid_request`. Availability and prices are read live for that property, the same way as for the main property, and the quote token binds the site and that property. The quote events keep the site's own property in `property_id` and add the quoted `propertyId` to the payload.
+
+The same route quotes several properties of one site at once with `propertyIds` (1 to 12 different ids, never together with `propertyId`, otherwise 400): the answer is 200 `{ siteId, quotes: [{ propertyId, quote } | { propertyId, error: { code, message } }] }` in the order asked, each entry exactly what a single quote of that property answers, events included. The site, the plan and the served list are read once, at most 4 properties are quoted at the same time, and a property without an answer after 12 seconds gets `pricing_service_unavailable`. Site errors stay errors of the whole request. The home date search uses this; the booking keeps the single `propertyId`.
+
+`POST /public/sites/{siteId}/bookings` (General-Bookings) accepts the quote token of any property the quote route serves for the site. For a property other than the site's own, the live price check sends the token's `propertyId` to the quote route, so the published list, `website.multi_property`, the snapshot, `ACTIVE` and the site's host are checked again before anything is stored. The answer must name the same property (otherwise 503 `booking_service_unavailable`); a refusal is 404 `property_not_found`, "This property can no longer be booked on this website.". The row (`property_id`), the property name, the cancellation policy, the conflict checks and the emails use the token's property; `SITE_BOOKING_REQUESTED` keeps the site's own property in `property_id` and adds `propertyId` to the payload. An idempotency key replays only for the same site, property, dates, guests, guest name and email, phone and message (both cleaned as below) and house rules acceptance (stored or not, see below), else 422 `idempotency_key_reused`; a race on the key that ends in `23505` or `40001` reads the winner's row the same way, and answers 503 `booking_service_unavailable` when no row has the key or that read fails. The body takes an optional `guest.phone` (6 to 15 digits, at most 32 characters, only digits, spaces, brackets, dots, dashes and a leading `+`, else 400 `invalid_guest_phone`) and an optional `message` (text, at most 2000 characters after line breaks become `\n` and control characters are removed, else 400 `invalid_guest_message`). Both go only into the host's request email, as a `- Phone:` line and the message with each line quoted with `> `, and are stored with the request in `guest_phone` and `special_request`, but not in the event or a log line. An optional `acceptsHouseRules: true` stores the time of the request in `house_rules_accepted_at`; any other value stores nothing. These two columns are outside ordinary queries of the Booking model (`select: false`, `insert: false`): only this route names them, so the rest of the platform does not depend on them (runbook: `docs/internal/tools/dsql_booking_request_guest_details_runbook.md`). API Gateway data trace on this route logs request bodies; it must be off before a client sends them. The guest and host emails are sent one by one, so a failed guest email no longer stops the host email. A token of the site's own property and a body without phone and message give the same request, event, emails and answer as before, and a row whose `guest_phone`, `special_request` and `house_rules_accepted_at` are empty.
 
 ## Environment and runtime assumptions
 

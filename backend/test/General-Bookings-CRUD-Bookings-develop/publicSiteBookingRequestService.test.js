@@ -1,4 +1,5 @@
-import { describe, expect, it, jest } from "@jest/globals";
+import { inspect } from "node:util";
+import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import PublicSiteBookingRequestService from "../../functions/General-Bookings-CRUD-Bookings-develop/business/publicSiteBookingRequestService.js";
 import { PublicBookingRequestError } from "../../functions/General-Bookings-CRUD-Bookings-develop/util/exception/PublicBookingRequestError.js";
 import ConflictException from "../../functions/General-Bookings-CRUD-Bookings-develop/util/exception/ConflictException.js";
@@ -36,13 +37,17 @@ const DEPARTURE_MS = parseBookingDateToMs("2026-10-05", "checkOut");
 const EXISTING_ROW = {
   id: "booking-existing",
   site_id: "site-1",
+  property_id: "property-1",
   arrivaldate: ARRIVAL_MS,
   departuredate: DEPARTURE_MS,
   guests: 2,
   total_price: 810,
+  total_price_minor: "81000",
   public_booking_ref: "DBW-EXISTINGAA",
   status: "Inquiry",
   idempotency_key: "idem-1",
+  guestname: "Guest Name",
+  guest_email: "guest@example.com",
 };
 
 const REQUEST = {
@@ -55,6 +60,7 @@ const REQUEST = {
 };
 
 const uniqueViolation = (constraint) => Object.assign(new Error("duplicate key"), { code: "23505", constraint });
+const serializationFailure = () => Object.assign(new Error("transaction conflict (OC000)"), { code: "40001" });
 
 const buildDeps = (overrides = {}) => ({
   standaloneSiteRepository: { getSiteById: jest.fn().mockResolvedValue(SITE) },
@@ -123,6 +129,7 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
         arrivaldate: ARRIVAL_MS,
         departuredate: DEPARTURE_MS,
         total_price: 810,
+        total_price_minor: "81000",
         cancellation_policy: "flexible",
         paymentid: "FAILED: ",
         latepayment: false,
@@ -230,7 +237,7 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
   });
 
   describe("idempotency", () => {
-    it("replays the original response for a known key without re-quoting or inserting", async () => {
+    it("replays the original response for a known key and the same guest without re-quoting or inserting", async () => {
       const { service, deps } = buildService({
         reservationRepository: {
           getByIdempotencyKey: jest.fn().mockResolvedValue(EXISTING_ROW),
@@ -239,7 +246,10 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
         },
       });
 
-      const result = await service.createBookingRequest(REQUEST);
+      const result = await service.createBookingRequest({
+        ...REQUEST,
+        guest: { name: " Guest Name ", email: " Guest@Example.com " },
+      });
 
       expect(result).toEqual({
         statusCode: 201,
@@ -270,19 +280,129 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
       await expectError(service.createBookingRequest(REQUEST), "idempotency_key_reused");
     });
 
-    it("replays when a concurrent request wins the insert race on the same key", async () => {
+    it("rejects a key used for another property of the site as idempotency_key_reused", async () => {
       const { service, deps } = buildService({
         reservationRepository: {
-          getByIdempotencyKey: jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(EXISTING_ROW),
-          createPublicSiteBookingRequest: jest.fn().mockRejectedValue(uniqueViolation("booking_idempotency_key_unique")),
+          getByIdempotencyKey: jest.fn().mockResolvedValue({ ...EXISTING_ROW, property_id: "property-2" }),
+          createPublicSiteBookingRequest: jest.fn(),
+          assertNoBookingConflict: jest.fn(),
+        },
+      });
+
+      await expectError(service.createBookingRequest(REQUEST), "idempotency_key_reused");
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["the email was fixed", { name: "Guest Name", email: "fixed@example.com" }],
+      ["the name was fixed", { name: "Guest Namee", email: "guest@example.com" }],
+    ])("answers idempotency_key_reused when %s after an unknown outcome", async (_, guest) => {
+      const { service, deps } = buildService({
+        reservationRepository: {
+          getByIdempotencyKey: jest.fn().mockResolvedValue(EXISTING_ROW),
+          createPublicSiteBookingRequest: jest.fn(),
+          assertNoBookingConflict: jest.fn(),
+        },
+      });
+
+      await expectError(service.createBookingRequest({ ...REQUEST, guest }), "idempotency_key_reused");
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+    });
+
+    describe.each([
+      ["a unique violation on the key", () => uniqueViolation("booking_idempotency_key_unique")],
+      ["a serialization failure", serializationFailure],
+    ])("when a concurrent request on the same key makes the insert fail with %s", (_, raceError) => {
+      const losingTheRaceTo = (winner) => ({
+        reservationRepository: {
+          getByIdempotencyKey: jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(winner),
+          createPublicSiteBookingRequest: jest.fn().mockRejectedValue(raceError()),
           assertNoBookingConflict: jest.fn().mockResolvedValue(true),
         },
       });
 
-      const result = await service.createBookingRequest(REQUEST);
+      it("replays the winner's request for the same details", async () => {
+        const { service, deps } = buildService(losingTheRaceTo(EXISTING_ROW));
 
-      expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
-      expect(deps.reservationRepository.getByIdempotencyKey).toHaveBeenCalledTimes(2);
+        const result = await service.createBookingRequest(REQUEST);
+
+        expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
+        expect(deps.reservationRepository.getByIdempotencyKey).toHaveBeenCalledTimes(2);
+        expect(deps.reservationRepository.getByIdempotencyKey).toHaveBeenNthCalledWith(2, REQUEST.idempotencyKey);
+      });
+
+      it("answers 422 idempotency_key_reused when the winner has another email", async () => {
+        const { service } = buildService(losingTheRaceTo({ ...EXISTING_ROW, guest_email: "other@example.com" }));
+
+        await expect(service.createBookingRequest(REQUEST)).rejects.toMatchObject({
+          code: "idempotency_key_reused",
+          statusCode: 422,
+        });
+      });
+
+      it("answers 503 booking_service_unavailable when no request has the key", async () => {
+        const { service } = buildService(losingTheRaceTo(null));
+
+        await expect(service.createBookingRequest(REQUEST)).rejects.toMatchObject({
+          code: "booking_service_unavailable",
+          statusCode: 503,
+        });
+      });
+    });
+
+    describe("with a phone and a message", () => {
+      const PHONE = "+31 6 1234 5678";
+      const MESSAGE = "We arrive\nafter 22:00.";
+      const STORED_ROW = { ...EXISTING_ROW, guest_phone: PHONE, special_request: MESSAGE };
+      const retry = (guest, message) => ({ ...REQUEST, guest: { ...REQUEST.guest, ...guest }, message });
+      const findingRow = (row) => ({
+        reservationRepository: {
+          getByIdempotencyKey: jest.fn().mockResolvedValue(row),
+          createPublicSiteBookingRequest: jest.fn(),
+          assertNoBookingConflict: jest.fn(),
+        },
+      });
+
+      it("replays the stored request for the same phone and message written with other spaces and line breaks", async () => {
+        const { service, deps } = buildService(findingRow(STORED_ROW));
+
+        const result = await service.createBookingRequest(
+          retry({ phone: ` ${PHONE} ` }, "We arrive\r\nafter 22:00.  ")
+        );
+
+        expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
+        expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["the phone was changed", STORED_ROW, { phone: "+31 6 8765 4321" }, MESSAGE],
+        ["the phone was removed", STORED_ROW, { phone: "" }, MESSAGE],
+        ["the message was changed", STORED_ROW, { phone: PHONE }, "We arrive before noon."],
+        ["the message was removed", STORED_ROW, { phone: PHONE }, ""],
+        ["a phone was added to a request stored without one", EXISTING_ROW, { phone: PHONE }, undefined],
+      ])("answers idempotency_key_reused when %s after an unknown outcome", async (_, row, guest, message) => {
+        const { service, deps } = buildService(findingRow(row));
+
+        await expectError(service.createBookingRequest(retry(guest, message)), "idempotency_key_reused");
+        expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+      });
+
+      it("answers idempotency_key_reused when a concurrent request with another phone wins the insert race", async () => {
+        const { service } = buildService({
+          reservationRepository: {
+            getByIdempotencyKey: jest
+              .fn()
+              .mockResolvedValueOnce(null)
+              .mockResolvedValueOnce({ ...STORED_ROW, guest_phone: "+31 6 8765 4321" }),
+            createPublicSiteBookingRequest: jest
+              .fn()
+              .mockRejectedValue(uniqueViolation("booking_idempotency_key_unique")),
+            assertNoBookingConflict: jest.fn().mockResolvedValue(true),
+          },
+        });
+
+        await expectError(service.createBookingRequest(retry({ phone: PHONE }, MESSAGE)), "idempotency_key_reused");
+      });
     });
 
     it("regenerates the public reference once when it collides", async () => {
@@ -335,11 +455,36 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
       await expectError(service.createBookingRequest({ ...REQUEST, siteId: "site-2" }), "quote_token_invalid");
     });
 
-    it("rejects a token whose property does not match the site as quote_token_invalid", async () => {
-      const { service } = buildService({
+    it("re-quotes a token for another property of the site with that property, and refuses it when the quote does", async () => {
+      const { service, deps } = buildService({
         standaloneSiteRepository: { getSiteById: jest.fn().mockResolvedValue({ ...SITE, propertyId: "property-9" }) },
+        quoteRevalidationClient: {
+          requoteSite: jest.fn().mockResolvedValue({ ok: false, status: 404, code: "property_not_found", message: "" }),
+        },
       });
-      await expectError(service.createBookingRequest(REQUEST), "quote_token_invalid");
+
+      const promise = service.createBookingRequest(REQUEST);
+
+      await expect(promise).rejects.toMatchObject({
+        code: "property_not_found",
+        statusCode: 404,
+        message: "This property can no longer be booked on this website.",
+      });
+      expect(deps.quoteRevalidationClient.requoteSite).toHaveBeenCalledWith(
+        expect.objectContaining({ siteId: "site-1", propertyId: "property-1" })
+      );
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["no property", { propertyId: undefined }],
+      ["an empty property", { propertyId: "  " }],
+    ])("rejects a token with %s as quote_token_invalid before reading the site", async (_label, change) => {
+      const { service, deps } = buildService();
+      const quoteToken = signWebsiteQuoteToken({ ...TOKEN_PAYLOAD, ...change }, SECRET);
+
+      await expectError(service.createBookingRequest({ ...REQUEST, quoteToken }), "quote_token_invalid");
+      expect(deps.standaloneSiteRepository.getSiteById).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -396,6 +541,202 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
         standaloneSiteRepository: { getSiteById: jest.fn().mockRejectedValue(new Error("connection reset")) },
       });
       await expectError(service.createBookingRequest(REQUEST), "booking_service_unavailable");
+    });
+  });
+
+  describe("phone and message", () => {
+    const PHONE = "+31 (0)6 12.34-56 78";
+    const withNote = (guest, message) => ({ ...REQUEST, guest: { ...REQUEST.guest, ...guest }, message });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("stores the phone and message with the request and mails them to the host, but keeps them out of the event and the logs", async () => {
+      const consoleCalls = [jest.spyOn(console, "error"), jest.spyOn(console, "log")].map((spy) =>
+        spy.mockImplementation(() => undefined)
+      );
+      const { service, deps } = buildService({
+        sendBookingRequestEmails: jest.fn().mockRejectedValue(new Error("mail down")),
+      });
+
+      await service.createBookingRequest(withNote({ phone: ` ${PHONE} ` }, "We arrive\r\nafter 22:00."));
+
+      const [emailInput] = deps.sendBookingRequestEmails.mock.calls[0];
+      expect(emailInput.hostNote).toEqual({ phone: PHONE, message: "We arrive\nafter 22:00." });
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ guest_phone: PHONE, special_request: "We arrive\nafter 22:00." })
+      );
+      const elsewhere = JSON.stringify([
+        emailInput.bookingInfo,
+        deps.standaloneSiteEventRepository.recordEvent.mock.calls,
+        consoleCalls.map((spy) => spy.mock.calls.map((args) => args.map((arg) => inspect(arg, { depth: 10 })))),
+      ]);
+      expect(consoleCalls[0]).toHaveBeenCalled();
+      expect(elsewhere).not.toMatch(/12\.34|22:00/);
+    });
+
+    it("keeps the phone and message out of the log when storing the request fails", async () => {
+      const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      const queryFailure = Object.assign(new Error("could not serialize access"), {
+        name: "QueryFailedError",
+        code: "40001",
+        query: "INSERT INTO booking ...",
+        parameters: [PHONE, "We arrive after 22:00."],
+      });
+      const { service } = buildService({
+        reservationRepository: {
+          getByIdempotencyKey: jest.fn().mockResolvedValue(null),
+          createPublicSiteBookingRequest: jest.fn().mockRejectedValue(queryFailure),
+          assertNoBookingConflict: jest.fn().mockResolvedValue(true),
+        },
+      });
+
+      await expectError(
+        service.createBookingRequest(withNote({ phone: PHONE }, "We arrive after 22:00.")),
+        "booking_service_unavailable"
+      );
+
+      const logged = JSON.stringify(errorSpy.mock.calls.map((args) => args.map((arg) => inspect(arg, { depth: 10 }))));
+      expect(logged).toContain("could not serialize access");
+      expect(logged).not.toMatch(/12\.34|22:00/);
+    });
+
+    it.each([
+      ["absent", undefined, undefined, { phone: null, message: null }],
+      ["null", null, null, { phone: null, message: null }],
+      ["only spaces", "   ", " \n\t ", { phone: null, message: null }],
+      ["at the limits", "123456", "m".repeat(2000), { phone: "123456", message: "m".repeat(2000) }],
+      ["with 15 digits", "+123 456 789 012 345", "a", { phone: "+123 456 789 012 345", message: "a" }],
+      [
+        "of 32 characters",
+        `+31 6 ${"- ".repeat(9)}12345678`,
+        "a",
+        { phone: `+31 6 ${"- ".repeat(9)}12345678`, message: "a" },
+      ],
+      ["with old line breaks and tabs", undefined, "a\rb\r\n\tc", { phone: null, message: "a\nb\n c" }],
+      ["with many empty lines", undefined, "a\n\n\n\n\nb", { phone: null, message: "a\n\nb" }],
+      [
+        "with control and direction characters",
+        undefined,
+        "a\u0000\u0007b\u202Ec\u2028d\uFEFF",
+        { phone: null, message: "abc\nd" },
+      ],
+      [
+        "with HTML and header lines",
+        undefined,
+        "<script>x</script>\nSubject: hi",
+        { phone: null, message: "<script>x</script>\nSubject: hi" },
+      ],
+    ])("accepts a phone and message %s", async (_label, phone, message, hostNote) => {
+      const { service, deps } = buildService();
+
+      await expect(service.createBookingRequest(withNote({ phone }, message))).resolves.toMatchObject({
+        statusCode: 201,
+      });
+
+      expect(deps.sendBookingRequestEmails.mock.calls[0][0].hostNote).toEqual(hostNote);
+    });
+
+    it.each([
+      ["a phone with a line break", { phone: "+31 6 1234\nBcc: x@example.com" }, undefined, "invalid_guest_phone"],
+      ["a phone with letters", { phone: "call me 123456" }, undefined, "invalid_guest_phone"],
+      ["a phone with a + inside", { phone: "31+612345678" }, undefined, "invalid_guest_phone"],
+      ["a phone with 5 digits", { phone: "12-345" }, undefined, "invalid_guest_phone"],
+      ["a phone with 16 digits", { phone: "1234567890123456" }, undefined, "invalid_guest_phone"],
+      ["a phone of 33 characters", { phone: `+31 6 ${"- ".repeat(9)}123456789` }, undefined, "invalid_guest_phone"],
+      ["a phone that is a number", { phone: 31612345678 }, undefined, "invalid_guest_phone"],
+      ["a message of 2001 characters", {}, "m".repeat(2001), "invalid_guest_message"],
+      ["a very long message", {}, "m".repeat(1_000_000), "invalid_guest_message"],
+      ["a message that is not text", {}, { text: "hi" }, "invalid_guest_message"],
+    ])("refuses %s with a 400 before reading anything", async (_label, guest, message, code) => {
+      const { service, deps } = buildService();
+
+      const promise = service.createBookingRequest(withNote(guest, message));
+
+      await expect(promise).rejects.toMatchObject({ code, statusCode: 400 });
+      await expect(promise).rejects.toThrow(
+        code === "invalid_guest_phone" ? /phone number of 6 to 15 digits/ : /at most 2000 characters/
+      );
+      expect(deps.systemManagerRepository.getSystemManagerParameter).not.toHaveBeenCalled();
+      expect(deps.standaloneSiteRepository.getSiteById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("house rules acceptance", () => {
+    it.each([
+      ["accepted", true, NOW],
+      ["not sent", undefined, null],
+      ["refused", false, null],
+      ["sent as text", "true", null],
+    ])(
+      "stores the moment of the request when the house rules are %s, and nothing otherwise",
+      async (_, acceptsHouseRules, acceptedAt) => {
+        const { service, deps } = buildService();
+
+        await service.createBookingRequest({ ...REQUEST, acceptsHouseRules });
+
+        expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalledWith(
+          expect.objectContaining({ createdat: NOW, house_rules_accepted_at: acceptedAt })
+        );
+      }
+    );
+
+    const findingRow = (acceptedAt) => ({
+      reservationRepository: {
+        getByIdempotencyKey: jest.fn().mockResolvedValue({ ...EXISTING_ROW, house_rules_accepted_at: acceptedAt }),
+        createPublicSiteBookingRequest: jest.fn(),
+        assertNoBookingConflict: jest.fn(),
+      },
+    });
+    const losingTheRaceTo = (acceptedAt) => ({
+      reservationRepository: {
+        getByIdempotencyKey: jest
+          .fn()
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ ...EXISTING_ROW, house_rules_accepted_at: acceptedAt }),
+        createPublicSiteBookingRequest: jest.fn().mockRejectedValue(uniqueViolation("booking_idempotency_key_unique")),
+        assertNoBookingConflict: jest.fn().mockResolvedValue(true),
+      },
+    });
+
+    it.each([
+      ["a request stored without the acceptance is retried without it", null, undefined],
+      ["a stored acceptance is sent again", NOW, true],
+    ])("replays the stored request when %s", async (_, acceptedAt, acceptsHouseRules) => {
+      const { service, deps } = buildService(findingRow(acceptedAt));
+
+      const result = await service.createBookingRequest({ ...REQUEST, acceptsHouseRules });
+
+      expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["the acceptance was added to a request stored without it", null, true],
+      ["the acceptance was left out of a request stored with it", NOW, false],
+    ])("answers idempotency_key_reused when %s after an unknown outcome", async (_, acceptedAt, acceptsHouseRules) => {
+      const { service, deps } = buildService(findingRow(acceptedAt));
+
+      await expectError(service.createBookingRequest({ ...REQUEST, acceptsHouseRules }), "idempotency_key_reused");
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["without the acceptance wins the insert race against one with it", null, true],
+      ["with the acceptance wins the insert race against one without it", NOW, undefined],
+    ])("answers idempotency_key_reused when a concurrent request %s", async (_, acceptedAt, acceptsHouseRules) => {
+      const { service } = buildService(losingTheRaceTo(acceptedAt));
+
+      await expectError(service.createBookingRequest({ ...REQUEST, acceptsHouseRules }), "idempotency_key_reused");
+    });
+
+    it("replays when a concurrent request with the same acceptance wins the insert race", async () => {
+      const { service } = buildService(losingTheRaceTo(NOW));
+
+      const result = await service.createBookingRequest({ ...REQUEST, acceptsHouseRules: true });
+
+      expect(result.response.publicBookingRef).toBe("DBW-EXISTINGAA");
     });
   });
 

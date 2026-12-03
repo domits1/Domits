@@ -1,3 +1,5 @@
+import { MAX_REVIEW_REQUEST_ATTEMPTS } from "../../util/constant/reviewRequest.js";
+import { ReviewRequestNotifier } from "./reviewRequestNotifier.js";
 import { randomUUID } from "node:crypto";
 import { ReviewRepository } from "../../data/reviewRepository.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
@@ -9,7 +11,7 @@ import { assertCaller, assertEligibleBooking, assertId, INVALID_TEXT_CONTROLS, i
 import { DomitsAdminReviewService } from "./domitsAdminReviewService.js";
 import { HostReviewService } from "./hostReviewService.js";
 
-const REVIEWABLE_STATUSES = new Set(["paid", "confirmed"]);
+import { completedStayError } from "../../util/verifiedStay.js";
 
 const REVIEW_MIN_LENGTH = 1;
 const REVIEW_MAX_LENGTH = 500;
@@ -30,7 +32,7 @@ const toReviewView = (review) => ({
   status: review.status, created_at: review.created_at, updated_at: review.updated_at,
 });
 const toPendingReviewView = (review) => ({
-  ...toReviewView(review), property_title: review.property_title ?? null,
+  ...toReviewView(review), has_pending_flag: review.has_pending_flag === true, property_title: review.property_title ?? null,
   property_city: review.property_city ?? null, property_country: review.property_country ?? null,
   property_image_key: review.property_image_key ?? null, guest_name: review.guest_name ?? null,
 });
@@ -53,7 +55,7 @@ export class ReviewService {
   #hostReviewService;
   #domitsAdminReviewService;
 
-  async getPublicReviews(propertyId, offset = "0") {
+  async getPublicReviews(propertyId, offset = "0", filters = {}) {
     if (typeof propertyId !== "string" || !propertyId.trim()) {
       throw new BadRequestException("A property ID is required.");
     }
@@ -61,7 +63,49 @@ export class ReviewService {
       || !Number.isSafeInteger(Number(offset)) || Number(offset) > 100000) {
       throw new BadRequestException("Invalid review page offset.");
     }
-    const result = await this.repository.getPublicReviewPage(propertyId.trim(), Number(offset));
+    const allowed = ["minRating", "maxRating", "startDate", "endDate", "sort", "cursor"];
+    if (Object.keys(filters).some((key) => !allowed.includes(key))) {
+      throw new BadRequestException("Unsupported review filter.");
+    }
+    const rating = (value, fallback) => {
+      if (value === undefined) return fallback;
+      if (typeof value !== "string" || !/^[1-5]$/.test(value)) {
+        throw new BadRequestException("Ratings must be whole numbers from 1 to 5.");
+      }
+      return Number(value);
+    };
+    const date = (value) => {
+      if (value === undefined) return undefined;
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        throw new BadRequestException("Dates must use YYYY-MM-DD.");
+      }
+      const timestamp = Date.parse(`${value}T00:00:00.000Z`);
+      if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== value) {
+        throw new BadRequestException("Invalid review date.");
+      }
+      return timestamp;
+    };
+    const minRating = rating(filters.minRating, 1), maxRating = rating(filters.maxRating, 5);
+    const start = date(filters.startDate), end = date(filters.endDate), sort = filters.sort ?? "recent";
+    if (minRating > maxRating || (start !== undefined && end !== undefined && start > end)) {
+      throw new BadRequestException("Invalid review filter range.");
+    }
+    if (!["recent", "highest", "lowest"].includes(sort)) throw new BadRequestException("Unsupported review sort.");
+    let cursor;
+    if (filters.cursor !== undefined) {
+      try {
+        if (typeof filters.cursor !== "string" || filters.cursor.length > 2048
+          || !/^[A-Za-z0-9_-]+$/.test(filters.cursor) || sort !== "recent" || Number(offset) !== 0) throw new Error();
+        cursor = JSON.parse(Buffer.from(filters.cursor, "base64url").toString("utf8"));
+        if (!cursor || cursor.propertyId !== propertyId.trim() || !Number.isSafeInteger(cursor.date)
+          || cursor.date < 0 || typeof cursor.id !== "string" || !cursor.id.trim() || cursor.id.length > 255) throw new Error();
+      } catch {
+        throw new BadRequestException("Invalid recent-review cursor.");
+      }
+    }
+    const result = await this.repository.getPublicReviewPage(propertyId.trim(), Number(offset), {
+      minRating, maxRating, start, endExclusive: end === undefined ? undefined : end + 86400000, sort, cursor,
+    });
     if (!result) throw new NotFoundException("Property not found.");
     return result;
   }
@@ -70,8 +114,9 @@ export class ReviewService {
     canReadPrivateFeedback = async ({ userId, review }) =>
       review.reviewer_user_id === userId || review.host_id === userId,
     canPublishReview = async ({ userId, review }) => review.reviewer_user_id === userId,
-    editWindowMs = Number(process.env.REVIEW_EDIT_WINDOW_MS) } = {}) {
+    notifier, editWindowMs = Number(process.env.REVIEW_EDIT_WINDOW_MS) } = {}) {
     this.repository = repository;
+    this.notifier = notifier;
     this.now = now;
     this.canReadPrivateFeedback = canReadPrivateFeedback;
     this.canPublishReview = canPublishReview;
@@ -124,6 +169,88 @@ export class ReviewService {
 
   async getPrivateFeedback(userId, reviewId) {
     return this.#domitsAdminReviewService.getPrivateFeedback(userId, reviewId);
+  }
+
+  reviewRequestFrontendUrl() {
+    try {
+      const configured = process.env.FRONTEND_URL || "https://domits.com";
+      const url = new URL(configured);
+      if (/['"]/.test(configured) || !/^https?:\/\//i.test(configured)
+        || !["http:", "https:"].includes(url.protocol)) throw new Error();
+      return url;
+    } catch {
+      throw new Error("FRONTEND_URL must be an absolute HTTP or HTTPS URL.");
+    }
+  }
+
+  async processReviewRequests(context) {
+    const frontendUrl = this.reviewRequestFrontendUrl();
+    const bookings = await this.repository.findReviewRequestCandidates(this.now());
+    const results = [];
+    for (const booking of bookings) {
+      try {
+        const result = await this.processReviewRequest(booking, context, {
+          processedCount: results.length, unprocessedCandidateCount: bookings.length - results.length,
+        }, frontendUrl);
+        if (result.status === "TIME_BUDGET_EXHAUSTED") break;
+        results.push(result);
+      } catch (error) {
+        this.logReviewRequestFailure("REVIEW_REQUEST_PROCESSING_FAILED", booking.id, null, error);
+        results.push({ bookingId: booking.id, status: "RECONCILIATION_REQUIRED" });
+      }
+    }
+    return results;
+  }
+
+  logReviewRequestFailure(event, bookingId, requestId, error) {
+    console.error(JSON.stringify({ event, bookingId, requestId,
+      errorType: error?.name || "Error", errorCode: error?.code || "UNKNOWN",
+      dependency: error?.dependency, requiresReconciliation: true }));
+  }
+
+  async processReviewRequest(candidate, context, progress = { processedCount: 0, unprocessedCandidateCount: 1 },
+    frontendUrl = this.reviewRequestFrontendUrl()) {
+    const remainingTimeMs = context?.getRemainingTimeInMillis?.();
+    if (remainingTimeMs < 30000) {
+      console.warn(JSON.stringify({ event: "REVIEW_REQUEST_TIME_BUDGET_EXHAUSTED", remainingTimeMs, ...progress }));
+      return { bookingId: candidate.id, status: "TIME_BUDGET_EXHAUSTED" };
+    }
+    const request = await this.repository.claimReviewRequest(candidate, this.now());
+    if (!request) return { bookingId: candidate.id, status: "SKIPPED" };
+    let status = "CANCELLED";
+    let deliveryStarted = false;
+    try {
+      const booking = await this.repository.findBookingById(candidate.id);
+      const valid = booking && ["guestid", "hostid", "property_id"].every(key =>
+        typeof booking[key] === "string" && booking[key].trim() && booking[key] === candidate[key]);
+      if (valid && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(booking.guestid) && Number.isSafeInteger(Number(booking.departuredate)) && !completedStayError(booking, this.now())) {
+        const existing = await this.repository.findReviewByBookingTypeAndReviewer({
+          booking_id: booking.id, reviewer_user_id: booking.guestid, review_type: "GUEST_TO_PROPERTY",
+        });
+        if (!existing) {
+          this.notifier ??= new ReviewRequestNotifier();
+          if (context?.getRemainingTimeInMillis?.() < 25000) {
+            throw Object.assign(new Error("Insufficient review request time budget."), { code: "TIME_BUDGET_EXHAUSTED" });
+          }
+          deliveryStarted = true;
+          await this.notifier.send(booking, frontendUrl);
+          status = "SENT";
+        }
+      }
+    } catch (error) {
+      const retryable = !deliveryStarted || error.safeToRetry === true;
+      const exhausted = request.sendCount >= MAX_REVIEW_REQUEST_ATTEMPTS;
+      status = retryable && !exhausted ? "OPEN" : "FAILED";
+      if (!retryable && error.terminal !== true) {
+        this.logReviewRequestFailure("REVIEW_REQUEST_DELIVERY_FAILED", candidate.id, request.id, error);
+      } else {
+        console.error(JSON.stringify({ event: "REVIEW_REQUEST_PREPARATION_FAILED", status, attempts: request.sendCount,
+          terminal: error.terminal === true || exhausted, bookingId: candidate.id,
+          requestId: request.id, errorCode: error?.code || "UNKNOWN", requiresReconciliation: false }));
+      }
+    }
+    await this.repository.finishReviewRequest(request.id, status, this.now());
+    return { bookingId: candidate.id, requestId: request.id, status };
   }
 
   editDeadline(review) {
@@ -212,8 +339,7 @@ export class ReviewService {
     if (result.affected !== 1) throw new NotFoundException("Review not found.");
   }
 
-  async getPublicPropertyReviews(propertyId, query = {}) {
-    this.assertId(propertyId, "property ID");
+  parseReviewPagination(query) {
     for (const key of ["limit", "offset"]) {
       if (query[key] !== undefined && (typeof query[key] !== "string" || !/^\d+$/.test(query[key]))) {
         throw new BadRequestException("Pagination values must be integers.");
@@ -225,7 +351,12 @@ export class ReviewService {
         !Number.isSafeInteger(offset) || offset < 0) {
       throw new BadRequestException("limit must be between 1 and 100; offset must be a non-negative integer.");
     }
-    const reviews = await this.repository.findPublicForProperty(propertyId.trim(), { limit, offset });
+    return { limit, offset };
+  }
+
+  async getPublicPropertyReviews(propertyId, query = {}) {
+    this.assertId(propertyId, "property ID");
+    const reviews = await this.repository.findPublicForProperty(propertyId.trim(), this.parseReviewPagination(query));
     return reviews.map((review) => ({
       id: review.id, property_id: review.property_id, overall_rating: Number(review.overall_rating),
       title: review.title, public_review: review.public_review, created_at: review.created_at,
@@ -314,6 +445,43 @@ export class ReviewService {
     return (await this.repository.findModeratedReviews(statuses[scope])).map(toPendingReviewView);
   }
 
+  async flagReview(userId, username, { review_id: reviewId, reason, notes }) {
+    await this.assertReviewApprover(userId, username);
+    this.assertId(reviewId, "review ID");
+    if (!["INAPPROPRIATE_CONTENT", "SUSPICIOUS_REVIEW", "SPAM", "POLICY_VIOLATION", "OTHER"].includes(reason)) {
+      throw new BadRequestException("A valid flag reason is required.");
+    }
+    if (notes != null && (typeof notes !== "string" || notes.length > 2000 || INVALID_TEXT_CONTROLS.test(notes))) {
+      throw new BadRequestException("Flag notes must be plain text of at most 2000 characters.");
+    }
+    const now = this.now();
+    return this.repository.createReviewFlag({
+      id: randomUUID(), review_id: reviewId.trim(), flagged_by: userId, reason,
+      notes: this.normalizeOptionalText(notes), status: "PENDING", created_at: now, updated_at: now, resolved_by: null,
+    });
+  }
+
+  async getModerationQueue(userId, username, query) {
+    await this.assertReviewApprover(userId, username);
+    const { status = "PENDING" } = query;
+    if (!["PENDING", "RESOLVED"].includes(status)) throw new BadRequestException("Invalid flag status.");
+    if (query.search !== undefined && (typeof query.search !== "string" || query.search.length > 255
+      || INVALID_TEXT_CONTROLS.test(query.search))) throw new BadRequestException("Search must be plain text of at most 255 characters.");
+    if (query.rating !== undefined && (typeof query.rating !== "string" || !/^[1-5]$/.test(query.rating))) {
+      throw new BadRequestException("Rating must be a whole number from 1 to 5.");
+    }
+    const { limit, offset } = this.parseReviewPagination(query);
+    const rows = await this.repository.findReviewFlags({ status, limit: limit + 1, offset,
+      search: query.search?.trim() || undefined, rating: query.rating === undefined ? undefined : Number(query.rating) });
+    return { flags: rows.slice(0, limit).map(({ review, ...flag }) => ({ ...flag, ...(review ? { review: toPendingReviewView(review) } : {}) })), next_offset: rows.length > limit ? offset + limit : null };
+  }
+
+  async resolveReviewFlag(userId, username, flagId) {
+    await this.assertReviewApprover(userId, username);
+    this.assertId(flagId, "flag ID");
+    return this.repository.resolveReviewFlag(flagId.trim(), userId, this.now());
+  }
+
   async approveReview(userId, username, reviewId, version) {
     await this.assertReviewApprover(userId, username);
     if (!Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER) {
@@ -338,7 +506,9 @@ export class ReviewService {
       this.validateReviewPayload({ ...current, overall_rating: Number(current.overall_rating) });
     };
     validate(review);
-    this.assertPublicationBooking(await this.repository.findBookingById(review.booking_id), review, this.now());
+    if (review.verification_status !== "VERIFIED_STAY") {
+      this.assertPublicationBooking(await this.repository.findBookingById(review.booking_id), review, this.now());
+    }
     const result = await this.repository.publishDraft({ reviewId: review.id,
       expectedUpdatedAt: version, updatedAt: this.now(), from, to, validate, authorize });
     if (!result) throw new ConflictException("Review changed. Reload before continuing.");
@@ -415,19 +585,9 @@ export class ReviewService {
       throw new ForbiddenException("You cannot review your own property.");
     }
 
-    const status = String(booking.status || "")
-      .trim()
-      .toLowerCase();
-    const checkoutAt = Number(booking.departuredate);
     const now = this.now();
-
-    if (!REVIEWABLE_STATUSES.has(status)) {
-      throw new BadRequestException("Only paid or confirmed reservations can be reviewed.");
-    }
-
-    if (!Number.isFinite(checkoutAt) || checkoutAt <= 0 || checkoutAt > now) {
-      throw new BadRequestException("You can only review a reservation after checkout.");
-    }
+    const stayError = completedStayError(booking, now);
+    if (stayError) throw new BadRequestException(stayError);
 
     const duplicateKey = { booking_id: bookingId, review_type: GUEST_REVIEW_TYPE, reviewer_user_id: callerUserId };
     if (await this.repository.findReviewByBookingTypeAndReviewer(duplicateKey)) {
@@ -453,7 +613,7 @@ export class ReviewService {
           title: reviewData.title.trim(),
           public_review: publicReview,
           private_feedback: this.normalizeOptionalText(reviewData.private_feedback),
-          verification_status: "UNVERIFIED",
+          verification_status: "VERIFIED_STAY",
           publication_status: "UNPUBLISHED",
           status: "DRAFT",
           created_at: now,
@@ -531,4 +691,43 @@ export class ReviewService {
     const text = value.trim();
     return text || null;
   }
+
+  guestHistoryItem(review, timestamp) {
+    const deadline = this.editDeadline(review);
+    return { id: review.id, property_id: review.property_id, property_name: review.property_name,
+      title: review.title, overall_rating: Number(review.overall_rating), public_review: review.public_review,
+      created_at: Number(review.created_at), updated_at: Number(review.updated_at), status: review.status,
+      publication_status: review.publication_status, verification_status: review.verification_status,
+      category_ratings: review.categoryRatings || {},
+      response: review.response ? { message: review.response.message, published_at: review.response.publishedAt } : null,
+      can_edit: review.status === "DRAFT" && review.publication_status === "UNPUBLISHED"
+        && timestamp >= Number(review.created_at) && timestamp < deadline, edit_expires_at: deadline || null };
+  }
+
+  async getGuestReviewHistory(callerUserId, query = {}) {
+    if (typeof callerUserId !== "string" || !callerUserId.trim()) throw new UnauthorizedException("A verified guest identity is required.");
+    if (Object.keys(query).some((key) => !["scope", "offset"].includes(key))) {
+      throw new BadRequestException("Unsupported review history parameter.");
+    }
+    const offset = query.offset ?? "0";
+    if (typeof offset !== "string" || !/^(0|[1-9]\d*)$/.test(offset)
+      || !Number.isSafeInteger(Number(offset)) || Number(offset) > 100000) {
+      throw new BadRequestException("Invalid review history offset.");
+    }
+    const rows = await this.repository.findGuestReviewHistory(callerUserId, { offset: Number(offset) });
+    const timestamp = this.now();
+    return { reviews: rows.slice(0, 10).map((review) => this.guestHistoryItem(review, timestamp)),
+      next_offset: rows.length > 10 ? Number(offset) + 10 : null };
+  }
+
+  async getGuestReviewDetail(callerUserId, reviewId) {
+    if (typeof callerUserId !== "string" || !callerUserId.trim()) throw new UnauthorizedException("A verified guest identity is required.");
+    if (typeof reviewId !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(reviewId)) {
+      throw new BadRequestException("A valid review ID is required.");
+    }
+    const reviews = await this.repository.findGuestReviewHistory(callerUserId, { id: reviewId });
+    if (!reviews.length) throw new NotFoundException("Review not found.");
+    return this.guestHistoryItem(reviews[0], this.now());
+  }
+
 }

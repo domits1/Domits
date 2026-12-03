@@ -69,6 +69,33 @@ describe("ReservationController.createPublicSiteBookingRequest", () => {
     });
   });
 
+  it("passes the guest's phone, message and house rules acceptance to the service, and nothing else from the body", async () => {
+    const controller = buildController();
+    const guest = { ...REQUEST_BODY.guest, phone: "+31 6 1234 5678" };
+    const body = {
+      ...REQUEST_BODY,
+      guest,
+      message: "We arrive late.",
+      acceptsHouseRules: true,
+      propertyId: "property-9",
+    };
+
+    await controller.createPublicSiteBookingRequest(buildEvent({ body }));
+
+    const [input] = controller.publicSiteBookingRequestService.createBookingRequest.mock.calls[0];
+    expect(input).toEqual({ ...input, guest, message: "We arrive late.", acceptsHouseRules: true });
+    expect(Object.keys(input).sort()).toEqual([
+      "acceptsHouseRules",
+      "guest",
+      "idempotencyKey",
+      "message",
+      "quoteToken",
+      "requestId",
+      "session",
+      "siteId",
+    ]);
+  });
+
   it("reads the Idempotency-Key header regardless of casing", async () => {
     const controller = buildController();
 

@@ -17,6 +17,7 @@ export const heroPropType = PropTypes.shape({
   eyebrow: PropTypes.string,
   title: PropTypes.string,
   description: PropTypes.string,
+  isDescriptionGenerated: PropTypes.bool,
   contentAlignment: PropTypes.string,
 });
 
@@ -144,6 +145,23 @@ export const sitePagesPropType = PropTypes.objectOf(
     navLabel: PropTypes.string,
   })
 );
+
+export const sitePropertyPagePropType = PropTypes.shape({
+  kind: PropTypes.string.isRequired,
+  pageKey: PropTypes.string.isRequired,
+  title: PropTypes.string.isRequired,
+  overviewHref: PropTypes.string.isRequired,
+  propertyHref: PropTypes.string.isRequired,
+  photosHref: PropTypes.string.isRequired,
+  sentHref: PropTypes.string.isRequired,
+  contactHref: PropTypes.string.isRequired,
+  navItems: PropTypes.arrayOf(PropTypes.shape({ href: PropTypes.string, label: PropTypes.string })).isRequired,
+  stay: PropTypes.shape({ checkIn: PropTypes.string, checkOut: PropTypes.string, guests: PropTypes.number }).isRequired,
+  rules: PropTypes.arrayOf(PropTypes.object).isRequired,
+  booking: PropTypes.shape({ key: PropTypes.string, siteId: PropTypes.string, propertyId: PropTypes.string }),
+  buildRequestHref: PropTypes.func.isRequired,
+  headerTone: PropTypes.oneOf(["photo", "light"]),
+});
 
 export const templateInteractionPropTypes = {
   onSelectTarget: PropTypes.func,

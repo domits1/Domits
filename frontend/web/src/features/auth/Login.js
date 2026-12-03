@@ -1,7 +1,10 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Auth } from "aws-amplify";
 import { useNavigate, useLocation } from "react-router-dom";
 import { FaEye, FaEyeSlash, FaEnvelope, FaLock } from "react-icons/fa";
+import { safeReviewDestination } from "./safeReviewDestination";
+import { hasReviewApprovalAccess } from "../review/services/reviewAPI";
+import { REVIEW_APPROVAL_ADMIN_PATH } from "../review/navigation/reviewApprovalRoute";
 import DigitInputs from "../../components/ui/DigitsInputs/DigitsInputs";
 import MfaChallengeStep from "./mfaChallenge/MfaChallengeStep";
 import { useMfaChallenge, SOFTWARE_TOKEN_MFA } from "./mfaChallenge/useMfaChallenge";
@@ -16,6 +19,7 @@ const Login = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const returnTo = safeReviewDestination(location.state?.returnTo);
   const _rawRedirect = new URLSearchParams(location.search).get("redirect");
   const redirect = _rawRedirect ? decodeURIComponent(_rawRedirect) : null;
 
@@ -35,17 +39,39 @@ const Login = () => {
 
   const inputRef = useRef([]);
 
+  const getAdminLanding = useCallback(async () => {
+    if (redirect && !["/hostdashboard", "/guestdashboard", "/"].includes(redirect)) return null;
+    try {
+      return (await hasReviewApprovalAccess()) === true ? REVIEW_APPROVAL_ADMIN_PATH : null;
+    } catch {
+      return null;
+    }
+  }, [redirect]);
+
   useEffect(() => {
+    let active = true;
     const checkAuth = async () => {
       try {
         const user = await Auth.currentAuthenticatedUser();
+
+        if (!active) return;
+        if (returnTo) {
+          navigate(returnTo, { replace: true });
+          return;
+        }
+        const adminLanding = await getAdminLanding();
+        if (!active) return;
+        if (adminLanding) {
+          navigate(adminLanding);
+          return;
+        }
 
         if (redirect) {
           window.location.href = redirect;
           return;
         }
 
-        const group = user.attributes["custom:group"];
+        const group = user.attributes?.["custom:group"];
 
         if (group === "Host") navigate("/hostdashboard");
         else navigate("/guestdashboard");
@@ -53,16 +79,26 @@ const Login = () => {
     };
 
     checkAuth();
-  }, [navigate, redirect]);
+    return () => {
+      active = false;
+    };
+  }, [navigate, redirect, returnTo, getAdminLanding]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const completeSignIn = () => {
+  const completeSignIn = async () => {
     globalThis.dispatchEvent(new Event("authChanged"));
 
-    if (redirect) {
+    if (returnTo) {
+      navigate(returnTo, { replace: true });
+      return;
+    }
+    const adminLanding = await getAdminLanding();
+    if (adminLanding) {
+      window.location.href = adminLanding;
+    } else if (redirect) {
       window.location.href = redirect;
     } else {
       globalThis.location.reload();
@@ -113,7 +149,7 @@ const Login = () => {
         return;
       }
 
-      completeSignIn();
+      await completeSignIn();
     } catch {
       setErrorMessage("Invalid email or password");
       setIsSigningIn(false);

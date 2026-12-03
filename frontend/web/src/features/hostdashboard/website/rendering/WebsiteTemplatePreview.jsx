@@ -8,6 +8,8 @@ import { getWebsiteTemplateById, getWebsiteTemplateCopy } from "../websiteTempla
 import { getWebsiteTemplateRenderer } from "./templateRegistry";
 import WebsiteContactWidget from "./WebsiteContactWidget";
 import { resolveWebsiteBackgroundColor } from "./websiteDraftThemeOverrides";
+import { MAIN_SITE_PAGE_KEY } from "./websitePages";
+import { sitePropertyPagePropType } from "./templates/templatePropTypes";
 
 const PREVIEW_VIEWPORT_WIDTHS = Object.freeze({
   desktop: 1180,
@@ -187,14 +189,19 @@ export function WebsiteTemplateSurface({
   onSelectTarget,
   activeTargetId = "",
   quoteContext = null,
-  activePageKey = undefined,
+  activePageKey = MAIN_SITE_PAGE_KEY,
+  pageBasePath = "",
+  pageSearch = "",
+  currentPageHref = "",
+  sitePropertyPage = null,
+  bookingHref = null,
 }) {
   const template = getWebsiteTemplateById(templateId);
   const TemplateComponent = getWebsiteTemplateRenderer(template.id);
   const isPanoramaTemplate = template.id === "panorama-landing";
   const previewCanvasRef = useWebsiteScrollReveal({
     enabled: enableScrollReveal,
-    deps: [templateId, model],
+    deps: [templateId, model, activePageKey],
   });
   const previewCanvasViewportClassName =
     styles[PREVIEW_CANVAS_VIEWPORT_CLASS_NAMES[viewport] || ""] || "";
@@ -236,6 +243,11 @@ export function WebsiteTemplateSurface({
             activeTargetId={activeTargetId}
             quoteContext={quoteContext}
             activePageKey={activePageKey}
+            pageBasePath={pageBasePath}
+            pageSearch={pageSearch}
+            currentPageHref={currentPageHref}
+            sitePropertyPage={sitePropertyPage}
+            bookingHref={bookingHref}
           />
         ) : (
           <UnsupportedTemplatePreview templateName={template.name} />
@@ -264,6 +276,11 @@ WebsiteTemplateSurface.propTypes = {
   onSelectTarget: PropTypes.func,
   activeTargetId: PropTypes.string,
   activePageKey: PropTypes.string,
+  pageBasePath: PropTypes.string,
+  pageSearch: PropTypes.string,
+  currentPageHref: PropTypes.string,
+  sitePropertyPage: sitePropertyPagePropType,
+  bookingHref: PropTypes.string,
 };
 
 export default function WebsiteTemplatePreview({

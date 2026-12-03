@@ -10,8 +10,9 @@ import {
 } from "../utils/channexBookingPollUtils.js";
 import { buildChannexPullIssue } from "../utils/channexBookingRevisionUtils.js";
 import { bookingAvailabilityChange } from "../utils/channexBookingChange.js";
-import { CHANNEX_ARI_OUTBOX_SOURCE } from "../utils/channexAriOutboxConstants.js";
+import { ARI_CHANGE_SOURCE } from "../utils/ariChangeConstants.js";
 import { isPermanentlyUnacknowledged } from "../utils/channexBookingWebhookClassification.js";
+import { parseDecimalToMinorUnits } from "database/money";
 
 const CHANNEX_BOOKING_REVISION_LIST_DEFAULT_LIMIT = 50;
 const CHANNEX_BOOKING_WEBHOOK_TRIGGER = "WEBHOOK";
@@ -83,24 +84,45 @@ const toAmountOrNull = (value) => {
   const amount = Number(value);
   return Number.isFinite(amount) ? amount : null;
 };
-// Every page shows the total in euros, so an amount in another currency is not stored;
-// the pages then fall back to their own price instead of showing a wrong currency.
-const toEuroAmountOrNull = (revision) => {
+const ISO_CURRENCY_CODE = /^[A-Z]{3}$/;
+const NO_BOOKING_AMOUNT = Object.freeze({ totalPrice: null, totalPriceMinor: null, currency: null });
+
+// The amount is stored with its own currency, so a booking paid in pounds shows pounds (#3583).
+// An amount without a readable currency could get the wrong symbol, and a currency without an
+// amount labels nothing: in both cases neither is stored and the pages use their own price.
+const toBookingAmount = (revision) => {
   const amount = toAmountOrNull(revision?.amount);
-  if (amount === null) return null;
+  if (amount === null || amount < 0) return NO_BOOKING_AMOUNT;
 
   const currency = requireStr(revision?.currency)?.toUpperCase() ?? null;
-  if (currency !== "EUR") {
+  if (!ISO_CURRENCY_CODE.test(currency ?? "")) {
     console.warn(
       JSON.stringify({
-        event: "CHANNEX_BOOKING_AMOUNT_CURRENCY_NOT_EUR",
+        event: "CHANNEX_BOOKING_AMOUNT_CURRENCY_INVALID",
         revisionId: requireStr(revision?.revisionId),
         currency,
       })
     );
-    return null;
+    return NO_BOOKING_AMOUNT;
   }
-  return amount;
+
+  try {
+    return {
+      totalPrice: amount,
+      totalPriceMinor: parseDecimalToMinorUnits(revision.amount, currency),
+      currency,
+    };
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        event: "CHANNEX_BOOKING_AMOUNT_CURRENCY_INVALID",
+        revisionId: requireStr(revision?.revisionId),
+        currency,
+        reason: error?.message || "Invalid amount or currency",
+      })
+    );
+    return NO_BOOKING_AMOUNT;
+  }
 };
 const parseIsoDateParam = (value) => {
   const normalized = requireStr(value);
@@ -337,7 +359,7 @@ const buildChannexBookingLinkPayload = ({ revision, externalReservationId, domit
 // A booking imported from Channex changes the nights on the other channels too, so its
 // change goes to the outbox with the booking write (design D8).
 const importedBookingChange = (propertyId, stay) =>
-  bookingAvailabilityChange(propertyId, CHANNEX_ARI_OUTBOX_SOURCE.CHANNEX_IMPORT, stay);
+  bookingAvailabilityChange(propertyId, ARI_CHANGE_SOURCE.CHANNEX_IMPORT, stay);
 const buildChannexBookingRevisionPersistencePayload = ({ revision, propertyMapping }) => ({
   provider: "CHANNEX",
   channel: CHANNEL_CHANNEX,
@@ -1035,7 +1057,7 @@ export default class ChannexBookingRevisionImportService {
         guestName: requireStr(revision?.guestName) || "Channex guest",
         arrivalDateMs: dates.arrivalDateMs,
         departureDateMs: dates.departureDateMs,
-        totalPrice: toEuroAmountOrNull(revision),
+        ...toBookingAmount(revision),
         guestCount: revision?.guestCount ?? null,
         bookingSource: requireStr(revision?.otaName),
         channexChanges: [
@@ -1214,7 +1236,7 @@ export default class ChannexBookingRevisionImportService {
       guestName: requireStr(revision?.guestName) || "Channex guest",
       arrivalDateMs: dates.arrivalDateMs,
       departureDateMs: dates.departureDateMs,
-      totalPrice: toEuroAmountOrNull(revision),
+      ...toBookingAmount(revision),
       guestCount: revision?.guestCount ?? null,
       // The old nights reopen and the new ones close: one change per stay, so the nights
       // between them are not resent (design D9).

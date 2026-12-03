@@ -32,6 +32,11 @@ const CATALOG_COLUMNS = [
   "checked_out_at",
   "special_request",
   "cancelled_at",
+  "currency",
+  "total_price_minor",
+  "refund_requested_amount",
+  "guest_phone",
+  "house_rules_accepted_at",
 ];
 
 const CATALOG_NOT_NULL_COLUMNS = [
@@ -94,13 +99,19 @@ describe("Booking entity", () => {
     });
   });
 
-  it("maps refund_status as a nullable varchar", async () => {
+  // An empty currency means euros, so the bookings from before that column keep showing in euros (#3583).
+  it.each(["refund_status", "currency"])("maps %s as a nullable varchar with no default", async (columnName) => {
     const metadata = await loadBookingMetadata();
-    const column = metadata.findColumnWithDatabaseName("refund_status");
+    const column = metadata.findColumnWithDatabaseName(columnName);
     expect(column).toBeDefined();
     expect(column.type).toBe("varchar");
     expect(column.isNullable).toBe(true);
     expect(column.default).toBeUndefined();
+  });
+
+  it("limits currency to a 3-letter ISO code", async () => {
+    const metadata = await loadBookingMetadata();
+    expect(metadata.findColumnWithDatabaseName("currency").length).toBe("3");
   });
 
   it("reads cancelled_at as a number and keeps an empty one empty", async () => {
@@ -110,22 +121,82 @@ describe("Booking entity", () => {
     expect(transformer.from(null)).toBeNull();
   });
 
+  it.each(["total_price_minor", "refund_requested_amount"])(
+    "does not declare a database default for nullable money field %s",
+    async (columnName) => {
+      const metadata = await loadBookingMetadata();
+      const column = metadata.findColumnWithDatabaseName(columnName);
+      expect(column.isNullable).toBe(true);
+      expect(column.default).toBeUndefined();
+    }
+  );
+
   it.todo("declares no column defaults that the booking table does not have (total_price, refunded_amount, bookingtype)");
+
+  it.each(["total_price_minor", "refund_requested_amount"])(
+    "maps %s as a nullable BIGINT and preserves its integer string",
+    async (columnName) => {
+      const metadata = await loadBookingMetadata();
+      const column = metadata.findColumnWithDatabaseName(columnName);
+      expect(column.type).toBe("bigint");
+      expect(column.isNullable).toBe(true);
+      expect(column.transformer.from("12345")).toBe("12345");
+      expect(column.transformer.from(null)).toBeNull();
+    }
+  );
 });
 
-describe("refund status migration", () => {
-  it("adds refund_status to both booking schemas", () => {
-    const sql = loadMigrationSql("20261110_booking_refund_status.sql");
-    expect(sql).toContain("ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS refund_status VARCHAR(32);");
-    expect(sql).toContain("ALTER TABLE main.booking ADD COLUMN IF NOT EXISTS refund_status VARCHAR(32);");
+// The entity selects every column on every booking read, so each migration must reach both schemas.
+describe("booking column migrations", () => {
+  it.each([
+    ["20261030_booking_cancelled_at.sql", "cancelled_at BIGINT"],
+    ["20261110_booking_refund_status.sql", "refund_status VARCHAR(32)"],
+    ["20261113_booking_currency.sql", "currency VARCHAR(3)"],
+    ["20261124_booking_money_fields.sql", "total_price_minor BIGINT"],
+    ["20261124_booking_money_fields.sql", "refund_requested_amount BIGINT"],
+    ["20261201_booking_request_guest_details.sql", "guest_phone VARCHAR(32)"],
+    ["20261201_booking_request_guest_details.sql", "house_rules_accepted_at BIGINT"],
+  ])("%s adds %s to both booking schemas", (fileName, columnDefinition) => {
+    const sql = loadMigrationSql(fileName);
+    ["test", "main"].forEach((schema) => {
+      expect(sql).toContain(`ALTER TABLE ${schema}.booking ADD COLUMN IF NOT EXISTS ${columnDefinition};`);
+    });
   });
 });
 
-describe("cancelled_at migration", () => {
-  it("adds the column to both schemas, because the entity selects it on every booking read", () => {
-    const sql = loadMigrationSql("20261030_booking_cancelled_at.sql");
-    expect(sql).toContain("ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS cancelled_at BIGINT;");
-    expect(sql).toContain("ALTER TABLE main.booking ADD COLUMN IF NOT EXISTS cancelled_at BIGINT;");
+describe("the booking request columns before their migration", () => {
+  const REQUEST_COLUMNS = /guest_phone|house_rules_accepted_at/;
+  const loadDataSource = async () => {
+    const dataSource = new DataSource({ type: "postgres", entities: [Booking] });
+    await dataSource.buildMetadatas();
+    return dataSource;
+  };
+
+  it("stays out of every ordinary read and insert of a booking", async () => {
+    const dataSource = await loadDataSource();
+    const values = { id: "booking-1", guest_phone: "+31 6 1234 5678", house_rules_accepted_at: 1792281600000 };
+
+    expect(dataSource.getRepository(Booking).createQueryBuilder("booking").getQuery()).not.toMatch(REQUEST_COLUMNS);
+    expect(dataSource.createQueryBuilder().insert().into(Booking).values(values).getQuery()).not.toMatch(REQUEST_COLUMNS);
+    expect(
+      dataSource.createQueryBuilder().update(Booking).set({ status: "Accepted" }).where("id = :id", values).getQuery()
+    ).not.toMatch(REQUEST_COLUMNS);
+  });
+
+  it("is read and written only where a query names it", async () => {
+    const dataSource = await loadDataSource();
+    const values = { id: "booking-1", guest_phone: "+31 6 1234 5678", house_rules_accepted_at: 1792281600000 };
+    const read = dataSource
+      .getRepository(Booking)
+      .createQueryBuilder("booking")
+      .addSelect(["booking.guest_phone", "booking.house_rules_accepted_at"])
+      .getQuery();
+    const insert = dataSource.createQueryBuilder().insert().into(Booking, Object.keys(values)).values(values).getQuery();
+
+    [read, insert].forEach((sql) => {
+      expect(sql).toContain("guest_phone");
+      expect(sql).toContain("house_rules_accepted_at");
+    });
   });
 });
 

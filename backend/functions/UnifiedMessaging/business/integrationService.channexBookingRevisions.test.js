@@ -295,11 +295,32 @@ describe("IntegrationService Channex booking pull import", () => {
     jest.restoreAllMocks();
   });
 
-  // A missing or unreadable amount must not become 0, which the pages would show as a
-  // free stay; null makes them fall back to their own calculation.
-  // Every page prints the total in euros, so an amount in another currency would be shown
-  // with the wrong symbol; without it the pages fall back to their own calculation.
-  test.each(["USD", "GBP", null])("stores no total price when the currency is %p instead of EUR", async (currency) => {
+  // The amount is stored with its own currency, so a booking paid in pounds shows pounds (#3583).
+  test.each([
+    { currency: "GBP", expected: "GBP" },
+    { currency: "USD", expected: "USD" },
+    { currency: " eur", expected: "EUR" },
+  ])("stores the amount with its currency $expected when Channex sends $currency", async ({ currency, expected }) => {
+    const { service, externalBookingImportRepository } = createService({
+      feedRevisions: [buildFeedRevision({ currency })],
+      existingRevision: null,
+    });
+
+    await service.pullLatestChannexBookings("user-1", "domits-property-1", { skipEvidence: true });
+
+    expect(externalBookingImportRepository.createExternalBooking).toHaveBeenCalledWith(
+      expect.objectContaining({
+        totalPrice: 200,
+        totalPriceMinor: "20000",
+        currency: expected,
+        bookingSource: "Booking.com",
+      })
+    );
+  });
+
+  // An amount without a readable currency could be shown with the wrong symbol, so neither is
+  // stored; the pages then fall back to their own calculation.
+  test.each([null, "", "EURO", "€"])("stores no amount when the currency is %p", async (currency) => {
     const consoleWarn = jest.spyOn(console, "warn").mockImplementation(() => {});
     const { service, externalBookingImportRepository } = createService({
       feedRevisions: [buildFeedRevision({ currency })],
@@ -309,21 +330,21 @@ describe("IntegrationService Channex booking pull import", () => {
     await service.pullLatestChannexBookings("user-1", "domits-property-1", { skipEvidence: true });
 
     expect(externalBookingImportRepository.createExternalBooking).toHaveBeenCalledWith(
-      expect.objectContaining({ totalPrice: null, bookingSource: "Booking.com" })
+      expect.objectContaining({ totalPrice: null, totalPriceMinor: null, currency: null })
     );
-    expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining("CHANNEX_BOOKING_AMOUNT_CURRENCY_NOT_EUR"));
+    expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining("CHANNEX_BOOKING_AMOUNT_CURRENCY_INVALID"));
   });
 
-  test("accepts the currency code in any case", async () => {
+  test("does not store a negative external booking amount", async () => {
     const { service, externalBookingImportRepository } = createService({
-      feedRevisions: [buildFeedRevision({ currency: " eur" })],
+      feedRevisions: [buildFeedRevision({ amount: -10 })],
       existingRevision: null,
     });
 
     await service.pullLatestChannexBookings("user-1", "domits-property-1", { skipEvidence: true });
 
     expect(externalBookingImportRepository.createExternalBooking).toHaveBeenCalledWith(
-      expect.objectContaining({ totalPrice: 200 })
+      expect.objectContaining({ totalPrice: null, totalPriceMinor: null, currency: null })
     );
   });
 
@@ -343,16 +364,18 @@ describe("IntegrationService Channex booking pull import", () => {
     );
   });
 
+  // A missing or unreadable amount must not become 0, which the pages would show as a
+  // free stay; a currency without an amount would label nothing, so it is dropped too.
   test.each([null, "", "not-a-number"])("stores no total price when Channex sends amount %p", async (amount) => {
     const { service, externalBookingImportRepository } = createService({
-      feedRevisions: [buildFeedRevision({ amount })],
+      feedRevisions: [buildFeedRevision({ amount, currency: "GBP" })],
       existingRevision: null,
     });
 
     await service.pullLatestChannexBookings("user-1", "domits-property-1", { skipEvidence: true });
 
     expect(externalBookingImportRepository.createExternalBooking).toHaveBeenCalledWith(
-      expect.objectContaining({ totalPrice: null })
+      expect.objectContaining({ totalPrice: null, totalPriceMinor: null, currency: null })
     );
   });
 
@@ -413,6 +436,7 @@ describe("IntegrationService Channex booking pull import", () => {
         departureDateMs: utcDateMs("2026-06-03"),
         // The amount the guest paid on the OTA, not the Domits listing price (#3483).
         totalPrice: 200,
+        totalPriceMinor: "20000",
         bookingSource: "Booking.com",
         channexChanges: [
           {
@@ -682,6 +706,8 @@ describe("IntegrationService Channex booking pull import", () => {
       arrivalDateMs: utcDateMs("2026-06-02"),
       departureDateMs: utcDateMs("2026-06-04"),
       totalPrice: 200,
+      totalPriceMinor: "20000",
+      currency: "EUR",
       guestCount: 4,
       // The old nights (1-2 June) reopen and the new ones (2-3 June) close: one change per stay.
       channexChanges: [

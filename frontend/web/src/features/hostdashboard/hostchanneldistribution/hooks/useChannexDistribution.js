@@ -1,23 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
-import { getChannexStatus, getLatestSyncEvidence } from "../services/channexDistributionService";
+import { getChannexStatus } from "../services/channexDistributionService";
 
 const toFailure = (err, fallbackMessage) => ({
   message: err?.message || fallbackMessage,
   status: err?.status ?? null,
 });
 
-export function useChannexDistribution({ domitsPropertyId } = {}) {
+// `enabled: false` makes the hook inert: no request, no loading state, no error. The view disables it
+// while the host distribution preview is on, because the preview replaces everything account-level.
+export function useChannexDistribution({ enabled = true } = {}) {
   const [status, setStatus] = useState(null);
-  const [syncEvidence, setSyncEvidence] = useState(null);
   const [loading, setLoading] = useState(true);
   const [statusFailure, setStatusFailure] = useState(null);
-  const [syncFailure, setSyncFailure] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  // Status is account-level, so switching property must not refetch it. It does not depend on a
-  // user id either: the backend identifies the user from the token, and a dependency on the id
-  // (which useFetchUser resolves late) would fire a second request once it arrives.
+  // Status is account-level. It does not depend on a user id either: the backend identifies the
+  // user from the token, and a dependency on the id (which useFetchUser resolves late) would fire
+  // a second request once it arrives.
   useEffect(() => {
+    if (!enabled) return undefined;
+
     let cancelled = false;
     setLoading(true);
     setStatusFailure(null);
@@ -34,37 +36,17 @@ export function useChannexDistribution({ domitsPropertyId } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
-
-  // The real endpoint answers 400 without a property, so nothing is fetched until one is selected.
-  useEffect(() => {
-    setSyncFailure(null);
-    setSyncEvidence(null);
-    if (!domitsPropertyId) return undefined;
-
-    let cancelled = false;
-    getLatestSyncEvidence({ domitsPropertyId })
-      .then((result) => {
-        if (!cancelled) setSyncEvidence(result);
-      })
-      .catch((err) => {
-        if (!cancelled) setSyncFailure(toFailure(err, "Failed to load the latest sync."));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [domitsPropertyId, reloadKey]);
+  }, [reloadKey, enabled]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
-  const failure = statusFailure || syncFailure;
+  if (!enabled) return { status: null, loading: false, error: null, errorStatus: null, reload };
 
   return {
     status,
-    syncEvidence,
     loading,
-    error: failure?.message ?? null,
-    errorStatus: failure?.status ?? null,
+    error: statusFailure?.message ?? null,
+    errorStatus: statusFailure?.status ?? null,
     reload,
   };
 }

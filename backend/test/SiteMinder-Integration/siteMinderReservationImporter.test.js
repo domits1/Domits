@@ -43,6 +43,7 @@ function fakeBookings({ properties }) {
     rows,
     calls,
     failNextCreate: null,
+    failCreateOf: null,
     getDomitsPropertyContext: async (propertyId) => properties[propertyId] ?? null,
     getBookingById: async (id) => rows.get(id) ?? null,
     async createExternalBooking(input) {
@@ -50,6 +51,9 @@ function fakeBookings({ properties }) {
         const error = this.failNextCreate;
         this.failNextCreate = null;
         throw error;
+      }
+      if (this.failCreateOf === input.bookingId) {
+        throw new Error("connection reset");
       }
       calls.create.push(input);
       rows.set(input.bookingId, {
@@ -133,6 +137,7 @@ describe("SiteMinderReservationImporter", () => {
       properties: {
         "property-a": { propertyId: "property-a", hostId: "host-1" },
         "property-b": { propertyId: "property-b", hostId: "host-1" },
+        "property-c": { propertyId: "property-c", hostId: "host-1" },
       },
     });
     links = fakeLinks();
@@ -158,6 +163,7 @@ describe("SiteMinderReservationImporter", () => {
         arrivalDateMs: ARRIVAL_MS,
         departureDateMs: ARRIVAL_MS + 3 * DAY_MS,
         totalPrice: 495,
+        currency: "EUR",
         guestCount: 2,
         bookingSource: "Booking.com",
         channexChanges: [
@@ -352,5 +358,68 @@ describe("SiteMinderReservationImporter", () => {
 
     await expect(importer.importReservation(reservation())).rejects.toThrow("connection reset");
     expect(links.rows).toHaveLength(0);
+  });
+
+  test("saves the price with its currency on a new booking and on a change, so pounds never show as euros", async () => {
+    importer = new SiteMinderReservationImporter({ ...tables, bookings, resLinks: links, currency: "GBP", now: () => NOW });
+    const villaInPounds = room({ total: { amountBeforeTax: 450, amountAfterTax: 495, currency: "GBP" } });
+
+    await importer.importReservation(reservation({ rooms: [villaInPounds] }));
+    await importer.importReservation(reservation({ status: "Modify", messageId: "msg-2", rooms: [villaInPounds] }));
+
+    expect(bookings.calls.create[0]).toMatchObject({ totalPrice: 495, currency: "GBP" });
+    expect(bookings.calls.update[0]).toMatchObject({ totalPrice: 495, currency: "GBP" });
+  });
+
+  test("saves no currency when the price is in another currency, so the price and its currency stay a pair", async () => {
+    const villaInDollars = room({ total: { amountBeforeTax: 450, amountAfterTax: 495, currency: "USD" } });
+
+    await importer.importReservation(reservation({ rooms: [villaInDollars] }));
+
+    expect(bookings.calls.create[0]).toMatchObject({ totalPrice: null, currency: null });
+  });
+
+  test("keeps the nights of a change on the booking's own property after its room type was linked to another one", async () => {
+    await importer.importReservation(reservation());
+    tables.rows.roomTypes.find((row) => row.externalRoomTypeId === "VILLA-A").status = "INACTIVE";
+    linkRoomType("VILLA-A", "property-c");
+
+    const later = room({ arrival: "2027-03-20", departure: "2027-03-22" });
+    await importer.importReservation(reservation({ status: "Modify", messageId: "msg-2", rooms: [later] }));
+
+    expect(bookings.calls.update).toHaveLength(1);
+    expect(bookings.calls.update[0].channexChanges.map((change) => change.domitsPropertyId)).toEqual(["property-a", "property-a"]);
+  });
+
+  test("recovers a reservation for two villas whose second room failed, without a second booking for the first", async () => {
+    const twoVillas = reservation({ rooms: [room(), room({ roomTypeCode: "VILLA-B" })] });
+    bookings.failCreateOf = bookingIdOf("SM-1:VILLA-B:1");
+
+    await expect(importer.importReservation(twoVillas)).rejects.toThrow("connection reset");
+    expect(links.rows).toHaveLength(0);
+
+    bookings.failCreateOf = null;
+    const result = await importer.importReservation(twoVillas);
+
+    expect(bookings.calls.create.map((call) => call.bookingId)).toEqual([
+      bookingIdOf("SM-1:VILLA-A:1"),
+      bookingIdOf("SM-1:VILLA-B:1"),
+    ]);
+    expect(bookings.calls.update.map((call) => call.bookingId)).toEqual([bookingIdOf("SM-1:VILLA-A:1")]);
+    expect(bookings.rows.size).toBe(2);
+    expect(roomKeysOf(links.rows[0])).toEqual(["SM-1:VILLA-A:1", "SM-1:VILLA-B:1"]);
+    expect(result.confirmation.bookingId).toBe(bookingIdOf("SM-1:VILLA-A:1"));
+  });
+
+  test("books a room again when a later change adds it back after an earlier change removed it", async () => {
+    const villaB = room({ roomTypeCode: "VILLA-B" });
+    await importer.importReservation(reservation({ rooms: [room(), villaB] }));
+    await importer.importReservation(reservation({ status: "Modify", messageId: "msg-2", rooms: [room()] }));
+    await importer.importReservation(reservation({ status: "Modify", messageId: "msg-3", rooms: [room(), villaB] }));
+
+    expect(bookings.calls.cancel.map((call) => call.bookingId)).toEqual([bookingIdOf("SM-1:VILLA-B:1")]);
+    expect(bookings.calls.update.map((call) => call.bookingId)).toContain(bookingIdOf("SM-1:VILLA-B:1"));
+    expect(bookings.rows.get(bookingIdOf("SM-1:VILLA-B:1")).status).toBe("Paid");
+    expect(roomKeysOf(links.rows[0])).toEqual(["SM-1:VILLA-A:1", "SM-1:VILLA-B:1"]);
   });
 });

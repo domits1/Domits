@@ -5,7 +5,6 @@ import { toast } from "react-toastify";
 import PulseBarsLoader from "../../../components/loaders/PulseBarsLoader";
 import { upsertWebsiteDraft } from "./services/websiteDraftService";
 import {
-  fetchWebsiteSiteByPropertyId,
   publishWebsiteSite,
   unpublishWebsiteSite,
 } from "./services/websiteSiteService";
@@ -28,7 +27,7 @@ import {
   mergeWebsiteDraftThemeOverrides,
   resolveWebsiteBackgroundColor,
 } from "./rendering/websiteDraftThemeOverrides";
-import { getWebsiteTemplateById } from "./websiteTemplates";
+import { getWebsiteTemplateLabel } from "./websiteTemplates";
 import { announceWebsiteLiveSiteUpdate, announceWebsitePreviewUpdate } from "./services/websitePreviewSync";
 import { buildPublishedWebsiteHref } from "./websitePublicSiteLinks";
 import {
@@ -81,7 +80,10 @@ import { useWebsiteEditorTargeting } from "./editor/hooks/useWebsiteEditorTarget
 import { useWebsiteEditorAssets } from "./editor/hooks/useWebsiteEditorAssets";
 import { useWebsiteEditorCollections } from "./editor/hooks/useWebsiteEditorCollections";
 import { useWebsiteEditorSitePages } from "./editor/hooks/useWebsiteEditorSitePages";
+import { useWebsiteEditorSiteProperties } from "./editor/hooks/useWebsiteEditorSiteProperties";
+import { useWebsiteEntitlements } from "./hooks/useWebsiteEntitlements";
 import { applySitePagesEdit, omitSitePages } from "./editor/websiteEditorSitePages";
+import { applySitePropertiesEdit } from "./editor/websiteEditorSiteProperties";
 import {
   buildWebsiteEditorSectionData,
   getCommonFieldPreviewTargetId,
@@ -201,7 +203,6 @@ function WebsiteEditorPage() {
     setThemeValues,
   });
 
-  const draftTemplate = getWebsiteTemplateById(draftRecord?.templateKey);
   const commonTextFields = getCommonTextFields(draftRecord?.templateKey);
   const amenitiesTextFields = getAmenitiesTextFields(draftRecord?.templateKey);
   const calendarTextFields = getCalendarTextFields(draftRecord?.templateKey);
@@ -279,12 +280,21 @@ function WebsiteEditorPage() {
     setImagePickerState,
     setPreviewTargetId,
   });
+  const { has: hasWebsiteEntitlement, knownPlan } = useWebsiteEntitlements();
+  const draftTemplateLabel = getWebsiteTemplateLabel(draftRecord?.templateKey, { plan: knownPlan });
   const sitePagesEditor = useWebsiteEditorSitePages({
     draftTemplateKey,
+    hasEntitlement: hasWebsiteEntitlement,
     workingOverrides: getDraftWorkingContentOverrides(draftRecord),
   });
   const { isEliteHost, menuItems, previewPageKey, resetSitePagesEdit, selectPreviewPage, sitePagesEdit } =
     sitePagesEditor;
+  const sitePropertiesEditor = useWebsiteEditorSiteProperties({
+    draftTemplateKey,
+    hasEntitlement: hasWebsiteEntitlement,
+    mainPropertyId: String(draftRecord?.propertyId || ""),
+    workingOverrides: getDraftWorkingContentOverrides(draftRecord),
+  });
 
   const contentOverridePatch = useMemo(() => {
     if (!baseModel) {
@@ -297,14 +307,18 @@ function WebsiteEditorPage() {
   const mergedContentOverrides = useMemo(
     () =>
       mergeWebsiteDraftContentOverrides(
-        applySitePagesEdit(
-          getDraftWorkingContentOverrides(draftRecord),
-          sitePagesEdit,
+        applySitePropertiesEdit(
+          applySitePagesEdit(
+            getDraftWorkingContentOverrides(draftRecord),
+            sitePagesEdit,
+            getDraftPublishedContentOverrides(draftRecord)
+          ),
+          sitePropertiesEditor.sitePropertiesEdit,
           getDraftPublishedContentOverrides(draftRecord)
         ),
         contentOverridePatch
       ),
-    [contentOverridePatch, draftRecord, sitePagesEdit]
+    [contentOverridePatch, draftRecord, sitePagesEdit, sitePropertiesEditor.sitePropertiesEdit]
   );
 
   const publishedContentOverrides = useMemo(
@@ -802,45 +816,6 @@ function WebsiteEditorPage() {
     saveDraftChanges
   );
 
-  const recoverPublishedSiteSummary = async () => {
-    const normalizedPropertyId = String(draftRecord?.propertyId || "").trim();
-    if (!normalizedPropertyId) {
-      return null;
-    }
-
-    for (const retryDelayMs of [0, 250, 750]) {
-      if (retryDelayMs > 0) {
-        await new Promise((resolve) => {
-          globalThis.setTimeout(resolve, retryDelayMs);
-        });
-      }
-
-      try {
-        const nextSiteSummary = await fetchWebsiteSiteByPropertyId(normalizedPropertyId);
-        if (String(nextSiteSummary?.site?.status || "").trim().toUpperCase() !== "PUBLISHED") {
-          continue;
-        }
-
-        setSiteSummary(nextSiteSummary);
-        setSiteSummaryError("");
-        announceWebsiteLiveSiteUpdate({
-          siteId: nextSiteSummary?.site?.id,
-          domain: nextSiteSummary?.primaryDomain?.domain,
-        });
-        notifyOpenedLiveSiteWindow({
-          nextSiteSummary,
-          openedLiveSiteWindowOriginRef,
-          openedLiveSiteWindowRef,
-        });
-        return nextSiteSummary;
-      } catch {
-        // Keep retrying briefly so the editor can reflect a completed publish without a hard refresh.
-      }
-    }
-
-    return null;
-  };
-
   const hydratePersistedDraftRecord = (persistedDraft) => {
     if (!persistedDraft) {
       throw new Error("Draft update completed, but no website draft was returned.");
@@ -850,6 +825,7 @@ function WebsiteEditorPage() {
 
     setDraftRecord(persistedDraft);
     resetSitePagesEdit();
+    sitePropertiesEditor.resetSitePropertiesEdit();
     if (baseModel) {
       setEditorValues(buildEditorValuesFromDraft(baseModel, persistedDraft, nextTemplateKey));
     }
@@ -863,6 +839,11 @@ function WebsiteEditorPage() {
       throw new Error("Website draft not found.");
     }
 
+    const sitePropertiesProblem = sitePropertiesEditor.findSitePropertiesProblem({ forPublish: syncPublishedState });
+    if (sitePropertiesProblem) {
+      throw new Error(sitePropertiesProblem);
+    }
+
     const persistedDraft = await upsertWebsiteDraft({
       propertyId: draftRecord.propertyId,
       templateKey: draftRecord.templateKey,
@@ -871,6 +852,8 @@ function WebsiteEditorPage() {
       themeOverrides: mergedThemeOverrides,
       publishedContentOverrides: syncPublishedState ? mergedContentOverrides : publishedContentOverrides,
       publishedThemeOverrides: syncPublishedState ? mergedThemeOverrides : publishedThemeOverrides,
+    }).catch((error) => {
+      throw sitePropertiesEditor.explainSitePropertiesSaveError(error);
     });
     const nextDraft = hydratePersistedDraftRecord(persistedDraft);
 
@@ -926,17 +909,13 @@ function WebsiteEditorPage() {
     }
   };
 
-  const updateLiveSiteChanges = async () => {
-    if (!draftRecord || !hasLiveSite || !canUpdateLiveSite || isMutatingDraft || isMutatingSite) {
-      return;
-    }
-
+  const publishDraftToLiveSite = async ({ setIsBusy, successMessage, fallbackErrorMessage }) => {
     setIsActionMenuOpen(false);
-    setIsUpdatingLiveSite(true);
+    setIsBusy(true);
 
     try {
-      await persistDraftState({ syncPublishedState: true });
-      const nextSiteSummary = await publishWebsiteSite(draftRecord.propertyId);
+      const savedDraft = await persistDraftState({ syncPublishedState: true });
+      const nextSiteSummary = await publishWebsiteSite(draftRecord.propertyId, { draftSavedAt: savedDraft.updatedAt });
       setSiteSummary(nextSiteSummary);
       setSiteSummaryError("");
       setListingDetails(await reloadListingDetailsAfterPublish(draftRecord.propertyId, nextSiteSummary));
@@ -949,14 +928,26 @@ function WebsiteEditorPage() {
         openedLiveSiteWindowOriginRef,
         openedLiveSiteWindowRef,
       });
-      toast.success("Live site updated.");
+      toast.success(successMessage);
     } catch (error) {
-      const errorMessage = error?.message || "We could not update the live site.";
+      const errorMessage = error?.message || fallbackErrorMessage;
       setSiteSummaryError(errorMessage);
       toast.error(errorMessage);
     } finally {
-      setIsUpdatingLiveSite(false);
+      setIsBusy(false);
     }
+  };
+
+  const updateLiveSiteChanges = async () => {
+    if (!draftRecord || !hasLiveSite || !canUpdateLiveSite || isMutatingDraft || isMutatingSite) {
+      return;
+    }
+
+    await publishDraftToLiveSite({
+      setIsBusy: setIsUpdatingLiveSite,
+      successMessage: "Live site updated.",
+      fallbackErrorMessage: "We could not update the live site.",
+    });
   };
 
   const publishLiveSite = async () => {
@@ -964,39 +955,11 @@ function WebsiteEditorPage() {
       return;
     }
 
-    setIsActionMenuOpen(false);
-    setIsPublishingSite(true);
-
-    try {
-      await persistDraftState({ syncPublishedState: true });
-      const nextSiteSummary = await publishWebsiteSite(draftRecord.propertyId);
-      setSiteSummary(nextSiteSummary);
-      setSiteSummaryError("");
-      setListingDetails(await reloadListingDetailsAfterPublish(draftRecord.propertyId, nextSiteSummary));
-      announceWebsiteLiveSiteUpdate({
-        siteId: nextSiteSummary?.site?.id,
-        domain: nextSiteSummary?.primaryDomain?.domain,
-      });
-      notifyOpenedLiveSiteWindow({
-        nextSiteSummary,
-        openedLiveSiteWindowOriginRef,
-        openedLiveSiteWindowRef,
-      });
-      toast.success("Live site published.");
-    } catch (error) {
-      const recoveredSiteSummary = await recoverPublishedSiteSummary();
-      if (recoveredSiteSummary) {
-        setListingDetails(await reloadListingDetailsAfterPublish(draftRecord.propertyId, recoveredSiteSummary));
-        toast.success("Live site published.");
-        return;
-      }
-
-      const errorMessage = error?.message || "We could not publish the live site.";
-      setSiteSummaryError(errorMessage);
-      toast.error(errorMessage);
-    } finally {
-      setIsPublishingSite(false);
-    }
+    await publishDraftToLiveSite({
+      setIsBusy: setIsPublishingSite,
+      successMessage: "Live site published.",
+      fallbackErrorMessage: "We could not publish the live site.",
+    });
   };
 
   const unpublishLiveSite = async () => {
@@ -1104,7 +1067,7 @@ function WebsiteEditorPage() {
     return <WebsiteEditorErrorState loadError={loadError} navigate={navigate} />;
   }
   const previewHeadingTitle =
-    previewModel?.site?.title || editorValues.common.siteTitle || draftTemplate?.name || "Website preview";
+    previewModel?.site?.title || editorValues.common.siteTitle || draftTemplateLabel || "Website preview";
   const hasPreviewRenderError = Boolean(previewLoadError || !baseModel || !previewModel);
   let previewPanelContent = <WebsitePreviewSkeleton viewport={previewViewport} />;
 
@@ -1284,6 +1247,7 @@ function WebsiteEditorPage() {
               setTargetRef={setTargetRef}
               showWhatsAppSetupHint={showWhatsAppSetupHint}
               sitePagesEditor={sitePagesEditor}
+              sitePropertiesEditor={sitePropertiesEditor}
               standaloneVisibilityFields={standaloneVisibilityFields}
               themeValues={themeValues}
               toggleSection={toggleSection}
@@ -1294,7 +1258,7 @@ function WebsiteEditorPage() {
                 <div className={styles.previewPanelHeaderCopy}>
                   <div className={styles.previewPanelTitleRow}>
                     <h2 className={styles.panelTitle}>Website preview</h2>
-                    <span className={styles.metaPill}>{draftTemplate?.name || "Template"}</span>
+                    <span className={styles.metaPill}>{draftTemplateLabel || "Template"}</span>
                     <span className={styles.metaPill}>{draftRecord.status || "DRAFT"}</span>
                   </div>
                 </div>

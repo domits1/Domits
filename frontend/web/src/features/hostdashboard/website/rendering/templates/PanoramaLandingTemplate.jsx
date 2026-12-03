@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { createPortal } from "react-dom";
-import { Link, useInRouterContext } from "react-router-dom";
+import { useInRouterContext, useLocation } from "react-router-dom";
 import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import styles from "../WebsiteTemplatePreview.module.scss";
@@ -15,7 +15,14 @@ import {
   TemplateImageSlotVisual,
   TemplateTopBar,
 } from "./templateSharedSections";
-import PanoramaPageHeader from "./PanoramaPageHeader";
+import PanoramaPageLink from "./PanoramaPageLink";
+import { buildPanoramaContactContent } from "./panoramaContactContent";
+import PanoramaEliteSitePage from "./elite/PanoramaEliteSitePage";
+import EliteFooter from "./elite/EliteFooter";
+import EliteSitePropertyPage from "./elite/EliteSitePropertyPage";
+import EliteSitePropertyRequestPage from "./elite/EliteSitePropertyRequestPage";
+import EliteSitePropertySentPage from "./elite/EliteSitePropertySentPage";
+import { isEliteRestyledPage, resolveEliteHeaderTone, resolveEliteLocation } from "./elite/eliteSitePageContent";
 import {
   amenityPropType,
   amenitiesSectionPropType,
@@ -32,18 +39,14 @@ import {
   residenceSectionPropType,
   sitePagesPropType,
   sitePropType,
+  sitePropertyPagePropType,
   templateInteractionPropTypes,
   visibilityPropType,
   quoteContextPropType,
 } from "./templatePropTypes";
 import {
-  DEFAULT_WEBSITE_CONTACT_DESCRIPTION,
   DEFAULT_WEBSITE_CONTACT_SECTION_TITLE,
-  DEFAULT_WEBSITE_CONTACT_TITLE,
-  WEBSITE_CONTACT_AVATAR_MODE_CUSTOM,
-  WEBSITE_CONTACT_AVATAR_MODE_HOST,
   resolveWebsiteContactAccentColor,
-  resolveWebsiteContactAvatarMode,
   resolveWebsiteContactBackgroundColor,
   resolveWebsiteContactSectionCopy,
 } from "../../config/websiteContactSectionConfig";
@@ -63,6 +66,7 @@ import {
   listSitePageMenuItems,
   resolvePanoramaPageSections,
 } from "../websitePages";
+import { SITE_PROPERTY_PAGE_KINDS } from "../websiteSiteProperties";
 
 const PANORAMA_TOP_BAR_SOLID_THRESHOLD_PX = 24;
 const PANORAMA_TOP_BAR_SELECTOR = "[data-panorama-top-bar]";
@@ -77,6 +81,10 @@ const PANORAMA_AMENITY_CATEGORY_LABELS = Object.freeze({
 const PANORAMA_RESIDENCE_SECTION_LABEL = "The residence";
 const PANORAMA_JOURNEY_SECTION_LABEL = "The stay";
 const PANORAMA_BOOK_NAV_LABEL = "Book";
+const SITE_PROPERTY_FLOW_PAGES = Object.freeze({
+  [SITE_PROPERTY_PAGE_KINDS.request]: EliteSitePropertyRequestPage,
+  [SITE_PROPERTY_PAGE_KINDS.sent]: EliteSitePropertySentPage,
+});
 const loadPhotoBrowserOverlay = () => import("../../../../../components/gallery/PhotoBrowserOverlay");
 const LazyPhotoBrowserOverlay = lazy(loadPhotoBrowserOverlay);
 
@@ -88,20 +96,7 @@ const hexToRgbChannels = (hexColor) => {
   return `${redChannel} ${greenChannel} ${blueChannel}`;
 };
 
-const handlePanoramaNavItemClick = (href, onAfterNavigate = undefined) => (event) => {
-  const normalizedHref = String(href || "").trim();
-  if (!normalizedHref.startsWith("#")) {
-    return;
-  }
-
-  const targetId = normalizedHref.slice(1);
-  const targetElement = globalThis.document?.getElementById(targetId);
-  if (!targetElement) {
-    return;
-  }
-
-  event.preventDefault();
-
+const scrollToPanoramaTarget = (targetElement) => {
   revealDeferredSections(
     globalThis.document,
     styles.panoramaDeferredRenderSection,
@@ -121,40 +116,53 @@ const handlePanoramaNavItemClick = (href, onAfterNavigate = undefined) => (event
     topBarHeight -
     PANORAMA_TOP_BAR_SCROLL_OFFSET_PX;
 
-  if (globalThis.history && typeof globalThis.history.replaceState === "function") {
-    globalThis.history.replaceState(globalThis.history.state, "", normalizedHref);
-  }
-
   globalThis.scrollTo({
     top: Math.max(0, nextScrollTop),
     behavior: prefersReducedMotion ? "auto" : "smooth",
   });
+};
 
+const handlePanoramaNavItemClick = (href, onAfterNavigate = undefined) => (event) => {
+  const normalizedHref = String(href || "").trim();
+  if (!normalizedHref.startsWith("#")) {
+    return;
+  }
+
+  const targetId = normalizedHref.slice(1);
+  const targetElement = globalThis.document?.getElementById(targetId);
+  if (!targetElement) {
+    return;
+  }
+
+  event.preventDefault();
+
+  if (globalThis.history && typeof globalThis.history.replaceState === "function") {
+    globalThis.history.replaceState(globalThis.history.state, "", normalizedHref);
+  }
+
+  scrollToPanoramaTarget(targetElement);
   onAfterNavigate?.();
 };
 
-function PanoramaPageLink({ href, ariaCurrent, onNavigate, children }) {
-  const isInRouter = useInRouterContext();
-  if (!isInRouter) {
-    return (
-      <a href={href} aria-current={ariaCurrent}>
-        {children}
-      </a>
-    );
-  }
+function PanoramaAvailabilityScrollAfterPageChange({ pageKey }) {
+  const { hash } = useLocation();
 
-  return (
-    <Link to={href} aria-current={ariaCurrent} onClick={onNavigate}>
-      {children}
-    </Link>
-  );
+  useEffect(() => {
+    if (pageKey !== MAIN_SITE_PAGE_KEY || hash !== PANORAMA_AVAILABILITY_ANCHOR) {
+      return;
+    }
+
+    const availabilityElement = globalThis.document?.getElementById(PANORAMA_AVAILABILITY_SECTION_ID);
+    if (availabilityElement) {
+      scrollToPanoramaTarget(availabilityElement);
+    }
+  }, [pageKey, hash]);
+
+  return null;
 }
 
-PanoramaPageLink.propTypes = {
-  href: PropTypes.string.isRequired,
-  ariaCurrent: PropTypes.oneOf(["page"]),
-  onNavigate: PropTypes.func,
-  children: PropTypes.node.isRequired,
+PanoramaAvailabilityScrollAfterPageChange.propTypes = {
+  pageKey: PropTypes.string.isRequired,
 };
 
 const renderPanoramaNavItem = (
@@ -384,21 +392,24 @@ const buildPanoramaPageState = (sitePages, activePageKey) => {
   };
 };
 
-const buildPanoramaPageNavItems = (pageState, pageBasePath, viewState) => {
+const buildPanoramaPageNavItems = (pageState, pageBasePath, pageSearch, viewState, currentPageHref, bookingHref) => {
   const isMainPage = pageState.currentPage.key === MAIN_SITE_PAGE_KEY;
-  const mainPageHref = buildSitePageHref(pageBasePath, MAIN_SITE_PAGE_KEY);
-  const bookHref = isMainPage ? PANORAMA_AVAILABILITY_ANCHOR : `${mainPageHref}${PANORAMA_AVAILABILITY_ANCHOR}`;
+  const mainPageHref = buildSitePageHref(pageBasePath, MAIN_SITE_PAGE_KEY, pageSearch);
+  const availabilityHref = isMainPage ? PANORAMA_AVAILABILITY_ANCHOR : `${mainPageHref}${PANORAMA_AVAILABILITY_ANCHOR}`;
+  const bookHref = bookingHref ?? availabilityHref;
+  const showsBook = bookingHref === null ? viewState.showAvailabilityCalendar : bookingHref !== "";
 
   return [
     ...pageState.menuItems.map((item) => ({
-      href: buildSitePageHref(pageBasePath, item.key),
+      href:
+        item.key === pageState.currentPage.key && currentPageHref
+          ? currentPageHref
+          : buildSitePageHref(pageBasePath, item.key, pageSearch),
       label: item.navLabel,
       isPageLink: true,
       isCurrentPage: item.key === pageState.currentPage.key,
     })),
-    ...(viewState.showAvailabilityCalendar
-      ? [{ href: bookHref, label: PANORAMA_BOOK_NAV_LABEL, isPageLink: !isMainPage }]
-      : []),
+    ...(showsBook ? [{ href: bookHref, label: PANORAMA_BOOK_NAV_LABEL, isPageLink: !isMainPage }] : []),
   ];
 };
 
@@ -572,6 +583,8 @@ const renderPanoramaTopBar = ({
   isNavDrawerOpen,
   onToggleNavDrawer,
   onCloseNavDrawer,
+  eliteHeaderTone,
+  brandHref,
 }) => {
   const isInteractivePreview = Boolean(onSelectTarget);
 
@@ -582,6 +595,8 @@ const renderPanoramaTopBar = ({
         isTopBarSolid ? styles.panoramaTopBarShellSolid : styles.panoramaTopBarShellTransparent
       } ${
         isInteractivePreview ? styles.panoramaTopBarShellInteractive : styles.panoramaTopBarShellPublic
+      } ${eliteHeaderTone ? styles.panoramaTopBarShellElite : ""} ${
+        eliteHeaderTone === "light" && !isTopBarSolid ? styles.panoramaTopBarShellEliteLight : ""
       }`.trim()}
     >
       <div data-panorama-top-bar-inner="true">
@@ -590,6 +605,7 @@ const renderPanoramaTopBar = ({
           onSelectTarget={onSelectTarget}
           activeTargetId={activeTargetId}
           showMark={false}
+          brandHref={brandHref}
         >
           <div className={styles.panoramaTopBarActions}>
             <div className={styles.templateTopBarNav}>
@@ -1178,30 +1194,8 @@ const renderPanoramaContactSection = ({
   activeTargetId,
   shouldDeferContent = false,
 }) => {
-  const resolvedContactSectionCopy = resolveWebsiteContactSectionCopy(model.contactSection);
-  const contactTitle =
-    String(resolvedContactSectionCopy.title || "").trim() || DEFAULT_WEBSITE_CONTACT_SECTION_TITLE;
-  const contactCaption =
-    String(resolvedContactSectionCopy.caption || "").trim() || DEFAULT_WEBSITE_CONTACT_TITLE;
-  const contactDescription =
-    String(model.contactSection?.description || "").trim() || DEFAULT_WEBSITE_CONTACT_DESCRIPTION;
-  const hostName = String(model.host?.name || "").trim() || "Host";
-  const hostInitial = String(model.host?.initial || hostName.charAt(0) || "H")
-    .trim()
-    .charAt(0)
-    .toUpperCase() || "H";
-  const avatarMode = resolveWebsiteContactAvatarMode(
-    model.contactSection?.avatarMode,
-    String(model.contactSection?.avatarImage || "").trim()
-      ? WEBSITE_CONTACT_AVATAR_MODE_CUSTOM
-      : WEBSITE_CONTACT_AVATAR_MODE_HOST
-  );
-  let hostProfileImage = "";
-  if (avatarMode === WEBSITE_CONTACT_AVATAR_MODE_CUSTOM) {
-    hostProfileImage = String(model.contactSection?.avatarImage || "").trim();
-  } else if (avatarMode === WEBSITE_CONTACT_AVATAR_MODE_HOST) {
-    hostProfileImage = String(model.host?.profileImage || "").trim();
-  }
+  const { contactTitle, contactCaption, contactDescription, hostName, hostInitial, hostProfileImage } =
+    buildPanoramaContactContent(model);
   const accentColor = resolveWebsiteContactAccentColor(model.contactSection?.accentColor);
   const backgroundColor = resolveWebsiteContactBackgroundColor(model.contactSection?.backgroundColor);
   const contactSectionStyle = {
@@ -1284,14 +1278,22 @@ export default function PanoramaLandingTemplate({
   quoteContext = null,
   activePageKey = MAIN_SITE_PAGE_KEY,
   pageBasePath = "",
+  pageSearch = "",
+  currentPageHref = "",
+  sitePropertyPage = null,
+  bookingHref = null,
 }) {
   const viewState = useMemo(() => buildPanoramaViewState(model), [model]);
   const pageState = useMemo(
     () => buildPanoramaPageState(model.sitePages, activePageKey),
     [model.sitePages, activePageKey]
   );
-  const currentPageKey = pageState?.currentPage.key;
-  const showsPageSection = (section) => !pageState || pageState.sections.includes(section);
+  const currentPageKey = sitePropertyPage?.pageKey || pageState?.currentPage.key;
+  const elitePageKey = isEliteRestyledPage(currentPageKey) ? currentPageKey : "";
+  const eliteHeaderTone = elitePageKey
+    ? sitePropertyPage?.headerTone || resolveEliteHeaderTone(model.media, elitePageKey)
+    : "photo";
+  const showsPageSection = (section) => !elitePageKey && (!pageState || pageState.sections.includes(section));
   const [showAmenitiesModal, setShowAmenitiesModal] = useState(false);
   const [isGalleryBrowserOpen, setIsGalleryBrowserOpen] = useState(false);
   const [galleryBrowserInitialIndex, setGalleryBrowserInitialIndex] = useState(0);
@@ -1299,11 +1301,15 @@ export default function PanoramaLandingTemplate({
   const isInteractivePreview = Boolean(onSelectTarget);
   const quotePanelSiteId = resolveQuotePanelSiteId({ quoteContext, model, onSelectTarget });
   const canOpenGalleryBrowser = !isInteractivePreview;
+  const isInRouter = useInRouterContext();
+  const canScrollAfterPageChange = Boolean(pageState) && isInRouter && !isInteractivePreview;
   const shouldDeferBelowFoldSections = !isInteractivePreview;
   const { heroSectionRef, isTopBarSolid } = usePanoramaTopBarSolidState(viewState.showTopBar, currentPageKey);
-  const navItems = pageState
-    ? buildPanoramaPageNavItems(pageState, pageBasePath, viewState)
-    : buildPanoramaNavItems(model, viewState);
+  const navItems =
+    sitePropertyPage?.navItems ||
+    (pageState
+      ? buildPanoramaPageNavItems(pageState, pageBasePath, pageSearch, viewState, currentPageHref, bookingHref)
+      : buildPanoramaNavItems(model, viewState));
   const handleOpenGalleryBrowser = (imageIndex = 0) => {
     if (!canOpenGalleryBrowser) {
       return;
@@ -1380,9 +1386,64 @@ export default function PanoramaLandingTemplate({
     availabilityCalendar
   );
 
+  const renderPageOpening = () => {
+    const SitePropertyFlowPage = SITE_PROPERTY_FLOW_PAGES[sitePropertyPage?.kind];
+    if (SitePropertyFlowPage) {
+      return (
+        <SitePropertyFlowPage
+          sitePropertyPage={sitePropertyPage}
+          headerTone={eliteHeaderTone}
+          model={model}
+          viewState={viewState}
+          headerRef={heroSectionRef}
+        />
+      );
+    }
+
+    if (sitePropertyPage) {
+      return (
+        <EliteSitePropertyPage
+          sitePropertyPage={sitePropertyPage}
+          headerTone={eliteHeaderTone}
+          model={model}
+          viewState={viewState}
+          headerRef={heroSectionRef}
+          onShowAllAmenities={() => setShowAmenitiesModal(true)}
+          onOpenGalleryBrowser={handleOpenGalleryBrowser}
+          canOpenGalleryBrowser={canOpenGalleryBrowser}
+        />
+      );
+    }
+
+    return elitePageKey ? (
+      <PanoramaEliteSitePage
+        pageKey={elitePageKey}
+        pageTitle={pageState.currentPage.navLabel}
+        headerTone={eliteHeaderTone}
+        model={model}
+        viewState={viewState}
+        availabilityHref={
+          bookingHref ??
+          (viewState.showAvailabilityCalendar
+            ? `${buildSitePageHref(pageBasePath, MAIN_SITE_PAGE_KEY, pageSearch)}${PANORAMA_AVAILABILITY_ANCHOR}`
+            : "")
+        }
+        headerRef={heroSectionRef}
+        onShowAllAmenities={() => setShowAmenitiesModal(true)}
+        onOpenGalleryBrowser={handleOpenGalleryBrowser}
+        canOpenGalleryBrowser={canOpenGalleryBrowser}
+        onSelectTarget={onSelectTarget}
+        activeTargetId={activeTargetId}
+      />
+    ) : null;
+  };
+
   return (
     <>
-      <article className={`${styles.templateSite} ${styles.templateSitePanorama}`.trim()}>
+      <article
+        className={`${styles.templateSite} ${styles.templateSitePanorama} ${
+          elitePageKey ? "" : styles.panoramaEliteHome
+        }`.trim()}>
         {viewState.showTopBar
           ? renderPanoramaTopBar({
               model,
@@ -1393,6 +1454,8 @@ export default function PanoramaLandingTemplate({
               isNavDrawerOpen,
               onToggleNavDrawer: () => setIsNavDrawerOpen((currentState) => !currentState),
               onCloseNavDrawer: () => setIsNavDrawerOpen(false),
+              eliteHeaderTone,
+              brandHref: sitePropertyPage?.overviewHref || "",
             })
           : null}
         {showsPageSection("hero") ? (
@@ -1407,12 +1470,7 @@ export default function PanoramaLandingTemplate({
             featuredTrustCards: viewState.featuredTrustCards,
           })
         ) : (
-          <PanoramaPageHeader
-            title={pageState.currentPage.navLabel}
-            siteTitle={model.site.title}
-            headerRef={heroSectionRef}
-            showTopBar={viewState.showTopBar}
-          />
+          renderPageOpening()
         )}
         {showsPageSection("residence")
           ? renderPanoramaResidenceSection({
@@ -1476,7 +1534,9 @@ export default function PanoramaLandingTemplate({
               shouldDeferContent: shouldDeferBelowFoldSections,
             })
           : null}
+        {elitePageKey ? null : <EliteFooter title={model.site.title} location={resolveEliteLocation(model)} />}
       </article>
+      {canScrollAfterPageChange ? <PanoramaAvailabilityScrollAfterPageChange pageKey={currentPageKey} /> : null}
 
       {isGalleryBrowserOpen ? (
         <Suspense fallback={null}>
@@ -1553,4 +1613,8 @@ PanoramaLandingTemplate.propTypes = {
   quoteContext: quoteContextPropType,
   activePageKey: PropTypes.string,
   pageBasePath: PropTypes.string,
+  pageSearch: PropTypes.string,
+  currentPageHref: PropTypes.string,
+  sitePropertyPage: sitePropertyPagePropType,
+  bookingHref: PropTypes.string,
 };

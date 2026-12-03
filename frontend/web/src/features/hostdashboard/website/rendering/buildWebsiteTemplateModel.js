@@ -573,6 +573,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
         buildAccommodationImageAssetFromUrl(placeholderImage),
       galleryImages,
       galleryImageAssets,
+      listingGalleryImages: galleryImages,
       imageRotation: normalizeWebsiteImageRotationSettings(),
       previewImages,
       featuredGalleryImages,
@@ -588,6 +589,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
         locationLabel,
         guestsLabel,
       }),
+      isDescriptionGenerated: !description,
       imageUrl: galleryImages[0] || placeholderImage,
       contentAlignment: DEFAULT_WEBSITE_HERO_CONTENT_ALIGNMENT,
     },
@@ -638,6 +640,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
       featured: policyHighlights.slice(0, MAX_FEATURED_POLICIES),
       all: policyHighlights,
       summary: policyHighlights.slice(0, MAX_FEATURED_POLICIES).join(", "),
+      rules: Array.isArray(propertyDetails?.rules) ? propertyDetails.rules : [],
     },
     availability: availabilitySnapshot,
     gallery: {
