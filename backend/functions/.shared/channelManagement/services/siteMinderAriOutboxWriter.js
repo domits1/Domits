@@ -12,22 +12,34 @@ export const isSiteMinderAvailabilityEnabled = (env = process.env) =>
 
 const todayInt = (now) => isoDateToCalendarInt(new Date(now).toISOString().slice(0, 10));
 
-const readDates = ({ dateFrom, dateTo }) => {
-  const from = isoDateToCalendarInt(dateFrom);
-  const to = isoDateToCalendarInt(dateTo);
-  if (from === null || to === null) throw new Error("dateFrom and dateTo must be dates in YYYY-MM-DD form.");
-  return { from, to };
+const readDate = (value) => isoDateToCalendarInt(String(value ?? "").slice(0, 10));
+
+let switchReported = false;
+
+const reportSwitchOnce = (env, logger) => {
+  if (switchReported) return;
+  switchReported = true;
+  logger.info(
+    JSON.stringify({
+      event: "SITEMINDER_AVAILABILITY_SWITCH",
+      enabled: isSiteMinderAvailabilityEnabled(env),
+      rawValue: env.SITEMINDER_AVAILABILITY_ENABLED ?? null,
+    })
+  );
 };
 
 export default class SiteMinderAriOutboxWriter {
   constructor({
     outbox = new SiteMinderAriOutboxRepository(),
     now = () => Date.now(),
-    isEnabled = () => isSiteMinderAvailabilityEnabled(),
+    env = process.env,
+    isEnabled = () => isSiteMinderAvailabilityEnabled(env),
+    logger = console,
   } = {}) {
     this.outbox = outbox;
     this.now = now;
     this.isEnabled = isEnabled;
+    reportSwitchOnce(env, logger);
   }
 
   async isLinkedToSiteMinder(manager, domitsPropertyId) {
@@ -49,9 +61,12 @@ export default class SiteMinderAriOutboxWriter {
 
     const now = this.now();
     const today = todayInt(now);
-    const { from, to } = readDates({ dateFrom, dateTo });
-    if (to < today) return false;
+    const from = readDate(dateFrom);
+    const to = readDate(dateTo);
+    const datesReadable = from !== null && to !== null;
+    if (datesReadable && to < today) return false;
     if (!(await this.isLinkedToSiteMinder(manager, domitsPropertyId))) return false;
+    if (!datesReadable) throw new Error("dateFrom and dateTo must be dates in YYYY-MM-DD form.");
 
     await this.outbox.insert(manager, {
       domitsPropertyId,
