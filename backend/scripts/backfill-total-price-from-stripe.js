@@ -1,76 +1,10 @@
 #!/usr/bin/env node
 
-import {
-  fetchStripeSecret,
-  parseBackfillArgs,
-  runBackfill,
-  updateBookingMinorUnits,
-} from "./lib/backfillCli.js";
+import { fetchStripeSecret, parseBackfillArgs, runBackfill } from "./lib/backfillCli.js";
+import { backfillDirectBookingFromPaymentIntent } from "./lib/bookingMoneyBackfill.js";
 import Database from "database";
 import { Booking } from "database/models/Booking";
 import Stripe from "stripe";
-
-async function processBooking(booking, stripe, client, commit) {
-  const paymentId = String(booking.paymentid || "").trim();
-  const bookingType = String(booking.bookingtype || "").trim().toLowerCase();
-  const currency = String(booking.currency || "EUR").trim().toUpperCase();
-
-  if (bookingType !== "direct" || !/^pi_\w+$/.test(paymentId) || currency !== "EUR") {
-    return "skipped";
-  }
-
-  let paymentIntent;
-  try {
-    paymentIntent = await stripe.paymentIntents.retrieve(paymentId);
-  } catch (error) {
-    console.error(`Stripe retrieval failed for booking ${booking.id} payment ${paymentId}:`, error.message || error);
-    return "error";
-  }
-
-  if (paymentIntent?.currency?.toLowerCase() !== "eur") {
-    console.error(`Skipping booking ${booking.id}: PaymentIntent currency is not EUR.`);
-    return "skipped";
-  }
-  if (paymentIntent?.status !== "succeeded") {
-    console.info(`Skipping booking ${booking.id}: PaymentIntent status is ${paymentIntent?.status || "unknown"}.`);
-    return "skipped";
-  }
-  if (
-    !Number.isSafeInteger(paymentIntent.amount) ||
-    paymentIntent.amount < 0 ||
-    !Number.isSafeInteger(paymentIntent.amount_received) ||
-    paymentIntent.amount_received !== paymentIntent.amount
-  ) {
-    console.warn(
-      `Skipping booking ${booking.id}: PaymentIntent amount and amount_received are not the same safe integer value.`
-    );
-    return "skipped";
-  }
-
-  const amountMinor = paymentIntent.amount;
-  const amountMajor = amountMinor / 100;
-  const legacyAmountMinor =
-    booking.total_price === null || booking.total_price === undefined ? null : Math.round(Number(booking.total_price) * 100);
-  if (legacyAmountMinor !== null && legacyAmountMinor !== 0 && legacyAmountMinor !== amountMinor) {
-    console.warn(
-      `Skipping booking ${booking.id}: stored total_price (${legacyAmountMinor}) does not match the Stripe PaymentIntent amount (${amountMinor}).`
-    );
-    return "skipped";
-  }
-
-  console.info(
-    `Booking ${booking.id}: payment=${paymentId} PaymentIntent amount=${amountMinor} EUR cents -> total_price_minor=${amountMinor}`
-  );
-
-  if (commit !== true) return "skipped";
-
-  return updateBookingMinorUnits(client, booking, {
-    total_price_minor: String(amountMinor),
-    ...(booking.total_price === null || booking.total_price === undefined || Number(booking.total_price) === 0
-      ? { total_price: amountMajor }
-      : {}),
-  }, paymentId);
-}
 
 async function main() {
   const { commit, limit } = parseBackfillArgs();
@@ -97,18 +31,19 @@ async function main() {
   }
 
   const stripe = new Stripe(stripeSecret);
-  let updated = 0;
-  let skipped = 0;
-  let errors = 0;
+  const counts = { updated: 0, wouldUpdate: 0, skipped: 0, errors: 0 };
 
   await bookings.reduce((pending, booking) => pending.then(async () => {
-    const result = await processBooking(booking, stripe, client, commit);
-    if (result === "updated") updated++;
-    else if (result === "skipped") skipped++;
-    else errors++;
+    const result = await backfillDirectBookingFromPaymentIntent(booking, stripe, client, commit);
+    if (result === "updated") counts.updated++;
+    else if (result === "wouldUpdate") counts.wouldUpdate++;
+    else if (result === "error") counts.errors++;
+    else counts.skipped++;
   }), Promise.resolve());
 
-  console.info(`Finished. updated=${updated} skipped=${skipped} errors=${errors}`);
+  console.info(
+    `Finished. updated=${counts.updated} wouldUpdate=${counts.wouldUpdate} skipped=${counts.skipped} errors=${counts.errors}`
+  );
 }
 
 await runBackfill(main);
