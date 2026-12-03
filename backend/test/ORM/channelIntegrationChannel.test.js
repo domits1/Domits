@@ -11,7 +11,7 @@ const read = (name) => readFileSync(path.join(process.cwd(), "ORM", "migrations"
 const MIGRATION = read("20261130_channel_integration_channel.sql");
 const ROLLBACK = read("20261130_channel_integration_channel_rollback.sql");
 
-const UNIQUE_INDEX = "channel_integration_channel_channex_channel_unique";
+const UNIQUE_INDEX = "channel_integration_channel_channel_listing_unique";
 const LISTING_INDEX = "channel_integration_channel_listing_status_idx";
 
 // Design note D7 (#506): column name → nullable.
@@ -41,7 +41,7 @@ const createTableColumns = (sql) => {
   );
 };
 
-// Design note D5 and D7 (#506): one row per Channex channel, written when a host disconnects it.
+// Design note D5 and D7 (#506): one row per listing on a Channex channel, written when a host switches it off.
 describe("channel_integration_channel table", () => {
   it("the model has the D7 columns with their nullability and is registered", async () => {
     const dataSource = new DataSource({ type: "postgres", entities: [ChannelIntegrationChannel] });
@@ -60,13 +60,20 @@ describe("channel_integration_channel table", () => {
     expect(MIGRATION).toContain('"channexChannelId" VARCHAR(255) NOT NULL');
   });
 
-  // Option A (30 Nov): a second disconnect of the same channel reuses its row, and two at once cannot both start.
-  it("makes the Channex channel unique, so each channel has one row", () => {
+  // An Airbnb channel carries several listings (D5, 2 Dec): one row per listing on a channel, and two
+  // requests for the same listing at once cannot both start.
+  it("makes channel and listing unique together, so each listing on a channel has one row", () => {
     expect(MIGRATION).toMatch(
       new RegExp(
-        `CREATE UNIQUE INDEX ASYNC IF NOT EXISTS ${UNIQUE_INDEX}\\s+ON main\\.channel_integration_channel \\("channexChannelId"\\);`
+        `CREATE UNIQUE INDEX ASYNC IF NOT EXISTS ${UNIQUE_INDEX}\\s+ON main\\.channel_integration_channel \\("channexChannelId", "domitsPropertyId"\\);`
       )
     );
+  });
+
+  it("the smoke test proves two listings can share one channel", () => {
+    const smoke = MIGRATION.slice(MIGRATION.indexOf("BEGIN;"), MIGRATION.indexOf("ROLLBACK;"));
+    expect(smoke).toContain("'smoke-listing-1', 'smoke-host', 'smoke-channex-channel'");
+    expect(smoke).toContain("'smoke-listing-2', 'smoke-host', 'smoke-channex-channel'");
   });
 
   it("indexes listing and status for the worker's hold on a listing that is disconnecting", () => {

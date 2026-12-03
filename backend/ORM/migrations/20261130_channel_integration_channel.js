@@ -1,4 +1,4 @@
-// Record of the hand-applied migration for the disconnect state per Channex channel (design note D5 and D7, #506).
+// Record of the hand-applied migration for the switch-off state per listing on a Channex channel (design note D5 and D7, #506).
 // Nothing in the repo runs it; the .sql file and docs/internal/tools/dsql_channel_integration_channel_runbook.md
 // hold the statements, the checks and the order. DSQL allows one DDL statement per transaction, so every
 // statement below is its own query.
@@ -21,10 +21,11 @@ export class ChannelIntegrationChannel20261130 {
       );
     `);
 
-    // One row per channel: a second disconnect reuses it, and two at once cannot both start (option A, 30 Nov).
+    // An Airbnb channel carries several listings (D5, 2 Dec), so the row is per listing on a channel: a second
+    // switch-off of the same listing reuses it, and two at once cannot both start.
     await queryRunner.query(`
-      CREATE UNIQUE INDEX ASYNC IF NOT EXISTS channel_integration_channel_channex_channel_unique
-      ON main.channel_integration_channel ("channexChannelId");
+      CREATE UNIQUE INDEX ASYNC IF NOT EXISTS channel_integration_channel_channel_listing_unique
+      ON main.channel_integration_channel ("channexChannelId", "domitsPropertyId");
     `);
 
     // The outbox worker holds a listing's rows while one of its channels is DISCONNECTING.

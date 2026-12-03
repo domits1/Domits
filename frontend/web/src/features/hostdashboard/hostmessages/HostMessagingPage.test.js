@@ -9,6 +9,7 @@ import HostMessagingPage from "./HostMessagingPage";
 
 jest.mock("../../../components/messages/Messages", () => () => <div>Host inbox</div>);
 jest.mock("./automations/AutomationsPage", () => () => <div>Host automations area</div>);
+jest.mock("./preferences/MessagingPreferencesPage", () => () => <div>Host preferences area</div>);
 
 describe("HostMessagingPage routing", () => {
   test("exposes Automations only inside the host messaging wrapper", () => {
@@ -38,6 +39,12 @@ describe("HostMessagingPage inside the host dashboard routes", () => {
     renderAt("/hostdashboard/messages/automations");
     expect(screen.getByRole("link", { name: "Inbox" })).toHaveAttribute("href", "/hostdashboard/messages");
     expect(screen.getByRole("link", { name: "Automations" })).toHaveAttribute("href", "/hostdashboard/messages/automations");
+  });
+
+  test("the Preferences tab opens the inbox channel settings", () => {
+    renderAt("/hostdashboard/messages/preferences");
+    expect(screen.getByRole("link", { name: "Preferences" })).toHaveAttribute("href", "/hostdashboard/messages/preferences");
+    expect(screen.getByText("Host preferences area")).toBeInTheDocument();
   });
 
   test("an unknown messaging URL goes back to the inbox", () => {

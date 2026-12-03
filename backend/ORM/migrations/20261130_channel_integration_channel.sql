@@ -24,8 +24,8 @@ WHERE table_schema = 'main'
   AND table_name = 'channel_integration_channel'
 ORDER BY ordinal_position ASC;
 
-CREATE UNIQUE INDEX ASYNC IF NOT EXISTS channel_integration_channel_channex_channel_unique
-  ON main.channel_integration_channel ("channexChannelId");
+CREATE UNIQUE INDEX ASYNC IF NOT EXISTS channel_integration_channel_channel_listing_unique
+  ON main.channel_integration_channel ("channexChannelId", "domitsPropertyId");
 
 CREATE INDEX ASYNC IF NOT EXISTS channel_integration_channel_listing_status_idx
   ON main.channel_integration_channel ("domitsPropertyId", status);
@@ -49,12 +49,17 @@ BEGIN;
 INSERT INTO main.channel_integration_channel
   (id, "integrationPropertyId", "domitsPropertyId", "hostId", "channexChannelId", "otaCode", status, "lastErrorCode", "disconnectRequestedAt", "createdAt", "updatedAt")
 VALUES
-  ('smoke-channel-1', 'smoke-mapping', 'smoke-listing', 'smoke-host', 'smoke-channex-channel', 'BookingCom', 'DISCONNECTING', NULL, 1, 1, 1);
+  ('smoke-channel-1', 'smoke-mapping-1', 'smoke-listing-1', 'smoke-host', 'smoke-channex-channel', 'AirBNB', 'DISCONNECTING', NULL, 1, 1, 1);
 
 INSERT INTO main.channel_integration_channel
   (id, "integrationPropertyId", "domitsPropertyId", "hostId", "channexChannelId", "otaCode", status, "lastErrorCode", "disconnectRequestedAt", "createdAt", "updatedAt")
 VALUES
-  ('smoke-channel-2', 'smoke-mapping', 'smoke-listing', 'smoke-host', 'smoke-channex-channel', 'BookingCom', 'DISCONNECTING', NULL, 1, 1, 1);
+  ('smoke-channel-2', 'smoke-mapping-2', 'smoke-listing-2', 'smoke-host', 'smoke-channex-channel', 'AirBNB', 'DISCONNECTING', NULL, 1, 1, 1);
+
+INSERT INTO main.channel_integration_channel
+  (id, "integrationPropertyId", "domitsPropertyId", "hostId", "channexChannelId", "otaCode", status, "lastErrorCode", "disconnectRequestedAt", "createdAt", "updatedAt")
+VALUES
+  ('smoke-channel-3', 'smoke-mapping-1', 'smoke-listing-1', 'smoke-host', 'smoke-channex-channel', 'AirBNB', 'DISCONNECTING', NULL, 1, 1, 1);
 
 ROLLBACK;
 
