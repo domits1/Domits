@@ -29,7 +29,8 @@ const plan = (overrides = {}) => ({
   stripeSubscriptionId: null,
   ...overrides,
 });
-const paidElitePlan = (overrides = {}) => plan({ plan: "elite", priceCents: 4300, stripeSubscriptionId: "sub_paid", ...overrides });
+const paidElitePlan = (overrides = {}) =>
+  plan({ plan: "elite", priceCents: 4300, stripeSubscriptionId: "sub_paid", ...overrides });
 
 const answer = (status, body) => ({
   ok: status >= 200 && status < 300,
@@ -173,4 +174,37 @@ describe("DirectBookingWebsitePlanSection request bodies", () => {
       }
     );
   });
+});
+
+describe("DirectBookingWebsitePlanSection when the Elite checkout is refused", () => {
+  const ALREADY_SUBSCRIBED =
+    "You already have an Elite subscription. It can take a minute before it shows here, so refresh this page instead of paying again.";
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.history.replaceState({}, "", "/");
+  });
+
+  test.each([
+    [409, ALREADY_SUBSCRIBED, ALREADY_SUBSCRIBED],
+    [403, "Elite checkout is not open for your account yet.", "Elite checkout is not open for your account yet."],
+    [
+      502,
+      "We could not start the checkout with Stripe. Please try again in a moment.",
+      "Stripe checkout couldn't be started. Please try again.",
+    ],
+    [500, "Invalid API Key provided", "Stripe checkout couldn't be started. Please try again."],
+  ])(
+    "shows the host what to do after a %s answer, without sending him to Stripe",
+    async (status, serverMessage, shown) => {
+      const redirectToCheckout = jest.fn();
+      serve({ reads: [answer(200, plan()), answer(200, plan())], changes: [answer(status, serverMessage)] });
+
+      render(<DirectBookingWebsitePlanSection redirectToCheckout={redirectToCheckout} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Upgrade to Elite" }));
+
+      expect(await screen.findByText(shown)).toBeInTheDocument();
+      expect(redirectToCheckout).not.toHaveBeenCalled();
+    }
+  );
 });
