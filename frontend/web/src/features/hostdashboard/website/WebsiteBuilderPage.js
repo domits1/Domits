@@ -1498,6 +1498,7 @@ function WebsiteBuilderPage() {
                       type="button"
                       className={styles.primaryButton}
                       onClick={() => openWebsiteDraftEditor(draft)}
+                      disabled={isBuildingWebsite}
                     >
                       Open editor
                     </button>
@@ -1612,7 +1613,7 @@ function WebsiteBuilderPage() {
             className={styles.selectInput}
             value={selectedPropertyId}
             onChange={(event) => setSelectedPropertyId(event.target.value)}
-            disabled={isLoading || isLoadingWebsiteDrafts}
+            disabled={isLoading || isLoadingWebsiteDrafts || isBuildingWebsite}
           >
             <option value={EMPTY_SELECTION}>
               {getPropertySelectPlaceholder({ isLoading, isLoadingWebsiteDrafts })}
@@ -1732,7 +1733,7 @@ function WebsiteBuilderPage() {
               type="button"
               className={styles.primaryButton}
               onClick={() => void buildWebsitePreview()}
-              disabled={!selectedTemplateIsBuildable || previewStage === PREVIEW_STAGE.loading}
+              disabled={!selectedTemplateIsBuildable || previewStage === PREVIEW_STAGE.loading || isBuildingWebsite}
             >
               {previewStage === PREVIEW_STAGE.loading ? "Building preview..." : "Build my website"}
             </button>
@@ -1840,11 +1841,15 @@ function WebsiteBuilderPage() {
                   type="button"
                   className={styles.secondaryButton}
                   onClick={() => navigate(`/hostdashboard/website/${selectedProperty.value}`)}
-                  disabled={isPersistingWebsiteDraft || Boolean(persistWebsiteDraftError)}
+                  disabled={isBuildingWebsite || isPersistingWebsiteDraft || Boolean(persistWebsiteDraftError)}
                 >
                   Open editor
                 </button>
-                <button type="button" className={styles.primaryButton} onClick={() => void buildWebsitePreview()}>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => void buildWebsitePreview()}
+                  disabled={isBuildingWebsite}>
                   Refresh preview
                 </button>
               </div>

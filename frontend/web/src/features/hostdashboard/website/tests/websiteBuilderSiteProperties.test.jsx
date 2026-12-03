@@ -206,8 +206,9 @@ describe("choosing the properties of an Elite website while creating it", () => 
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the step locked until the list is saved", async () => {
+  it("locks the listing, the steps and Open editor until the whole build is done", async () => {
     let finishSave;
+    fetchWebsiteDrafts.mockResolvedValue([{ ...CREATED, id: "draft-2", propertyId: "beach" }]);
     upsertWebsiteDraft.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -221,10 +222,30 @@ describe("choosing the properties of an Elite website while creating it", () => 
     click(step, "Build my website");
 
     await waitFor(() => expect(upsertWebsiteDraft).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("Listing")).toBeDisabled();
     expect(within(step).getByRole("button", { name: "Building preview..." })).toBeDisabled();
     expect(within(step).getByRole("button", { name: "Remove Garden House" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Refresh preview" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Open editor" }));
+    fireEvent.click(screen.getByRole("tab", { name: "My websites" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open editor" }));
+    expect(screen.queryByText("Editor page")).toBeNull();
+
     await act(async () => finishSave(CREATED));
-    expect(within(step).getByRole("button", { name: "Build my website" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Open editor" }));
+    expect(await screen.findByText("Editor page")).toBeInTheDocument();
+  });
+
+  it("locks the template step of an Essentials host until the website is saved", async () => {
+    getWebsiteEntitlements.mockResolvedValue(["website.basic"]);
+    upsertWebsiteDraft.mockReturnValueOnce(new Promise(() => {}));
+    renderBuilder();
+    const templateStep = (await screen.findByRole("heading", { name: "Your website type" })).closest("section");
+
+    fireEvent.click(await within(templateStep).findByRole("button", { name: "Build my website" }));
+
+    await waitFor(() => expect(upsertWebsiteDraft).toHaveBeenCalledTimes(1));
+    expect(within(templateStep).getByRole("button", { name: "Build my website" })).toBeDisabled();
   });
 
   it("creates one website for a double click", async () => {
