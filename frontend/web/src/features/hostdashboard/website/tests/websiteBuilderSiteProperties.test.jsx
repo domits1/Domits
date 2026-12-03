@@ -236,6 +236,21 @@ describe("choosing the properties of an Elite website while creating it", () => 
     expect(await screen.findByText("Editor page")).toBeInTheDocument();
   });
 
+  it("keeps Open editor locked while a refresh checks the listings again", async () => {
+    renderBuilder();
+    const step = await findPropertiesStep();
+    click(step, "Add Garden House");
+    click(step, "Build my website");
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    fetchHostPropertySelectOptions.mockReturnValueOnce(new Promise(() => {}));
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open editor" }));
+
+    expect(screen.getByRole("button", { name: "Open editor" })).toBeDisabled();
+    expect(screen.queryByText("Editor page")).toBeNull();
+  });
+
   it("locks the template step of an Essentials host until the website is saved", async () => {
     getWebsiteEntitlements.mockResolvedValue(["website.basic"]);
     upsertWebsiteDraft.mockReturnValueOnce(new Promise(() => {}));
