@@ -28,6 +28,7 @@ The following source lines were checked on the updated branch:
 - `backend/scripts/lib/bookingMoneyBackfill.js:6-10`: Channex uses the stored currency and returns `null` when it is absent; it no longer substitutes EUR.
 - `backend/scripts/lib/bookingMoneyBackfill.js:20-23`: the missing-currency path logs the booking ID and skips the row.
 - `backend/scripts/lib/backfillCli.js:35-41`: the update is counted only when `result.affected > 0`; direct booking updates retain their payment-ID guard.
+- `backend/scripts/lib/backfillCli.js:55-68`: `processBackfillRows` runs each row sequentially and consistently counts committed, dry-run, skipped, and failed results.
 - `backend/scripts/lib/bookingMoneyBackfill.js:145-155`: the retrieved refund and its PaymentIntent are checked against the booking before reconciliation.
 - `backend/scripts/lib/bookingMoneyBackfill.js:189-195`: the refund update repeats both stored refund ID and payment ID predicates and checks affected rows.
 - `backend/test/scripts/bookingMoneyBackfill.test.js`: tests cover missing currency, dry-run projections, PaymentIntent validation, refund-to-PaymentIntent matching, non-final statuses, and zero-row refund updates.
@@ -35,7 +36,7 @@ The following source lines were checked on the updated branch:
 
 ## Four passes
 
-- **Architecture:** keep the manual backfill scripts separate from booking/payment request flows. Share the money-processing rules in `backend/scripts/lib/bookingMoneyBackfill.js`; keep CLI parsing, Stripe secret lookup, and guarded booking writes in `backfillCli.js`.
+- **Architecture:** keep the manual backfill scripts separate from booking/payment request flows. Share the money-processing rules in `backend/scripts/lib/bookingMoneyBackfill.js`; keep CLI parsing, Stripe secret lookup, guarded booking writes, and sequential result counting in `backfillCli.js`.
 - **Code quality:** do not infer missing currency; require Stripe PaymentIntent and refund data to match the booking before overwriting financial fields; distinguish dry-run projections from committed writes.
 - **Tests:** cover each guarded write path and cases where an external Stripe result is valid but does not belong to the booking.
 - **Performance:** keep processing sequential and bounded by the existing optional `--limit`; do not add unbounded concurrent Stripe requests.
@@ -96,7 +97,8 @@ Booking rows
 ## Validation
 
 - Added `backend/test/scripts/bookingMoneyBackfill.test.js`.
-- Added `backend/test/scripts/backfillCli.test.js`.
+- Added `backend/test/scripts/backfillCli.test.js`, including sequential processing and result-count mapping tests.
+- Reused Stripe PaymentIntent/refund and query-builder factories in the money-backfill tests to avoid repeating setup across cases.
 - CI must run these tests with the backend suite before merge.
 - No live Stripe API, SSM parameter, or DSQL environment was accessed by this follow-up.
 - Independent second opinion: not performed.
