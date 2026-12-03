@@ -1,9 +1,9 @@
 jest.mock("database/models/Booking", () => ({ Booking: { name: "Booking" } }));
 
 import { Booking } from "database/models/Booking";
-import { updateBookingMinorUnits } from "../../scripts/lib/backfillCli.js";
+import { processBackfillRows, updateBookingMinorUnits } from "../../scripts/lib/backfillCli.js";
 
-describe("updateBookingMinorUnits", () => {
+describe("backfill CLI utilities", () => {
   const makeClient = (affected) => {
     const query = {};
     query.update = jest.fn(() => query);
@@ -38,5 +38,36 @@ describe("updateBookingMinorUnits", () => {
     await updateBookingMinorUnits(client, { id: "booking-3" }, { total_price_minor: "1250" }, "pi_expected");
 
     expect(query.andWhere).toHaveBeenCalledWith("paymentid = :paymentId", { paymentId: "pi_expected" });
+  });
+
+  test("processes rows sequentially and keeps dry-run counts distinct from writes", async () => {
+    const order = [];
+    const counts = { updated: 0, wouldUpdate: 0, skipped: 0, errors: 0 };
+
+    await processBackfillRows(
+      [{ id: "one" }, { id: "two" }, { id: "three" }, { id: "four" }],
+      async ({ id }) => {
+        order.push(id);
+        return { one: "updated", two: "wouldUpdate", three: "skipped", four: "error" }[id];
+      },
+      counts,
+      { successResult: "updated", previewResult: "wouldUpdate" }
+    );
+
+    expect(order).toEqual(["one", "two", "three", "four"]);
+    expect(counts).toEqual({ updated: 1, wouldUpdate: 1, skipped: 1, errors: 1 });
+  });
+
+  test("maps refund success to a reconciled count", async () => {
+    const counts = { reconciled: 0, wouldReconcile: 0, skipped: 0, errors: 0 };
+
+    await processBackfillRows(
+      [{ id: "one" }, { id: "two" }],
+      async ({ id }) => (id === "one" ? "verified" : "wouldReconcile"),
+      counts,
+      { successResult: "verified", successCount: "reconciled", previewResult: "wouldReconcile" }
+    );
+
+    expect(counts).toEqual({ reconciled: 1, wouldReconcile: 1, skipped: 0, errors: 0 });
   });
 });
