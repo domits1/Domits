@@ -95,6 +95,7 @@ Everything is checked before anything is written. A reservation Domits can never
 | The hotel is not linked to a Domits host through SiteMinder | 3 | 392 | Hotel is not linked to a Domits host |
 | A room type is not linked, its link is turned off, or its Domits property no longer exists | 3 | 402 | Room type is not linked to a Domits property |
 | No rooms, a room without a room type, or no valid stay (departure must be after arrival) | 3 | 321 | Reservation has no rooms or no valid stay dates |
+| A `ResStatus` other than `Book`, `Modify` or `Cancel`, or none at all. Checked first, before anything is read or saved. The error report echoes the status SiteMinder sent, or leaves `ResStatus` out when it was empty | 3 | 321 | Reservation has no valid status |
 
 Type 3 is the OTA type "Biz rule", and the codes come from SiteMinder's [error codes](https://developer.siteminder.com/pmsxchange-api/additional-resources/reference-tables/error-codes). Check them in the certification.
 
