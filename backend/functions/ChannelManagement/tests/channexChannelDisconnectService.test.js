@@ -17,7 +17,7 @@ const build = ({
 } = {}) => {
   const channex = { listChannels: jest.fn().mockResolvedValue(listed) };
   const channels = {
-    findByChannexChannelId: jest.fn().mockResolvedValue(existingRow),
+    findByChannelAndListing: jest.fn().mockResolvedValue(existingRow),
     startDisconnect: jest.fn().mockResolvedValue(undefined),
   };
   const service = new ChannexChannelDisconnectService({
@@ -42,6 +42,8 @@ describe("ChannexChannelDisconnectService.requestDisconnect", () => {
     const result = await disconnect(service);
 
     expect(channex.listChannels).toHaveBeenCalledWith({ apiKey: "key-1" }, "channex-property-1");
+    // An Airbnb channel carries several listings: only this listing's row on it counts (#4130).
+    expect(channels.findByChannelAndListing).toHaveBeenCalledWith("c1", "listing-1");
     expect(channels.startDisconnect).toHaveBeenCalledWith({
       channexChannelId: "c1",
       otaCode: "BookingCom",
@@ -79,7 +81,7 @@ describe("ChannexChannelDisconnectService.requestDisconnect", () => {
   // still started nothing new, so the host gets the same answer as the first (review finding 1, A).
   test("a save that loses to a simultaneous request for the same channel is answered DISCONNECTING", async () => {
     const { service, channels } = build();
-    channels.findByChannexChannelId
+    channels.findByChannelAndListing
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ channexChannelId: "c1", status: "DISCONNECTING" });
     channels.startDisconnect.mockRejectedValue(new Error("duplicate key value violates unique constraint"));

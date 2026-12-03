@@ -87,7 +87,7 @@ export default class ChannexChannelDisconnectService {
       });
     }
 
-    const existing = await this.channels.findByChannexChannelId(channexChannelId);
+    const existing = await this.channels.findByChannelAndListing(channexChannelId, listing.propertyId);
     if (existing?.status === DISCONNECTING) return channelAnswer(202, channel, DISCONNECTING);
     if (channel.isActive === false) return channelAnswer(200, channel, DISCONNECTED);
 
@@ -101,15 +101,15 @@ export default class ChannexChannelDisconnectService {
         now: this.now(),
       });
     } catch (error) {
-      await this.rethrowUnlessAlreadyDisconnecting(channexChannelId, error);
+      await this.rethrowUnlessAlreadyDisconnecting(channexChannelId, listing.propertyId, error);
     }
     return channelAnswer(202, channel, DISCONNECTING);
   }
 
-  // Two first requests for one channel both insert; the unique index refuses the second. Reading the row
-  // again decides it, whatever error DSQL gave: DISCONNECTING means the other request already started it.
-  async rethrowUnlessAlreadyDisconnecting(channexChannelId, error) {
-    const row = await this.channels.findByChannexChannelId(channexChannelId);
+  // Two first requests for one listing on a channel both insert; the unique index refuses the second. Reading the
+  // row again decides it, whatever error DSQL gave: DISCONNECTING means the other request already started it.
+  async rethrowUnlessAlreadyDisconnecting(channexChannelId, domitsPropertyId, error) {
+    const row = await this.channels.findByChannelAndListing(channexChannelId, domitsPropertyId);
     if (row?.status !== DISCONNECTING) throw error;
   }
 }
