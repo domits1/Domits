@@ -101,7 +101,9 @@ Booking rows
 - Added `backend/test/scripts/backfillCli.test.js`, including sequential processing and result-count mapping tests.
 - Reused Stripe PaymentIntent/refund and query-builder factories in the money-backfill tests to avoid repeating setup across cases.
 - Added coverage that the shared Stripe client uses the configured `STRIPE_SECRET_KEY`.
-- CI must run these tests with the backend suite before merge.
+- Backend CI passed on the updated PR head: 562 suites and 8,462 tests passed; 17 tests skipped and 1 todo.
+- AWS Lambda validation passed on the same head.
+- Node.js CI (frontend tests and release build) is still running.
 - No live Stripe API, SSM parameter, or DSQL environment was accessed by this follow-up.
 - Independent second opinion: not performed.
 
@@ -110,4 +112,6 @@ Booking rows
 - [x] Reviewer findings corrected or explicitly kept out of scope.
 - [x] Regression tests added for money-writing paths.
 - [x] Dry-run and conditional-write behavior retained.
-- [ ] Backend CI validation on the updated PR head.
+- [x] Backend CI validation on the updated PR head.
+- [x] AWS Lambda validation on the updated PR head.
+- [ ] Node.js frontend tests and release build.
