@@ -45,7 +45,7 @@ export async function backfillDirectBookingFromPaymentIntent(booking, stripe, cl
   const bookingType = String(booking.bookingtype || "").trim().toLowerCase();
   const currency = String(booking.currency || "EUR").trim().toUpperCase();
 
-  if (bookingType !== "direct" || !/^pi_\\w+$/.test(paymentId) || currency !== "EUR") {
+  if (bookingType !== "direct" || !/^pi_\w+$/.test(paymentId) || currency !== "EUR") {
     return "skipped";
   }
 
@@ -131,7 +131,7 @@ export async function reconcileBookingRefund(booking, stripe, client, commit, lo
   const paymentId = String(booking.paymentid || "").trim();
   const expectedCurrency = String(booking.currency || "").trim().toLowerCase();
 
-  if (!/^re_\\w+$/.test(refundId) || !paymentId || !expectedCurrency) {
+  if (!/^re_\w+$/.test(refundId) || !paymentId || !expectedCurrency) {
     logger.info(`Skipping booking ${booking.id}: refund ID, payment ID or booking currency is missing.`);
     return "skipped";
   }
