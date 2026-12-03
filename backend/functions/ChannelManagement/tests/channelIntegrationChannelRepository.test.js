@@ -9,6 +9,7 @@ import ChannelIntegrationChannelRepository from "../../.shared/channelManagement
 const setup = ({ found = null, affected = 0, many = [] } = {}) => {
   const read = {
     where: jest.fn(() => read),
+    andWhere: jest.fn(() => read),
     orderBy: jest.fn(() => read),
     take: jest.fn(() => read),
     getOne: jest.fn().mockResolvedValue(found),
@@ -40,19 +41,23 @@ const request = {
   now: 1000,
 };
 
-// One row per Channex channel a host disconnects (design note D5 and D7, #506).
+// One row per listing on a Channex channel a host switches off (design note D5 and D7, #506).
 describe("ChannelIntegrationChannelRepository", () => {
-  test("finds the row of a Channex channel", async () => {
+  test("finds the row of one listing on a Channex channel", async () => {
     const { repository, read } = setup({ found: { id: "row-1", status: "DISCONNECTING" } });
 
-    await expect(repository.findByChannexChannelId("c1")).resolves.toEqual({ id: "row-1", status: "DISCONNECTING" });
+    await expect(repository.findByChannelAndListing("c1", "listing-1")).resolves.toEqual({
+      id: "row-1",
+      status: "DISCONNECTING",
+    });
     expect(read.where).toHaveBeenCalledWith("c.channexChannelId = :id", { id: "c1" });
+    expect(read.andWhere).toHaveBeenCalledWith("c.domitsPropertyId = :d", { d: "listing-1" });
   });
 
-  test("returns null when the channel has no row", async () => {
+  test("returns null when the listing has no row on that channel", async () => {
     setup({ found: undefined });
 
-    await expect(new ChannelIntegrationChannelRepository().findByChannexChannelId("c1")).resolves.toBeNull();
+    await expect(new ChannelIntegrationChannelRepository().findByChannelAndListing("c1", "listing-1")).resolves.toBeNull();
   });
 
   // The Distribution tab reads one listing's rows to show "Disconnecting…" and "Needs attention" (D7).
@@ -85,15 +90,14 @@ describe("ChannelIntegrationChannelRepository", () => {
     });
   });
 
-  // The unique index allows one row per channel, so a channel switched off before is reused, not duplicated.
-  test("a channel with an earlier row is set back to DISCONNECTING instead of inserted again", async () => {
+  // An Airbnb channel carries several listings: switching one off must not touch another listing's row.
+  test("an earlier row of the same listing on that channel is set back to DISCONNECTING instead of inserted again", async () => {
     const { repository, write } = setup({ affected: 1 });
 
     await repository.startDisconnect(request);
 
     expect(write.set).toHaveBeenCalledWith({
       integrationPropertyId: "mapping-1",
-      domitsPropertyId: "listing-1",
       hostId: "host-1",
       otaCode: "BookingCom",
       status: "DISCONNECTING",
@@ -103,7 +107,18 @@ describe("ChannelIntegrationChannelRepository", () => {
       updatedAt: 1000,
     });
     expect(write.where).toHaveBeenCalledWith('"channexChannelId" = :id', { id: "c1" });
+    expect(write.andWhere).toHaveBeenCalledWith('"domitsPropertyId" = :d', { d: "listing-1" });
     expect(write.insert).not.toHaveBeenCalled();
+  });
+
+  // A running switch-off already sent availability 0; starting it again would lose that step's progress.
+  // The insert that follows is then refused by the unique index, and the route reads the row again.
+  test("a row that is still DISCONNECTING is left alone", async () => {
+    const { repository, write } = setup({ affected: 0 });
+
+    await repository.startDisconnect(request);
+
+    expect(write.andWhere).toHaveBeenCalledWith("status <> :status", { status: "DISCONNECTING" });
   });
 });
 

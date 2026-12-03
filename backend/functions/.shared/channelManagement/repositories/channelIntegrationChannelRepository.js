@@ -4,18 +4,16 @@ import { ChannelIntegrationChannel } from "database/models/unified/integrations/
 
 import Database from "../../integrations/ORM/index.js";
 
-// The disconnect state per Channex channel (design note D5 and D7, #506). Channex stays the source of
-// truth for whether a channel is active; a row exists only once a host has switched that channel off.
-
 const DISCONNECTING = "DISCONNECTING";
 
 export default class ChannelIntegrationChannelRepository {
-  async findByChannexChannelId(channexChannelId) {
+  async findByChannelAndListing(channexChannelId, domitsPropertyId) {
     const client = await Database.getInstance();
     const row = await client
       .getRepository(ChannelIntegrationChannel)
       .createQueryBuilder("c")
       .where("c.channexChannelId = :id", { id: channexChannelId })
+      .andWhere("c.domitsPropertyId = :d", { d: domitsPropertyId })
       .getOne();
     return row ?? null;
   }
@@ -29,14 +27,13 @@ export default class ChannelIntegrationChannelRepository {
       .getMany();
   }
 
-  // Update first, insert only when the channel has no row yet: the unique index on channexChannelId
-  // allows one row per channel, so a channel that was switched off before is reused.
-  // disconnectRequestedAt stays empty until the worker has sent availability 0 (D5).
+  // An Airbnb channel carries several listings, so only this listing's row is reused. A row that is still
+  // DISCONNECTING is left alone: it already sent availability 0, and starting again would lose that. The insert
+  // that follows is then refused by the unique index, and the route reads the row again.
   async startDisconnect({ channexChannelId, otaCode, integrationPropertyId, domitsPropertyId, hostId, now }) {
     const client = await Database.getInstance();
     const state = {
       integrationPropertyId,
-      domitsPropertyId,
       hostId,
       otaCode,
       status: DISCONNECTING,
@@ -51,6 +48,8 @@ export default class ChannelIntegrationChannelRepository {
       .update(ChannelIntegrationChannel)
       .set(state)
       .where('"channexChannelId" = :id', { id: channexChannelId })
+      .andWhere('"domitsPropertyId" = :d', { d: domitsPropertyId })
+      .andWhere("status <> :status", { status: DISCONNECTING })
       .execute();
     if (updated?.affected > 0) return;
 
@@ -58,11 +57,11 @@ export default class ChannelIntegrationChannelRepository {
       .createQueryBuilder()
       .insert()
       .into(ChannelIntegrationChannel)
-      .values({ id: randomUUID(), ...state, channexChannelId, createdAt: now })
+      .values({ id: randomUUID(), ...state, channexChannelId, domitsPropertyId, createdAt: now })
       .execute();
   }
 
-  // The disconnect worker (D5): oldest first, so a stuck row cannot starve the others.
+  // Oldest first, so a stuck row cannot starve the others.
   async listDisconnecting(limit) {
     const client = await Database.getInstance();
     return client
@@ -100,7 +99,6 @@ export default class ChannelIntegrationChannelRepository {
     return this.#updateWhileDisconnecting(id, { status: "ERROR", lastErrorCode: errorCode, updatedAt: now });
   }
 
-  // Only a row that is still DISCONNECTING moves, so a disconnect that ended in the meantime is never moved back.
   async #updateWhileDisconnecting(id, change) {
     const client = await Database.getInstance();
     const updated = await client
