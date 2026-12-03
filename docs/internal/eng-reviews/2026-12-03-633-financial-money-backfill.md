@@ -21,6 +21,18 @@ Follow-up to reviewer feedback on the three manual booking-money backfill and re
 
 Earlier feedback about `STRIPE_SECRET_KEY` and non-final refund statuses is already addressed in this branch: `fetchStripeSecret` returns the environment value when present, and pending/unrecognized refund statuses are skipped without changing stored refund fields.
 
+## Verification evidence
+
+The following source lines were checked on the updated branch:
+
+- `backend/scripts/lib/bookingMoneyBackfill.js:6-10`: Channex uses the stored currency and returns `null` when it is absent; it no longer substitutes EUR.
+- `backend/scripts/lib/bookingMoneyBackfill.js:20-23`: the missing-currency path logs the booking ID and skips the row.
+- `backend/scripts/lib/backfillCli.js:35-41`: the update is counted only when `result.affected > 0`; direct booking updates retain their payment-ID guard.
+- `backend/scripts/lib/bookingMoneyBackfill.js:145-155`: the retrieved refund and its PaymentIntent are checked against the booking before reconciliation.
+- `backend/scripts/lib/bookingMoneyBackfill.js:189-195`: the refund update repeats both stored refund ID and payment ID predicates and checks affected rows.
+- `backend/test/scripts/bookingMoneyBackfill.test.js`: tests cover missing currency, dry-run projections, PaymentIntent validation, refund-to-PaymentIntent matching, non-final statuses, and zero-row refund updates.
+- `backend/test/scripts/backfillCli.test.js`: tests cover affected-row counts and the direct payment-ID predicate.
+
 ## Four passes
 
 - **Architecture:** keep the manual backfill scripts separate from booking/payment request flows. Share the money-processing rules in `backend/scripts/lib/bookingMoneyBackfill.js`; keep CLI parsing, Stripe secret lookup, and guarded booking writes in `backfillCli.js`.
