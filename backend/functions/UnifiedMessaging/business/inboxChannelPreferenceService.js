@@ -1,21 +1,19 @@
 import { badRequest, forbidden } from "../util/httpErrors.js";
-
-export const INBOX_PLATFORMS = Object.freeze(["DOMITS", "CHANNEX", "WHATSAPP"]);
-const LOCKED_PLATFORMS = new Set(["DOMITS"]);
+import { INBOX_PLATFORMS, findHiddenPlatforms, isAlwaysShown } from "./inboxPlatforms.js";
 
 const toView = (saved) => {
-  const savedEnabled = new Map(saved.map((row) => [row.platform, row.enabled]));
+  const hiddenPlatforms = findHiddenPlatforms(saved);
   return INBOX_PLATFORMS.map((platform) => ({
     platform,
-    enabled: LOCKED_PLATFORMS.has(platform) || savedEnabled.get(platform) !== false,
-    locked: LOCKED_PLATFORMS.has(platform),
+    enabled: !hiddenPlatforms.has(platform),
+    locked: isAlwaysShown(platform),
   }));
 };
 
 const parseChoice = (choice, seen) => {
   const platform = String(choice?.platform || "").toUpperCase();
   if (!INBOX_PLATFORMS.includes(platform)) throw badRequest(`Unknown channel: ${choice?.platform}.`);
-  if (LOCKED_PLATFORMS.has(platform)) throw badRequest("Domits messages always show in the inbox.");
+  if (isAlwaysShown(platform)) throw badRequest("Domits messages always show in the inbox.");
   if (typeof choice.enabled !== "boolean") throw badRequest("enabled must be true or false.");
   if (seen.has(platform)) throw badRequest(`Channel ${platform} is listed more than once.`);
   seen.add(platform);

@@ -1,5 +1,7 @@
 -- 2026-11-30 Stripe connected-account recovery audit table (schemas: test, main)
 -- Runbook: docs/internal/tools/dsql_stripe_account_recovery_audit_runbook.md
+-- Follow with 20261202_stripe_account_recovery_country_metadata.sql to upgrade
+-- an already-created six-column table before deploying the country-mismatch code.
 -- Run each DDL statement on its own in autocommit. The smoke blocks are DML only
 -- and must each be run from BEGIN through ROLLBACK. Finish with the zero-row check.
 
@@ -15,6 +17,9 @@ CREATE TABLE IF NOT EXISTS test.stripe_account_recovery_audit (
   previous_account_id VARCHAR(255) NOT NULL,
   new_account_id VARCHAR(255) NOT NULL,
   stripe_request_id VARCHAR(255) NULL,
+  recovery_reason VARCHAR(64) NOT NULL DEFAULT 'account_invalid',
+  previous_country VARCHAR(2) NULL,
+  new_country VARCHAR(2) NULL,
   created_at BIGINT NOT NULL
 );
 
@@ -24,6 +29,9 @@ CREATE TABLE IF NOT EXISTS main.stripe_account_recovery_audit (
   previous_account_id VARCHAR(255) NOT NULL,
   new_account_id VARCHAR(255) NOT NULL,
   stripe_request_id VARCHAR(255) NULL,
+  recovery_reason VARCHAR(64) NOT NULL DEFAULT 'account_invalid',
+  previous_country VARCHAR(2) NULL,
+  new_country VARCHAR(2) NULL,
   created_at BIGINT NOT NULL
 );
 

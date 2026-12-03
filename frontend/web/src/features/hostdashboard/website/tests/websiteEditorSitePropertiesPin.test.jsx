@@ -107,13 +107,16 @@ afterEach(() => {
 });
 
 describe("the website editor of a host without multi-property", () => {
-  it("renders the same page as before, whatever the plan read answers", async () => {
+  it("renders the same page as before, whatever the plan read answers, apart from the plan in the badge", async () => {
     const pages = [];
     for (const read of [ESSENTIALS_READ, FAILED_READ, PENDING_READ]) {
       pages.push(await renderedEditorHtml(read, PANORAMA));
     }
+    const badgeOf = (page) => /<span class="metaPill">([^<]*)<\/span>/.exec(page)?.[1];
+    const withoutBadge = (page) => page.replace(`<span class="metaPill">${badgeOf(page)}</span>`, "");
 
-    expect(new Set(pages).size).toBe(1);
+    expect(pages.map(badgeOf)).toEqual(["Essentials", "Website", "Website"]);
+    expect(new Set(pages.map(withoutBadge)).size).toBe(1);
     expect(pages[0]).toMatchSnapshot();
   });
 

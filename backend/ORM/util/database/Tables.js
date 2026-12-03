@@ -39,6 +39,7 @@ import { UnifiedThread } from "../../models/unified/messaging/UnifiedThread.js";
 import { UnifiedMessage } from "../../models/unified/messaging/UnifiedMessage.js";
 
 import { ChannelIntegrationAccount } from "../../models/unified/integrations/ChannelIntegrationAccount.js";
+import { ChannelIntegrationChannel } from "../../models/unified/integrations/ChannelIntegrationChannel.js";
 import { ChannelIntegrationProperty } from "../../models/unified/integrations/ChannelIntegrationProperty.js";
 import { ChannelIntegrationRatePlan } from "../../models/unified/integrations/ChannelIntegrationRatePlan.js";
 import { ChannelIntegrationRoomType } from "../../models/unified/integrations/ChannelIntegrationRoomType.js";
@@ -54,6 +55,7 @@ import { MessageAutomation } from "../../models/automation/MessageAutomation.js"
 import { MessageAutomationDelivery } from "../../models/automation/MessageAutomationDelivery.js";
 import { BookingAutomationOutbox } from "../../models/automation/BookingAutomationOutbox.js";
 import { ChannexAriOutbox } from "../../models/channelManagement/ChannexAriOutbox.js";
+import { SiteMinderAriOutbox } from "../../models/channelManagement/SiteMinderAriOutbox.js";
 import { HomeAutomationDevice } from "../../models/homeAutomation/HomeAutomationDevice.js";
 import { AccessCredential } from "../../models/homeAutomation/AccessCredential.js";
 import { CredentialLease } from "../../models/homeAutomation/CredentialLease.js";
@@ -126,6 +128,7 @@ export const Tables = [
   UnifiedMessage,
 
   ChannelIntegrationAccount,
+  ChannelIntegrationChannel,
   ChannelIntegrationProperty,
   ChannelIntegrationRatePlan,
   ChannelIntegrationRoomType,
@@ -141,6 +144,7 @@ export const Tables = [
   MessageAutomationDelivery,
   BookingAutomationOutbox,
   ChannexAriOutbox,
+  SiteMinderAriOutbox,
   HomeAutomationDevice,
   AccessCredential,
   CredentialLease,
