@@ -18,7 +18,6 @@ import {
 import {
   EMPTY_REQUEST_DETAILS,
   REQUEST_DETAIL_MESSAGES,
-  fingerprintRequestHouseRules,
   listRequestHouseRules,
   validateRequestDetails,
 } from "./eliteSitePropertyRequestDetails";
@@ -152,11 +151,7 @@ export default function EliteSitePropertyRequestContent({
     () => listRequestHouseRules({ rules, checkInLabel, checkOutLabel }),
     [rules, checkInLabel, checkOutLabel]
   );
-  const houseRulesFingerprint = useMemo(
-    () => fingerprintRequestHouseRules({ rules, checkInLabel, checkOutLabel }),
-    [rules, checkInLabel, checkOutLabel]
-  );
-  const houseRulesKey = JSON.stringify([houseRulesFingerprint, ...houseRules]);
+  const houseRulesKey = JSON.stringify(houseRules);
   const [shownHouseRulesKey, setShownHouseRulesKey] = useState(houseRulesKey);
   if (shownHouseRulesKey !== houseRulesKey) {
     setShownHouseRulesKey(houseRulesKey);
@@ -193,7 +188,6 @@ export default function EliteSitePropertyRequestContent({
       guest,
       message,
       acceptsHouseRules: houseRules.length > 0 && details.acceptsHouseRules,
-      houseRulesFingerprint,
       idempotencyScope: readIdempotencyScope(booking, quote),
     });
     isSendingRef.current = false;

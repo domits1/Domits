@@ -41,53 +41,6 @@ ContactField.propTypes = {
   onChange: PropTypes.func.isRequired,
 };
 
-export const houseRulesBoxPropType = PropTypes.shape({
-  rules: PropTypes.arrayOf(PropTypes.string).isRequired,
-  accepted: PropTypes.bool.isRequired,
-  onChange: PropTypes.func.isRequired,
-});
-
-export const NO_HOUSE_RULES_BOX = Object.freeze({ rules: [], accepted: false, onChange: () => {} });
-
-function HouseRulesField({ id, houseRulesBox, error, disabled }) {
-  const errorId = `${id}-error`;
-
-  return (
-    <fieldset className={styles.houseRules}>
-      <legend className={styles.fieldLabel}>House rules</legend>
-      <ul className={styles.houseRulesList}>
-        {houseRulesBox.rules.map((rule) => (
-          <li key={rule}>{rule}</li>
-        ))}
-      </ul>
-      <label className={styles.houseRulesAccept}>
-        <input
-          id={id}
-          type="checkbox"
-          checked={houseRulesBox.accepted}
-          disabled={disabled}
-          aria-invalid={error ? "true" : undefined}
-          aria-describedby={error ? errorId : undefined}
-          onChange={(event) => houseRulesBox.onChange(event.target.checked)}
-        />
-        <span>I have read the house rules and accept them.</span>
-      </label>
-      {error ? (
-        <p id={errorId} className={styles.fieldError}>
-          {error}
-        </p>
-      ) : null}
-    </fieldset>
-  );
-}
-
-HouseRulesField.propTypes = {
-  id: PropTypes.string.isRequired,
-  houseRulesBox: houseRulesBoxPropType.isRequired,
-  error: PropTypes.string,
-  disabled: PropTypes.bool.isRequired,
-};
-
 export default function BookingRequestForm({
   guest,
   onGuestChange,
@@ -95,7 +48,6 @@ export default function BookingRequestForm({
   isSubmitting = false,
   fieldErrors = {},
   formError = "",
-  houseRulesBox = NO_HOUSE_RULES_BOX,
 }) {
   const fieldIdPrefix = useId();
 
@@ -127,14 +79,6 @@ export default function BookingRequestForm({
         disabled={isSubmitting}
         onChange={(value) => onGuestChange("email", value)}
       />
-      {houseRulesBox.rules.length > 0 ? (
-        <HouseRulesField
-          id={`${fieldIdPrefix}-house-rules`}
-          houseRulesBox={houseRulesBox}
-          error={fieldErrors?.acceptsHouseRules || ""}
-          disabled={isSubmitting}
-        />
-      ) : null}
       {formError ? (
         <p className={styles.fieldError} role="alert">
           {formError}
@@ -159,8 +103,6 @@ BookingRequestForm.propTypes = {
   fieldErrors: PropTypes.shape({
     name: PropTypes.string,
     email: PropTypes.string,
-    acceptsHouseRules: PropTypes.string,
   }),
   formError: PropTypes.string,
-  houseRulesBox: houseRulesBoxPropType,
 };

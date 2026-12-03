@@ -1,14 +1,8 @@
-import {
-  fingerprintGuestHouseRules,
-  listGuestHouseRules,
-} from "../../../../../../../backend/functions/PropertyHandler/business/service/websiteGuestHouseRules";
+import { listGuestHouseRules } from "../../../../../../../backend/functions/PropertyHandler/business/service/websiteGuestHouseRules";
 
 const hasGuestHouseRules = (listing) => listGuestHouseRules(listing).length > 0;
 import { buildWebsiteTemplateModel } from "../rendering/buildWebsiteTemplateModel";
-import {
-  fingerprintRequestHouseRules,
-  listRequestHouseRules,
-} from "../rendering/templates/elite/eliteSitePropertyRequestDetails";
+import { listRequestHouseRules } from "../rendering/templates/elite/eliteSitePropertyRequestDetails";
 
 const NAMES = [
   "ChildrenAllowed",
@@ -92,32 +86,6 @@ describe("the house rules the server asks the guest to accept", () => {
     expect(mismatches).toEqual([]);
     expect(LISTINGS.filter((listing) => hasGuestHouseRules(listing)).length).toBeGreaterThan(50);
     expect(LISTINGS.filter((listing) => !hasGuestHouseRules(listing)).length).toBeGreaterThan(50);
-  });
-
-  it("have the same fingerprint on the server and in the request form", () => {
-    const mismatches = LISTINGS.filter(
-      (listing) =>
-        fingerprintGuestHouseRules(listGuestHouseRules(listing)) !== fingerprintRequestHouseRules(formInputOf(listing))
-    );
-
-    expect(mismatches).toEqual([]);
-  });
-
-  it("get another fingerprint for every other list the request form shows", () => {
-    const shownByFingerprint = new Map();
-    const clashes = [];
-    LISTINGS.forEach((listing) => {
-      const input = formInputOf(listing);
-      const shown = JSON.stringify(listRequestHouseRules(input));
-      const fingerprint = fingerprintRequestHouseRules(input);
-      if (shownByFingerprint.has(fingerprint) && shownByFingerprint.get(fingerprint) !== shown) {
-        clashes.push([shown, shownByFingerprint.get(fingerprint)]);
-      }
-      shownByFingerprint.set(fingerprint, shown);
-    });
-
-    expect(clashes).toEqual([]);
-    expect(new Set(shownByFingerprint.values()).size).toBeGreaterThan(30);
   });
 
   it("are there for a listing with only a check-in or a check-out time", () => {
