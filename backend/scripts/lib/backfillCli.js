@@ -1,5 +1,6 @@
 import { Booking } from "database/models/Booking";
 import { SystemManagerRepository } from "../../ORM/data/systemManagerRepository.js";
+import Stripe from "stripe";
 
 export function parseBackfillArgs() {
   const args = process.argv.slice(2);
@@ -29,6 +30,14 @@ export async function fetchStripeSecret() {
     console.error("Failed to fetch Stripe secret from SSM:", error.message || error);
     return null;
   }
+}
+
+export async function createStripeClient() {
+  const stripeSecret = await fetchStripeSecret();
+  if (!stripeSecret) {
+    throw new Error("Stripe secret not found. Set STRIPE_SECRET_KEY or ensure SSM access to /stripe/keys/secret/live.");
+  }
+  return new Stripe(stripeSecret);
 }
 
 export async function updateBookingMinorUnits(client, booking, changes, paymentId = null) {
