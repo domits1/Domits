@@ -1,74 +1,10 @@
 #!/usr/bin/env node
 
 import { fetchStripeSecret, parseBackfillArgs, runBackfill } from "./lib/backfillCli.js";
+import { reconcileBookingRefund } from "./lib/bookingMoneyBackfill.js";
 import Database from "database";
 import Stripe from "stripe";
 import { Booking } from "database/models/Booking";
-
-const statusForStripe = (status) => {
-  switch (String(status || "").toLowerCase()) {
-    case "succeeded":
-      return "refunded";
-    case "failed":
-    case "canceled":
-      return "not_refunded";
-    default:
-      return null;
-  }
-};
-
-async function reconcileBooking(booking, stripe, client, commit) {
-  let refund;
-  try {
-    refund = await stripe.refunds.retrieve(booking.stripe_refund_id);
-  } catch (error) {
-    console.error(`Could not retrieve Stripe refund ${booking.stripe_refund_id} for booking ${booking.id}:`, error.message || error);
-    return "error";
-  }
-
-  const expectedCurrency = String(booking.currency || "EUR").trim().toLowerCase();
-  if (refund?.currency?.toLowerCase() !== expectedCurrency) {
-    console.warn(
-      `Skipping booking ${booking.id}: refund currency ${refund?.currency || "unknown"} does not match booking currency ${expectedCurrency}.`
-    );
-    return "skipped";
-  }
-
-  const refundStatus = statusForStripe(refund.status);
-  if (!refundStatus) {
-    console.info(
-      `Skipping booking ${booking.id}: Stripe refund status is non-final (${refund?.status || "unknown"}); stored refund status left unchanged.`
-    );
-    return "skipped";
-  }
-
-  const changes = { refund_status: refundStatus };
-  if (refundStatus === "refunded") {
-    if (!Number.isSafeInteger(refund.amount) || refund.amount < 0) {
-      console.error(`Skipping booking ${booking.id}: Stripe returned an invalid refund amount.`);
-      return "error";
-    }
-    changes.refunded_amount = refund.amount;
-  } else {
-    changes.refunded_amount = 0;
-  }
-
-  console.info(
-    `Booking ${booking.id}: Stripe refund ${refund.id} status=${refund.status}; actual amount=${changes.refunded_amount} ${expectedCurrency.toUpperCase()}`
-  );
-  if (!commit) return "skipped";
-
-  try {
-    await client.createQueryBuilder().update(Booking).set(changes)
-      .where("id = :id", { id: booking.id })
-      .andWhere("stripe_refund_id = :refundId", { refundId: booking.stripe_refund_id })
-      .execute();
-    return "verified";
-  } catch (error) {
-    console.error(`Failed to reconcile booking ${booking.id}:`, error.message || error);
-    return "error";
-  }
-}
 
 async function main() {
   const { commit, limit } = parseBackfillArgs();
@@ -88,16 +24,19 @@ async function main() {
     throw new Error("Stripe secret not found. Set STRIPE_SECRET_KEY or ensure SSM access to /stripe/keys/secret/live.");
   }
   const stripe = new Stripe(stripeSecret);
+  const counts = { reconciled: 0, wouldReconcile: 0, skipped: 0, errors: 0 };
 
-  let verified = 0, skipped = 0, errors = 0;
   await bookings.reduce((pending, booking) => pending.then(async () => {
-    const result = await reconcileBooking(booking, stripe, client, commit);
-    if (result === "verified") verified++;
-    else if (result === "skipped") skipped++;
-    else errors++;
+    const result = await reconcileBookingRefund(booking, stripe, client, commit);
+    if (result === "verified") counts.reconciled++;
+    else if (result === "wouldReconcile") counts.wouldReconcile++;
+    else if (result === "error") counts.errors++;
+    else counts.skipped++;
   }), Promise.resolve());
 
-  console.info(`Finished. reconciled=${verified} skipped=${skipped} errors=${errors}`);
+  console.info(
+    `Finished. reconciled=${counts.reconciled} wouldReconcile=${counts.wouldReconcile} skipped=${counts.skipped} errors=${counts.errors}`
+  );
 }
 
 await runBackfill(main);
