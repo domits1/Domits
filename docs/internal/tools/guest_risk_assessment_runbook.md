@@ -6,14 +6,16 @@ Table for the Truvi guest screening results (#3371). One row per provider and bo
 
 | Schema | Migration | Ran on | Ran by |
 | ------ | --------- | ------ | ------ |
-| test | `20261012_create_guest_risk_assessment.sql` | not run yet | - |
-| main | `20261012_create_guest_risk_assessment.sql` | not run yet | - |
-| test | `20261104_guest_risk_assessment_failed_attempts.sql` | not run yet | - |
-| main | `20261104_guest_risk_assessment_failed_attempts.sql` | not run yet | - |
+| test | `20261012_create_guest_risk_assessment.sql` | 2026-12-03 | Tufan |
+| main | `20261012_create_guest_risk_assessment.sql` | 2026-12-03 | Tufan |
+| test | `20261104_guest_risk_assessment_failed_attempts.sql` | 2026-12-03 | Tufan |
+| main | `20261104_guest_risk_assessment_failed_attempts.sql` | 2026-12-03 | Tufan |
 
 Update this table in the same pull request or right after running the migration.
 
 Checked on 2026-10-19: `information_schema.columns` returned no rows for `guest_risk_assessment`, so the table did not exist yet in the shared database.
+
+Ran on 2026-12-03 in the Query Editor, statement by statement: both tables and their `bookingid` indexes (index jobs `completed`), then `failedattempts`. The column check returned 11 columns per schema and `failedattempts` as a nullable `integer` in both. The `BEGIN ... ROLLBACK` smoke blocks were skipped, because the Query Editor may not run them as one transaction and a smoke row could stay behind in `main`.
 
 ## Columns
 
