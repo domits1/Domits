@@ -1,6 +1,6 @@
 # feat(messaging-preferences): let a host switch inbox channels on and off (#2260)
 
-Pull request: to be opened (after #4109)
+Pull request: to be opened (#4109 is merged; the inbox filter is #4128)
 Issue: #2260 (messaging preferences: a host chooses which channels show in the Unified Inbox)
 Reviewed commit: staged diff on feat/messaging-preferences-screen
 Result: no blocking findings
@@ -41,7 +41,7 @@ After a look in the browser, the "Not connected" badges and the channel counter 
 
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
-| P3 (6/10) | MessagingPreferencesPage.jsx WhatsApp card | WhatsApp is shown switched off for every host, also for a host who connected WhatsApp Business. Its threads still follow the saved WHATSAPP choice, which nobody can change here. | Accepted: WhatsApp is not connected for any host yet. The card gets the WHATSAPP choice back when it is. |
+| P3 (6/10) | MessagingPreferencesPage.jsx WhatsApp card | WhatsApp is shown switched off for every host, also for a host who connected WhatsApp Business. Its threads still follow the saved WHATSAPP choice, which nobody can change here. | Accepted for now as a product choice. Not checked: whether a host already has WhatsApp Business connected. For such a host the card says off while the inbox still shows the threads, so the card should use the WHATSAPP choice before WhatsApp is promoted to hosts. |
 | P3 (5/10) | disabled switches | A disabled switch has no text that says why it cannot be used. | Accepted: product choice after a look in the browser; the page should stay clean. |
 | P3 (5/10) | images/icon-channex.png | A third-party logo, taken from channex.io. | Accepted: Channex is our channel manager partner; the logo is used the same way as the Booking.com and Airbnb icons. Mentioned in the pull request. |
 
