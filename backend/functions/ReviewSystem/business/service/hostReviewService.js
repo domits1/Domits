@@ -3,6 +3,7 @@ import { assertId, INVALID_TEXT_CONTROLS } from "../model/reviewRules.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
 import { NotFoundException } from "../../util/exception/notFoundException.js";
 import { UnauthorizedException } from "../../util/exception/unauthorizedException.js";
+import { ResponseSuggestionProvider, ResponseSuggestionError } from "../../data/responseSuggestionProvider.js";
 
 const DAY_MS = 86_400_000;
 const MAX_PERFORMANCE_PERIODS = 120;
@@ -61,9 +62,49 @@ function generatePerformancePeriods(start, endExclusive, interval) {
 }
 
 export class HostReviewService {
-  constructor({ repository, now }) {
+  constructor({ repository, now, responseAI = new ResponseSuggestionProvider() }) {
     this.repository = repository;
     this.now = now;
+    this.responseAI = responseAI;
+  }
+
+  async generateHostResponseSuggestion(user, reviewId, body) {
+    this.assertHostResponseIdentity(user);
+    assertId(reviewId, "review ID");
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => key !== "tone")) {
+      throw new BadRequestException("Only an optional response tone may be submitted.");
+    }
+    const tone = body.tone === undefined ? "professional" : body.tone;
+    if (!["professional", "friendly", "appreciative", "apologetic"].includes(tone)) throw new BadRequestException("Unsupported response tone.");
+    const review = await this.repository.findHostResponseReview(user.username, reviewId.trim());
+    if (!review) throw new NotFoundException("An eligible review you can respond to was not found.");
+    const context = { title: review.title ?? "", public_review: review.public_review, overall_rating: review.overall_rating };
+    if (typeof context.title !== "string" || context.title.length > 120 || typeof context.public_review !== "string" ||
+        !context.public_review.trim() || context.public_review.length > 500 || INVALID_TEXT_CONTROLS.test(context.title + context.public_review) ||
+        !Number.isFinite(context.overall_rating) || context.overall_rating < 1 || context.overall_rating > 5) {
+      throw new BadRequestException("This review cannot be used for response suggestions.");
+    }
+    const abort = new AbortController();
+    let timer;
+    try {
+      const suggestion = await Promise.race([
+        new Promise((resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new ResponseSuggestionError(504, "AI response generation timed out."));
+            abort.abort();
+          }, 10000);
+        }),
+        this.responseAI.generate({ review: context, tone, actorId: user.userId, signal: abort.signal }),
+      ]);
+      if (typeof suggestion !== "string" || !suggestion.trim() || suggestion.length > 500 ||
+          INVALID_TEXT_CONTROLS.test(suggestion) || /[<>]/.test(suggestion)) throw new Error("Invalid suggestion");
+      return { suggestion: suggestion.trim() };
+    } catch (error) {
+      const status = error instanceof ResponseSuggestionError ? error.statusCode : 502;
+      // Do not retain provider content, SDK metadata, or causes in controller logs.
+      throw new ResponseSuggestionError(status, status === 429 ? "AI suggestion limit reached. Please try again later."
+        : status === 400 ? "This review cannot pass the AI privacy/language checks." : "AI response generation is unavailable. Please try again.");
+    } finally { clearTimeout(timer); abort.abort(); }
   }
 
   async saveHostResponse(user, reviewId, body, action) {

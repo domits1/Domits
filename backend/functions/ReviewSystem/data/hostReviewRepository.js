@@ -31,6 +31,12 @@ export class HostReviewRepository {
     return attachPublicDetails(database, reviews);
   }
 
+  async findHostResponseReview(username, reviewId) {
+    const database = await Database.getInstance();
+    return this.hostResponseQuery(database, username).andWhere("review.id = :reviewId", { reviewId })
+      .select(["review.id", "review.title", "review.public_review", "review.overall_rating"]).getOne();
+  }
+
   async saveHostResponse(user, reviewId, message, action, now) {
     try {
       return await runTransaction(async (manager) => {
