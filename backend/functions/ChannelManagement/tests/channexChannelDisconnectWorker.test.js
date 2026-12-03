@@ -107,9 +107,18 @@ describe("ChannexChannelDisconnectWorker, close", () => {
           },
         ],
       },
-    ]);
+    ], expect.anything());
     expect(channels.markClosed).toHaveBeenCalledWith("row-1", NOW);
     expect(channex.getChannel).not.toHaveBeenCalled();
+  });
+
+  // pushAvailability has no timeout of its own: a hanging call would outlive the Lambda and keep the listing locked.
+  test("the close gives up on Channex after the outbox's request timeout", async () => {
+    const { worker, channex } = setup();
+
+    await runOnce(worker);
+
+    expect(channex.pushAvailability).toHaveBeenCalledWith(SECRET, expect.any(Array), { requestTimeoutMs: 8_000 });
   });
 
   // A 2xx with a warning means Channex ignored the change (#4083); the dates are not closed.
@@ -139,6 +148,38 @@ describe("ChannexChannelDisconnectWorker, close", () => {
 });
 
 describe("ChannexChannelDisconnectWorker, take off", () => {
+  // A channel deleted in Channex cannot carry the listing any more, so the switch-off has nothing left to do.
+  test("a channel Channex no longer knows finishes the disconnect", async () => {
+    const { worker, channex, channels, queueFullSync } = setup({ rows: [CLOSED_ROW] });
+    channex.getChannel.mockResolvedValue({ success: false, retryable: false, errorCode: "CHANNEX_CHANNEL_404" });
+
+    await expect(runOnce(worker)).resolves.toEqual({ DISCONNECTED: 1 });
+    expect(channex.updateChannel).not.toHaveBeenCalled();
+    expect(queueFullSync).toHaveBeenCalledWith("listing-1");
+    expect(channels.markDisconnected).toHaveBeenCalledWith("row-1", NOW);
+    expect(channels.markError).not.toHaveBeenCalled();
+  });
+
+  // Channex replaces a channel's mapping set as a whole, so two listings of one channel taken off at once would
+  // overwrite each other's change. The channel gets its own lock next to the listing lock.
+  test("a channel locked for another listing is left for the next run", async () => {
+    const { worker, channex, locks } = setup({ rows: [CLOSED_ROW] });
+    locks.tryLock.mockImplementation(async (_accountId, key) => key !== "channel:channel-1");
+
+    await expect(runOnce(worker)).resolves.toEqual({ LOCKED: 1 });
+    expect(channex.getChannel).not.toHaveBeenCalled();
+    expect(locks.unlock).toHaveBeenCalledWith("account-1", "listing-1");
+    expect(locks.unlock).not.toHaveBeenCalledWith("account-1", "channel:channel-1");
+  });
+
+  test("the take off holds the channel lock and releases it", async () => {
+    const { worker, locks } = setup({ rows: [CLOSED_ROW] });
+
+    await expect(runOnce(worker)).resolves.toEqual({ DISCONNECTED: 1 });
+    expect(locks.tryLock).toHaveBeenCalledWith("account-1", "channel:channel-1");
+    expect(locks.unlock).toHaveBeenCalledWith("account-1", "channel:channel-1");
+  });
+
   test("waits a full minute after the close before touching the channel", async () => {
     const { worker, channex } = setup({ rows: [{ ...ROW, disconnectRequestedAt: NOW - 59_999 }] });
 

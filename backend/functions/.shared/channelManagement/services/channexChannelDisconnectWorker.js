@@ -1,4 +1,5 @@
 import { buildForwardSyncRange } from "./channexAriOutboxWriter.js";
+import { CHANNEX_ARI_OUTBOX_DEFAULTS } from "../utils/channexAriOutboxConstants.js";
 
 // Switches one OTA off for one listing (design note D5, #506). The route only marked the row DISCONNECTING;
 // the outbox worker calls this every minute, under the same listing lock as its own sends.
@@ -8,12 +9,18 @@ import { buildForwardSyncRange } from "./channexAriOutboxWriter.js";
 //   ≥ 60 s after the close     ─▶ take off: this listing's mappings removed, then its property removed from
 //                                  the channel, or the channel deactivated when no other property is left
 //   ─▶ full sync queued (the other OTAs reopen), row DISCONNECTED
+//   channel deleted in Channex ─▶ nothing left to take off: full sync queued, row DISCONNECTED
 //   failure ─▶ retry next run; not retryable or the 8th attempt ─▶ full sync, row ERROR, logged
 
 const MAX_ATTEMPTS = 8;
 // Channex support (18 Nov): wait about a minute after availability 0 before disconnecting.
 const WAIT_AFTER_CLOSE_MS = 60_000;
 const ROWS_PER_RUN = 10;
+const CHANNEL_GONE = "CHANNEX_CHANNEL_404";
+
+// Channex replaces a channel's mapping set as a whole, so two listings of one Airbnb channel taken off at once
+// would overwrite each other's change. The prefix keeps the key apart from the listing ids in the same lock table.
+const channelLockKey = (channexChannelId) => `channel:${channexChannelId}`;
 
 const OUTCOME = Object.freeze({
   CLOSED: "CLOSED",
@@ -117,13 +124,22 @@ export default class ChannexChannelDisconnectWorker {
         return await this.close(row, listing);
       }
       if (this.now() - row.disconnectRequestedAt < WAIT_AFTER_CLOSE_MS) return OUTCOME.WAITING;
-      return await this.takeOff(row, listing);
+      return await this.takeOffUnderChannelLock(row, listing);
     } finally {
       await this.locks.unlock(listing.accountId, row.domitsPropertyId);
     }
   }
 
-  // The listing's Channex property, room types and rate plans, and the key to call Channex with.
+  async takeOffUnderChannelLock(row, listing) {
+    const key = channelLockKey(row.channexChannelId);
+    if (!(await this.locks.tryLock(listing.accountId, key))) return OUTCOME.LOCKED;
+    try {
+      return await this.takeOff(row, listing);
+    } finally {
+      await this.locks.unlock(listing.accountId, key);
+    }
+  }
+
   async readListing(row) {
     const mappings = await this.props.listActiveByDomitsPropertyId(row.domitsPropertyId);
     const mapping = mappings.find((candidate) => candidate.id === row.integrationPropertyId);
@@ -167,7 +183,11 @@ export default class ChannexChannelDisconnectWorker {
         },
       ],
     }));
-    const failure = closeFailure(await this.channex.pushAvailability(listing.secret, groups));
+    // pushAvailability has no timeout of its own; a hanging call would outlive the Lambda and keep the lock.
+    const pushed = await this.channex.pushAvailability(listing.secret, groups, {
+      requestTimeoutMs: CHANNEX_ARI_OUTBOX_DEFAULTS.PROVIDER_REQUEST_TIMEOUT_MS,
+    });
+    const failure = closeFailure(pushed);
     if (failure) return this.recordFailure(row, failure);
     await this.channels.markClosed(row.id, this.now());
     return OUTCOME.CLOSED;
@@ -175,6 +195,7 @@ export default class ChannexChannelDisconnectWorker {
 
   async takeOff(row, listing) {
     const read = await this.channex.getChannel(listing.secret, row.channexChannelId);
+    if (read.errorCode === CHANNEL_GONE) return this.finish(row);
     if (!read.success) return this.recordFailure(row, read);
     const { channel } = read;
     const ours = new Set(listing.ratePlanIds);
@@ -203,6 +224,10 @@ export default class ChannexChannelDisconnectWorker {
       if (!detached.success) return this.recordFailure(row, detached);
     }
 
+    return this.finish(row);
+  }
+
+  async finish(row) {
     await this.queueFullSync(row.domitsPropertyId);
     await this.channels.markDisconnected(row.id, this.now());
     return OUTCOME.DISCONNECTED;
