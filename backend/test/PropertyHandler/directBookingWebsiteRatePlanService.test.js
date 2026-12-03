@@ -385,8 +385,17 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       },
     });
 
+    stripeRepository.getSubscription.mockResolvedValue({
+      id: "sub_1", customer: "cus_1", status: "past_due", cancel_at_period_end: false,
+      metadata: { accountId: "host-1" },
+      items: { data: [{ current_period_start: 1791283200, current_period_end: 1793961600 }] },
+    });
+
     await expect(service.handleStripeWebhook("raw", "sig")).resolves.toEqual({ handled: true });
-    expect(repository.updatePlanById).toHaveBeenCalledWith("plan-1", { status: "PAST_DUE" });
+    expect(stripeRepository.getSubscription).toHaveBeenCalledWith("sub_1");
+    expect(repository.updatePlanById).toHaveBeenCalledWith("plan-1", {
+      status: "PAST_DUE", effective_until: null, stripe_customer_id: "cus_1",
+    });
   });
 
   it("returns Essentials after Elite is deleted", async () => {
@@ -395,10 +404,13 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       data: { object: { id: "sub_1" } },
     });
     repository.expireSubscriptionAndCreateEssentials.mockResolvedValue(plan());
+    stripeRepository.getSubscription.mockResolvedValue({
+      id: "sub_1", customer: "cus_1", status: "canceled", ended_at: 1793961600, metadata: { accountId: "host-1" },
+    });
 
     await expect(service.handleStripeWebhook("raw", "sig")).resolves.toEqual({ handled: true });
     expect(repository.expireSubscriptionAndCreateEssentials).toHaveBeenCalledWith(
-      "sub_1", expect.any(Date)
+      "sub_1", new Date(1793961600 * 1000)
     );
   });
 

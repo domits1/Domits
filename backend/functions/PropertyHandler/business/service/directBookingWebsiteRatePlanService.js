@@ -132,6 +132,30 @@ const stripeStatus = (value) => {
   }
 };
 
+const HANDLED_WEBHOOK_EVENTS = new Set([
+  "checkout.session.completed",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+  "invoice.payment_failed",
+]);
+
+const idOf = (value) => String((typeof value === "string" ? value : value?.id) || "");
+
+export const readEventSubscriptionId = (event) => {
+  const object = event?.data?.object;
+  switch (event?.type) {
+    case "checkout.session.completed":
+      return object?.mode === "subscription" ? idOf(object?.subscription) : "";
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+      return idOf(object?.id);
+    case "invoice.payment_failed":
+      return idOf(object?.subscription) || idOf(object?.parent?.subscription_details?.subscription);
+    default:
+      return "";
+  }
+};
+
 const PAID_PLAN_REFUSAL = "This website plan has a paid subscription, so it cannot be changed without payment.";
 
 const canChoosePlanWithoutPayment = (accountId, stripeSubscriptionId) =>
@@ -331,78 +355,50 @@ export class DirectBookingWebsiteRatePlanService {
     return { action, plan: toView(result.plan) };
   }
 
-  async handleCheckoutSessionCompleted(object) {
-    const paid = object?.payment_status === "paid" || object?.payment_status === "no_payment_required";
-    if (object?.mode !== "subscription" || !paid) return { handled: true };
-
-    const accountId = object?.metadata?.accountId;
-    const subscriptionId = String(object?.subscription || "");
-    const customerId = object?.customer ? String(object.customer) : null;
-    if (!accountId || !subscriptionId) {
-      throw serviceError("Stripe checkout session is missing account metadata.");
-    }
-
-    const subscription = await this.stripeRepository.getSubscription(subscriptionId);
-    await this.activateEliteFromSubscription(accountId, subscription, customerId);
-    return { handled: true };
-  }
-
-  async handleSubscriptionUpdated(object) {
-    const accountId = object?.metadata?.accountId;
-    if (!accountId) return { handled: true };
-
-    const existing = await this.repository.findByStripeSubscriptionId(object.id);
-    const effectiveUntil = getSubscriptionPeriodEnd(object);
-    if (existing) {
-      await this.repository.updatePlanById(existing.id, {
-        status: stripeStatus(object.status),
-        effective_until: object.cancel_at_period_end ? effectiveUntil : null,
-      });
-    } else {
-      await this.activateEliteFromSubscription(accountId, object);
-    }
-
-    return { handled: true };
-  }
-
-  async handleInvoicePaymentFailed(object) {
-    const subscriptionId = String(
-      object?.parent?.subscription_details?.subscription || ""
-    );
-    const existing = await this.repository.findByStripeSubscriptionId(subscriptionId);
-    if (existing) {
-      await this.repository.updatePlanById(existing.id, { status: "PAST_DUE" });
-    }
-    return { handled: true };
-  }
-
-  async handleSubscriptionDeleted(object) {
-    await this.repository.expireSubscriptionAndCreateEssentials(
-      String(object?.id || ""),
-      new Date()
-    );
-    return { handled: true };
-  }
-
   async handleStripeWebhook(rawBody, signature) {
     const event = await this.stripeRepository.constructWebhookEvent(
       rawBody,
       signature,
       String(process.env.STRIPE_WEBHOOK_SECRET || "").trim()
     );
-    const object = event?.data?.object;
+    if (!HANDLED_WEBHOOK_EVENTS.has(event?.type)) return { handled: false };
 
-    switch (event.type) {
-      case "checkout.session.completed":
-        return this.handleCheckoutSessionCompleted(object);
-      case "customer.subscription.updated":
-        return this.handleSubscriptionUpdated(object);
-      case "invoice.payment_failed":
-        return this.handleInvoicePaymentFailed(object);
-      case "customer.subscription.deleted":
-        return this.handleSubscriptionDeleted(object);
-      default:
-        return { handled: false };
+    const subscriptionId = readEventSubscriptionId(event);
+    if (!subscriptionId) return { handled: true };
+
+    const accountIdHint = event.type === "checkout.session.completed" ? event.data?.object?.metadata?.accountId : null;
+    return this.syncSubscriptionFromStripe(subscriptionId, accountIdHint);
+  }
+
+  async syncSubscriptionFromStripe(subscriptionId, accountIdHint) {
+    const subscription = await this.readLiveSubscription(subscriptionId);
+    if (!subscription) return { handled: true };
+
+    const accountId = subscription.metadata?.accountId || accountIdHint;
+    if (!accountId) {
+      console.error("Website plan webhook: the subscription has no account.", { subscriptionId });
+      return { handled: true };
+    }
+
+    if (stripeStatus(subscription.status) === "CANCELLED") {
+      await this.repository.expireSubscriptionAndCreateEssentials(
+        String(subscription.id),
+        fromUnix(subscription.ended_at) || new Date()
+      );
+      return { handled: true };
+    }
+
+    await this.activateEliteFromSubscription(accountId, subscription);
+    return { handled: true };
+  }
+
+  async readLiveSubscription(subscriptionId) {
+    try {
+      return await this.stripeRepository.getSubscription(subscriptionId);
+    } catch (error) {
+      if (error?.code !== "resource_missing") throw error;
+      console.error("Website plan webhook: the subscription does not exist in Stripe.", { subscriptionId });
+      return null;
     }
   }
 
