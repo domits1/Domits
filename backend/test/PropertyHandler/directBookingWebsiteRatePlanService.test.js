@@ -53,6 +53,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     delete process.env.DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL;
     delete process.env.STRIPE_WEBHOOK_SECRET;
     delete process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED;
+    delete process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS;
   });
 
   it("defines pricing and the entitlement boundary", () => {
@@ -109,6 +110,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID = "price_elite";
     process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED = "true";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+    process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS = "host-1";
 
     await expect(service.getCurrentPlan("host-1")).resolves.toMatchObject({
       elitePriceCents: 4300,
@@ -162,6 +164,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     process.env.DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL = "https://example.com/cancel?source=plans#checkout";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
     process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED = "true";
+    process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS = "host-1";
 
     await expect(service.changePlan({
       accountId: "host-1", targetPlan: "elite", customerEmail: "host@example.com"

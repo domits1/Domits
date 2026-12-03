@@ -4,6 +4,9 @@ import {
 } from "../../data/repository/directBookingWebsiteRatePlanRepository.js";
 import { DirectBookingWebsiteStripeRepository } from "../../data/repository/directBookingWebsiteStripeRepository.js";
 import { isEliteSelfSelectOnFor } from "../../util/websiteEliteSelfSelect.js";
+import { listsAccount } from "../../util/websiteAccountList.js";
+
+export const ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE = "DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS";
 
 export const WEBSITE_PLAN_NAMES = Object.freeze({
   ESSENTIALS: "essentials",
@@ -54,6 +57,9 @@ export const isWebsiteCheckoutEnabled = () =>
   Boolean(String(process.env.STRIPE_WEBHOOK_SECRET || "").trim()) &&
   Boolean(getConfiguredElitePriceCents()) &&
   Boolean(String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim());
+
+export const isEliteCheckoutOpenFor = (accountId) =>
+  isWebsiteCheckoutEnabled() && listsAccount(ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE, accountId);
 
 export const getWebsiteEntitlements = (plan) =>
   WEBSITE_PLAN_ENTITLEMENTS[plan] ? [...WEBSITE_PLAN_ENTITLEMENTS[plan]] : [];
@@ -144,7 +150,7 @@ const toView = (plan) => ({
   price: Number(plan.price_cents || 0) / 100,
   priceCents: Number(plan.price_cents || 0),
   elitePriceCents: getConfiguredElitePriceCents(),
-  checkoutEnabled: isWebsiteCheckoutEnabled(),
+  checkoutEnabled: isEliteCheckoutOpenFor(plan.account_id),
   currency: plan.currency || DEFAULT_CURRENCY,
   billingFrequency: plan.billing_frequency || DEFAULT_BILLING_FREQUENCY,
   status: plan.status,
@@ -256,6 +262,9 @@ export class DirectBookingWebsiteRatePlanService {
           "Elite checkout is disabled until the rate-plan database migration and Stripe webhook are configured.",
           503
         );
+      }
+      if (!isEliteCheckoutOpenFor(accountId)) {
+        throw serviceError("Elite checkout is not open for your account yet.", 403);
       }
 
       const session = await this.stripeRepository.createEliteCheckoutSession({
