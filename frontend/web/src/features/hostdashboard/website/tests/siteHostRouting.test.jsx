@@ -7,6 +7,7 @@ import { buildWebsiteTemplateModel } from "../rendering/buildWebsiteTemplateMode
 import { applyWebsiteDraftContentOverrides } from "../rendering/websiteDraftContentOverrides";
 import { applyWebsiteDraftThemeOverrides } from "../rendering/websiteDraftThemeOverrides";
 import { WebsiteTemplateSurface } from "../rendering/WebsiteTemplatePreview";
+import { resolveAccommodationImageUrl } from "../../../../utils/accommodationImage";
 
 function mockPage(name) {
   return function MockPage() {
@@ -769,25 +770,87 @@ describe("property paths of an Elite website on its own domain", () => {
     }
   );
 
-  it("shows the Accommodation page of the other property on its photos path, with Book on its request page", async () => {
-    renderAppAt("/properties/villa-b/photos");
-    await screen.findByRole("link", { name: "Home" });
+  it("shows the photos page of the other property on its photos path, and links it from the property page", async () => {
+    renderAppAt(`/properties/villa-b?${STAY_QUERY}`);
+    await waitForPropertyPage();
+    expect(screen.getByRole("link", { name: "View all photos" })).toHaveAttribute(
+      "href",
+      `/properties/villa-b/photos?${STAY_QUERY}`
+    );
 
-    expect(lastTemplateProps().activePageKey).toBe("accommodation");
+    await moveTo(`/properties/villa-b/photos?${STAY_QUERY}`);
+
+    expect(lastTemplateProps().sitePropertyPage.kind).toBe("photos");
     expect(lastTemplateProps().model.source.propertyId).toBe("property-b");
-    expect(lastTemplateProps().model.host.name).toBe("Amara");
-    expect(readPageHeading()).toBe("Villa B");
-    expect(listSectionIds()).toEqual(["accommodation"]);
-    expect(readMenuItems()).toEqual([
-      ["Home", "/"],
-      ["Villa B", "/properties/villa-b/photos"],
-      ["Book", "/properties/villa-b/request"],
-    ]);
-    expect(screen.queryByTestId("quote-availability")).toBeNull();
-    expect(document.querySelector('.publicPreviewCanvas a[href*="#availability"]')).toBeNull();
+    expect(readPageHeading()).toBe("Photos of Villa B");
+    expect(listSectionIds()).toEqual(["property-photos"]);
+    expect(document.querySelector("[data-panorama-page-header]").dataset.eliteHeader).toBe("light");
+    expect(screen.getByRole("link", { name: "Villa B" })).toHaveAttribute("href", `/properties/villa-b?${STAY_QUERY}`);
+    expect(screen.getByRole("link", { name: "Back to Villa B" })).toHaveAttribute(
+      "href",
+      `/properties/villa-b?${STAY_QUERY}`
+    );
+    expect(readMenuItems()).toEqual([["Our properties", "/"]]);
+    expect(document.querySelectorAll("[data-gallery-layout] img")).toHaveLength(1);
     expect(document.title).toBe("Villa B | Wellness Villa Bisous");
-    expect(document.head.querySelector('meta[name="description"]').content).toBe("A quiet garden villa with a pond.");
     expect(fetchPublicWebsiteRenderModel).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no photos link on the page of a property without photos", async () => {
+    fetchPublicWebsiteRenderModel.mockResolvedValue(
+      withSiteProperties(SITE_HOST_PAYLOAD, [...SITE_PROPERTIES, VILLA_C])
+    );
+    renderAppAt("/properties/villa-c");
+    await waitForPropertyPage();
+
+    expect(readPageHeading()).toBe("Villa C");
+    expect(screen.queryByRole("link", { name: "View all photos" })).toBeNull();
+  });
+
+  it("shows every photo of the property past the sixth and opens the last one in the photo browser", async () => {
+    const images = Array.from({ length: 8 }, (_, index) => ({
+      image_id: `image-b${index}`,
+      sort_order: index,
+      status: "READY",
+      web_key: `images/property-b/image-b${index}/web.jpg`,
+    }));
+    const villaB = { ...SITE_PROPERTIES[1], propertySnapshot: { ...VILLA_B_SNAPSHOT, images } };
+    fetchPublicWebsiteRenderModel.mockResolvedValue(
+      withSiteProperties(SITE_HOST_PAYLOAD, [SITE_PROPERTIES[0], villaB])
+    );
+    renderAppAt("/properties/villa-b/photos");
+    await waitForPropertyPage();
+
+    const photos = document.querySelectorAll("[data-gallery-layout] img");
+    expect(photos).toHaveLength(8);
+    expect(photos[7].getAttribute("src")).toContain("image-b7");
+    fireEvent.click(document.querySelectorAll("[data-gallery-layout] [role='button']")[7]);
+
+    await waitFor(() =>
+      expect(document.querySelector(".overlay-main-image")?.getAttribute("src")).toContain("image-b7")
+    );
+  });
+
+  it("shows each photo once when the main property's gallery holds a later photo in its first slot", async () => {
+    const images = Array.from({ length: 8 }, (_, index) => ({
+      image_id: `image-a${index}`,
+      sort_order: index,
+      status: "READY",
+      web_key: `images/property-a/image-a${index}/web.jpg`,
+    }));
+    const contentOverrides = {
+      ...SITE_HOST_PAYLOAD.contentOverrides,
+      galleryImages: [resolveAccommodationImageUrl(images[7], "web")],
+    };
+    const propertySnapshot = { ...SITE_HOST_PAYLOAD.propertySnapshot, images };
+    fetchPublicWebsiteRenderModel.mockResolvedValue(
+      withSiteProperties({ ...SITE_HOST_PAYLOAD, propertySnapshot, contentOverrides })
+    );
+    renderAppAt("/properties/villa-a/photos");
+    await waitForPropertyPage();
+
+    const photos = [...document.querySelectorAll("[data-gallery-layout] img")];
+    expect(photos.map((photo) => /image-a(\d)/.exec(photo.src)[1])).toEqual(["7", "1", "2", "3", "4", "5", "0", "6"]);
   });
 
   it("shows the request page of the other property on its request path", async () => {
@@ -926,14 +989,14 @@ describe("property paths of an Elite website in the live view", () => {
   it("opens the photos path after the check and links under the live view", async () => {
     renderAppAt(`${LIVE_BASE}/properties/villa-b/photos${SITE_SEARCH}`);
     expect(screen.getByText(NOT_FOUND_TEXT)).toBeInTheDocument();
-    await screen.findByRole("link", { name: "Home" });
+    await waitForPropertyPage();
 
-    expect(readPageHeading()).toBe("Villa B");
-    expect(readMenuItems()).toEqual([
-      ["Home", `${LIVE_BASE}${SITE_SEARCH}`],
-      ["Villa B", `${LIVE_BASE}/properties/villa-b/photos${SITE_SEARCH}`],
-      ["Book", `${LIVE_BASE}/properties/villa-b/request${SITE_SEARCH}`],
-    ]);
+    expect(readPageHeading()).toBe("Photos of Villa B");
+    expect(readMenuItems()).toEqual([["Our properties", `${LIVE_BASE}${SITE_SEARCH}`]]);
+    expect(screen.getByRole("link", { name: "Back to Villa B" })).toHaveAttribute(
+      "href",
+      `${LIVE_BASE}/properties/villa-b${SITE_SEARCH}`
+    );
     expect(fetchPublicWebsiteRenderModel).toHaveBeenCalledTimes(2);
     expect(fetchPublicWebsiteRenderModel).toHaveBeenLastCalledWith({ siteId: SITE_ID, domain: SITE_DOMAIN });
   });

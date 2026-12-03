@@ -4,12 +4,14 @@ import MessageController from "./controller/messageController.js";
 import WhatsAppWebhookController from "./controller/whatsappWebhookController.js";
 import ChannexWebhookController from "./controller/channexWebhookController.js";
 import AutomatedMessageController from "./controller/automatedMessageController.js";
+import InboxChannelPreferenceController from "./controller/inboxChannelPreferenceController.js";
 
 const messageController = new MessageController();
 const integrationController = new IntegrationController();
 const whatsAppWebhookController = new WhatsAppWebhookController();
 const channexWebhookController = new ChannexWebhookController();
 const automatedMessageController = new AutomatedMessageController();
+const inboxChannelPreferenceController = new InboxChannelPreferenceController();
 const notFound = { statusCode: 404, response: "Not Found" };
 const internalError = { statusCode: 500, response: "Internal Server Error" };
 const corsHeaders = {
@@ -54,6 +56,14 @@ const createLambdaResponse = (returnedResponse) => ({
 });
 
 const routeDefinitions = [
+  {
+    matches: (method, path) => method === "GET" && String(path || "").endsWith("/messaging-preferences"),
+    handle: (event) => inboxChannelPreferenceController.get(event),
+  },
+  {
+    matches: (method, path) => method === "PATCH" && String(path || "").endsWith("/messaging-preferences"),
+    handle: (event) => inboxChannelPreferenceController.update(event),
+  },
   {
     matches: (method, path) =>
       method === "GET" &&

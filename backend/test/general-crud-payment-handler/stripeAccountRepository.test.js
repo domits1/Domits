@@ -102,6 +102,40 @@ describe("StripeAccountRepository.replaceStripeAccount", () => {
       previous_account_id: "acct_old",
       new_account_id: "acct_new",
       stripe_request_id: "req_recovery",
+      recovery_reason: "account_invalid",
+      previous_country: null,
+      new_country: null,
+      created_at: 1790000000123,
+    });
+  });
+
+  it("records the reason and country transition for a country-mismatch recovery", async () => {
+    const database = buildDatabase();
+    const repository = new StripeAccountRepository();
+
+    const result = await repository.replaceStripeAccount(
+      "host-1",
+      "acct_old",
+      "acct_new",
+      1790000000,
+      {
+        stripeRequestId: null,
+        reason: "country_mismatch",
+        previousCountry: "NL",
+        newCountry: "DE",
+        createdAt: 1790000000123,
+      }
+    );
+
+    expect(result).toBe(true);
+    expect(database.auditInsertBuilder.values).toHaveBeenCalledWith({
+      user_id: "host-1",
+      previous_account_id: "acct_old",
+      new_account_id: "acct_new",
+      stripe_request_id: null,
+      recovery_reason: "country_mismatch",
+      previous_country: "NL",
+      new_country: "DE",
       created_at: 1790000000123,
     });
   });

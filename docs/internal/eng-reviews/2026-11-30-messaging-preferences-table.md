@@ -1,7 +1,7 @@
-# feat(messaging-preferences): add the unified_inbox_channel_preference table
+# feat(messaging-preferences): add the unified inbox channel preference table (#2260)
 
-Pull request: to be opened
-Issue: messaging preferences (scope: a host chooses which channels show in the Unified Inbox)
+Pull request: #4078
+Issue: #2260 (messaging preferences: a host chooses which channels show in the Unified Inbox)
 Reviewed commit: staged diff on feat/messaging-preferences-table
 Result: no blocking findings
 
@@ -25,3 +25,11 @@ SonarCloud failed the quality gate on new duplicated lines (4.5%, limit 3%): the
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
 | P3 (9/10) | unifiedInboxChannelPreferenceEntity.test.js:45-56 | 12 lines copied from the document relationship test. | Fixed: `migrationSources(migration, MigrationClass)` in `ormConsistencyTestHelpers.js` builds the sources; both tests use it. |
+
+## Review fix: the update path of the upsert
+
+Review on #4079 noted that the smoke tests only used `ON CONFLICT DO NOTHING`, while the API saves with `ON CONFLICT (host_id, platform) DO UPDATE`.
+
+| Severity | Where | Finding | Decision |
+|---|---|---|---|
+| P3 (7/10) | 20261130_unified_inbox_channel_preference.sql smoke blocks | The DO UPDATE path was never run on DSQL; the repository test only mocks the query builder. | Fixed: each smoke block now upserts the `WHATSAPP` row with DO UPDATE and checks there are still two rows and the value changed. Test checks the statement. |

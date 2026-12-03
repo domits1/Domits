@@ -25,7 +25,7 @@ DSQL rules: one DDL statement per transaction in autocommit, never DDL inside `B
 3. `main`: the same three statements.
 4. Columns: 10 rows, 5 per schema. Every column is `NOT NULL`.
 5. Index: one row per schema with `indisunique = t` and `indisvalid = t`.
-6. Smoke tests, one `BEGIN ... ROLLBACK` per schema: the repeated `CHANNEX` row reports `INSERT 0 0`, `preferences_should_be_two` = 2 and `channex_should_be_false` = `f`.
+6. Smoke tests, one `BEGIN ... ROLLBACK` per schema: the repeated `CHANNEX` row reports `INSERT 0 0`, `preferences_should_be_two` = 2 and `channex_should_be_false` = `f`. Then the `ON CONFLICT (host_id, platform) DO UPDATE` row (the statement the API runs) reports `INSERT 0 1`, `preferences_should_still_be_two` = 2 and `whatsapp_should_be_false` = `f`.
 7. Final check: every `preferences_should_be_zero` = 0.
 
 ## Rollback

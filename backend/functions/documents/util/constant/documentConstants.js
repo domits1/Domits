@@ -11,9 +11,11 @@ export const DOCUMENT_CATEGORIES = Object.freeze([
   "other_documents",
 ]);
 
-export const DOCUMENT_ENTITY_TYPES = Object.freeze(["property", "owner"]);
+export const PROPERTY_ENTITY_TYPE = "property";
 
 export const OWNER_ENTITY_TYPE = "owner";
+
+export const DOCUMENT_ENTITY_TYPES = Object.freeze([PROPERTY_ENTITY_TYPE, OWNER_ENTITY_TYPE]);
 
 export const DOCUMENT_CREATED_ACTION = "DOCUMENT_CREATED";
 
