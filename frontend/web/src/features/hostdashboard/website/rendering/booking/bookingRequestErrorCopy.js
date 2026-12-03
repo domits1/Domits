@@ -39,6 +39,15 @@ export const resolveBookingRequestErrorPresentation = (error) => {
     });
   }
 
+  if (code === "house_rules_not_accepted") {
+    return presentation({
+      scope: BOOKING_REQUEST_ERROR_SCOPES.PANEL,
+      message:
+        serverMessage ||
+        "This property asks you to accept its house rules. Reload the page to read them, accept them and send your request again.",
+    });
+  }
+
   if (code === "quote_expired") {
     return presentation({
       scope: BOOKING_REQUEST_ERROR_SCOPES.QUOTE,

@@ -338,6 +338,96 @@ describe("QuoteAvailabilitySection", () => {
       expect(secondCall[0].idempotencyKey).toBe(firstCall[0].idempotencyKey);
     });
 
+    describe("the house rules", () => {
+      const RULES_MODEL = {
+        ...MODEL,
+        stay: { ...MODEL.stay, checkInLabel: "15:00" },
+        policies: {
+          rules: [
+            { rule: "PetsAllowed", value: false },
+            { rule: "CookingAllowed", value: "false" },
+            { rule: "SmokeDetector", value: true },
+          ],
+        },
+      };
+      const houseRulesBox = () =>
+        screen.getByRole("checkbox", { name: "I have read the house rules and accept them." });
+
+      it("shows no box and sends no acceptance for a listing without house rules", async () => {
+        requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+        requestPublicSiteBooking.mockResolvedValue(RESULT);
+        renderSection();
+
+        await getQuote();
+        fillContact();
+        submitRequest();
+
+        expect(await screen.findByText("Request sent")).toBeInTheDocument();
+        expect(screen.queryByRole("group", { name: "House rules" })).not.toBeInTheDocument();
+        expect(requestPublicSiteBooking).toHaveBeenCalledWith(expect.objectContaining({ acceptsHouseRules: false }));
+      });
+
+      it("lists the house rules as the request form does and sends the request only once they are accepted", async () => {
+        requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+        requestPublicSiteBooking.mockResolvedValue(RESULT);
+        renderSection(RULES_MODEL);
+
+        await getQuote();
+        fillContact();
+        submitRequest();
+
+        const rules = screen.getByRole("group", { name: "House rules" });
+        expect(Array.from(rules.querySelectorAll("li")).map((rule) => rule.textContent)).toEqual([
+          "No pets",
+          "No cooking",
+          "Check-in from 15:00",
+        ]);
+        expect(screen.getByText("Please accept the house rules to send your request.")).toBeInTheDocument();
+        expect(houseRulesBox()).toHaveAttribute("aria-invalid", "true");
+        expect(requestPublicSiteBooking).not.toHaveBeenCalled();
+
+        fireEvent.click(houseRulesBox());
+        expect(screen.queryByText("Please accept the house rules to send your request.")).not.toBeInTheDocument();
+        submitRequest();
+
+        expect(await screen.findByText("Request sent")).toBeInTheDocument();
+        expect(requestPublicSiteBooking).toHaveBeenCalledWith(expect.objectContaining({ acceptsHouseRules: true }));
+      });
+
+      it("unticks the box when the house rules change", async () => {
+        requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+        const { rerender } = renderSection(RULES_MODEL);
+        await getQuote();
+        fireEvent.click(houseRulesBox());
+        expect(houseRulesBox()).toBeChecked();
+
+        const changed = { ...RULES_MODEL, policies: { rules: [{ rule: "SmokingAllowed", value: false }] } };
+        rerender(
+          <QuoteAvailabilitySection
+            model={changed}
+            siteId="site-1"
+            variant="panorama"
+            templateKey="panorama-landing"
+            propertyTitle="Cliff House"
+          />
+        );
+
+        expect(houseRulesBox()).not.toBeChecked();
+      });
+
+      it("tells the guest to reload the page when the server asks for house rules the page does not show", async () => {
+        requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+        requestPublicSiteBooking.mockRejectedValue(bookingError("house_rules_not_accepted", 422));
+        renderSection();
+
+        await getQuote();
+        fillContact();
+        submitRequest();
+
+        expect(await screen.findByText(/Reload the page to read them, accept them/)).toBeInTheDocument();
+      });
+    });
+
     it("asks for a fresh availability check when the token is rejected", async () => {
       requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
       requestPublicSiteBooking.mockRejectedValue(bookingError("quote_token_invalid", 401));
