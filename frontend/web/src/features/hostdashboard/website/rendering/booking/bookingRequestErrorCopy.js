@@ -48,6 +48,13 @@ export const resolveBookingRequestErrorPresentation = (error) => {
     });
   }
 
+  if (code === "house_rules_changed") {
+    return presentation({
+      scope: BOOKING_REQUEST_ERROR_SCOPES.PANEL,
+      message: "The house rules have changed, please reload the page.",
+    });
+  }
+
   if (code === "quote_expired") {
     return presentation({
       scope: BOOKING_REQUEST_ERROR_SCOPES.QUOTE,

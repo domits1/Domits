@@ -391,7 +391,9 @@ describe("QuoteAvailabilitySection", () => {
         submitRequest();
 
         expect(await screen.findByText("Request sent")).toBeInTheDocument();
-        expect(requestPublicSiteBooking).toHaveBeenCalledWith(expect.objectContaining({ acceptsHouseRules: true }));
+        expect(requestPublicSiteBooking).toHaveBeenCalledWith(
+          expect.objectContaining({ acceptsHouseRules: true, houseRulesFingerprint: "56e4197d" })
+        );
       });
 
       it("unticks the box when the house rules change", async () => {
@@ -425,6 +427,19 @@ describe("QuoteAvailabilitySection", () => {
         submitRequest();
 
         expect(await screen.findByText(/Reload the page to read them, accept them/)).toBeInTheDocument();
+      });
+
+      it("tells the guest the house rules have changed when the server signed another list", async () => {
+        requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+        requestPublicSiteBooking.mockRejectedValue(bookingError("house_rules_changed", 422));
+        renderSection(RULES_MODEL);
+
+        await getQuote();
+        fillContact();
+        fireEvent.click(houseRulesBox());
+        submitRequest();
+
+        expect(await screen.findByText("The house rules have changed, please reload the page.")).toBeInTheDocument();
       });
     });
 

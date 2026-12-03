@@ -76,6 +76,7 @@ export const requestPublicSiteBooking = async ({
   guest,
   message = "",
   acceptsHouseRules = false,
+  houseRulesFingerprint = "",
   sessionId,
   idempotencyKey,
   signal,
@@ -91,7 +92,9 @@ export const requestPublicSiteBooking = async ({
         quoteToken,
         guest: { name: guest?.name, email: guest?.email, ...(guest?.phone ? { phone: guest.phone } : {}) },
         ...(message ? { message } : {}),
-        ...(acceptsHouseRules === true ? { acceptsHouseRules: true } : {}),
+        ...(acceptsHouseRules === true
+          ? { acceptsHouseRules: true, ...(houseRulesFingerprint ? { houseRulesFingerprint } : {}) }
+          : {}),
         session: { sessionId, source: BOOKING_SESSION_SOURCE },
       }),
     });
