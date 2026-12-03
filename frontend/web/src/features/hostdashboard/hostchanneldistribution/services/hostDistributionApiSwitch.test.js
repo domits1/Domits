@@ -43,4 +43,22 @@ describe("REACT_APP_REAL_DISTRIBUTION switch", () => {
     expect(channex.requestChannex).not.toHaveBeenCalled();
     jest.restoreAllMocks();
   });
+
+  test("disconnectChannel is available with the mock, and not with the real routes", () => {
+    expect(loadWithEnv(undefined).api.DISCONNECT_AVAILABLE).toBe(true);
+    expect(loadWithEnv("true").api.DISCONNECT_AVAILABLE).toBe(false);
+  });
+
+  test('disconnectChannel rejects with "not available yet" when the variable is "true", and never reaches the mock', async () => {
+    const { api, channex } = loadWithEnv("true");
+    const timer = jest.spyOn(global, "setTimeout");
+
+    await expect(api.disconnectChannel({ channelId: "mock-channel-BookingCom" })).rejects.toThrow(
+      "Turning off isn't available yet."
+    );
+
+    expect(timer).not.toHaveBeenCalled();
+    expect(channex.requestChannex).not.toHaveBeenCalled();
+    timer.mockRestore();
+  });
 });

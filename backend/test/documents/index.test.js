@@ -1,18 +1,27 @@
 const mockGetUploadUrl = jest.fn();
+const mockCreateDocument = jest.fn();
 
 jest.mock("../../functions/documents/controller/controller.js", () => ({
-  Controller: jest.fn().mockImplementation(() => ({ getUploadUrl: mockGetUploadUrl })),
+  Controller: jest
+    .fn()
+    .mockImplementation(() => ({ getUploadUrl: mockGetUploadUrl, createDocument: mockCreateDocument })),
 }));
 
 import { handler } from "../../functions/documents/index.js";
 
 const CONTROLLER_ANSWER = Object.freeze({ statusCode: 200, headers: {}, body: "{}" });
 
-const eventOf = (httpMethod, query) => ({ httpMethod, headers: { Authorization: "access-token-1" }, queryStringParameters: query });
+const eventOf = (httpMethod, query) => ({
+  httpMethod,
+  headers: { Authorization: "access-token-1" },
+  queryStringParameters: query,
+});
 
 beforeEach(() => {
   mockGetUploadUrl.mockReset();
   mockGetUploadUrl.mockResolvedValue(CONTROLLER_ANSWER);
+  mockCreateDocument.mockReset();
+  mockCreateDocument.mockResolvedValue(CONTROLLER_ANSWER);
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -23,6 +32,15 @@ describe("the documents router", () => {
 
     await expect(handler(event)).resolves.toBe(CONTROLLER_ANSWER);
     expect(mockGetUploadUrl).toHaveBeenCalledWith(event);
+    expect(mockCreateDocument).not.toHaveBeenCalled();
+  });
+
+  it("sends POST ?action=create to the controller with the whole event", async () => {
+    const event = { ...eventOf("POST", { action: "create" }), body: JSON.stringify({ file_name: "Lease.pdf" }) };
+
+    await expect(handler(event)).resolves.toBe(CONTROLLER_ANSWER);
+    expect(mockCreateDocument).toHaveBeenCalledWith(event);
+    expect(mockGetUploadUrl).not.toHaveBeenCalled();
   });
 
   it("answers the CORS preflight itself, for any query", async () => {
@@ -31,10 +49,11 @@ describe("the documents router", () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers).toEqual({
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET,OPTIONS",
+      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type,Authorization",
     });
     expect(mockGetUploadUrl).not.toHaveBeenCalled();
+    expect(mockCreateDocument).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -42,6 +61,11 @@ describe("the documents router", () => {
     ["GET with an unknown action", "GET", { action: "view-url" }],
     ["GET with an inherited property as action", "GET", { action: "toString" }],
     ["POST upload-url", "POST", { action: "upload-url" }],
+    ["GET create", "GET", { action: "create" }],
+    ["POST without an action", "POST", null],
+    ["POST with create in another case", "POST", { action: "CREATE" }],
+    ["POST with an inherited property as action", "POST", { action: "toString" }],
+    ["PUT create", "PUT", { action: "create" }],
     ["PUT upload-url", "PUT", { action: "upload-url" }],
     ["PATCH upload-url", "PATCH", { action: "upload-url" }],
     ["DELETE upload-url", "DELETE", { action: "upload-url" }],
@@ -54,6 +78,7 @@ describe("the documents router", () => {
     expect(JSON.parse(response.body)).toEqual({ message: "Method not allowed." });
     expect(response.headers).toMatchObject({ "Access-Control-Allow-Origin": "*" });
     expect(mockGetUploadUrl).not.toHaveBeenCalled();
+    expect(mockCreateDocument).not.toHaveBeenCalled();
   });
 
   it("logs an unexpected failure and answers only the generic message", async () => {

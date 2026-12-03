@@ -1,9 +1,14 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const UPLOAD_URL_LIFETIME_SECONDS = 300;
 
 const SIGNED_UPLOAD_HEADERS = new Set(["content-type", "content-length"]);
+
+const MISSING_OBJECT_STATUS = 404;
+
+const isMissingObject = (error) =>
+  error?.name === "NotFound" || error?.$metadata?.httpStatusCode === MISSING_OBJECT_STATUS;
 
 const readBucketName = () => {
   const bucketName = process.env.DOCUMENTS_BUCKET?.trim();
@@ -29,5 +34,18 @@ export class StorageRepository {
       expiresIn: UPLOAD_URL_LIFETIME_SECONDS,
       signableHeaders: SIGNED_UPLOAD_HEADERS,
     });
+  }
+
+  async findUploadedFile(key) {
+    const command = new HeadObjectCommand({ Bucket: readBucketName(), Key: key });
+    try {
+      const head = await this.s3Client.send(command);
+      return { contentType: head.ContentType, contentLength: head.ContentLength };
+    } catch (error) {
+      if (isMissingObject(error)) {
+        return null;
+      }
+      throw error;
+    }
   }
 }

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getHostListings, refreshChannels } from "../services/hostDistributionApi";
+import { withTimeout } from "../utils/withTimeout";
+
+export const READ_TIMEOUT_MS = 30000;
 
 export const HOST_DISTRIBUTION_STATE = {
   LOADING: "loading",
@@ -16,6 +19,8 @@ export function useHostDistribution() {
   // Which listing the last refresh failed for, so the message does not follow the host to another one.
   const [refreshFailedPropertyId, setRefreshFailedPropertyId] = useState(null);
   const mountedRef = useRef(true);
+  // Numbers the refreshes, so an answer can tell whether it is still the latest one.
+  const latestRefreshRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -27,7 +32,7 @@ export function useHostDistribution() {
   useEffect(() => {
     let cancelled = false;
     setResult({ listings: [], loadState: HOST_DISTRIBUTION_STATE.LOADING });
-    getHostListings()
+    withTimeout(getHostListings(), READ_TIMEOUT_MS)
       .then(({ listings }) => {
         if (!cancelled) {
           setResult({ listings: Array.isArray(listings) ? listings : [], loadState: HOST_DISTRIBUTION_STATE.LOADED });
@@ -46,7 +51,6 @@ export function useHostDistribution() {
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
-  // Replaces the one listing an answer carries, with no merge: the answer is the whole listing.
   const applyListing = useCallback((propertyId, listing) => {
     setResult((previous) => ({
       ...previous,
@@ -57,7 +61,7 @@ export function useHostDistribution() {
   // Reads the listings again without the loading state, for an answer that says the listing may have
   const rereadListings = useCallback(async () => {
     try {
-      const { listings } = await getHostListings();
+      const { listings } = await withTimeout(getHostListings(), READ_TIMEOUT_MS);
       if (!Array.isArray(listings)) throw new Error("The listings answer did not contain a list.");
       if (!mountedRef.current) return null;
       setResult({ listings, loadState: HOST_DISTRIBUTION_STATE.LOADED });
@@ -68,20 +72,25 @@ export function useHostDistribution() {
     }
   }, []);
 
+  // Only the latest refresh owns the Refreshing… state and the failure message. An older one that
+  // answers late (the host moved to another listing and refreshed that one) still updates its own
+  // listing, but must not clear the newer one's state: that would allow a second request for it.
   const refresh = useCallback(async (propertyId) => {
+    const refreshNumber = ++latestRefreshRef.current;
+    const isLatest = () => mountedRef.current && latestRefreshRef.current === refreshNumber;
     setRefreshingPropertyId(propertyId);
     setRefreshFailedPropertyId(null);
     try {
-      const { listing } = await refreshChannels({ propertyId });
+      const { listing } = await withTimeout(refreshChannels({ propertyId }), READ_TIMEOUT_MS);
       // An answer without a listing, or for another listing, must not replace this card or any other.
       if (listing?.propertyId !== propertyId) throw new Error("The refresh response did not contain this listing.");
       if (!mountedRef.current) return;
       applyListing(propertyId, listing);
     } catch (err) {
       console.error("Failed to refresh the channels of a listing:", err);
-      if (mountedRef.current) setRefreshFailedPropertyId(propertyId);
+      if (isLatest()) setRefreshFailedPropertyId(propertyId);
     } finally {
-      if (mountedRef.current) setRefreshingPropertyId(null);
+      if (isLatest()) setRefreshingPropertyId(null);
     }
   }, [applyListing]);
 
@@ -91,6 +100,7 @@ export function useHostDistribution() {
     reload,
     rereadListings,
     refresh,
+    applyListing,
     refreshingPropertyId,
     refreshFailedPropertyId,
   };

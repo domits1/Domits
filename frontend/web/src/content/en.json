@@ -1,19 +1,34 @@
 {
   "websiteTemplatePicker": {
     "currentPick": "Current template pick",
-    "availabilityHint": "Essentials is the template you can use now. Elite is coming soon.",
     "selected": "Selected",
-    "comingSoon": "Coming soon",
-    "title": "Choose a website template",
+    "title": "Your website type",
+    "stepDescription": "Your plan decides the type of your website, so the card of your plan is picked for you.",
     "unsupportedPreview": "Preview not available for this template yet.",
+    "neutralLabel": "Website",
+    "includedInElite": "Included in your Elite plan.",
+    "upgradeToElite": "Upgrade to Elite",
+    "checkingPlan": "Checking your plan...",
+    "planUnavailable": "Your plan could not be checked.",
+    "retryPlan": "Try again",
+    "plans": {
+      "essentials": {
+        "name": "Essentials",
+        "description": "Single-page website, basic customization and essential features"
+      },
+      "elite": {
+        "name": "Elite",
+        "description": "Multi-everything website, advanced customization and elite features"
+      }
+    },
     "templates": {
       "panorama-landing": {
         "name": "Essentials",
         "description": "Single-page website, basic customization and essential features"
       },
       "trust-signals": {
-        "name": "Elite",
-        "description": "Multi-everything website, advanced customization and elite features"
+        "name": "Trust Signals",
+        "description": "Earlier layout with trust cards next to the main photo."
       }
     }
   },
@@ -1636,7 +1651,9 @@
         "publicPhone": "Public phone",
         "publicPhonePlaceholder": "+31 6 12345678",
         "country": "Country",
-        "countryPlaceholder": "Enter country"
+        "countryPlaceholder": "Select country",
+        "countryNote": "Use your country of residence if you host as an individual, or the country where your business is legally established. Required for Stripe payouts.",
+        "countryInvalid": "The saved value is not a recognized country. Please select a country from the list."
       },
       "errors": {
         "website": "Enter a valid website URL.",

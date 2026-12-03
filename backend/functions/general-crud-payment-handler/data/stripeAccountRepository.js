@@ -1,5 +1,6 @@
 import Database from "database";
 import { Stripe_Connected_Accounts } from "database/models/Stripe_Connected_Accounts";
+import { Company_Profile } from "database/models/Company_Profile";
 import { StripeAccountRecoveryAudit } from "database/models/StripeAccountRecoveryAudit";
 import "dotenv/config";
 
@@ -29,6 +30,18 @@ export default class StripeAccountRepository {
       .getOne();
 
     return record;
+  }
+
+  async getCompanyCountry(cognitoUserId) {
+    const client = await Database.getInstance();
+    const profile = await client
+      .getRepository(Company_Profile)
+      .findOne({
+        where: { host_id: cognitoUserId },
+        select: { country: true },
+      });
+
+    return profile?.country ?? null;
   }
 
   async insertStripeAccount(id, accountId, cognitoUserId, createdAt, updatedAt) {
@@ -72,6 +85,9 @@ export default class StripeAccountRepository {
               previous_account_id: previousAccountId,
               new_account_id: accountId,
               stripe_request_id: recoveryAudit?.stripeRequestId || null,
+              recovery_reason: recoveryAudit?.reason || "account_invalid",
+              previous_country: recoveryAudit?.previousCountry || null,
+              new_country: recoveryAudit?.newCountry || null,
               created_at: recoveryAudit?.createdAt || Date.now(),
             })
             .execute();

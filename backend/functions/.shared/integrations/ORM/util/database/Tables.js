@@ -1,5 +1,6 @@
 import { UnifiedThread } from "database/models/unified/messaging/UnifiedThread";
 import { UnifiedMessage } from "database/models/unified/messaging/UnifiedMessage";
+import { UnifiedInboxChannelPreference } from "database/models/unified/messaging/UnifiedInboxChannelPreference";
 import { Booking } from "database/models/Booking";
 import { Property } from "database/models/Property";
 import { Property_Check_In } from "database/models/Property_Check_In";
@@ -19,12 +20,14 @@ import { IntegrationSyncState } from "database/models/unified/sync/IntegrationSy
 import { IntegrationSyncLog } from "database/models/unified/sync/IntegrationSyncLog";
 import { ChannexSyncEvidence } from "database/models/unified/sync/ChannexSyncEvidence";
 import { ChannexAriOutbox } from "database/models/channelManagement/ChannexAriOutbox";
+import { SiteMinderAriOutbox } from "database/models/channelManagement/SiteMinderAriOutbox";
 import { HomeAutomationDeviceAudit } from "database/models/homeAutomation/HomeAutomationDeviceAudit";
 
 export const Tables = [
 
   UnifiedThread,
   UnifiedMessage,
+  UnifiedInboxChannelPreference,
   Booking,
   Property,
   Property_Check_In,
@@ -44,5 +47,6 @@ export const Tables = [
   IntegrationSyncLog,
   ChannexSyncEvidence,
   ChannexAriOutbox,
+  SiteMinderAriOutbox,
   HomeAutomationDeviceAudit,
 ];
