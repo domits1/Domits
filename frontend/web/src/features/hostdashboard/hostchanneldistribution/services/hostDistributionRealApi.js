@@ -37,3 +37,9 @@ export const refreshChannels = async ({ propertyId } = {}) => {
 
 export const createConnectSession = ({ propertyId } = {}) =>
   requestChannex(listingPath(propertyId, "connect-session"), { method: "POST" });
+
+export const enableDistribution = ({ propertyId, chosenTimezone } = {}) =>
+  requestChannex(listingPath(propertyId, "distribution"), {
+    method: "POST",
+    body: chosenTimezone ? { chosenTimezone } : {},
+  });
