@@ -1,7 +1,9 @@
 jest.mock("database/models/Booking", () => ({ Booking: { name: "Booking" } }));
+jest.mock("stripe", () => jest.fn().mockImplementation((secret) => ({ secret })));
 
 import { Booking } from "database/models/Booking";
-import { processBackfillRows, updateBookingMinorUnits } from "../../scripts/lib/backfillCli.js";
+import Stripe from "stripe";
+import { createStripeClient, processBackfillRows, updateBookingMinorUnits } from "../../scripts/lib/backfillCli.js";
 
 describe("backfill CLI utilities", () => {
   const makeClient = (affected) => {
@@ -13,6 +15,15 @@ describe("backfill CLI utilities", () => {
     query.execute = jest.fn().mockResolvedValue({ affected });
     return { client: { createQueryBuilder: jest.fn(() => query) }, query };
   };
+
+  test("uses the configured Stripe secret to create the shared client", async () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_configured";
+
+    await createStripeClient();
+
+    expect(Stripe).toHaveBeenCalledWith("sk_test_configured");
+    delete process.env.STRIPE_SECRET_KEY;
+  });
 
   test("counts an update only when the conditional update affects a row", async () => {
     const { client, query } = makeClient(1);
