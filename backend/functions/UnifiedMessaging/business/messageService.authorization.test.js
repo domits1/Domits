@@ -280,6 +280,25 @@ describe("MessageService authorization and booking scoping", () => {
       );
     });
 
+    test("hides only the booking platform the host switched off", async () => {
+      mockThreadRepository.getThreadsForUser.mockResolvedValue([
+        channexThreadWithBooking(),
+        thread({ id: "airbnb-thread", bookingId: "booking-2", platform: "CHANNEX" }),
+        thread({ id: "channex-thread-without-booking", bookingId: null, platform: "CHANNEX" }),
+      ]);
+      mockBookingRepository.findBookingDetailsForHostBookings.mockResolvedValue({
+        "booking-1": { guestName: "Tst Domits", bookingSource: "BookingCom" },
+        "booking-2": { guestName: "Ada Guest", bookingSource: "Airbnb" },
+      });
+      mockInboxChannelPreferences.listForHost.mockResolvedValue([{ platform: "BOOKING_COM", enabled: false }]);
+
+      const result = await service.getThreads(hostAuth);
+
+      expect(result.response.map((item) => item.id)).toEqual(["airbnb-thread", "channex-thread-without-booking"]);
+      expect(result.response[0]).toMatchObject({ guestName: "Ada Guest", bookingSource: "Airbnb" });
+      expect(mockBookingRepository.findBookingDetailsForHostBookings).toHaveBeenCalledTimes(1);
+    });
+
     test("always shows Domits threads, even with a stored DOMITS row switched off", async () => {
       mockInboxChannelPreferences.listForHost.mockResolvedValue([{ platform: "DOMITS", enabled: false }]);
 
