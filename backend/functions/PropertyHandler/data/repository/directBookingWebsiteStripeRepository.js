@@ -27,6 +27,7 @@ export class DirectBookingWebsiteStripeRepository {
 
     return this.getStripeClient().checkout.sessions.create({
       mode: "subscription",
+      payment_method_types: ["card"],
       customer_email: email || undefined,
       client_reference_id: accountId,
       line_items: [{ price: priceId, quantity: 1 }],

@@ -114,6 +114,16 @@ describe("Elite checkout for the accounts on the checkout list", () => {
     );
   });
 
+  it("asks Stripe for a card payment only, whatever the account's default payment methods are", async () => {
+    process.env[ALLOWLIST] = "host-1";
+    buildRatePlanStore({ plans: [planRow()] });
+
+    await call("PATCH", "token-host-1", { plan: "elite" });
+
+    expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
+    expect(Stripe.client.checkout.sessions.create.mock.calls[0][0].payment_method_types).toEqual(["card"]);
+  });
+
   it("opens for every account with *", async () => {
     process.env[ALLOWLIST] = "*";
     buildRatePlanStore({ plans: [planRow(), HOST_2_PLAN] });
