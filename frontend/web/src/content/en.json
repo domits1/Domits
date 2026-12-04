@@ -1799,6 +1799,7 @@
         "openingBilling": "Opening billing...",
         "billingPortalError": "We couldn't open billing management. Please try again.",
         "paymentFailed": "Your last payment failed. Update your card under Manage billing to keep Elite.",
+        "paymentFailedContactSupport": "Your last payment failed. Contact support to update your card and keep Elite.",
         "cardTitle": "Direct Booking Website (Monthly)",
         "cardSubtitle": "Start for free",
         "cardNote": "Accelerate with Elite website",

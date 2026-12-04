@@ -1800,6 +1800,7 @@
         "openingBilling": "Betalingen openen...",
         "billingPortalError": "We konden het betaalbeheer niet openen. Probeer het opnieuw.",
         "paymentFailed": "Je laatste betaling is mislukt. Werk je kaart bij onder Betalingen beheren om Elite te houden.",
+        "paymentFailedContactSupport": "Je laatste betaling is mislukt. Neem contact op met support om je kaart bij te werken en Elite te houden.",
         "cardTitle": "Direct Booking-website (maandelijks)",
         "cardSubtitle": "Start gratis",
         "cardNote": "Breid uit met een Elite-website",

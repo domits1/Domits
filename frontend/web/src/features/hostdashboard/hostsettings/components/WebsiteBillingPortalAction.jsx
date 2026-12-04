@@ -40,7 +40,11 @@ const WebsiteBillingPortalAction = ({
 
   return (
     <>
-      {paymentFailed && <p className="website-rate-plan-status">{copy.paymentFailed}</p>}
+      {paymentFailed && (
+        <p className="website-rate-plan-status">
+          {canManageBilling ? copy.paymentFailed : copy.paymentFailedContactSupport}
+        </p>
+      )}
       {canManageBilling && (
         <button
           className="website-rate-plan-button"

@@ -1800,6 +1800,7 @@
         "openingBilling": "Abriendo pagos...",
         "billingPortalError": "No pudimos abrir la gestión de pagos. Inténtalo de nuevo.",
         "paymentFailed": "Tu último pago ha fallado. Actualiza tu tarjeta en Gestionar pagos para mantener Elite.",
+        "paymentFailedContactSupport": "Tu último pago ha fallado. Contacta con soporte para actualizar tu tarjeta y mantener Elite.",
         "cardTitle": "Sitio web de reserva directa (mensual)",
         "cardSubtitle": "Empieza gratis",
         "cardNote": "Crece con el sitio web Elite",

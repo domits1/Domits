@@ -1800,6 +1800,7 @@
         "openingBilling": "Zahlungen werden geöffnet...",
         "billingPortalError": "Die Zahlungsverwaltung konnte nicht geöffnet werden. Bitte versuche es erneut.",
         "paymentFailed": "Deine letzte Zahlung ist fehlgeschlagen. Aktualisiere deine Karte unter Zahlungen verwalten, um Elite zu behalten.",
+        "paymentFailedContactSupport": "Deine letzte Zahlung ist fehlgeschlagen. Bitte wende dich an den Support, um deine Karte zu aktualisieren und Elite zu behalten.",
         "cardTitle": "Direct-Booking-Website (monatlich)",
         "cardSubtitle": "Kostenlos starten",
         "cardNote": "Mit einer Elite-Website wachsen",

@@ -68,10 +68,11 @@ describe("Manage billing on the website plan page", () => {
     expect(screen.getByRole("button", { name: copy.openingBilling })).toBeDisabled();
   });
 
-  it("still tells a host whose payment failed when billing can't be managed here yet", () => {
+  it("tells a host whose payment failed to contact support, not to use a hidden button, when billing can't be managed here", () => {
     renderAction(elitePlan({ status: "PAST_DUE", billingPortalAvailable: false }));
 
-    expect(screen.getByText(copy.paymentFailed)).toBeInTheDocument();
+    expect(screen.getByText(copy.paymentFailedContactSupport)).toBeInTheDocument();
+    expect(screen.queryByText(copy.paymentFailed)).toBeNull();
     expect(screen.queryByRole("button", { name: copy.manageBilling })).toBeNull();
   });
 
