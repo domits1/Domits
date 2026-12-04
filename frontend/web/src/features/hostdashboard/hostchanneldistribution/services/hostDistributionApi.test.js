@@ -30,13 +30,32 @@ describe("hostDistributionApi (mock)", () => {
     expect(MOCK_HOST_DISTRIBUTION_ENABLED).toBe(false);
   });
 
-  test("a channel carries the contract's otaCode, label and channexChannelId, and only the marked mock extras", async () => {
+  test("a channel carries the contract's otaCode, label, channexChannelId and attentionReason, and only the marked mock extras", async () => {
     const { listings } = await getHostListings();
     const channels = listings.flatMap((listing) => listing.channels);
-    const expectedKeys = ["channexChannelId", "label", "otaCode", ...MOCK_ONLY_CHANNEL_FIELDS].sort();
+    const expectedKeys = [
+      "attentionReason",
+      "channexChannelId",
+      "label",
+      "otaCode",
+      ...MOCK_ONLY_CHANNEL_FIELDS,
+    ].sort();
 
     expect(channels.length).toBeGreaterThan(0);
     channels.forEach((channel) => expect(Object.keys(channel).sort()).toEqual(expectedKeys));
+  });
+
+  test("only a NEEDS_ATTENTION mock channel carries an attentionReason, and the Harbour Studio Vrbo one does", async () => {
+    const { listings } = await getHostListings();
+    const channels = listings.flatMap((listing) => listing.channels);
+
+    channels
+      .filter((channel) => channel.label !== "NEEDS_ATTENTION")
+      .forEach((channel) => expect(channel.attentionReason).toBeNull());
+    const harbourVrbo = listings
+      .find((listing) => listing.title === "Harbour Studio")
+      .channels.find((c) => c.otaCode === "Vrbo");
+    expect(harbourVrbo.attentionReason).toBe("DISCONNECTED_OUTSIDE_DOMITS");
   });
 
   test("a listing keeps its missing items and timezone under distribution, with no readiness object", async () => {

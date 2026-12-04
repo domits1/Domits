@@ -114,6 +114,61 @@ describe("describePlatformCard", () => {
     expect(state.note).toBe("Something needs your attention on Vrbo.");
   });
 
+  describe("the note for a channel that needs attention, by attentionReason", () => {
+    const attention = (otaCode, attentionReason) =>
+      describePlatformCard(
+        listing({ channels: [{ ...channel(otaCode, "NEEDS_ATTENTION"), attentionReason }] }),
+        otaCode
+      );
+
+    test.each([
+      ["BookingCom", "Booking.com"],
+      ["Airbnb", "Airbnb"],
+      ["Vrbo", "Vrbo"],
+    ])("a %s channel switched off outside Domits says so and names %s", (otaCode, name) => {
+      expect(attention(otaCode, "DISCONNECTED_OUTSIDE_DOMITS").note).toBe(
+        `You switched this off on ${name}. Close your dates on ${name} yourself.`
+      );
+    });
+
+    test("a failed turn-off says it did not work and what to do next", () => {
+      expect(attention("Vrbo", "DISCONNECT_FAILED").note).toBe(
+        "Turning this off didn't work. Try again, or contact support if it keeps failing."
+      );
+    });
+
+    test.each([
+      [null],
+      [undefined],
+      ["SOMETHING_NEW"],
+      [""],
+      ["constructor"],
+      ["toString"],
+      [["DISCONNECT_FAILED"]],
+      [{}],
+    ])("the reason %p falls back to the generic sentence", (reason) => {
+      expect(attention("Vrbo", reason).note).toBe("Something needs your attention on Vrbo.");
+    });
+
+    test("a reason on a label other than NEEDS_ATTENTION is ignored", () => {
+      const state = describePlatformCard(
+        listing({ channels: [{ ...channel("Vrbo", "LIVE"), attentionReason: "DISCONNECT_FAILED" }] }),
+        "Vrbo"
+      );
+
+      expect(state.note).toBeNull();
+    });
+
+    test("the card keeps its error look and its switch whatever the reason", () => {
+      expect(attention("Vrbo", "DISCONNECT_FAILED")).toMatchObject({
+        label: "Needs attention",
+        tone: "error",
+        switchOn: true,
+        switchDisabled: false,
+      });
+    });
+  });
+
   test("has no note in the states that need none", () => {
     expect(booking(listing({ channels: [channel("BookingCom", "LIVE")] })).note).toBeNull();
   });

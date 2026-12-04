@@ -53,6 +53,8 @@ const MOCK_REQUEST_DELAY_MS = 300;
 //     channexChannelId,
 //     label: "LIVE" | "SYNCING" | "DISCONNECTING" | "DISCONNECTED" | "NEEDS_ATTENTION" | "UNKNOWN",
 //            // UNKNOWN: Channex did not answer
+//     attentionReason: "DISCONNECTED_OUTSIDE_DOMITS" | "DISCONNECT_FAILED" | null,
+//            // set only with label NEEDS_ATTENTION, null otherwise; until the backend sends it, always null
 //   }],
 // }
 // getHostListings  -> { listings: [listing] }
@@ -91,6 +93,7 @@ const channel = (otaCode, label, extra = {}) => ({
   label,
   channexChannelId: `mock-channel-${otaCode}`,
   upcomingBookingCount: 0,
+  attentionReason: null,
   ...extra,
 });
 
@@ -121,7 +124,11 @@ const createFixtures = () => [
     channels: [
       channel("BookingCom", "DISCONNECTING", { channexChannelId: "mock-channel-mixed-BookingCom" }),
       channel("Airbnb", "DISCONNECTED", { channexChannelId: "mock-channel-mixed-Airbnb" }),
-      channel("Vrbo", "NEEDS_ATTENTION", { channexChannelId: "mock-channel-mixed-Vrbo", upcomingBookingCount: 3 }),
+      channel("Vrbo", "NEEDS_ATTENTION", {
+        channexChannelId: "mock-channel-mixed-Vrbo",
+        upcomingBookingCount: 3,
+        attentionReason: "DISCONNECTED_OUTSIDE_DOMITS",
+      }),
     ],
   },
   {
