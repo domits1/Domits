@@ -5,11 +5,14 @@ import { Document_Relationship } from "database/models/Document_Relationship";
 import { Document_Version } from "database/models/Document_Version";
 import { Property } from "database/models/Property";
 import { Property_Owner } from "database/models/Property_Owner";
-import { In } from "typeorm";
+import { In, IsNull } from "typeorm";
 import { isDsqlConflict, withDsqlRetry } from "../.shared/dsqlRetry.js";
 import { ConflictException } from "../util/exception/conflictException.js";
 
 const PESSIMISTIC_WRITE = Object.freeze({ mode: "pessimistic_write" });
+const DOCUMENT_ORDER = Object.freeze({ created_at: "DESC", id: "DESC" });
+const LINK_ORDER = Object.freeze({ created_at: "ASC", id: "ASC" });
+const noDocuments = () => ({ documents: [], versions: [], links: [] });
 const UNIQUE_VIOLATION_CODE = "23505";
 const ALREADY_SAVED_MESSAGE = "This file is already saved as a document.";
 const CONCURRENT_CHANGE_MESSAGE =
@@ -50,7 +53,57 @@ const writeDocument = async (manager, request) => {
   return { document: savedDocument, version: savedVersion, links: savedLinks };
 };
 
+const findLinkedDocumentIds = async (dataSource, hostId, entity) => {
+  const links = await dataSource.getRepository(Document_Relationship).find({
+    select: { document_id: true },
+    where: { host_id: hostId, entity_type: entity.entity_type, entity_id: entity.entity_id },
+  });
+  return [...new Set(links.map((link) => link.document_id))];
+};
+
+const findListedDocuments = async (dataSource, hostId, category, documentIds) => {
+  const where = { host_id: hostId, archived_at: IsNull(), deleted_at: IsNull() };
+  if (category !== null) {
+    where.category = category;
+  }
+  if (documentIds !== null) {
+    where.id = In(documentIds);
+  }
+  return await dataSource.getRepository(Document).find({ where, order: DOCUMENT_ORDER });
+};
+
+const findCurrentVersions = async (dataSource, hostId, documents) => {
+  const versionIds = documents.map((document) => document.current_version_id).filter((id) => id !== null);
+  if (versionIds.length === 0) {
+    return [];
+  }
+  return await dataSource.getRepository(Document_Version).find({ where: { host_id: hostId, id: In(versionIds) } });
+};
+
+const findDocumentLinks = async (dataSource, hostId, documents) =>
+  await dataSource.getRepository(Document_Relationship).find({
+    where: { host_id: hostId, document_id: In(documents.map((document) => document.id)) },
+    order: LINK_ORDER,
+  });
+
 export class DocumentRepository {
+  async findDocuments({ hostId, category, entity }) {
+    const dataSource = await Database.getInstance();
+    const documentIds = entity === null ? null : await findLinkedDocumentIds(dataSource, hostId, entity);
+    if (documentIds?.length === 0) {
+      return noDocuments();
+    }
+    const documents = await findListedDocuments(dataSource, hostId, category, documentIds);
+    if (documents.length === 0) {
+      return noDocuments();
+    }
+    const [versions, links] = await Promise.all([
+      findCurrentVersions(dataSource, hostId, documents),
+      findDocumentLinks(dataSource, hostId, documents),
+    ]);
+    return { documents, versions, links };
+  }
+
   async saveDocument(request) {
     const dataSource = await Database.getInstance();
     try {
