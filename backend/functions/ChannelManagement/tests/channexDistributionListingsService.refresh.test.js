@@ -115,7 +115,8 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
 
   // D5 and D7: right after the host switches an OTA off, Channex still says active. Domits' own row
   // decides, so a refresh shows "Disconnecting…" and not "Live" for the channel just switched off.
-  test("a channel being disconnected shows DISCONNECTING and a failed one NEEDS_ATTENTION", async () => {
+  // A failed switch-off on a channel Channex already reports inactive leaves nothing to fix, so it shows DISCONNECTED.
+  test("a channel being disconnected shows DISCONNECTING and a failed one that is off anyway DISCONNECTED", async () => {
     const { service } = build({
       rows: [
         { channexChannelId: "c1", status: "DISCONNECTING" },
@@ -128,7 +129,7 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
     expect(service.channelRows.listByDomitsPropertyId).toHaveBeenCalledWith("listing-1");
     expect(answered.channels).toEqual([
       { channexChannelId: "c1", otaCode: "BookingCom", label: "DISCONNECTING", upcomingBookingCount: 0 },
-      { channexChannelId: "c2", otaCode: "Airbnb", label: "NEEDS_ATTENTION", upcomingBookingCount: 0 },
+      { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", upcomingBookingCount: 0 },
     ]);
   });
 

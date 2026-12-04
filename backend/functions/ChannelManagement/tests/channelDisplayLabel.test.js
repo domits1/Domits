@@ -1,4 +1,4 @@
-import { CHANNEL_LABEL, channelDisplayLabel } from "../../.shared/channelManagement/utils/channelDisplayLabel.js";
+import { CHANNEL_LABEL, channelDisplayLabel, channelDisplayState } from "../../.shared/channelManagement/utils/channelDisplayLabel.js";
 
 // Design note D7 (#506): what the host sees per OTA. Channex says whether the channel is active;
 // the outbox says whether Domits still has changes waiting for the listing. "Disconnecting…" and
@@ -29,9 +29,25 @@ describe("channelDisplayLabel", () => {
     [{ rowStatus: "DISCONNECTING", isActive: false, pendingOutbox: false }, CHANNEL_LABEL.DISCONNECTING],
     [{ rowStatus: "DISCONNECTING", isActive: null, pendingOutbox: false }, CHANNEL_LABEL.DISCONNECTING],
     [{ rowStatus: "ERROR", isActive: true, pendingOutbox: false }, CHANNEL_LABEL.NEEDS_ATTENTION],
-    [{ rowStatus: "ERROR", isActive: false, pendingOutbox: false }, CHANNEL_LABEL.NEEDS_ATTENTION],
+    [{ rowStatus: "ERROR", isActive: null, pendingOutbox: false }, CHANNEL_LABEL.NEEDS_ATTENTION],
   ])("a channel with row %p is %p", (input, label) => {
     expect(channelDisplayLabel(input)).toBe(label);
+  });
+
+  // Outside-disconnect detection (D7, 1-2 Dec): an ACTIVE row remembers the channel was connected, so a
+  // channel Channex reports inactive without our switch-off was switched off in Channex itself.
+  test.each([
+    [{ rowStatus: "ACTIVE", isActive: false }, CHANNEL_LABEL.NEEDS_ATTENTION, "DISCONNECTED_OUTSIDE_DOMITS"],
+    [{ rowStatus: "ERROR", isActive: true }, CHANNEL_LABEL.NEEDS_ATTENTION, "DISCONNECT_FAILED"],
+    [{ rowStatus: "ERROR", isActive: null }, CHANNEL_LABEL.NEEDS_ATTENTION, "DISCONNECT_FAILED"],
+    // Our switch-off failed but the channel is off anyway: nothing is left for the host to fix.
+    [{ rowStatus: "ERROR", isActive: false }, CHANNEL_LABEL.DISCONNECTED, null],
+    [{ rowStatus: "ACTIVE", isActive: true, pendingOutbox: false }, CHANNEL_LABEL.LIVE, null],
+    [{ rowStatus: "ACTIVE", isActive: null }, CHANNEL_LABEL.UNKNOWN, null],
+    [{ rowStatus: "DISCONNECTING", isActive: false }, CHANNEL_LABEL.DISCONNECTING, null],
+    [{ isActive: false }, CHANNEL_LABEL.DISCONNECTED, null],
+  ])("%p shows %p with attention reason %p", (input, label, attentionReason) => {
+    expect(channelDisplayState(input)).toEqual({ label, attentionReason });
   });
 
   // A finished disconnect leaves the row behind; when the host connects that channel again in the
