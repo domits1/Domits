@@ -14,6 +14,19 @@ const listing = (overrides = {}) => ({
   ...overrides,
 });
 
+describe("PLATFORMS", () => {
+  test("only Vrbo carries a note, and it says existing bookings are not imported", () => {
+    const withNote = PLATFORMS.filter((platform) => platform.note);
+
+    expect(withNote).toEqual([
+      expect.objectContaining({
+        otaCode: "Vrbo",
+        note: "Existing Vrbo bookings are not imported; only new bookings come in.",
+      }),
+    ]);
+  });
+});
+
 describe("describeListingView", () => {
   test.each([
     ["a ready, provisioned listing", listing(), LISTING_VIEW.CARDS],

@@ -7,7 +7,7 @@
 export const PLATFORMS = [
   { otaCode: "BookingCom", name: "Booking.com" },
   { otaCode: "Airbnb", name: "Airbnb" },
-  { otaCode: "Vrbo", name: "Vrbo" },
+  { otaCode: "Vrbo", name: "Vrbo", note: "Existing Vrbo bookings are not imported; only new bookings come in." },
 ];
 
 export const LISTING_VIEW = {

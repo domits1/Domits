@@ -47,6 +47,15 @@ describe("PlatformCardsSection", () => {
     getHostListings.mockResolvedValue({ listings: [LIVE_LISTING] });
   });
 
+  test("shows the Vrbo note on the Vrbo card only", async () => {
+    render(<PlatformCardsSection />);
+    await screen.findByText("Vrbo");
+
+    const note = "Existing Vrbo bookings are not imported; only new bookings come in.";
+    expect(within(cardFor("Vrbo")).getByText(note)).toBeInTheDocument();
+    expect(screen.getAllByText(note)).toHaveLength(1);
+  });
+
   test("shows a loading sentence, then the three OTA cards in a fixed order", async () => {
     const pending = deferred();
     getHostListings.mockReturnValue(pending.promise);
