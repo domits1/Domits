@@ -6,7 +6,7 @@ import ChannexProviderClient from "../providers/channex/providerClient.js";
 import ChannelIntegrationChannelRepository from "../repositories/channelIntegrationChannelRepository.js";
 import ChannexAriOutboxRepository from "../repositories/channexAriOutboxRepository.js";
 import ListingDistributionRepository from "../repositories/listingDistributionRepository.js";
-import { channelDisplayLabel } from "../utils/channelDisplayLabel.js";
+import { channelDisplayState } from "../utils/channelDisplayLabel.js";
 import { refuseUnlessHostListing } from "../utils/hostListingAccess.js";
 import { upcomingBookingCountsByOta } from "../utils/upcomingOtaBookings.js";
 import { listingDistributionReadiness } from "../utils/listingDistributionReadiness.js";
@@ -115,7 +115,7 @@ export default class ChannexDistributionListingsService {
     return listed.channels.map(({ channexChannelId, otaCode, isActive }) => ({
       channexChannelId,
       otaCode,
-      label: channelDisplayLabel({ rowStatus: rowStatusByChannel.get(channexChannelId), isActive, pendingOutbox }),
+      ...channelDisplayState({ rowStatus: rowStatusByChannel.get(channexChannelId), isActive, pendingOutbox }),
       upcomingBookingCount: bookingCounts ? (bookingCounts[otaCode] ?? 0) : null,
     }));
   }
