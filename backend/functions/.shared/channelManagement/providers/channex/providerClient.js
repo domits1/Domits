@@ -215,7 +215,7 @@ const withPushRequestContext = (result, endpointPath) => ({
   method: "POST",
 });
 
-const postChannexPushRequest = async ({ apiKey, endpointPath, requestBody, requestTimeoutMs = null }) => {
+const postChannexPushRequest = async ({ apiKey, endpointPath, requestBody, requestTimeoutMs = null, method = "POST" }) => {
   const url = new URL(endpointPath, CHANNEX_BASE_URL);
   const controller =
     Number.isFinite(Number(requestTimeoutMs)) && Number(requestTimeoutMs) > 0
@@ -227,7 +227,7 @@ const postChannexPushRequest = async ({ apiKey, endpointPath, requestBody, reque
 
   try {
     const response = await fetch(url, {
-      method: "POST",
+      method,
       headers: {
         "Content-Type": "application/json",
         "user-api-key": apiKey,
@@ -374,6 +374,30 @@ const getChannexWithTimeout = async ({ apiKey, url, requestTimeoutMs }) => {
     clearTimeout(timeout);
   }
 };
+
+// Channel calls of the disconnect worker (D5): only what can pass on a later try is retryable.
+const isRetryableStatus = (status) => status === 429 || status >= 500;
+
+const channelCallFailure = (response, parsed, codePrefix, label = "call") => ({
+  success: false,
+  retryable: isRetryableStatus(response.status),
+  errorCode: parsed?.errors?.code || `${codePrefix}_${response.status}`,
+  errorMessage: parsed?.errors?.title || `Channex ${label} failed with status ${response.status}.`,
+});
+
+// No answer at all (timeout or network): Channex may not have seen the call, so it can be tried again.
+const channelRequestFailure = (error, codePrefix, label) => ({
+  success: false,
+  retryable: true,
+  errorCode: error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT" ? `${codePrefix}_TIMEOUT` : `${codePrefix}_REQUEST_FAILED`,
+  errorMessage: error?.message || `Channex ${label} request failed.`,
+});
+
+const toRatePlanMapping = (row) => ({
+  id: requireStr(row?.id),
+  ratePlanId: requireStr(row?.rate_plan_id),
+  settings: row?.settings ?? null,
+});
 
 const pushGroupedPayloads = async ({
   apiKey,
@@ -915,6 +939,127 @@ export default class ChannexProviderClient {
       return { success: true, channels };
     } catch (error) {
       return { success: false, channels: [], errorCode: error?.code || "CHANNEX_CHANNELS_REQUEST_FAILED" };
+    }
+  }
+
+  // Design note D5: the worker reads which properties and mappings a channel carries before taking one
+  // listing off it.
+  async getChannel(credentials, channexChannelId, { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    const url = new URL(`/api/v1/channels/${encodeURIComponent(channelId)}`, CHANNEX_BASE_URL);
+    try {
+      const { response, parsed, timedOut } = await getChannexWithTimeout({ apiKey, url, requestTimeoutMs });
+      if (timedOut) return { success: false, retryable: true, errorCode: "CHANNEX_CHANNEL_TIMEOUT" };
+      if (!response.ok) {
+        const retryable = isRetryableStatus(response.status);
+        return { success: false, retryable, errorCode: `CHANNEX_CHANNEL_${response.status}` };
+      }
+      const attributes = parsed?.data?.attributes;
+      if (!attributes) return { success: false, retryable: false, errorCode: "CHANNEX_CHANNEL_INVALID_RESPONSE" };
+      return {
+        success: true,
+        channel: {
+          channexChannelId: requireStr(parsed.data.id),
+          channelCode: requireStr(attributes.channel),
+          isActive: typeof attributes.is_active === "boolean" ? attributes.is_active : null,
+          propertyIds: (Array.isArray(attributes.properties) ? attributes.properties : [])
+            .map(requireStr)
+            .filter(Boolean),
+          ratePlanMappings: Array.isArray(attributes.rate_plans) ? attributes.rate_plans.map(toRatePlanMapping) : [],
+          actions: (Array.isArray(attributes.actions) ? attributes.actions : []).map(requireStr).filter(Boolean),
+        },
+      };
+    } catch {
+      return { success: false, retryable: true, errorCode: "CHANNEX_CHANNEL_REQUEST_FAILED" };
+    }
+  }
+
+  // Design note D5: takes one listing off a channel. Channex replaces the mapping set as a whole and removes a
+  // mapping sent with settings null; a part left out of the body is kept as it is.
+  async updateChannel(
+    credentials,
+    channexChannelId,
+    { channelCode, propertyIds, ratePlanMappings } = {},
+    { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}
+  ) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+    const code = requireStr(channelCode);
+    if (!code) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_CODE" };
+
+    const channel = { channel: code };
+    if (propertyIds) channel.properties = propertyIds;
+    if (ratePlanMappings) {
+      channel.rate_plans = ratePlanMappings.map(({ id, ratePlanId, settings }) => ({
+        id,
+        rate_plan_id: ratePlanId,
+        settings,
+      }));
+    }
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        method: "PUT",
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}`,
+        requestBody: { channel },
+        requestTimeoutMs,
+      });
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_CHANNEL_UPDATE");
+    } catch (error) {
+      return channelRequestFailure(error, "CHANNEX_CHANNEL_UPDATE", "channel update");
+    }
+  }
+
+  // Design note D5: switches an OTA off. Deactivating an inactive channel succeeds without changes (Channex
+  // docs), so a retry after a timeout is safe. A 4xx other than 429 fails the same way every time.
+  async deactivateChannel(credentials, channexChannelId, { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}/deactivate`,
+        requestTimeoutMs,
+      });
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_DEACTIVATE", "deactivate");
+    } catch (error) {
+      return channelRequestFailure(error, "CHANNEX_DEACTIVATE", "deactivate");
+    }
+  }
+
+  // #3582: bookings made on the OTA before the channel was connected are not in the booking feed. This action
+  // pulls them into Channex without changing availability, and they reach Domits like new bookings. Airbnb
+  // takes one listing per call; without a listing id the whole channel is loaded.
+  async loadFutureReservations(
+    credentials,
+    channexChannelId,
+    { listingId = null, requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}
+  ) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    const listing = requireStr(listingId);
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}/execute/load_future_reservations`,
+        requestBody: listing ? { listing_id: listing } : undefined,
+        requestTimeoutMs,
+      });
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_LOAD_RESERVATIONS");
+    } catch (error) {
+      return channelRequestFailure(error, "CHANNEX_LOAD_RESERVATIONS", "load future reservations");
     }
   }
 

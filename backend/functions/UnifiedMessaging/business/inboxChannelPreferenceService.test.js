@@ -12,13 +12,20 @@ const createService = (saved = []) => {
 };
 
 const channel = (platform, enabled, locked = false) => ({ platform, enabled, locked });
+const bookingChannels = (enabled) =>
+  ["BOOKING_COM", "AIRBNB", "VRBO", "EXPEDIA"].map((platform) => channel(platform, enabled));
 
 describe("InboxChannelPreferenceService", () => {
   test("shows every channel when the host saved nothing", async () => {
     const { service, repository } = createService();
 
     await expect(service.get(host)).resolves.toEqual({
-      channels: [channel("DOMITS", true, true), channel("CHANNEX", true), channel("WHATSAPP", true)],
+      channels: [
+        channel("DOMITS", true, true),
+        channel("CHANNEX", true),
+        ...bookingChannels(true),
+        channel("WHATSAPP", true),
+      ],
     });
     expect(repository.listForHost).toHaveBeenCalledWith("host-1");
   });
@@ -41,8 +48,18 @@ describe("InboxChannelPreferenceService", () => {
     expect(result.channels).toEqual([
       channel("DOMITS", true, true),
       channel("CHANNEX", false),
+      ...bookingChannels(false),
       channel("WHATSAPP", true),
     ]);
+  });
+
+  test("saves one booking platform and leaves the others on", async () => {
+    const { service, repository } = createService();
+
+    const { channels } = await service.update(host, { channels: [{ platform: "BOOKING_COM", enabled: false }] });
+
+    expect(repository.saveForHost).toHaveBeenCalledWith("host-1", [{ platform: "BOOKING_COM", enabled: false }]);
+    expect(channels.filter(({ enabled }) => !enabled)).toEqual([channel("BOOKING_COM", false)]);
   });
 
   test.each([

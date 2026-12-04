@@ -214,3 +214,161 @@ describe("DocumentService.createDocument", () => {
     });
   });
 });
+
+describe("DocumentService.listDocuments", () => {
+  const SECOND_DOCUMENT_ID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+  const DOCUMENT_ROW = Object.freeze({
+    id: DOCUMENT_ID,
+    host_id: HOST,
+    title: "Lease",
+    description: "Signed.",
+    category: "agreements_contracts",
+    status: "active",
+    visibility: "internal",
+    review_status: null,
+    current_version_id: VERSION_ID,
+    issue_date: 1780000000000,
+    expiration_date: 1800000000000,
+    created_by: HOST,
+    created_at: NOW,
+    updated_at: NOW,
+    archived_at: null,
+    deleted_at: null,
+  });
+  const VERSION_ROW = Object.freeze({
+    id: VERSION_ID,
+    document_id: DOCUMENT_ID,
+    host_id: HOST,
+    version_number: 1,
+    storage_key: KEY,
+    file_name: "Lease 2026.pdf",
+    mime_type: "application/pdf",
+    file_size: 4096,
+    checksum: null,
+    uploaded_by: HOST,
+    change_description: null,
+    created_at: NOW,
+  });
+  const linkRow = (documentId, entityType, entityId) => ({
+    id: `link-${entityId}`,
+    document_id: documentId,
+    host_id: HOST,
+    entity_type: entityType,
+    entity_id: entityId,
+    created_by: HOST,
+    created_at: NOW,
+  });
+
+  const listingServiceFor = (found) => {
+    const documentRepository = { findDocuments: jest.fn().mockResolvedValue(found) };
+    const service = new DocumentService({
+      storageRepository: {},
+      documentRepository,
+      clock: jest.fn(),
+      newId: jest.fn(),
+    });
+    return { service, documentRepository };
+  };
+
+  it("lists each document with its current version and links, without the host or the storage key", async () => {
+    const { service } = listingServiceFor({
+      documents: [DOCUMENT_ROW],
+      versions: [VERSION_ROW],
+      links: [linkRow(DOCUMENT_ID, "property", "property-1"), linkRow(DOCUMENT_ID, "owner", OWNER_ID)],
+    });
+
+    await expect(service.listDocuments(HOST, { action: "list" })).resolves.toEqual({
+      documents: [
+        {
+          id: DOCUMENT_ID,
+          title: "Lease",
+          description: "Signed.",
+          category: "agreements_contracts",
+          status: "active",
+          visibility: "internal",
+          review_status: null,
+          issue_date: 1780000000000,
+          expiration_date: 1800000000000,
+          created_by: HOST,
+          created_at: NOW,
+          updated_at: NOW,
+          current_version: {
+            id: VERSION_ID,
+            version_number: 1,
+            file_name: "Lease 2026.pdf",
+            mime_type: "application/pdf",
+            file_size: 4096,
+            uploaded_by: HOST,
+            created_at: NOW,
+          },
+          links: [
+            { entity_type: "property", entity_id: "property-1" },
+            { entity_type: "owner", entity_id: OWNER_ID },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("keeps the order of the repository and gives each document only its own links", async () => {
+    const second = { ...DOCUMENT_ROW, id: SECOND_DOCUMENT_ID, current_version_id: null };
+    const { service } = listingServiceFor({
+      documents: [second, DOCUMENT_ROW],
+      versions: [VERSION_ROW],
+      links: [linkRow(DOCUMENT_ID, "property", "property-1"), linkRow(SECOND_DOCUMENT_ID, "property", "property-2")],
+    });
+
+    const { documents } = await service.listDocuments(HOST, { action: "list" });
+
+    expect(documents.map((document) => [document.id, document.links])).toEqual([
+      [SECOND_DOCUMENT_ID, [{ entity_type: "property", entity_id: "property-2" }]],
+      [DOCUMENT_ID, [{ entity_type: "property", entity_id: "property-1" }]],
+    ]);
+  });
+
+  it("gives null as current version when there is none, or when it was not found", async () => {
+    const withoutVersion = { ...DOCUMENT_ROW, id: SECOND_DOCUMENT_ID, current_version_id: null };
+    const { service } = listingServiceFor({ documents: [DOCUMENT_ROW, withoutVersion], versions: [], links: [] });
+
+    const { documents } = await service.listDocuments(HOST, { action: "list" });
+
+    expect(documents.map((document) => document.current_version)).toEqual([null, null]);
+    expect(documents.map((document) => document.links)).toEqual([[], []]);
+  });
+
+  it("answers an empty list", async () => {
+    const { service } = listingServiceFor({ documents: [], versions: [], links: [] });
+
+    await expect(service.listDocuments(HOST, { action: "list" })).resolves.toEqual({ documents: [] });
+  });
+
+  it("hands the caller's host and the validated filters to the repository", async () => {
+    const { service, documentRepository } = listingServiceFor({ documents: [], versions: [], links: [] });
+    const query = { action: "list", category: "insurance", entity_type: "owner", entity_id: OWNER_ID };
+
+    await service.listDocuments(HOST, query);
+
+    expect(documentRepository.findDocuments).toHaveBeenCalledWith({
+      hostId: HOST,
+      category: "insurance",
+      entity: { entity_type: "owner", entity_id: OWNER_ID },
+    });
+  });
+
+  it("hands no filters to the repository for the bare list", async () => {
+    const { service, documentRepository } = listingServiceFor({ documents: [], versions: [], links: [] });
+
+    await service.listDocuments(HOST, { action: "list" });
+
+    expect(documentRepository.findDocuments).toHaveBeenCalledWith({ hostId: HOST, category: null, entity: null });
+  });
+
+  it("refuses an invalid query before reading anything", async () => {
+    const { service, documentRepository } = listingServiceFor({ documents: [], versions: [], links: [] });
+
+    await expect(service.listDocuments(HOST, { action: "list", hostId: "host-2" })).rejects.toBeInstanceOf(
+      BadRequestException
+    );
+    expect(documentRepository.findDocuments).not.toHaveBeenCalled();
+  });
+});
