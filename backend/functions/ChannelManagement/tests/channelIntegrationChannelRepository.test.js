@@ -209,6 +209,24 @@ describe("ChannelIntegrationChannelRepository, connected channels", () => {
     });
   });
 
+  // Two loads of the tab at once both try to save the row; the loser's refusal means it is already remembered.
+  test.each([
+    ["a duplicate key", { code: "23505" }],
+    ["a DSQL commit conflict", { driverError: { code: "40001" } }],
+  ])("rememberConnected treats %s as already remembered", async (_name, error) => {
+    const { repository, write } = setup();
+    write.execute.mockRejectedValue(error);
+
+    await expect(repository.rememberConnected(request)).resolves.toBe(false);
+  });
+
+  test("rememberConnected does not hide a real database failure", async () => {
+    const { repository, write } = setup();
+    write.execute.mockRejectedValue(new Error("database unreachable"));
+
+    await expect(repository.rememberConnected(request)).rejects.toThrow("database unreachable");
+  });
+
   // The host connected the channel again in the Channex screen after a switch-off.
   test("markReconnected sets a DISCONNECTED row back to ACTIVE and only that", async () => {
     const { repository, write } = setup({ affected: 1 });

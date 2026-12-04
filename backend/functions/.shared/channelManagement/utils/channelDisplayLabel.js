@@ -1,7 +1,7 @@
 // What the host sees per OTA on the Distribution tab (design note D7, #506).
 // Channex is the source of truth for whether a channel is active; the outbox says whether Domits still
-// has changes waiting for the listing. Domits' own channel row (written only when a host switches a
-// channel off, D5) wins while that disconnect runs or after it failed.
+// has changes waiting for the listing. Domits' own channel row (D5, D7) remembers that a channel was connected
+// and wins while a switch-off runs or after it failed.
 //
 //   row DISCONNECTING          ─▶ DISCONNECTING     (Channex still says active until the worker takes the listing off)
 //   row ERROR, not inactive    ─▶ NEEDS_ATTENTION   reason DISCONNECT_FAILED

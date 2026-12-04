@@ -42,8 +42,13 @@ const build = ({
     outbox: { hasWaitingRows: jest.fn().mockResolvedValue(waiting) },
     channex,
     credentialStore: { readSecretOrNull: jest.fn().mockResolvedValue(secret) },
-    channelRows: { listByDomitsPropertyId: jest.fn().mockResolvedValue(rows) },
+    channelRows: {
+      listByDomitsPropertyId: jest.fn().mockResolvedValue(rows),
+      rememberConnected: jest.fn().mockResolvedValue(undefined),
+      markReconnected: jest.fn().mockResolvedValue(true),
+    },
     bookings: { countUpcomingBookingsBySource: jest.fn().mockResolvedValue(bookingCounts) },
+    now: () => 1000,
   });
   return { service, channex };
 };
@@ -66,8 +71,20 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
           readiness: { ready: true, missing: [] },
           distribution: { status: "READY" },
           channels: [
-            { channexChannelId: "c1", otaCode: "BookingCom", label: "LIVE", attentionReason: null, upcomingBookingCount: 0 },
-            { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", attentionReason: null, upcomingBookingCount: 0 },
+            {
+              channexChannelId: "c1",
+              otaCode: "BookingCom",
+              label: "LIVE",
+              attentionReason: null,
+              upcomingBookingCount: 0,
+            },
+            {
+              channexChannelId: "c2",
+              otaCode: "Airbnb",
+              label: "DISCONNECTED",
+              attentionReason: null,
+              upcomingBookingCount: 0,
+            },
           ],
         }),
       },
@@ -98,8 +115,20 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
     const { listing: answered } = (await refresh(service)).response;
 
     expect(answered.channels).toEqual([
-      { channexChannelId: "c1", otaCode: "BookingCom", label: "LIVE", attentionReason: null, upcomingBookingCount: null },
-      { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", attentionReason: null, upcomingBookingCount: null },
+      {
+        channexChannelId: "c1",
+        otaCode: "BookingCom",
+        label: "LIVE",
+        attentionReason: null,
+        upcomingBookingCount: null,
+      },
+      {
+        channexChannelId: "c2",
+        otaCode: "Airbnb",
+        label: "DISCONNECTED",
+        attentionReason: null,
+        upcomingBookingCount: null,
+      },
     ]);
     expect(log).toHaveBeenCalled();
     log.mockRestore();
@@ -128,8 +157,20 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
 
     expect(service.channelRows.listByDomitsPropertyId).toHaveBeenCalledWith("listing-1");
     expect(answered.channels).toEqual([
-      { channexChannelId: "c1", otaCode: "BookingCom", label: "DISCONNECTING", attentionReason: null, upcomingBookingCount: 0 },
-      { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", attentionReason: null, upcomingBookingCount: 0 },
+      {
+        channexChannelId: "c1",
+        otaCode: "BookingCom",
+        label: "DISCONNECTING",
+        attentionReason: null,
+        upcomingBookingCount: 0,
+      },
+      {
+        channexChannelId: "c2",
+        otaCode: "Airbnb",
+        label: "DISCONNECTED",
+        attentionReason: null,
+        upcomingBookingCount: 0,
+      },
     ]);
   });
 
@@ -230,5 +271,97 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
 
     expect((await refresh(service)).statusCode).toBe(statusCode);
     expect(channex.listChannels).not.toHaveBeenCalled();
+  });
+});
+
+// Outside-disconnect detection (D7): Domits remembers which channels were connected, so the card can say when a
+// channel was switched off or removed in Channex itself instead of through Domits.
+describe("ChannexDistributionListingsService.refreshListing, outside disconnects", () => {
+  test("an active channel without a row is remembered once as connected; an inactive one is not", async () => {
+    const { service } = build();
+
+    await refresh(service);
+
+    expect(service.channelRows.rememberConnected).toHaveBeenCalledTimes(1);
+    expect(service.channelRows.rememberConnected).toHaveBeenCalledWith({
+      channexChannelId: "c1",
+      otaCode: "BookingCom",
+      integrationPropertyId: "mapping-1",
+      domitsPropertyId: "listing-1",
+      hostId: "host-1",
+      now: 1000,
+    });
+  });
+
+  test("a channel that already has a row is not remembered again", async () => {
+    const { service } = build({ rows: [{ id: "row-1", channexChannelId: "c1", status: "ACTIVE" }] });
+
+    await refresh(service);
+
+    expect(service.channelRows.rememberConnected).not.toHaveBeenCalled();
+  });
+
+  // The host connected the channel again in the Channex screen after switching it off.
+  test("a switched-off channel that is active again is marked reconnected and shows LIVE", async () => {
+    const { service } = build({ rows: [{ id: "row-1", channexChannelId: "c1", status: "DISCONNECTED" }] });
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(service.channelRows.markReconnected).toHaveBeenCalledWith("row-1", 1000);
+    expect(answered.channels[0].label).toBe("LIVE");
+  });
+
+  test("a connected channel that Channex now reports inactive was switched off outside Domits", async () => {
+    const { service } = build({ rows: [{ id: "row-2", channexChannelId: "c2", status: "ACTIVE" }] });
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(answered.channels[1]).toMatchObject({
+      channexChannelId: "c2",
+      label: "NEEDS_ATTENTION",
+      attentionReason: "DISCONNECTED_OUTSIDE_DOMITS",
+    });
+  });
+
+  // Taking a listing off a channel removes it from the listing's channels in Channex, so the card would vanish.
+  test("a channel no longer on the listing keeps its card from Domits' row", async () => {
+    const { service } = build({
+      rows: [
+        { id: "row-3", channexChannelId: "c3", otaCode: "Vrbo", status: "DISCONNECTED" },
+        { id: "row-4", channexChannelId: "c4", otaCode: "Airbnb", status: "ACTIVE" },
+      ],
+    });
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(answered.channels.slice(2)).toEqual([
+      {
+        channexChannelId: "c3",
+        otaCode: "Vrbo",
+        label: "DISCONNECTED",
+        attentionReason: null,
+        upcomingBookingCount: 0,
+      },
+      {
+        channexChannelId: "c4",
+        otaCode: "Airbnb",
+        label: "NEEDS_ATTENTION",
+        attentionReason: "DISCONNECTED_OUTSIDE_DOMITS",
+        upcomingBookingCount: 0,
+      },
+    ]);
+  });
+
+  // Remembering a channel only helps later; a failed write must not hide the channels the host asked for.
+  test("a row that cannot be saved is logged and the channels still come back", async () => {
+    const { service } = build();
+    service.channelRows.rememberConnected.mockRejectedValue(new Error("database unreachable"));
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(answered.channels.map((channel) => channel.label)).toEqual(["LIVE", "DISCONNECTED"]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("CHANNEX_DISTRIBUTION_CHANNEL_ROW_FAILED"));
+    log.mockRestore();
   });
 });
