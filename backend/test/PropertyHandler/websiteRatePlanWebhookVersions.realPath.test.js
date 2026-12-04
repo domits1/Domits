@@ -232,8 +232,11 @@ describe("the website plan webhook, whatever the API version of the endpoint", (
       expect(store.plans).toEqual([planRow()]);
     });
 
-    it("accepts and logs an event for a subscription that does not exist in Stripe, and writes nothing", async () => {
-      const store = buildRatePlanStore({ plans: [PAID] });
+    it.each([
+      ["ends the known paid Elite", PAID, ["EXPIRED", "ACTIVE"]],
+      ["writes nothing for an unknown one", planRow(), ["ACTIVE"]],
+    ])("logs a subscription that no longer exists in Stripe and %s", async (_, row, statuses) => {
+      const store = buildRatePlanStore({ plans: [row] });
       Stripe.retrieve.mockRejectedValue(
         Object.assign(new Error("No such subscription: 'sub_1'"), { code: "resource_missing", statusCode: 404 })
       );
@@ -243,10 +246,21 @@ describe("the website plan webhook, whatever the API version of the endpoint", (
       );
 
       expect(statusCode).toBe(200);
-      expect(store.plans).toEqual([PAID]);
+      expect(store.plans.map((plan) => plan.status)).toEqual(statuses);
+      expect(currentRows(store)).toEqual([expect.objectContaining({ plan: "essentials" })]);
       expect(console.error).toHaveBeenCalledWith("Website plan webhook: the subscription does not exist in Stripe.", {
         subscriptionId: "sub_1",
       });
+    });
+
+    it("ends the known paid Elite when the canceled live subscription has no account in its metadata", async () => {
+      const store = buildRatePlanStore({ plans: [PAID] });
+      Stripe.retrieve.mockResolvedValue(liveSubscription({ status: "canceled", ended_at: LIVE.endedAt, metadata: {} }));
+
+      const statusCode = await deliver(eventOf("customer.subscription.updated", VERSIONS[1], liveSubscription()));
+
+      expect(statusCode).toBe(200);
+      expect(currentRows(store)).toEqual([expect.objectContaining({ plan: "essentials" })]);
     });
 
     it("refuses an event with a wrong signature before reading Stripe or writing", async () => {

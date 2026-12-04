@@ -371,20 +371,21 @@ export class DirectBookingWebsiteRatePlanService {
   }
 
   async syncSubscriptionFromStripe(subscriptionId, accountIdHint) {
+    const known = await this.repository.findByStripeSubscriptionId(subscriptionId);
     const subscription = await this.readLiveSubscription(subscriptionId);
-    if (!subscription) return { handled: true };
-
-    const accountId = subscription.metadata?.accountId || accountIdHint;
-    if (!accountId) {
-      console.error("Website plan webhook: the subscription has no account.", { subscriptionId });
+    const ended = !subscription || stripeStatus(subscription.status) === "CANCELLED";
+    if (known && ended) {
+      await this.repository.expireSubscriptionAndCreateEssentials(
+        subscriptionId,
+        fromUnix(subscription?.ended_at) || new Date()
+      );
       return { handled: true };
     }
+    if (ended) return { handled: true };
 
-    if (stripeStatus(subscription.status) === "CANCELLED") {
-      await this.repository.expireSubscriptionAndCreateEssentials(
-        String(subscription.id),
-        fromUnix(subscription.ended_at) || new Date()
-      );
+    const accountId = known?.account_id || subscription.metadata?.accountId || accountIdHint;
+    if (!accountId) {
+      console.error("Website plan webhook: the subscription has no account.", { subscriptionId });
       return { handled: true };
     }
 

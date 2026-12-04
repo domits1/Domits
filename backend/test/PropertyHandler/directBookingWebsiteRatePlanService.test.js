@@ -403,6 +403,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       type: "customer.subscription.deleted",
       data: { object: { id: "sub_1" } },
     });
+    repository.findByStripeSubscriptionId.mockResolvedValue(plan({ stripe_subscription_id: "sub_1" }));
     repository.expireSubscriptionAndCreateEssentials.mockResolvedValue(plan());
     stripeRepository.getSubscription.mockResolvedValue({
       id: "sub_1", customer: "cus_1", status: "canceled", ended_at: 1793961600, metadata: { accountId: "host-1" },
