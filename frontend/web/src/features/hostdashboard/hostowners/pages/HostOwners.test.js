@@ -35,6 +35,8 @@ const owner = (overrides = {}) => ({
   first_name: "Anna",
   last_name: "de Vries",
   company_name: null,
+  email: "anna@example.com",
+  phone: "+31 6 12345678",
   owner_type: "individual",
   status: "active",
   properties: [
@@ -94,6 +96,67 @@ describe("HostOwners", () => {
     expect(screen.getByRole("rowheader", { name: "Anna de Vries" })).toBeTruthy();
     expect(screen.getByText("Villa Kalimaya III, 100%")).toBeTruthy();
     expect(listOwners).toHaveBeenCalledTimes(1);
+  });
+
+  test("searches by multi-part name, company, email and phone without reloading owners", async () => {
+    listOwners.mockResolvedValue([
+      owner({
+        company_name: "Northwind Hospitality",
+        email: "contact@northwind.example",
+        phone: "+31 (0)6 1234-5678",
+      }),
+      owner({ id: "owner-2", first_name: "Bram", last_name: "Jansen", email: "bram@example.com" }),
+    ]);
+
+    renderPage();
+
+    const search = await screen.findByRole("searchbox", { name: t.searchLabel });
+    const checkSearch = (query) => {
+      fireEvent.change(search, { target: { value: query } });
+      expect(screen.getByRole("link", { name: "Anna de Vries" })).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "Bram Jansen" })).toBeNull();
+    };
+
+    checkSearch("ANNA de");
+    checkSearch("northwind hospitality");
+    checkSearch("CONTACT@NORTHWIND.EXAMPLE");
+    checkSearch("1234-5678");
+    expect(listOwners).toHaveBeenCalledTimes(1);
+  });
+
+  test("shows a no-results state and restores the list when search is cleared", async () => {
+    listOwners.mockResolvedValue([owner(), owner({ id: "owner-2", first_name: "Bram", last_name: "Jansen" })]);
+
+    renderPage();
+
+    const search = await screen.findByRole("searchbox", { name: t.searchLabel });
+    fireEvent.change(search, { target: { value: "not-an-owner" } });
+
+    expect(await screen.findByText(t.noSearchResults)).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+
+    fireEvent.change(search, { target: { value: "" } });
+
+    expect(screen.getByRole("rowheader", { name: "Anna de Vries" })).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "Bram Jansen" })).toBeTruthy();
+    expect(listOwners).toHaveBeenCalledTimes(1);
+  });
+
+  test("search results respect the Show archived owners toggle", async () => {
+    listOwners.mockResolvedValue([owner(), ARCHIVED_OWNER]);
+
+    renderPage();
+
+    const search = await screen.findByRole("searchbox", { name: t.searchLabel });
+    fireEvent.change(search, { target: { value: "Bram" } });
+
+    expect(await screen.findByText(t.noSearchResults)).toBeTruthy();
+    expect(screen.queryByRole("rowheader", { name: "Bram Jansen" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: t.showArchived }));
+
+    expect(screen.getByRole("rowheader", { name: "Bram Jansen" })).toBeTruthy();
+    expect(screen.queryByText(t.noSearchResults)).toBeNull();
   });
 
   test("shows the empty state when the host has no owners", async () => {
@@ -328,6 +391,7 @@ describe("HostOwners", () => {
 
     expect(await screen.findByText("Particulier")).toBeTruthy();
     expect(screen.getByRole("heading", { name: nl.hostOwners.title })).toBeTruthy();
+    expect(screen.getByRole("searchbox", { name: nl.hostOwners.searchLabel })).toBeTruthy();
   });
 
   test.each([["fr"], [undefined]])("falls back to English for language %p", async (language) => {
