@@ -195,7 +195,7 @@ describe("DirectBookingWebsitePlanSection when the Elite checkout is refused", (
     ],
     [500, "Invalid API Key provided", "Stripe checkout couldn't be started. Please try again."],
   ])(
-    "shows the host what to do after a %s answer, without sending him to Stripe",
+    "shows the host what to do after a %s answer, without a redirect to Stripe",
     async (status, serverMessage, shown) => {
       const redirectToCheckout = jest.fn();
       serve({ reads: [answer(200, plan()), answer(200, plan())], changes: [answer(status, serverMessage)] });

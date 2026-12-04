@@ -285,7 +285,7 @@ describe("Elite checkout on the real call path", () => {
       expect(Stripe.client.checkout.sessions.create.mock.calls[0][0].customer).toBe("cus_known");
     });
 
-    it("sends the host back to the session he opened before instead of making a new one", async () => {
+    it("sends the host back to the session opened before instead of making a new one", async () => {
       buildRatePlanStore({ plans: [planRow()] });
 
       const first = await startElite();
