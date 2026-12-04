@@ -33,11 +33,13 @@ import { Property_Types } from "../../models/Property_Types.js";
 import { Rules } from "../../models/Rules.js";
 import { Property_Type } from "../../models/Property_Type.js";
 import { Stripe_Connected_Accounts } from "../../models/Stripe_Connected_Accounts.js";
+import { StripeAccountRecoveryAudit } from "../../models/StripeAccountRecoveryAudit.js";
 
 import { UnifiedThread } from "../../models/unified/messaging/UnifiedThread.js";
 import { UnifiedMessage } from "../../models/unified/messaging/UnifiedMessage.js";
 
 import { ChannelIntegrationAccount } from "../../models/unified/integrations/ChannelIntegrationAccount.js";
+import { ChannelIntegrationChannel } from "../../models/unified/integrations/ChannelIntegrationChannel.js";
 import { ChannelIntegrationProperty } from "../../models/unified/integrations/ChannelIntegrationProperty.js";
 import { ChannelIntegrationRatePlan } from "../../models/unified/integrations/ChannelIntegrationRatePlan.js";
 import { ChannelIntegrationRoomType } from "../../models/unified/integrations/ChannelIntegrationRoomType.js";
@@ -48,10 +50,12 @@ import { ChannexSyncEvidence } from "../../models/unified/sync/ChannexSyncEviden
 import { IntegrationSyncState } from "../../models/unified/sync/IntegrationSyncState.js";
 import { IntegrationSyncLog } from "../../models/unified/sync/IntegrationSyncLog.js";
 import { UnifiedThreadNote } from "../../models/unified/collaboration/UnifiedThreadNote.js";
+import { UnifiedInboxChannelPreference } from "../../models/unified/messaging/UnifiedInboxChannelPreference.js";
 import { MessageAutomation } from "../../models/automation/MessageAutomation.js";
 import { MessageAutomationDelivery } from "../../models/automation/MessageAutomationDelivery.js";
 import { BookingAutomationOutbox } from "../../models/automation/BookingAutomationOutbox.js";
 import { ChannexAriOutbox } from "../../models/channelManagement/ChannexAriOutbox.js";
+import { SiteMinderAriOutbox } from "../../models/channelManagement/SiteMinderAriOutbox.js";
 import { HomeAutomationDevice } from "../../models/homeAutomation/HomeAutomationDevice.js";
 import { AccessCredential } from "../../models/homeAutomation/AccessCredential.js";
 import { CredentialLease } from "../../models/homeAutomation/CredentialLease.js";
@@ -118,11 +122,13 @@ export const Tables = [
   Property_Types,
   Rules,
   Stripe_Connected_Accounts,
+  StripeAccountRecoveryAudit,
 
   UnifiedThread,
   UnifiedMessage,
 
   ChannelIntegrationAccount,
+  ChannelIntegrationChannel,
   ChannelIntegrationProperty,
   ChannelIntegrationRatePlan,
   ChannelIntegrationRoomType,
@@ -133,10 +139,12 @@ export const Tables = [
   IntegrationSyncState,
   IntegrationSyncLog,
   UnifiedThreadNote,
+  UnifiedInboxChannelPreference,
   MessageAutomation,
   MessageAutomationDelivery,
   BookingAutomationOutbox,
   ChannexAriOutbox,
+  SiteMinderAriOutbox,
   HomeAutomationDevice,
   AccessCredential,
   CredentialLease,

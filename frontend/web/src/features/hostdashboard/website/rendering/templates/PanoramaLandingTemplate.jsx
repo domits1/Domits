@@ -20,6 +20,8 @@ import { buildPanoramaContactContent } from "./panoramaContactContent";
 import PanoramaEliteSitePage from "./elite/PanoramaEliteSitePage";
 import EliteFooter from "./elite/EliteFooter";
 import EliteSitePropertyPage from "./elite/EliteSitePropertyPage";
+import EliteSitePropertyRequestPage from "./elite/EliteSitePropertyRequestPage";
+import EliteSitePropertySentPage from "./elite/EliteSitePropertySentPage";
 import { isEliteRestyledPage, resolveEliteHeaderTone, resolveEliteLocation } from "./elite/eliteSitePageContent";
 import {
   amenityPropType,
@@ -64,6 +66,7 @@ import {
   listSitePageMenuItems,
   resolvePanoramaPageSections,
 } from "../websitePages";
+import { SITE_PROPERTY_PAGE_KINDS } from "../websiteSiteProperties";
 
 const PANORAMA_TOP_BAR_SOLID_THRESHOLD_PX = 24;
 const PANORAMA_TOP_BAR_SELECTOR = "[data-panorama-top-bar]";
@@ -78,6 +81,10 @@ const PANORAMA_AMENITY_CATEGORY_LABELS = Object.freeze({
 const PANORAMA_RESIDENCE_SECTION_LABEL = "The residence";
 const PANORAMA_JOURNEY_SECTION_LABEL = "The stay";
 const PANORAMA_BOOK_NAV_LABEL = "Book";
+const SITE_PROPERTY_FLOW_PAGES = Object.freeze({
+  [SITE_PROPERTY_PAGE_KINDS.request]: EliteSitePropertyRequestPage,
+  [SITE_PROPERTY_PAGE_KINDS.sent]: EliteSitePropertySentPage,
+});
 const loadPhotoBrowserOverlay = () => import("../../../../../components/gallery/PhotoBrowserOverlay");
 const LazyPhotoBrowserOverlay = lazy(loadPhotoBrowserOverlay);
 
@@ -385,10 +392,12 @@ const buildPanoramaPageState = (sitePages, activePageKey) => {
   };
 };
 
-const buildPanoramaPageNavItems = (pageState, pageBasePath, pageSearch, viewState, currentPageHref) => {
+const buildPanoramaPageNavItems = (pageState, pageBasePath, pageSearch, viewState, currentPageHref, bookingHref) => {
   const isMainPage = pageState.currentPage.key === MAIN_SITE_PAGE_KEY;
   const mainPageHref = buildSitePageHref(pageBasePath, MAIN_SITE_PAGE_KEY, pageSearch);
-  const bookHref = isMainPage ? PANORAMA_AVAILABILITY_ANCHOR : `${mainPageHref}${PANORAMA_AVAILABILITY_ANCHOR}`;
+  const availabilityHref = isMainPage ? PANORAMA_AVAILABILITY_ANCHOR : `${mainPageHref}${PANORAMA_AVAILABILITY_ANCHOR}`;
+  const bookHref = bookingHref ?? availabilityHref;
+  const showsBook = bookingHref === null ? viewState.showAvailabilityCalendar : bookingHref !== "";
 
   return [
     ...pageState.menuItems.map((item) => ({
@@ -400,9 +409,7 @@ const buildPanoramaPageNavItems = (pageState, pageBasePath, pageSearch, viewStat
       isPageLink: true,
       isCurrentPage: item.key === pageState.currentPage.key,
     })),
-    ...(viewState.showAvailabilityCalendar
-      ? [{ href: bookHref, label: PANORAMA_BOOK_NAV_LABEL, isPageLink: !isMainPage }]
-      : []),
+    ...(showsBook ? [{ href: bookHref, label: PANORAMA_BOOK_NAV_LABEL, isPageLink: !isMainPage }] : []),
   ];
 };
 
@@ -1274,6 +1281,7 @@ export default function PanoramaLandingTemplate({
   pageSearch = "",
   currentPageHref = "",
   sitePropertyPage = null,
+  bookingHref = null,
 }) {
   const viewState = useMemo(() => buildPanoramaViewState(model), [model]);
   const pageState = useMemo(
@@ -1282,7 +1290,9 @@ export default function PanoramaLandingTemplate({
   );
   const currentPageKey = sitePropertyPage?.pageKey || pageState?.currentPage.key;
   const elitePageKey = isEliteRestyledPage(currentPageKey) ? currentPageKey : "";
-  const eliteHeaderTone = elitePageKey ? resolveEliteHeaderTone(model.media, elitePageKey) : "photo";
+  const eliteHeaderTone = elitePageKey
+    ? sitePropertyPage?.headerTone || resolveEliteHeaderTone(model.media, elitePageKey)
+    : "photo";
   const showsPageSection = (section) => !elitePageKey && (!pageState || pageState.sections.includes(section));
   const [showAmenitiesModal, setShowAmenitiesModal] = useState(false);
   const [isGalleryBrowserOpen, setIsGalleryBrowserOpen] = useState(false);
@@ -1298,7 +1308,7 @@ export default function PanoramaLandingTemplate({
   const navItems =
     sitePropertyPage?.navItems ||
     (pageState
-      ? buildPanoramaPageNavItems(pageState, pageBasePath, pageSearch, viewState, currentPageHref)
+      ? buildPanoramaPageNavItems(pageState, pageBasePath, pageSearch, viewState, currentPageHref, bookingHref)
       : buildPanoramaNavItems(model, viewState));
   const handleOpenGalleryBrowser = (imageIndex = 0) => {
     if (!canOpenGalleryBrowser) {
@@ -1377,6 +1387,19 @@ export default function PanoramaLandingTemplate({
   );
 
   const renderPageOpening = () => {
+    const SitePropertyFlowPage = SITE_PROPERTY_FLOW_PAGES[sitePropertyPage?.kind];
+    if (SitePropertyFlowPage) {
+      return (
+        <SitePropertyFlowPage
+          sitePropertyPage={sitePropertyPage}
+          headerTone={eliteHeaderTone}
+          model={model}
+          viewState={viewState}
+          headerRef={heroSectionRef}
+        />
+      );
+    }
+
     if (sitePropertyPage) {
       return (
         <EliteSitePropertyPage
@@ -1386,6 +1409,8 @@ export default function PanoramaLandingTemplate({
           viewState={viewState}
           headerRef={heroSectionRef}
           onShowAllAmenities={() => setShowAmenitiesModal(true)}
+          onOpenGalleryBrowser={handleOpenGalleryBrowser}
+          canOpenGalleryBrowser={canOpenGalleryBrowser}
         />
       );
     }
@@ -1398,9 +1423,10 @@ export default function PanoramaLandingTemplate({
         model={model}
         viewState={viewState}
         availabilityHref={
-          viewState.showAvailabilityCalendar
+          bookingHref ??
+          (viewState.showAvailabilityCalendar
             ? `${buildSitePageHref(pageBasePath, MAIN_SITE_PAGE_KEY, pageSearch)}${PANORAMA_AVAILABILITY_ANCHOR}`
-            : ""
+            : "")
         }
         headerRef={heroSectionRef}
         onShowAllAmenities={() => setShowAmenitiesModal(true)}
@@ -1590,4 +1616,5 @@ PanoramaLandingTemplate.propTypes = {
   pageSearch: PropTypes.string,
   currentPageHref: PropTypes.string,
   sitePropertyPage: sitePropertyPagePropType,
+  bookingHref: PropTypes.string,
 };

@@ -21,7 +21,6 @@ import "../styles/HostChannelDistribution.css";
 
 const COMING_SOON_CARDS = [
   { title: "Room & rate mapping", description: "Map your Domits rooms and rates to each channel's rooms and rates." },
-  { title: "Per-channel toggles", description: "Turn distribution on or off for each channel individually." },
 ];
 
 const FORBIDDEN_STATUS = 403;
@@ -39,7 +38,10 @@ function HostChannelDistribution() {
   const [pickedPropertyId, setPickedPropertyId] = useState("");
 
   // The picker below needs the status first, so the status hook knows nothing about properties.
-  const { status, loading, error, errorStatus, reload } = useChannexDistribution();
+  // The platform cards replace everything account-level, so the legacy status is not requested at all.
+  const { status, loading, error, errorStatus, reload } = useChannexDistribution({
+    enabled: !MOCK_HOST_DISTRIBUTION_ENABLED,
+  });
   const [activeModal, setActiveModal] = useState(null);
   const [propertyMappings, setPropertyMappings] = useState([]);
 
