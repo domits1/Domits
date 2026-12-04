@@ -13,8 +13,8 @@ import { listingDistributionReadiness } from "../utils/listingDistributionReadin
 import { TIMEZONE_PROBLEM, resolveListingTimezone } from "../utils/listingTimezone.js";
 
 // The listings of the Distribution tab, in the shape the frontend cards read (design note D7, section 6).
-// Channex is the source of truth for the OTAs; Domits' own channel row (D5) only adds a disconnect that is
-// running or failed.
+// Channex is the source of truth for the OTAs; Domits' own channel row (D5) only adds whether the channel was
+// connected, and a switch-off that is running, finished or failed.
 
 const ok = (response) => ({ statusCode: 200, response });
 
@@ -84,13 +84,14 @@ export default class ChannexDistributionListingsService {
     };
     if (status !== DISTRIBUTION_STATUS.READY) return described;
 
-    const channels = await this.readChannelsOrNull(account, mapping.externalPropertyId, listing.propertyId);
+    const channels = await this.readChannelsOrNull(account, mapping, listing);
     return channels ? { ...described, channels } : { ...described, channelsUnavailable: true };
   }
 
-  async readChannelsOrNull(account, externalPropertyId, domitsPropertyId) {
+  async readChannelsOrNull(account, mapping, listing) {
+    const domitsPropertyId = listing.propertyId;
     try {
-      return await this.readChannels(account, externalPropertyId, domitsPropertyId);
+      return await this.readChannels(account, mapping, listing);
     } catch (error) {
       console.error(
         JSON.stringify({ event: "CHANNEX_DISTRIBUTION_CHANNELS_UNAVAILABLE", domitsPropertyId, error: error?.message })
@@ -101,23 +102,73 @@ export default class ChannexDistributionListingsService {
 
   // Throws when Channex or the key cannot answer, so the caller logs why and shows the OTAs as unknown,
   // never as live.
-  async readChannels(account, externalPropertyId, domitsPropertyId) {
+  //   Channex active, no row          ─▶ save an ACTIVE row once (remember it was connected)
+  //   Channex active, row DISCONNECTED ─▶ row back to ACTIVE (reconnected in the Channex screen)
+  //   Channex inactive, row ACTIVE     ─▶ Needs attention: switched off in Channex itself
+  //   row, channel gone from Channex   ─▶ the card stays, from the row (taken off or removed)
+  async readChannels(account, mapping, listing) {
+    const domitsPropertyId = listing.propertyId;
     const secret = await this.credentialStore.readSecretOrNull(account.credentialsRef);
     if (!secret?.apiKey) throw new Error("MISSING_API_KEY");
-    const listed = await this.channex.listChannels({ apiKey: secret.apiKey }, externalPropertyId);
+    const listed = await this.channex.listChannels({ apiKey: secret.apiKey }, mapping.externalPropertyId);
     if (!listed.success) throw new Error(listed.errorCode);
     const [pendingOutbox, rows, bookingCounts] = await Promise.all([
       this.outbox.hasWaitingRows(domitsPropertyId),
       this.channelRows.listByDomitsPropertyId(domitsPropertyId),
       this.readUpcomingBookingCountsOrNull(domitsPropertyId),
     ]);
-    const rowStatusByChannel = new Map(rows.map((row) => [row.channexChannelId, row.status]));
-    return listed.channels.map(({ channexChannelId, otaCode, isActive }) => ({
+    const rowByChannel = new Map(rows.map((row) => [row.channexChannelId, row]));
+    const card = ({ channexChannelId, otaCode, rowStatus, isActive }) => ({
       channexChannelId,
       otaCode,
-      ...channelDisplayState({ rowStatus: rowStatusByChannel.get(channexChannelId), isActive, pendingOutbox }),
+      ...channelDisplayState({ rowStatus, isActive, pendingOutbox }),
       upcomingBookingCount: bookingCounts ? (bookingCounts[otaCode] ?? 0) : null,
-    }));
+    });
+
+    const listedCards = [];
+    for (const channel of listed.channels) {
+      const rowStatus = await this.keepRowInStep(channel, rowByChannel.get(channel.channexChannelId), mapping, listing);
+      listedCards.push(card({ ...channel, rowStatus }));
+    }
+    const listedIds = new Set(listed.channels.map((channel) => channel.channexChannelId));
+    const goneCards = rows
+      .filter((row) => !listedIds.has(row.channexChannelId))
+      .map((row) => card({ ...row, rowStatus: row.status, isActive: false }));
+    return [...listedCards, ...goneCards];
+  }
+
+  // Returns the row status to show. A failed write only costs the later detection, so it is logged and the
+  // host still gets the channels.
+  async keepRowInStep(channel, row, mapping, listing) {
+    if (channel.isActive !== true) return row?.status;
+    try {
+      if (!row) {
+        await this.channelRows.rememberConnected({
+          channexChannelId: channel.channexChannelId,
+          otaCode: channel.otaCode,
+          integrationPropertyId: mapping.id,
+          domitsPropertyId: listing.propertyId,
+          hostId: listing.hostId,
+          now: this.now(),
+        });
+        return "ACTIVE";
+      }
+      if (row.status === "DISCONNECTED") {
+        await this.channelRows.markReconnected(row.id, this.now());
+        return "ACTIVE";
+      }
+    } catch (error) {
+      const event = "CHANNEX_DISTRIBUTION_CHANNEL_ROW_FAILED";
+      console.error(
+        JSON.stringify({
+          event,
+          domitsPropertyId: listing.propertyId,
+          channexChannelId: channel.channexChannelId,
+          error: error?.message,
+        })
+      );
+    }
+    return row?.status;
   }
 
   // The count only adds a line to the switch-off dialog (D5), so a failed read leaves it out (null) instead of
