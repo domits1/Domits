@@ -39,13 +39,15 @@ The financial-data endpoint in PR #3934 is a read-only source-data preview. It d
 
 ## Source-data readiness and known gaps
 
-The current financial-data foundation does not yet provide a complete accounting ledger:
+The financial-data preview now exposes more precise source fields, but the platform still does not provide a complete accounting ledger:
 
-- Stripe charge, balance transaction, and payout records are not included; a booking payment ID is only a reference.
-- Booking refund data is a summary, not a full refund transaction ledger.
-- A persisted property-expense ledger is not available in the foundation.
-- Invoice records are supplemental: they lack currency and the current invoice path uses a fixed 10% commission.
-- Channex imports do not consistently persist source currency; unknown amounts must remain flagged rather than treated as EUR or zero.
+- **Booking amounts:** `booking.total_price` is the legacy major-unit compatibility field. `booking.total_price_minor` is the exact integer minor-unit snapshot and must be interpreted with `booking.currency`. New Channex imports persist source currency and exact minor units. Older Channex rows without a stored currency are unknown even when `total_price` is populated; do not infer EUR. The reviewed backfill skips those rows and logs their IDs. At runtime, the legacy EUR fallback applies to native Domits `direct` and every `inquiry` booking, including native inquiry rows where `booking_source` is `NULL`. Imported channel bookings, including Channex and SiteMinder, require a stored source currency; do not infer EUR from `total_price` or a missing amount. The preview and invoice resolver normalize stored currency codes to uppercase. Creating a new invoice for an imported booking without stored currency is refused with the existing unavailable-currency error; existing invoice records are not rewritten. The customer-facing booking total is not owner net earnings.
+- **Refunds:** `refund_requested_amount` records the policy-derived requested amount. In the newer flow, `refunded_amount` is populated from a confirmed Stripe refund response. Historical values may contain policy-requested amounts and must be reconciled before being treated as actual refunds. The booking row remains a refund summary, not a complete refund transaction ledger.
+- **Invoices:** New invoice rows persist `currency` and exact minor-unit snapshots for nightly rate, gross, commission, and net amounts. Historical invoices may lack currency or minor-unit snapshots. Invoice rows remain supplemental; their fixed 10% commission is an invoice convention, not an approved owner-agreement commission source.
+- **Direct Booking commission:** PR #3839 is still open as of 3 December 2026. It proposes annual revenue tiers and per-booking fields such as `commissionable_accommodation_cents`, `commission_rate`, `commission_amount_cents`, `commission_annual_revenue_cents`, and `commission_year`. Treat that as a pending source, not an available rule, until the PR is merged and Finance/Product confirms it. Do not use the invoice's fixed 10% as a substitute.
+- **Stripe settlement:** Stripe charge, balance-transaction, and bank-payout records are not included in the preview; a booking payment ID is only a reference. Refund IDs and statuses do not amount to a full transaction ledger.
+- **Expenses:** A persisted property-expense ledger with approval status and owner/property allocation is not available.
+- **Other accounting decisions:** Tax treatment, payment/channel-fee responsibility, ownership changes during a stay, FX policy, and rounding still require Finance/Product decisions.
 
 These gaps must be closed or explicitly excluded from MVP calculations before statements can be considered financially complete.
 

@@ -32,6 +32,7 @@ const bookingDefaults = {
   departuredate: 1790086400000,
   bookingtype: "direct",
   total_price: 100,
+  booking_source: null,
   currency: null,
 };
 
@@ -77,10 +78,36 @@ describe("General invoicing repository money amounts", () => {
     }));
   });
 
-  test("uses the historical EUR contract for an older Channex booking with a stored amount and no currency", async () => {
+  test("does not infer EUR for a Channex booking with a stored amount but no currency", async () => {
     const { repository, insertBuilder } = setup({
       bookingtype: "channex",
       total_price: 250,
+      currency: null,
+    });
+
+    await expect(
+      repository.createInvoiceForBooking("booking-1", "host-1", 250, 2, 125)
+    ).rejects.toThrow(BadRequestException);
+    expect(insertBuilder.values).not.toHaveBeenCalled();
+  });
+
+  test("does not infer EUR for a SiteMinder booking without a stored amount or currency", async () => {
+    const { repository, insertBuilder } = setup({
+      bookingtype: "siteminder",
+      total_price: null,
+      currency: null,
+    });
+
+    await expect(
+      repository.createInvoiceForBooking("booking-1", "host-1", 250, 2, 125)
+    ).rejects.toThrow(BadRequestException);
+    expect(insertBuilder.values).not.toHaveBeenCalled();
+  });
+
+  test("uses EUR for native inquiry bookings with a null source and no stored currency", async () => {
+    const { repository, insertBuilder } = setup({
+      bookingtype: "inquiry",
+      booking_source: null,
       currency: null,
     });
 
@@ -88,6 +115,35 @@ describe("General invoicing repository money amounts", () => {
 
     expect(insertBuilder.values).toHaveBeenCalledWith(expect.objectContaining({
       currency: "EUR",
+      gross_amount_minor: "25000",
+    }));
+  });
+
+  test("uses the EUR fallback for standalone-site inquiry bookings without a stored currency", async () => {
+    const { repository, insertBuilder } = setup({
+      bookingtype: "inquiry",
+      booking_source: "STANDALONE_SITE",
+      currency: null,
+    });
+
+    await repository.createInvoiceForBooking("booking-1", "host-1", 250, 2, 125);
+
+    expect(insertBuilder.values).toHaveBeenCalledWith(expect.objectContaining({
+      currency: "EUR",
+      gross_amount_minor: "25000",
+    }));
+  });
+
+  test("normalizes a stored lowercase currency when creating an invoice", async () => {
+    const { repository, insertBuilder } = setup({
+      bookingtype: "siteminder",
+      currency: "usd",
+    });
+
+    await repository.createInvoiceForBooking("booking-1", "host-1", 250, 2, 125);
+
+    expect(insertBuilder.values).toHaveBeenCalledWith(expect.objectContaining({
+      currency: "USD",
       gross_amount_minor: "25000",
     }));
   });

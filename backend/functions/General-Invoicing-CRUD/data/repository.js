@@ -8,6 +8,18 @@ import { formatMinorUnits, getCurrencyFractionDigits, parseDecimalToMinorUnits }
 const COMMISSION_RATE_NUMERATOR = 1n;
 const COMMISSION_RATE_DENOMINATOR = 10n;
 
+const resolveBookingCurrency = (booking) => {
+  const storedCurrency = String(booking.currency || "").trim().toUpperCase();
+  if (storedCurrency) {
+    return storedCurrency;
+  }
+
+  const bookingType = String(booking.bookingtype || "").trim().toLowerCase();
+  const supportsLegacyEurFallback = bookingType === "direct" || bookingType === "inquiry";
+
+  return supportsLegacyEurFallback ? "EUR" : null;
+};
+
 function generateInvoiceNumber(sequenceNumber) {
   const year = new Date().getFullYear();
   const padded = String(sequenceNumber).padStart(6, "0");
@@ -50,12 +62,8 @@ export class Repository {
       return existing;
     }
 
-    const bookingType = String(booking.bookingtype || "").trim().toLowerCase();
-    const hasStoredBookingPrice = booking.total_price !== null && booking.total_price !== undefined;
-    const currency =
-      String(booking.currency || "").trim().toUpperCase() ||
-      (bookingType === "channex" && !hasStoredBookingPrice ? "" : "EUR");
-    if (!/^[A-Z]{3}$/.test(currency)) {
+    const currency = resolveBookingCurrency(booking);
+    if (!currency || !/^[A-Z]{3}$/.test(currency)) {
       throw new BadRequestException("The booking currency is unavailable; an invoice cannot be created safely.");
     }
     if (getCurrencyFractionDigits(currency) > 2) {
