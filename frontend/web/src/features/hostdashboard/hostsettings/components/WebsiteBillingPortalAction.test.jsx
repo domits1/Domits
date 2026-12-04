@@ -100,11 +100,7 @@ describe("Manage billing on the website plan page", () => {
       "There is no billing account for your website plan yet.",
       "There is no billing account for your website plan yet.",
     ],
-    [
-      503,
-      "Billing management is not set up yet. Please try again later.",
-      "Billing management is not set up yet. Please try again later.",
-    ],
+    [503, "Billing management is not set up yet. Please try again later.", copy.billingPortalError],
     [502, "We could not open billing management with Stripe. Please try again in a moment.", copy.billingPortalError],
     [
       500,

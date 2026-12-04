@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { openWebsiteBillingPortal } from "../services/websiteRatePlanService";
 import { WebsiteConnectionError, WebsiteSessionExpiredError } from "../../website/services/websiteSession";
 
-const SERVER_MESSAGE_STATUSES = new Set([409, 503]);
+const SERVER_MESSAGE_STATUSES = new Set([409]);
 
 const describeBillingFailure = (error, fallbackMessage) => {
   const isLoginFailure = error instanceof WebsiteSessionExpiredError || error instanceof WebsiteConnectionError;
