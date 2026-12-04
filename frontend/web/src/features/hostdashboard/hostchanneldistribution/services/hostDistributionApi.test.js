@@ -30,13 +30,32 @@ describe("hostDistributionApi (mock)", () => {
     expect(MOCK_HOST_DISTRIBUTION_ENABLED).toBe(false);
   });
 
-  test("a channel carries the contract's otaCode and label, and only the disconnect mock's marked extras", async () => {
+  test("a channel carries the contract's otaCode, label, channexChannelId and attentionReason, and only the marked mock extras", async () => {
     const { listings } = await getHostListings();
     const channels = listings.flatMap((listing) => listing.channels);
-    const expectedKeys = ["label", "otaCode", ...MOCK_ONLY_CHANNEL_FIELDS].sort();
+    const expectedKeys = [
+      "attentionReason",
+      "channexChannelId",
+      "label",
+      "otaCode",
+      ...MOCK_ONLY_CHANNEL_FIELDS,
+    ].sort();
 
     expect(channels.length).toBeGreaterThan(0);
     channels.forEach((channel) => expect(Object.keys(channel).sort()).toEqual(expectedKeys));
+  });
+
+  test("only a NEEDS_ATTENTION mock channel carries an attentionReason, and the Harbour Studio Vrbo one does", async () => {
+    const { listings } = await getHostListings();
+    const channels = listings.flatMap((listing) => listing.channels);
+
+    channels
+      .filter((channel) => channel.label !== "NEEDS_ATTENTION")
+      .forEach((channel) => expect(channel.attentionReason).toBeNull());
+    const harbourVrbo = listings
+      .find((listing) => listing.title === "Harbour Studio")
+      .channels.find((c) => c.otaCode === "Vrbo");
+    expect(harbourVrbo.attentionReason).toBe("DISCONNECTED_OUTSIDE_DOMITS");
   });
 
   test("a listing keeps its missing items and timezone under distribution, with no readiness object", async () => {
@@ -70,11 +89,7 @@ describe("hostDistributionApi (mock)", () => {
       ["Airbnb", "LIVE"],
     ]);
     const mixed = await refreshChannels({ propertyId: "mock-listing-mixed" });
-    expect(mixed.listing.channels.map((c) => [c.status, c.label])).toEqual([
-      ["DISCONNECTED", "DISCONNECTED"],
-      ["DISCONNECTED", "DISCONNECTED"],
-      ["ERROR", "NEEDS_ATTENTION"],
-    ]);
+    expect(mixed.listing.channels.map((c) => c.label)).toEqual(["DISCONNECTED", "DISCONNECTED", "NEEDS_ATTENTION"]);
   });
 
   test("refresh of an unknown listing rejects with a 404 shaped like a real request error", async () => {
@@ -246,84 +261,102 @@ describe("hostDistributionApi (mock)", () => {
   });
 
   describe("disconnectChannel", () => {
-    const LIVE_CHANNEL = "mock-channel-BookingCom";
-    const channelOf = async (propertyId, channelId) => {
+    const LIVE = { propertyId: "mock-listing-live", channexChannelId: "mock-channel-BookingCom" };
+    const MIXED = "mock-listing-mixed";
+    const channelOf = async ({ propertyId, channexChannelId }) => {
       const { listings } = await getHostListings();
       return listings
         .find((listing) => listing.propertyId === propertyId)
-        ?.channels.find((c) => c.channelId === channelId);
+        ?.channels.find((c) => c.channexChannelId === channexChannelId);
     };
 
-    test("answers at once with the channel DISCONNECTING, and the next read agrees", async () => {
-      const { listing } = await disconnectChannel({ channelId: LIVE_CHANNEL });
-
-      const answered = listing.channels.find((c) => c.channelId === LIVE_CHANNEL);
-      expect([answered.status, answered.label]).toEqual(["DISCONNECTING", "DISCONNECTING"]);
-      expect((await channelOf("mock-listing-live", LIVE_CHANNEL)).label).toBe("DISCONNECTING");
+    test("answers with the channel only, DISCONNECTING, and the next read agrees", async () => {
+      await expect(disconnectChannel(LIVE)).resolves.toEqual({
+        channel: { channexChannelId: "mock-channel-BookingCom", otaCode: "BookingCom", label: "DISCONNECTING" },
+      });
+      expect((await channelOf(LIVE)).label).toBe("DISCONNECTING");
     });
 
     test("leaves the listing's other channels alone", async () => {
-      const { listing } = await disconnectChannel({ channelId: LIVE_CHANNEL });
+      await disconnectChannel(LIVE);
 
+      const { listings } = await getHostListings();
+      const listing = listings.find((l) => l.propertyId === LIVE.propertyId);
       expect(listing.channels.find((c) => c.otaCode === "Airbnb").label).toBe("SYNCING");
     });
 
     test("a Refresh afterwards shows it DISCONNECTED", async () => {
-      await disconnectChannel({ channelId: LIVE_CHANNEL });
+      await disconnectChannel(LIVE);
 
-      const { listing } = await refreshChannels({ propertyId: "mock-listing-live" });
+      const { listing } = await refreshChannels({ propertyId: LIVE.propertyId });
 
-      expect(listing.channels.find((c) => c.channelId === LIVE_CHANNEL).label).toBe("DISCONNECTED");
+      expect(listing.channels.find((c) => c.channexChannelId === LIVE.channexChannelId).label).toBe("DISCONNECTED");
     });
 
-    test("is idempotent: a channel that is already off comes back unchanged", async () => {
-      const before = (await getHostListings()).listings.find((l) => l.propertyId === "mock-listing-mixed");
-
-      const { listing } = await disconnectChannel({ channelId: "mock-channel-mixed-Airbnb" });
-
-      expect(listing).toEqual(before);
+    test("a second click on a channel that is DISCONNECTING answers DISCONNECTING again, not an error", async () => {
+      await expect(
+        disconnectChannel({ propertyId: MIXED, channexChannelId: "mock-channel-mixed-BookingCom" })
+      ).resolves.toMatchObject({ channel: { label: "DISCONNECTING" } });
     });
 
-    test("a channel that is already being disconnected rejects with a 409", async () => {
-      await expect(disconnectChannel({ channelId: "mock-channel-mixed-BookingCom" })).rejects.toMatchObject({
-        status: 409,
-        method: "POST",
-        responseBody: { errorCode: "DISCONNECT_IN_PROGRESS" },
-      });
-    });
+    test("a channel that is already off answers DISCONNECTED and stays off", async () => {
+      const target = { propertyId: MIXED, channexChannelId: "mock-channel-mixed-Airbnb" };
 
-    test("an unknown channel rejects with a 404", async () => {
-      await expect(disconnectChannel({ channelId: "nope" })).rejects.toMatchObject({
-        status: 404,
-        responseBody: { errorCode: "CHANNEL_NOT_FOUND" },
-      });
-    });
+      const answer = await disconnectChannel(target);
 
-    test("channel ids are unique across the fixtures, so one id never matches two listings", async () => {
-      const { listings } = await getHostListings();
-      const ids = listings.flatMap((listing) => listing.channels.map((c) => c.channelId));
-
-      expect(new Set(ids).size).toBe(ids.length);
+      expect(answer.channel.label).toBe("DISCONNECTED");
+      expect((await channelOf(target)).label).toBe("DISCONNECTED");
     });
 
     test.each([
-      ["in-progress", 409, "DISCONNECT_IN_PROGRESS", "DISCONNECTING"],
-      ["failed", 500, "DISCONNECT_FAILED", "NEEDS_ATTENTION"],
-    ])("the %s outcome rejects with %i %s and leaves the channel %s", async (outcome, status, errorCode, stored) => {
-      setMockDisconnectOutcome(outcome);
-
-      await expect(disconnectChannel({ channelId: LIVE_CHANNEL })).rejects.toMatchObject({
+      [
+        "a channel that is not on the listing",
+        { ...LIVE, channexChannelId: "nope" },
+        404,
+        "DISTRIBUTION_CHANNEL_NOT_FOUND",
+      ],
+      ["a channel of another listing", { ...LIVE, propertyId: MIXED }, 404, "DISTRIBUTION_CHANNEL_NOT_FOUND"],
+      ["an unknown listing", { ...LIVE, propertyId: "nope" }, 404, "DISTRIBUTION_LISTING_NOT_FOUND"],
+      [
+        "a listing that is not turned on",
+        { ...LIVE, propertyId: "mock-listing-not-turned-on" },
+        409,
+        "DISTRIBUTION_NOT_TURNED_ON",
+      ],
+    ])("%s rejects with %i %s", async (_name, args, status, errorCode) => {
+      await expect(disconnectChannel(args)).rejects.toMatchObject({
         status,
+        method: "POST",
         responseBody: { errorCode },
       });
-      expect((await channelOf("mock-listing-live", LIVE_CHANNEL)).label).toBe(stored);
+    });
+
+    test.each([
+      ["not-configured", 503, "DISTRIBUTION_NOT_CONFIGURED"],
+      ["not-turned-on", 409, "DISTRIBUTION_NOT_TURNED_ON"],
+      ["try-again", 503, "DISTRIBUTION_TRY_AGAIN"],
+    ])("the %s outcome rejects with %i %s and leaves the channel as it was", async (outcome, status, errorCode) => {
+      setMockDisconnectOutcome(outcome);
+
+      await expect(disconnectChannel(LIVE)).rejects.toMatchObject({ status, responseBody: { errorCode } });
+      expect((await channelOf(LIVE)).label).toBe("LIVE");
+    });
+
+    test("the try-again outcome answers once, then the next turn-off succeeds", async () => {
+      setMockDisconnectOutcome("try-again");
+      await disconnectChannel(LIVE).catch(() => {});
+
+      await expect(disconnectChannel(LIVE)).resolves.toMatchObject({ channel: { label: "DISCONNECTING" } });
     });
 
     test("the not-found outcome rejects with a 404 and the channel is gone on the next read", async () => {
       setMockDisconnectOutcome("not-found");
 
-      await expect(disconnectChannel({ channelId: LIVE_CHANNEL })).rejects.toMatchObject({ status: 404 });
-      expect(await channelOf("mock-listing-live", LIVE_CHANNEL)).toBeUndefined();
+      await expect(disconnectChannel(LIVE)).rejects.toMatchObject({
+        status: 404,
+        responseBody: { errorCode: "DISTRIBUTION_CHANNEL_NOT_FOUND" },
+      });
+      expect(await channelOf(LIVE)).toBeUndefined();
     });
 
     test("some channels have upcoming bookings and some have none, for the confirm dialog", async () => {
@@ -331,15 +364,15 @@ describe("hostDistributionApi (mock)", () => {
       const counts = listings.flatMap((listing) => listing.channels.map((c) => c.upcomingBookingCount));
 
       expect(counts).toContain(0);
-      expect(counts.some((count) => count > 1)).toBe(true);
       expect(counts).toContain(1);
+      expect(counts.some((count) => count > 1)).toBe(true);
     });
 
     test("resetting the mock also resets the outcome", async () => {
-      setMockDisconnectOutcome("failed");
+      setMockDisconnectOutcome("not-configured");
       resetMockHostDistribution();
 
-      await expect(disconnectChannel({ channelId: LIVE_CHANNEL })).resolves.toHaveProperty("listing");
+      await expect(disconnectChannel(LIVE)).resolves.toHaveProperty("channel");
     });
   });
 });

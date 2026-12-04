@@ -28,7 +28,6 @@ const renderModal = (props = {}) => {
 describe("DisconnectConfirmModal", () => {
   test.each([
     ["BookingCom", "Turn off Booking.com?", "reopen your dates in the Booking.com extranet"],
-    ["Airbnb", "Turn off Airbnb?", "reopen your dates in your Airbnb calendar"],
     ["Vrbo", "Turn off Vrbo?", "reopen your dates in your Vrbo calendar"],
   ])("%s: names the platform in the title and says where to reopen the dates", (otaCode, title, reopen) => {
     renderModal({ platform: PLATFORMS[otaCode] });
@@ -54,17 +53,61 @@ describe("DisconnectConfirmModal", () => {
     expect(screen.queryByText(/upcoming/)).not.toBeInTheDocument();
   });
 
-  test("a channel disconnected outside Domits gets its own text", () => {
-    renderModal({ platform: PLATFORMS.Vrbo, disconnectedOutsideDomits: true });
+  describe("Airbnb", () => {
+    const CHECKBOX = "I have snoozed or unlisted this listing on Airbnb.";
+    const turnOff = () => screen.getByRole("button", { name: "Turn off" });
 
-    expect(screen.getByText(/already disconnected outside Domits/)).toBeInTheDocument();
-    expect(screen.getByText(/Close your dates on Vrbo yourself/)).toBeInTheDocument();
-    expect(screen.queryByText(/Existing bookings stay valid/)).not.toBeInTheDocument();
+    test("warns that the listing reopens with Airbnb's own prices and calendar", () => {
+      renderModal({ platform: PLATFORMS.Airbnb });
+
+      expect(screen.getByText(/reopen on Airbnb with Airbnb's own prices and calendar/)).toBeInTheDocument();
+      expect(screen.queryByText(/closed for new bookings/)).not.toBeInTheDocument();
+    });
+
+    test("Turn off stays disabled until the checkbox is ticked, and is disabled again when it is unticked", async () => {
+      const user = userEvent.setup();
+      const { onConfirm } = renderModal({ platform: PLATFORMS.Airbnb });
+      expect(turnOff()).toBeDisabled();
+
+      await user.click(screen.getByRole("checkbox", { name: CHECKBOX }));
+      expect(turnOff()).toBeEnabled();
+      await user.click(screen.getByRole("checkbox", { name: CHECKBOX }));
+      expect(turnOff()).toBeDisabled();
+
+      await user.click(turnOff());
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    test("a ticked checkbox lets Turn off confirm once", async () => {
+      const user = userEvent.setup();
+      const { onConfirm } = renderModal({ platform: PLATFORMS.Airbnb });
+
+      await user.click(screen.getByRole("checkbox", { name: CHECKBOX }));
+      await user.click(turnOff());
+
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    test("Cancel still works with the box unticked", async () => {
+      const user = userEvent.setup();
+      const { onClose } = renderModal({ platform: PLATFORMS.Airbnb });
+
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test.each(["BookingCom", "Vrbo"])("%s has no checkbox, and Turn off is enabled at once", (otaCode) => {
+    renderModal({ platform: PLATFORMS[otaCode] });
+
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn off" })).toBeEnabled();
   });
 
   test("Turn off calls onConfirm once and does not close", async () => {
     const user = userEvent.setup();
-    const { onConfirm, onClose } = renderModal();
+    const { onConfirm, onClose } = renderModal({ platform: PLATFORMS.Vrbo });
 
     await user.click(screen.getByRole("button", { name: "Turn off" }));
 

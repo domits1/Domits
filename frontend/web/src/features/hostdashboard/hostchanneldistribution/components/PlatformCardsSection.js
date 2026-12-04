@@ -25,19 +25,11 @@ const REFRESH_ERROR_MESSAGE = "We couldn't refresh your connections.";
 const STARTABLE_STATUSES = [DISTRIBUTION_STATUS.READY, DISTRIBUTION_STATUS.NOT_ENABLED];
 
 function PlatformCardsSection() {
-  const {
-    listings,
-    loadState,
-    reload,
-    rereadListings,
-    refresh,
-    applyListing,
-    refreshingPropertyId,
-    refreshFailedPropertyId,
-  } = useHostDistribution();
+  const { listings, loadState, reload, rereadListings, refresh, refreshingPropertyId, refreshFailedPropertyId } =
+    useHostDistribution();
   const [pickedPropertyId, setPickedPropertyId] = useState("");
   const connectFlow = useConnectFlow({ refresh, rereadListings });
-  const disconnectFlow = useDisconnectFlow({ refresh, applyListing });
+  const disconnectFlow = useDisconnectFlow({ refresh });
   const { isActive: flowActive, propertyId: flowPropertyId, reset: resetFlow } = connectFlow;
   const { isActive: disconnectActive, propertyId: disconnectPropertyId, reset: resetDisconnect } = disconnectFlow;
   const hasListing = (propertyId) => listings.some((listing) => listing.propertyId === propertyId);
@@ -130,7 +122,7 @@ function PlatformCardsSection() {
               platform={platform}
               state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
               onToggle={canToggle ? handleToggle : undefined}
-              turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channelId)}
+              turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channexChannelId)}
             />
           ))}
           <div className="chdist-card__row">

@@ -1,21 +1,16 @@
-import React, { useId } from "react";
+import React, { useId, useState } from "react";
 import PropTypes from "prop-types";
 import ChannexModalShell from "./ChannexModalShell";
 import { describeDisconnectConfirm } from "../utils/disconnectConfirm";
 
-function DisconnectConfirmModal({
-  platform,
-  upcomingBookingCount,
-  disconnectedOutsideDomits = false,
-  onConfirm,
-  onClose,
-}) {
+function DisconnectConfirmModal({ platform, upcomingBookingCount, onConfirm, onClose }) {
   const titleId = useId();
-  const { title, lines } = describeDisconnectConfirm({
+  const [checked, setChecked] = useState(false);
+  const { title, lines, requiredCheckbox } = describeDisconnectConfirm({
     otaCode: platform.otaCode,
     upcomingBookingCount,
-    disconnectedOutsideDomits,
   });
+  const blockedByCheckbox = requiredCheckbox !== null && !checked;
 
   return (
     <ChannexModalShell titleId={titleId} title={title} onClose={onClose}>
@@ -24,11 +19,21 @@ function DisconnectConfirmModal({
           {line}
         </p>
       ))}
+      {requiredCheckbox && (
+        <label className="chdist-checklist__item">
+          <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
+          <span>{requiredCheckbox}</span>
+        </label>
+      )}
       <div className="chdist-modal__actions">
         <button type="button" className="chdist-btn chdist-btn--secondary" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="chdist-btn chdist-btn--danger" onClick={onConfirm}>
+        <button
+          type="button"
+          className="chdist-btn chdist-btn--danger"
+          disabled={blockedByCheckbox}
+          onClick={onConfirm}>
           Turn off
         </button>
       </div>
@@ -42,7 +47,6 @@ DisconnectConfirmModal.propTypes = {
     name: PropTypes.string.isRequired,
   }).isRequired,
   upcomingBookingCount: PropTypes.number,
-  disconnectedOutsideDomits: PropTypes.bool,
   onConfirm: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
 };
