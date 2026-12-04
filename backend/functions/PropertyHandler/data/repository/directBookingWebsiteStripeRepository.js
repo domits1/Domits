@@ -38,8 +38,15 @@ export class DirectBookingWebsiteStripeRepository {
   }
 
   async listSubscriptions(customerId) {
-    const result = await this.getStripeClient().subscriptions.list({ customer: customerId, status: "all", limit: 100 });
-    return result?.data ?? [];
+    const subscriptions = [];
+    let page;
+    do {
+      const after = subscriptions.at(-1)?.id;
+      const params = { customer: customerId, status: "all", limit: 100, ...(after && { starting_after: after }) };
+      page = await this.getStripeClient().subscriptions.list(params);
+      subscriptions.push(...(page?.data ?? []));
+    } while (page?.has_more && page.data.length > 0);
+    return subscriptions;
   }
 
   async listOpenCheckoutSessions(customerId) {

@@ -59,9 +59,11 @@ jest.mock("stripe", () => {
       }),
     },
     subscriptions: {
-      list: jest.fn(async ({ customer }) => {
+      list: jest.fn(async ({ customer, limit, starting_after: after }) => {
         await step("subscriptions.list");
-        return { data: fake.subscriptions.filter((subscription) => subscription.customer === customer) };
+        const all = fake.subscriptions.filter((subscription) => subscription.customer === customer);
+        const start = after ? all.findIndex((subscription) => subscription.id === after) + 1 : 0;
+        return { data: all.slice(start, start + limit), has_more: start + limit < all.length };
       }),
       retrieve: jest.fn(),
       update: jest.fn(),
@@ -322,7 +324,7 @@ describe("Elite checkout on the real call path", () => {
       expect(Stripe.fake.sessions).toHaveLength(1);
     });
 
-    it.each(["active", "trialing", "past_due", "unpaid"])(
+    it.each(["active", "trialing", "past_due", "unpaid", "incomplete", "paused"])(
       "refuses a second checkout while Stripe already has a %s subscription that the plan does not show yet",
       async (status) => {
         const store = buildRatePlanStore({ plans: [planRow()] });
@@ -337,6 +339,17 @@ describe("Elite checkout on the real call path", () => {
         expect(store.plans).toEqual([planRow()]);
       }
     );
+
+    it("refuses a second checkout when the current subscription is after the first 100", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+      await startElite();
+      const old = (index) => ({ id: `sub_old_${index}`, customer: customerOf("host-1").id, status: "canceled" });
+      Stripe.fake.subscriptions.push(...Array.from({ length: 100 }, (_, index) => old(index)));
+      subscribe(customerOf("host-1"), "active");
+      closeSessions("complete");
+
+      expect(await startElite()).toEqual({ statusCode: 409, body: ALREADY_SUBSCRIBED });
+    });
 
     it.each(["canceled", "incomplete_expired"])("starts a new checkout after a %s subscription", async (status) => {
       buildRatePlanStore({ plans: [planRow()] });
