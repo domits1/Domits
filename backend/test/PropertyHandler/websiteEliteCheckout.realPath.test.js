@@ -57,6 +57,7 @@ jest.mock("stripe", () => {
         if (key) fake.idempotency.set(key, customer);
         return customer;
       }),
+      retrieve: jest.fn(async (id) => fake.customers.find((customer) => customer.id === id) ?? { id, metadata: {} }),
     },
     subscriptions: {
       list: jest.fn(async ({ customer, limit, starting_after: after }) => {
@@ -440,7 +441,15 @@ describe("Elite checkout on the real call path", () => {
       customer: "cus_1",
       cancel_at_period_end: false,
       metadata: { accountId: "host-1", plan: "elite" },
-      items: { data: [{ current_period_start: PERIOD_START, current_period_end: PERIOD_START + 2592000 }] },
+      items: {
+        data: [
+          {
+            price: { id: "price_elite" },
+            current_period_start: PERIOD_START,
+            current_period_end: PERIOD_START + 2592000,
+          },
+        ],
+      },
     });
     const paidCheckout = (subscriptionId) => ({
       type: "checkout.session.completed",
@@ -469,6 +478,10 @@ describe("Elite checkout on the real call path", () => {
         return liveSubscription(id, statuses[id]);
       });
     const currentRows = (store) => store.plans.filter((row) => ["ACTIVE", "PAST_DUE", "TRIALING"].includes(row.status));
+
+    beforeEach(() => {
+      Stripe.fake.customers.push({ id: "cus_1", metadata: { domitsWebsiteAccountId: "host-1" }, searchable: true });
+    });
 
     it("keeps the first paid Elite, does not activate the second subscription and logs both", async () => {
       const store = buildRatePlanStore({ plans: [PAID] });
