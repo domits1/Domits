@@ -25,6 +25,14 @@ export function describeSyncOutcome(item) {
     sentence: `Last sync finished with warnings on ${finishedOn}.`,
   };
 
+  if (item.status === "DRY_RUN") {
+    return {
+      tone: "pending",
+      label: "Test run",
+      sentence: `Last sync was a test run on ${finishedOn}. Nothing was sent to the channel.`,
+    };
+  }
+
   if (item.status === "COMPLETED_WITH_WARNINGS" || (item.overallSuccess && item.warningCount > 0)) {
     return warningsOutcome;
   }

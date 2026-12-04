@@ -46,6 +46,8 @@ describe("toSyncHistoryRow: the outcome uses the Last sync rules", () => {
     ["a partial status", item({ status: "PARTIAL", overallSuccess: false }), "error", "Partly failed"],
     ["a blocked sync", item({ status: "BLOCKED", overallSuccess: false }), "pending", "Blocked"],
     ["a sync with nothing to send", item({ status: "NOOP", overallSuccess: false }), "pending", "Nothing to send"],
+    ["a test run that reports success", item({ status: "DRY_RUN", overallSuccess: true }), "pending", "Test run"],
+    ["a test run without a success flag", item({ status: "DRY_RUN", overallSuccess: false }), "pending", "Test run"],
     ["a sync that has not finished", item({ finishedAt: null, overallSuccess: false }), "pending", "Not finished"],
   ])("%s", (_name, evidence, tone, label) => {
     const row = toSyncHistoryRow(evidence);

@@ -165,6 +165,15 @@ describe("LastSyncCard", () => {
       expect(screen.getByText("Nothing to send")).toHaveClass("chdist-badge--pending");
     });
 
+    test("DRY_RUN says it was a test run and that nothing was sent, with a pending-style badge", () => {
+      renderCard({ item: finishedItem({ overallSuccess: true, status: "DRY_RUN" }) });
+
+      expect(
+        screen.getByText(`Last sync was a test run on ${formatted(FINISHED_AT)}. Nothing was sent to the channel.`)
+      ).toBeInTheDocument();
+      expect(screen.getByText("Test run")).toHaveClass("chdist-badge--pending");
+    });
+
     test("BLOCKED with errors still counts as failed", () => {
       renderCard({ item: finishedItem({ overallSuccess: false, status: "BLOCKED", errorCount: 1 }) });
 
