@@ -9,6 +9,7 @@ import {
   WebsiteSessionExpiredError,
 } from "../../website/services/websiteSession";
 import { formatCurrency } from "../utils/formatters";
+import WebsiteBillingPortalAction from "./WebsiteBillingPortalAction";
 import "../styles/hostSettings.css";
 
 const CHECKOUT_STATUS_PARAM = "websiteCheckout";
@@ -244,6 +245,8 @@ const WebsiteRatePlanContent = ({
     {eliteDowngradeScheduled && effectiveUntilMessage && (
       <p className="website-rate-plan-status">{effectiveUntilMessage}</p>
     )}
+
+    <WebsiteBillingPortalAction copy={copy} ratePlan={ratePlan} />
 
     {notice && (
       <output className="website-rate-plan-feedback">{notice}</output>
