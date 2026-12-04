@@ -1,6 +1,6 @@
 # feat(distribution): show why a channel needs attention (#506)
 
-Pull request: not opened yet
+Pull request: #4154
 Issue: #506
 Reviewed commits: `34fb4868b`
 Result: no blocking findings
