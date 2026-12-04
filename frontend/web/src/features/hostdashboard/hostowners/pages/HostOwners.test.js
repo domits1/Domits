@@ -7,7 +7,7 @@ import en from "../../../../content/en.json";
 import nl from "../../../../content/nl.json";
 import { Auth } from "aws-amplify";
 import { OwnerApiError, createOwner, listOwners, updateOwner } from "../services/ownerService";
-import HostOwners from "./HostOwners";
+import HostOwners, { matchesOwnerSearch } from "./HostOwners";
 
 jest.mock("aws-amplify", () => ({
   Auth: {
@@ -70,6 +70,31 @@ const renderPage = (language = "en") =>
     </MemoryRouter>
   );
 
+describe("matchesOwnerSearch", () => {
+  const searchable = owner({
+    email: "anna@example.com",
+    phone: "+31 6 12345678",
+    company_name: "De Vries Rentals",
+  });
+
+  test.each([
+    ["first name", "anna"],
+    ["last name", "DE VRIES"],
+    ["full name", "Anna de"],
+    ["email", "ANNA@EXAMPLE"],
+    ["phone", "+31 6"],
+    ["company", "rentals"],
+    ["property", "KALIMAYA"],
+  ])("matches an owner's %s case-insensitively", (_field, query) => {
+    expect(matchesOwnerSearch(searchable, query)).toBe(true);
+  });
+
+  test("matches an empty query and rejects unrelated text", () => {
+    expect(matchesOwnerSearch(searchable, "   ")).toBe(true);
+    expect(matchesOwnerSearch(searchable, "no match")).toBe(false);
+  });
+});
+
 describe("HostOwners", () => {
   test("shows the loader while the owners load", async () => {
     const pending = deferred();
@@ -94,6 +119,52 @@ describe("HostOwners", () => {
     expect(screen.getByRole("rowheader", { name: "Anna de Vries" })).toBeTruthy();
     expect(screen.getByText("Villa Kalimaya III, 100%")).toBeTruthy();
     expect(listOwners).toHaveBeenCalledTimes(1);
+  });
+
+  test("filters owners by name, email, company and property without another API request", async () => {
+    listOwners.mockResolvedValue([
+      owner({ email: "anna@example.com" }),
+      owner({
+        id: "owner-2",
+        first_name: "Bram",
+        last_name: "Jansen",
+        company_name: "Jansen BV",
+        email: "bram@example.com",
+        properties: [{ property_id: "property-2", property_title: "Casa Azul" }],
+      }),
+    ]);
+
+    renderPage();
+
+    const search = await screen.findByRole("searchbox", { name: t.searchLabel });
+    expect(screen.getAllByRole("rowheader")).toHaveLength(2);
+
+    fireEvent.change(search, { target: { value: "BRAM@EXAMPLE.COM" } });
+    expect(screen.getAllByRole("rowheader")).toHaveLength(1);
+    expect(screen.getByRole("rowheader", { name: /Bram Jansen/ })).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "casa azul" } });
+    expect(screen.getAllByRole("rowheader")).toHaveLength(1);
+    expect(screen.getByRole("rowheader", { name: /Bram Jansen/ })).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain(t.noSearchResults);
+    expect(listOwners).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps the archived toggle independent from the search query", async () => {
+    listOwners.mockResolvedValue([owner(), ARCHIVED_OWNER]);
+
+    renderPage();
+
+    const search = await screen.findByRole("searchbox", { name: t.searchLabel });
+    fireEvent.change(search, { target: { value: "Bram" } });
+    expect(screen.getByText(t.noSearchResults)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: t.showArchived }));
+    expect(screen.getByRole("rowheader", { name: /Bram Jansen/ })).toBeTruthy();
+    expect(screen.queryByRole("rowheader", { name: /Anna de Vries/ })).toBeNull();
   });
 
   test("shows the empty state when the host has no owners", async () => {

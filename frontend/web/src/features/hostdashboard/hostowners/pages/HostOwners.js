@@ -17,12 +17,33 @@ const upsertOwner = (owners, saved) =>
     ? owners.map((owner) => (owner.id === saved.id ? saved : owner))
     : [...owners, saved];
 
+const searchableOwnerValues = (owner) => [
+  owner.first_name,
+  owner.last_name,
+  ownerName(owner),
+  owner.company_name,
+  owner.email,
+  owner.phone,
+  ...(Array.isArray(owner.properties) ? owner.properties.map((property) => property.property_title) : []),
+];
+
+export const matchesOwnerSearch = (owner, query) => {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  return (
+    normalizedQuery === "" ||
+    searchableOwnerValues(owner).some(
+      (value) => typeof value === "string" && value.toLocaleLowerCase().includes(normalizedQuery)
+    )
+  );
+};
+
 const HostOwners = () => {
   const { language } = useContext(LanguageContext);
   const { activeLanguage, t } = resolveOwnerContent(language);
 
   const [loadState, setLoadState] = useState({ status: "loading" });
   const [showArchived, setShowArchived] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [editor, setEditor] = useState(null);
 
   const closeEditor = useCallback(() => setEditor(null), []);
@@ -78,9 +99,19 @@ const HostOwners = () => {
     }
 
     const visibleOwners = showArchived ? owners : owners.filter((owner) => owner.status !== ARCHIVED_OWNER_STATUS);
+    const matchingOwners = visibleOwners.filter((owner) => matchesOwnerSearch(owner, searchQuery));
 
     return (
       <>
+        <label className="host-owners-search">
+          <span>{t.searchLabel}</span>
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder={t.searchPlaceholder}
+          />
+        </label>
         <label className="host-owners-toggle">
           <input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />
           <span>{t.showArchived}</span>
@@ -89,10 +120,14 @@ const HostOwners = () => {
           <div className="host-owners-message">
             <p>{t.allArchived}</p>
           </div>
+        ) : matchingOwners.length === 0 ? (
+          <div className="host-owners-message" role="status">
+            <p>{t.noSearchResults}</p>
+          </div>
         ) : (
           <div className="host-owners-card">
             <OwnersTable
-              owners={visibleOwners}
+              owners={matchingOwners}
               t={t}
               language={activeLanguage}
               labelledBy={TITLE_ID}
