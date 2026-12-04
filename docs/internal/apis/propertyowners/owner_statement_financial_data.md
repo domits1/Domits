@@ -38,6 +38,8 @@ The response contains:
 - Linked invoice snapshots for the returned bookings.
 - Explicit data-quality warnings.
 
+The response includes a `dataQuality.sourceReadiness` report for each returned booking and supplemental invoice. Booking readiness checks only whether currency and a non-negative integer minor-unit amount are present; refund fields are flagged for review. Invoice readiness lists missing currency/minor-unit snapshot fields and labels invoices as supplemental only. A complete amount/currency check does not establish booking eligibility or accounting correctness. `calculationEnabled` remains `false`.
+
 The response intentionally contains **no calculated owner earnings, payout amount, commission total, tax total, or statement status**. Pagination is based on booking candidates; the endpoint does not promise a transactional snapshot while the underlying source records are changing.
 
 ### Raw amount representations

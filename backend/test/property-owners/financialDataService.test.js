@@ -329,6 +329,90 @@ describe("Service.getFinancialSourceData", () => {
     ]);
   });
 
+  test("reports amount and currency readiness without treating it as accounting approval", async () => {
+    const assignments = [{ owner_id: OWNER_ID, property_id: "property-1" }];
+    const bookings = [
+      {
+        id: "complete-booking",
+        property_id: "property-1",
+        bookingtype: "direct",
+        total_price_minor: "12500",
+        currency: "EUR",
+        createdat: PERIOD_START,
+      },
+      {
+        id: "missing-currency",
+        property_id: "property-1",
+        bookingtype: "channex",
+        total_price_minor: "9000",
+        currency: null,
+        refund_requested_amount: "10.00",
+        createdat: PERIOD_START + 1,
+      },
+      {
+        id: "invalid-minor-units",
+        property_id: "property-1",
+        bookingtype: "direct",
+        total_price_minor: "12.50",
+        currency: "EUR",
+        createdat: PERIOD_START + 2,
+      },
+    ];
+    const invoices = [
+      {
+        id: "partial-invoice",
+        booking_id: "complete-booking",
+        currency: "EUR",
+        rate_per_night_minor: "6250",
+        gross_amount_minor: "12500",
+        commission_amount_minor: null,
+        net_amount_minor: "11250",
+      },
+    ];
+    const { service } = createService({ assignments, bookings, invoices });
+
+    const result = await service.getFinancialSourceData("host-1", { ...QUERY, limit: "5" });
+
+    expect(result.dataQuality.sourceReadiness).toEqual({
+      calculationEnabled: false,
+      bookings: [
+        {
+          bookingId: "complete-booking",
+          amountAndCurrencyStatus: "complete",
+          blockers: [],
+          refundReviewRequired: false,
+        },
+        {
+          bookingId: "missing-currency",
+          amountAndCurrencyStatus: "incomplete",
+          blockers: ["missing_or_invalid_currency"],
+          refundReviewRequired: true,
+        },
+        {
+          bookingId: "invalid-minor-units",
+          amountAndCurrencyStatus: "incomplete",
+          blockers: ["invalid_minor_unit_amount"],
+          refundReviewRequired: false,
+        },
+      ],
+      invoices: [
+        {
+          invoiceId: "partial-invoice",
+          role: "supplemental_only",
+          missingFields: ["commissionAmountMinor"],
+        },
+      ],
+      summary: {
+        bookingCount: 3,
+        bookingsWithCompleteAmountAndCurrency: 1,
+        bookingsWithBlockers: 2,
+        bookingsRequiringRefundReview: 1,
+        invoiceCount: 1,
+        invoicesWithMissingSnapshotFields: 1,
+      },
+    });
+  });
+
   test("does not query bookings or invoices when the owner has no ownership periods in the window", async () => {
     const { repository, service } = createService({ assignments: [] });
 
