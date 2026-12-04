@@ -17,6 +17,11 @@ import {
 import { TemplateAvailabilityCalendar } from "../templates/templateSharedSections";
 import { getOrCreateVisitorId } from "../../services/websiteVisitorId";
 import { resolveDefaultGuestCount, resolveGuestCapacity, resolveHostContactHref } from "./quoteModel";
+import {
+  REQUEST_DETAIL_MESSAGES,
+  fingerprintRequestHouseRules,
+  listRequestHouseRules,
+} from "../templates/elite/eliteSitePropertyRequestDetails";
 
 const resolveMinimumStay = (model) => {
   const minimumStay = Number(model?.stay?.minimumStay);
@@ -55,6 +60,18 @@ export default function QuoteAvailabilitySection({
   const [guests, setGuests] = useState(() => resolveDefaultGuestCount(capacity));
   const [guest, setGuest] = useState(EMPTY_BOOKING_GUEST);
   const [guestErrors, setGuestErrors] = useState({});
+  const { checkInLabel, checkOutLabel } = model?.stay ?? {};
+  const houseRules = useMemo(
+    () => listRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutLabel }),
+    [model?.policies?.rules, checkInLabel, checkOutLabel]
+  );
+  const houseRulesFingerprint = useMemo(
+    () => fingerprintRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutLabel }),
+    [model?.policies?.rules, checkInLabel, checkOutLabel]
+  );
+  const houseRulesKey = [houseRulesFingerprint, ...houseRules].join("\n");
+  const [acceptedHouseRulesKey, setAcceptedHouseRulesKey] = useState(null);
+  const acceptsHouseRules = houseRules.length > 0 && acceptedHouseRulesKey === houseRulesKey;
   const { requestQuote, notifySelectionChanged, markStale, ...quoteState } = useWebsiteQuote({ siteId, sessionId });
   const {
     submitBookingRequest,
@@ -120,19 +137,40 @@ export default function QuoteAvailabilitySection({
     setGuestErrors((currentErrors) => withoutField(currentErrors, field));
   }, []);
 
+  const houseRulesBox = useMemo(
+    () => ({
+      rules: houseRules,
+      accepted: acceptsHouseRules,
+      onChange: (accepted) => {
+        setAcceptedHouseRulesKey(accepted ? houseRulesKey : null);
+        setGuestErrors((currentErrors) => withoutField(currentErrors, "acceptsHouseRules"));
+      },
+    }),
+    [acceptsHouseRules, houseRules, houseRulesKey]
+  );
+
   const handleSubmitBookingRequest = useCallback(async () => {
     const quote = quoteState.quote;
     if (displayedQuoteState.status !== QUOTE_STATUS.SUCCESS || !quote) {
       return;
     }
 
-    const { guest: normalizedGuest, errors } = validateBookingGuestContact(guest);
+    const { guest: normalizedGuest, errors: contactErrors } = validateBookingGuestContact(guest);
+    const missesHouseRules = houseRules.length > 0 && !acceptsHouseRules;
+    const errors = missesHouseRules
+      ? { ...contactErrors, acceptsHouseRules: REQUEST_DETAIL_MESSAGES.houseRules }
+      : contactErrors;
     setGuestErrors(errors);
     if (Object.keys(errors).length > 0) {
       return;
     }
 
-    const outcome = await submitBookingRequest({ quote, guest: normalizedGuest });
+    const outcome = await submitBookingRequest({
+      quote,
+      guest: normalizedGuest,
+      acceptsHouseRules,
+      houseRulesFingerprint,
+    });
     if (!outcome?.error) {
       return;
     }
@@ -153,9 +191,12 @@ export default function QuoteAvailabilitySection({
       markStale(QUOTE_STALE_REASONS.REJECTED);
     }
   }, [
+    acceptsHouseRules,
+    houseRulesFingerprint,
     displayedQuoteState.status,
     guest,
     guests,
+    houseRules.length,
     markStale,
     notifySelectionChanged,
     quoteState.quote,
@@ -203,6 +244,7 @@ export default function QuoteAvailabilitySection({
           guestErrors={guestErrors}
           onGuestChange={handleGuestChange}
           onSubmitBookingRequest={handleSubmitBookingRequest}
+          houseRulesBox={houseRulesBox}
         />
       </div>
     </div>
@@ -219,7 +261,10 @@ QuoteAvailabilitySection.propTypes = {
     stay: PropTypes.shape({
       guests: PropTypes.number,
       minimumStay: PropTypes.number,
+      checkInLabel: PropTypes.string,
+      checkOutLabel: PropTypes.string,
     }),
+    policies: PropTypes.shape({ rules: PropTypes.arrayOf(PropTypes.object) }),
     host: PropTypes.shape({
       whatsapp: PropTypes.shape({
         isAvailable: PropTypes.bool,
