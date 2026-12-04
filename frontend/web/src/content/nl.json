@@ -1389,8 +1389,8 @@
       "statusUnknown": "Status kon niet worden gecontroleerd",
       "channelsComingSoon": "Binnenkort beschikbaar",
       "enterprise": {
-        "breadcrumb": "Enterprise-onboarding",
-        "title": "Enterprise-onboarding",
+        "breadcrumb": "Manager- en Enterprise-onboarding",
+        "title": "Manager- en Enterprise-onboarding",
         "subtitle": "Volg de voortgang van je hele portefeuille, van bedrijfsinstellingen tot livegang.",
         "goLiveSection": {
           "title": "Live gaan",
