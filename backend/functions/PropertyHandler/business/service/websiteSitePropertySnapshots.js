@@ -83,19 +83,21 @@ export class WebsiteSitePropertySnapshots {
     return served.length < 2 ? [] : served;
   }
 
-  async listServedOtherPropertyIds({ site, propertyIds }) {
+  async listServedOtherProperties({ site, propertyIds }) {
     const overrides = site.publishedContentOverrides;
     const list = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
     const isListedOther = (propertyId) =>
       propertyId !== site.propertyId && Array.isArray(list) && list.some((entry) => entry?.propertyId === propertyId);
     if (!propertyIds.some(isListedOther)) {
-      return new Set();
+      return new Map();
     }
     if (!(await this.pageSettings.allowsSiteProperties(site.hostId))) {
-      return new Set();
+      return new Map();
     }
     const served = await this.serveForRender({ site, overrides });
-    return new Set(served.filter((entry) => !entry.isMainProperty).map((entry) => entry.propertyId));
+    return new Map(
+      served.filter((entry) => !entry.isMainProperty).map((entry) => [entry.propertyId, entry.propertySnapshot])
+    );
   }
 
   async readPublishedSiteProperties(site, otherPropertyIds) {

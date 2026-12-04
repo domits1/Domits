@@ -1,9 +1,12 @@
 import { BOOKING_GUEST_EMAIL_PATTERN } from "../../booking/bookingRequestContact";
-import { parseHouseRules, parsePropertyRules } from "../../../../../../utils/policyDisplayUtils";
+import { readGuestHouseRules, readHouseRuleFlag } from "./eliteGuestHouseRules";
 
 const MAX_GUEST_NAME_LENGTH = 255;
 const MAX_GUEST_PHONE_LENGTH = 32;
 const MAX_GUEST_MESSAGE_LENGTH = 2000;
+
+const FNV_OFFSET_BASIS = 0x811c9dc5;
+const FNV_PRIME = 0x01000193;
 
 const MIN_PHONE_DIGITS = 6;
 const MAX_PHONE_DIGITS = 15;
@@ -38,42 +41,45 @@ const cleanMessage = (value) =>
     .replaceAll(EXTRA_EMPTY_LINES, "\n\n")
     .trim();
 
-const PERMISSION_SUFFIX = " allowed";
-const FLAG_BY_TEXT = new Map([
-  ["true", true],
-  ["false", false],
-]);
-const RESTRICTION_BY_PERMISSION = new Map([
-  ["Children allowed", "Not suitable for children"],
-  ["Infants allowed", "Not suitable for infants"],
-  ["Parties / Events allowed", "No parties or events"],
-]);
-
-const readFlag = (value) => (typeof value === "string" ? FLAG_BY_TEXT.get(value.trim().toLowerCase()) : value);
-const isPermission = ({ label }) => label.endsWith(PERMISSION_SUFFIX);
-
-const toGuestHouseRule = (houseRule) => {
-  const { label, value } = houseRule;
-  const flag = readFlag(value);
-  if (flag === false && isPermission(houseRule)) {
-    return RESTRICTION_BY_PERMISSION.get(label) || `No ${label.slice(0, -PERMISSION_SUFFIX.length).toLowerCase()}`;
-  }
-  if (typeof flag === "boolean") {
-    return flag && !isPermission(houseRule) ? label : "";
-  }
-  const text = typeof value === "number" || typeof value === "string" ? String(value).trim() : "";
-  return text ? `${label}: ${text}` : "";
-};
-
-const readOneRule = (rule) => [...parseHouseRules([rule], {}), ...parsePropertyRules([rule], {}).filter(isPermission)];
-
 export const listRequestHouseRules = ({ rules, checkInLabel, checkOutLabel }) => {
   const ruleList = Array.isArray(rules) ? rules : [];
   return [
-    ...new Set(ruleList.flatMap(readOneRule).map(toGuestHouseRule).filter(Boolean)),
+    ...new Set(
+      ruleList
+        .flatMap((rule) => readGuestHouseRules(rule))
+        .map(({ text }) => text)
+        .filter(Boolean)
+    ),
     ...(checkInLabel ? [`Check-in from ${checkInLabel}`] : []),
     ...(checkOutLabel ? [`Check-out by ${checkOutLabel}`] : []),
   ];
+};
+
+const showsHouseRule = (rule) => readGuestHouseRules(rule).some(({ text }) => Boolean(text));
+
+const toFingerprintEntry = (rule) => {
+  const flag = readHouseRuleFlag(rule.value);
+  const value = typeof flag === "boolean" ? String(flag) : String(rule.value).trim();
+  return `${String(rule.rule).trim()}=${value}`;
+};
+
+const fingerprintText = (text) => {
+  let hash = FNV_OFFSET_BASIS;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), FNV_PRIME);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+};
+
+export const fingerprintRequestHouseRules = ({ rules, checkInLabel, checkOutLabel }) => {
+  const ruleList = Array.isArray(rules) ? rules : [];
+  return fingerprintText(
+    JSON.stringify([
+      ...new Set(ruleList.filter(showsHouseRule).map(toFingerprintEntry)),
+      ...(checkInLabel ? [`checkIn=${checkInLabel}`] : []),
+      ...(checkOutLabel ? [`checkOut=${checkOutLabel}`] : []),
+    ])
+  );
 };
 
 const isValidPhone = (phone) => {

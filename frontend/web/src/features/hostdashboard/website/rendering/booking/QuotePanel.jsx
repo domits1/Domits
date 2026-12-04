@@ -2,7 +2,7 @@ import React from "react";
 import PropTypes from "prop-types";
 import styles from "./QuoteAvailabilitySection.module.scss";
 import GuestCountField from "./GuestCountField";
-import BookingRequestForm from "./BookingRequestForm";
+import BookingRequestForm, { NO_HOUSE_RULES_BOX, houseRulesBoxPropType } from "./BookingRequestForm";
 import BookingRequestSuccess from "./BookingRequestSuccess";
 import { QUOTE_STALE_REASONS, QUOTE_STATUS } from "./useWebsiteQuote";
 import { BOOKING_REQUEST_STATUS } from "./useWebsiteBookingRequest";
@@ -223,6 +223,7 @@ function QuotePanelBody({
   hideAction,
   canRequestQuote,
   showRequestForm,
+  houseRulesBox,
 }) {
   const { isLoading, isStale, showBreakdown, guestsError, panelError } = quoteView;
   const { isSubmitting, bookingPanelError, bookingQuoteNotice, bookingContactError } = bookingView;
@@ -275,6 +276,7 @@ function QuotePanelBody({
           isSubmitting={isSubmitting}
           fieldErrors={guestErrors}
           formError={bookingContactError}
+          houseRulesBox={houseRulesBox}
         />
       ) : null}
     </>
@@ -338,6 +340,7 @@ QuotePanelBody.propTypes = {
   hideAction: PropTypes.bool.isRequired,
   canRequestQuote: PropTypes.bool.isRequired,
   showRequestForm: PropTypes.bool.isRequired,
+  houseRulesBox: houseRulesBoxPropType.isRequired,
 };
 
 export default function QuotePanel({
@@ -354,6 +357,7 @@ export default function QuotePanel({
   guestErrors = {},
   onGuestChange = noop,
   onSubmitBookingRequest = noop,
+  houseRulesBox = NO_HOUSE_RULES_BOX,
 }) {
   const quoteView = deriveQuoteView(quoteState);
   const bookingView = deriveBookingView(bookingState);
@@ -404,6 +408,7 @@ export default function QuotePanel({
           hideAction={hideAction}
           canRequestQuote={canRequestQuote}
           showRequestForm={showRequestForm}
+          houseRulesBox={houseRulesBox}
         />
       )}
     </aside>
@@ -427,4 +432,5 @@ QuotePanel.propTypes = {
   guestErrors: guestPropType,
   onGuestChange: PropTypes.func,
   onSubmitBookingRequest: PropTypes.func,
+  houseRulesBox: houseRulesBoxPropType,
 };

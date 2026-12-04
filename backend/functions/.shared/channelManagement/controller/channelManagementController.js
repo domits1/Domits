@@ -42,9 +42,10 @@ const summarizeErrorStack = (error) =>
     .filter(Boolean);
 
 const HOST_LISTING_PATH = /\/integrations\/channex\/host\/listings\/([^/]+)\//;
-// An id that cannot be decoded is no id: the listing check then answers 404 instead of a 500.
-const listingIdFromHostPath = (path) => {
-  const match = HOST_LISTING_PATH.exec(String(path || ""));
+const HOST_CHANNEL_PATH = /\/integrations\/channex\/host\/listings\/[^/]+\/channels\/([^/]+)\/disconnect$/;
+// An id that cannot be decoded is no id: the service then answers 404 instead of a 500.
+const idFromPath = (pattern, path) => {
+  const match = pattern.exec(String(path || ""));
   if (!match) return null;
   try {
     return decodeURIComponent(match[1]);
@@ -52,6 +53,8 @@ const listingIdFromHostPath = (path) => {
     return null;
   }
 };
+const listingIdFromHostPath = (path) => idFromPath(HOST_LISTING_PATH, path);
+const channelIdFromHostPath = (path) => idFromPath(HOST_CHANNEL_PATH, path);
 
 export default class ChannelManagementController {
   constructor({
@@ -296,6 +299,15 @@ export default class ChannelManagementController {
     return this.channelManagementApiService.refreshDistributionListing({
       userId: event.queryStringParameters?.userId || null,
       domitsPropertyId: listingIdFromHostPath(event.path),
+    });
+  }
+
+  // Nothing from the body: both ids come from the path, and the service checks the channel is on this listing.
+  async disconnectDistributionChannel(event) {
+    return this.channelManagementApiService.disconnectDistributionChannel({
+      userId: event.queryStringParameters?.userId || null,
+      domitsPropertyId: listingIdFromHostPath(event.path),
+      channexChannelId: channelIdFromHostPath(event.path),
     });
   }
 

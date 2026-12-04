@@ -275,3 +275,200 @@ describe("DocumentRepository.saveDocument", () => {
     expect(transaction).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("DocumentRepository.findDocuments", () => {
+  const { IsNull } = require("typeorm");
+  const SECOND_DOCUMENT_ID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+  const SECOND_VERSION_ID = "4c3b2a1f-0e9d-4c8b-9a7f-6e5d4c3b2a1f";
+  const LISTED_DOCUMENTS = Object.freeze([
+    { id: DOCUMENT_ID, host_id: HOST, current_version_id: VERSION_ID },
+    { id: SECOND_DOCUMENT_ID, host_id: HOST, current_version_id: SECOND_VERSION_ID },
+  ]);
+  const LISTED_VERSIONS = Object.freeze([{ id: VERSION_ID }, { id: SECOND_VERSION_ID }]);
+  const LISTED_LINKS = Object.freeze([{ document_id: DOCUMENT_ID, entity_type: "property", entity_id: "property-1" }]);
+  const DOCUMENT_ORDER = { created_at: "DESC", id: "DESC" };
+  const LINK_ORDER = { created_at: "ASC", id: "ASC" };
+
+  const createReadSource = ({
+    linkedDocuments = [{ document_id: DOCUMENT_ID }],
+    documents = LISTED_DOCUMENTS,
+    versions = LISTED_VERSIONS,
+    links = LISTED_LINKS,
+  } = {}) => {
+    const isEntityFilter = (options) => Object.hasOwn(options.where, "entity_type");
+    const repositories = new Map([
+      [Document, { find: jest.fn(async () => documents) }],
+      [Document_Version, { find: jest.fn(async () => versions) }],
+      [
+        Document_Relationship,
+        { find: jest.fn(async (options) => (isEntityFilter(options) ? linkedDocuments : links)) },
+      ],
+    ]);
+    const dataSource = { getRepository: jest.fn((entity) => repositories.get(entity)) };
+    Database.getInstance.mockResolvedValue(dataSource);
+    const findOf = (entity) => repositories.get(entity).find;
+    const entityFilterCalls = () =>
+      findOf(Document_Relationship).mock.calls.filter(([options]) => isEntityFilter(options));
+    const linkCalls = () => findOf(Document_Relationship).mock.calls.filter(([options]) => !isEntityFilter(options));
+    return { findOf, entityFilterCalls, linkCalls };
+  };
+
+  const listRequest = (overrides = {}) => ({ hostId: HOST, category: null, entity: null, ...overrides });
+
+  it("reads the caller's documents that are neither archived nor deleted, newest first", async () => {
+    const { findOf, entityFilterCalls } = createReadSource();
+
+    await new DocumentRepository().findDocuments(listRequest());
+
+    expect(entityFilterCalls()).toEqual([]);
+    expect(findOf(Document)).toHaveBeenCalledTimes(1);
+    expect(findOf(Document)).toHaveBeenCalledWith({
+      where: { host_id: HOST, archived_at: IsNull(), deleted_at: IsNull() },
+      order: DOCUMENT_ORDER,
+    });
+  });
+
+  it("returns the documents with their current versions and links", async () => {
+    createReadSource();
+
+    await expect(new DocumentRepository().findDocuments(listRequest())).resolves.toEqual({
+      documents: LISTED_DOCUMENTS,
+      versions: LISTED_VERSIONS,
+      links: LISTED_LINKS,
+    });
+  });
+
+  it("filters the documents on the category", async () => {
+    const { findOf } = createReadSource();
+
+    await new DocumentRepository().findDocuments(listRequest({ category: "insurance" }));
+
+    expect(findOf(Document)).toHaveBeenCalledWith({
+      where: { host_id: HOST, archived_at: IsNull(), deleted_at: IsNull(), category: "insurance" },
+      order: DOCUMENT_ORDER,
+    });
+  });
+
+  it("reads the caller's links to the entity first, and only the documents they name, once each", async () => {
+    const linkedDocuments = [
+      { document_id: DOCUMENT_ID },
+      { document_id: SECOND_DOCUMENT_ID },
+      { document_id: DOCUMENT_ID },
+    ];
+    const { findOf, entityFilterCalls } = createReadSource({ linkedDocuments });
+    const entity = { entity_type: "owner", entity_id: OWNER_ID };
+
+    await new DocumentRepository().findDocuments(listRequest({ category: "insurance", entity }));
+
+    expect(entityFilterCalls()).toEqual([
+      [{ select: { document_id: true }, where: { host_id: HOST, entity_type: "owner", entity_id: OWNER_ID } }],
+    ]);
+    expect(findOf(Document)).toHaveBeenCalledWith({
+      where: {
+        host_id: HOST,
+        archived_at: IsNull(),
+        deleted_at: IsNull(),
+        category: "insurance",
+        id: In([DOCUMENT_ID, SECOND_DOCUMENT_ID]),
+      },
+      order: DOCUMENT_ORDER,
+    });
+  });
+
+  it("answers an empty list without reading documents when nothing of the caller links to the entity", async () => {
+    const { findOf, linkCalls } = createReadSource({ linkedDocuments: [] });
+    const entity = { entity_type: "property", entity_id: "property-9" };
+
+    await expect(new DocumentRepository().findDocuments(listRequest({ entity }))).resolves.toEqual({
+      documents: [],
+      versions: [],
+      links: [],
+    });
+    expect(findOf(Document)).not.toHaveBeenCalled();
+    expect(findOf(Document_Version)).not.toHaveBeenCalled();
+    expect(linkCalls()).toEqual([]);
+  });
+
+  it("reads no versions and no links when there are no documents", async () => {
+    const { findOf, linkCalls } = createReadSource({ documents: [] });
+
+    await expect(new DocumentRepository().findDocuments(listRequest())).resolves.toEqual({
+      documents: [],
+      versions: [],
+      links: [],
+    });
+    expect(findOf(Document_Version)).not.toHaveBeenCalled();
+    expect(linkCalls()).toEqual([]);
+  });
+
+  it("reads only the caller's current versions of the listed documents", async () => {
+    const { findOf } = createReadSource();
+
+    await new DocumentRepository().findDocuments(listRequest());
+
+    expect(findOf(Document_Version)).toHaveBeenCalledWith({
+      where: { host_id: HOST, id: In([VERSION_ID, SECOND_VERSION_ID]) },
+    });
+  });
+
+  it("skips documents without a current version, and reads no versions when none has one", async () => {
+    const documents = [
+      { id: DOCUMENT_ID, current_version_id: null },
+      { id: SECOND_DOCUMENT_ID, current_version_id: null },
+    ];
+    const { findOf } = createReadSource({ documents });
+
+    await expect(new DocumentRepository().findDocuments(listRequest())).resolves.toMatchObject({ versions: [] });
+    expect(findOf(Document_Version)).not.toHaveBeenCalled();
+  });
+
+  it("reads only the caller's links of the listed documents", async () => {
+    const { linkCalls } = createReadSource();
+
+    await new DocumentRepository().findDocuments(listRequest());
+
+    expect(linkCalls()).toEqual([
+      [{ where: { host_id: HOST, document_id: In([DOCUMENT_ID, SECOND_DOCUMENT_ID]) }, order: LINK_ORDER }],
+    ]);
+  });
+
+  it("reads the versions and the links in one query each, however many documents there are", async () => {
+    const documents = Array.from({ length: 5 }, (_, index) => ({
+      id: `document-${index}`,
+      current_version_id: `version-${index}`,
+    }));
+    const { findOf, linkCalls } = createReadSource({ documents });
+
+    await new DocumentRepository().findDocuments(listRequest());
+
+    expect(findOf(Document)).toHaveBeenCalledTimes(1);
+    expect(findOf(Document_Version)).toHaveBeenCalledTimes(1);
+    expect(linkCalls()).toHaveLength(1);
+  });
+
+  it("reads the versions and the links at the same time", async () => {
+    const { findOf, linkCalls } = createReadSource();
+    let releaseVersions;
+    findOf(Document_Version).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseVersions = () => resolve(LISTED_VERSIONS);
+        })
+    );
+
+    const listing = new DocumentRepository().findDocuments(listRequest());
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(linkCalls()).toHaveLength(1);
+    releaseVersions();
+    await expect(listing).resolves.toMatchObject({ versions: LISTED_VERSIONS });
+  });
+
+  it("passes a database error on", async () => {
+    const failure = new Error("connection terminated unexpectedly");
+    const { findOf } = createReadSource();
+    findOf(Document).mockRejectedValueOnce(failure);
+
+    await expect(new DocumentRepository().findDocuments(listRequest())).rejects.toBe(failure);
+  });
+});

@@ -11,9 +11,9 @@ import * as realApi from "./hostDistributionRealApi";
 //   refreshChannels({ propertyId })  POST /host/listings/{propertyId}/channels/refresh
 //   disconnectChannel({ propertyId, channexChannelId })  POST /host/listings/{propertyId}/channels/{channexChannelId}/disconnect
 
-// REACT_APP_REAL_DISTRIBUTION=true sends getHostListings, createConnectSession and refreshChannels to the
-// real routes and shows the platform cards. Unset (production, Jest) the tab stays off and Jest never
-// reaches the network. enableDistribution stays mock until its own pull request.
+// REACT_APP_REAL_DISTRIBUTION=true sends getHostListings, enableDistribution, createConnectSession and
+// refreshChannels to the real routes and shows the platform cards. Unset (production, Jest) the tab stays
+// off and Jest never reaches the network.
 export const USE_REAL_HOST_DISTRIBUTION_API = process.env.REACT_APP_REAL_DISTRIBUTION === "true";
 
 // While false, the Distribution tab shows none of this, so a real host never sees invented data.
@@ -227,7 +227,7 @@ const storeForcedEnableOutcome = (found) => {
 
 // Turns distribution on for a listing (D2, D3, D4). Idempotent like the real route: a listing that
 // is already READY answers ALREADY_CONNECTED, and one that is still PROVISIONING is resumed.
-export const enableDistribution = async ({ propertyId, chosenTimezone } = {}) => {
+const mockEnableDistribution = async ({ propertyId, chosenTimezone } = {}) => {
   await mockDelay();
 
   const endpoint = `/integrations/channex/host/listings/${propertyId}/distribution`;
@@ -346,6 +346,9 @@ const mockCreateConnectSession = async ({ propertyId } = {}) => {
 };
 
 export const getHostListings = USE_REAL_HOST_DISTRIBUTION_API ? realApi.getHostListings : mockGetHostListings;
+export const enableDistribution = USE_REAL_HOST_DISTRIBUTION_API
+  ? realApi.enableDistribution
+  : mockEnableDistribution;
 export const refreshChannels = USE_REAL_HOST_DISTRIBUTION_API ? realApi.refreshChannels : mockRefreshChannels;
 export const createConnectSession = USE_REAL_HOST_DISTRIBUTION_API
   ? realApi.createConnectSession

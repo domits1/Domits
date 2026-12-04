@@ -1,6 +1,6 @@
 # Design: send Domits availability to SiteMinder (#603, step 5)
 
-Status: agreed with Enes on 23 November 2026. Step 1 is built (the shared night availability and `ARI_CHANGE_SOURCE`); steps 2 to 4 are not built yet.
+Status: agreed with Enes on 23 November 2026. Step 1 is built (the shared night availability and `ARI_CHANGE_SOURCE`, #4059). Step 2 is built (the `siteminder_ari_outbox` table and its writer). Steps 3 and 4 are not built yet.
 
 ## Problem
 

@@ -32,14 +32,27 @@ describe("REACT_APP_REAL_DISTRIBUTION switch", () => {
     expect(channex.requestChannex).toHaveBeenCalledWith("/integrations/channex/host/listings");
   });
 
-  test('enableDistribution stays mock even when the variable is "true"', async () => {
+  test('enableDistribution uses the real route when the variable is "true"', async () => {
     const { api, channex } = loadWithEnv("true");
+    channex.requestChannex.mockResolvedValue({ status: "PROVISIONED" });
+
+    await expect(api.enableDistribution({ propertyId: "p1" })).resolves.toEqual({ status: "PROVISIONED" });
+    expect(channex.requestChannex).toHaveBeenCalledWith("/integrations/channex/host/listings/p1/distribution", {
+      method: "POST",
+      body: {},
+    });
+  });
+
+  test("enableDistribution stays mock when the variable is unset", async () => {
+    const { api, channex } = loadWithEnv(undefined);
     jest.spyOn(global, "setTimeout").mockImplementation((callback) => {
       callback();
       return 0;
     });
 
-    await api.enableDistribution({ propertyId: "mock-property" }).catch(() => {});
+    await expect(api.enableDistribution({ propertyId: "mock-listing-not-turned-on" })).resolves.toEqual({
+      status: "PROVISIONED",
+    });
     expect(channex.requestChannex).not.toHaveBeenCalled();
     jest.restoreAllMocks();
   });
