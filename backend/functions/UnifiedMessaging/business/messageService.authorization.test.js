@@ -253,6 +253,48 @@ describe("MessageService authorization and booking scoping", () => {
     expect(mockMessageRepository.getMessagesByThreadId).not.toHaveBeenCalled();
   });
 
+  describe("guest message email", () => {
+    const guestMessageNotifier = { notify: jest.fn() };
+
+    beforeEach(() => {
+      service = new MessageService({ guestMessageNotifier });
+      mockMessageRepository.createMessage.mockResolvedValue({ id: "message-1", createdAt: 2000 });
+      mockBookingRepository.getBookingById.mockResolvedValue(booking());
+      mockThreadRepository.getThreadById.mockResolvedValue(thread({ bookingId: "booking-1" }));
+    });
+
+    test("notifies the host after a guest's message is saved", async () => {
+      const result = await service.sendMessage({ threadId: "thread-1", content: "Hello" }, guestAuth);
+
+      expect(result.statusCode).toBe(201);
+      expect(guestMessageNotifier.notify).toHaveBeenCalledTimes(1);
+      expect(guestMessageNotifier.notify).toHaveBeenCalledWith({
+        messageId: "message-1",
+        threadId: "thread-1",
+        hostId: "host-1",
+        propertyId: "property-1",
+        createdAt: 2000,
+      });
+    });
+
+    test("notifies the host when a guest starts a conversation from a booking", async () => {
+      mockThreadRepository.findThreadByBookingId.mockResolvedValue(null);
+      mockThreadRepository.createThread.mockResolvedValue(thread({ id: "thread-new", bookingId: "booking-1" }));
+
+      await service.sendMessage({ bookingId: "booking-1", content: "Hello" }, guestAuth);
+
+      expect(guestMessageNotifier.notify).toHaveBeenCalledWith(
+        expect.objectContaining({ threadId: "thread-new", hostId: "host-1", propertyId: "property-1" })
+      );
+    });
+
+    test("sends no email for a message from the host", async () => {
+      await service.sendMessage({ threadId: "thread-1", content: "Hello" }, hostAuth);
+
+      expect(guestMessageNotifier.notify).not.toHaveBeenCalled();
+    });
+  });
+
   describe("inbox channel preferences in /threads", () => {
     const hostThreads = [
       thread({ id: "domits-thread", bookingId: null, propertyId: null }),
