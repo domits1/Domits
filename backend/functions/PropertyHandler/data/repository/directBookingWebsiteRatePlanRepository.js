@@ -61,6 +61,15 @@ const replaceUnpaidPlanInTransaction = async (manager, { accountId, targetPlan }
   return { outcome: UNPAID_PLAN_CHANGE_OUTCOMES.CHANGED, plan: inserted.raw[0] };
 };
 
+const findCurrentPaidRows = async (repository, accountId) => {
+  const rows = await repository.createQueryBuilder("plan")
+    .where("plan.account_id = :accountId", { accountId })
+    .andWhere("plan.status IN (:...statuses)", { statuses: CURRENT_STATUSES })
+    .andWhere("(plan.effective_until IS NULL OR plan.effective_until > CURRENT_TIMESTAMP)")
+    .getMany();
+  return rows.filter((row) => row.stripe_subscription_id);
+};
+
 const applyCurrentScope = (queryBuilder) =>
   queryBuilder
     .andWhere("plan.status IN (:...statuses)", { statuses: CURRENT_STATUSES })
@@ -101,13 +110,8 @@ export class DirectBookingWebsiteRatePlanRepository {
 
   async findCurrentPaidByAccountId(accountId) {
     const client = await Database.getInstance();
-    const rows = await client.getRepository(DirectBookingWebsiteRatePlan)
-      .createQueryBuilder("plan")
-      .where("plan.account_id = :accountId", { accountId })
-      .andWhere("plan.status IN (:...statuses)", { statuses: CURRENT_STATUSES })
-      .andWhere("(plan.effective_until IS NULL OR plan.effective_until > CURRENT_TIMESTAMP)")
-      .getMany();
-    return rows.find((row) => row.stripe_subscription_id) ?? null;
+    const rows = await findCurrentPaidRows(client.getRepository(DirectBookingWebsiteRatePlan), accountId);
+    return rows[0] ?? null;
   }
 
   async findByStripeSubscriptionId(stripeSubscriptionId) {
