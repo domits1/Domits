@@ -264,7 +264,7 @@ Base: `/integrations/channex/host`. The user is always the signed-in host from t
   "readiness": { "ready": false, "missing": ["MISSING_ADDRESS"] },
   "distribution": { "status": "NOT_ENABLED" },
   "timezone": { "required": true, "options": ["Europe/Madrid", "Atlantic/Canary"] },
-  "channels": [{ "channexChannelId": "uuid", "otaCode": "BookingCom", "label": "LIVE", "upcomingBookingCount": 2 }]
+  "channels": [{ "channexChannelId": "uuid", "otaCode": "BookingCom", "label": "LIVE", "attentionReason": null, "upcomingBookingCount": 2 }]
 }
 ```
 
@@ -273,7 +273,7 @@ Base: `/integrations/channex/host`. The user is always the signed-in host from t
 - `readiness.missing`: `NOT_PUBLISHED`, `MISSING_ADDRESS`, `MISSING_GUESTS`, `MISSING_PRICE` (D3).
 - `distribution.status`: `NOT_ENABLED`, `PROVISIONING` (being set up), `READY` (turned on).
 - `timezone.required`: only true where the country has zones with different clock times (D4); send one of `options` as `chosenTimezone` when turning on.
-- `channels`: only for `READY`, read live from Channex. `otaCode`: `BookingCom`, `Airbnb`, `Vrbo`. `label`: `LIVE`, `SYNCING` (changes still on the way), `DISCONNECTING` (the host switched it off and Domits is closing and deactivating it), `DISCONNECTED`, `NEEDS_ATTENTION` (deactivating kept failing), `UNKNOWN` (Channex gave no clear state). A `DISCONNECTED` card always shows the line "If you switched this off outside Domits, close your dates on [OTA] yourself." (D7).
+- `channels`: only for `READY`, read live from Channex. `otaCode`: `BookingCom`, `Airbnb`, `Vrbo`. `label`: `LIVE`, `SYNCING` (changes still on the way), `DISCONNECTING` (the host switched it off and Domits is closing and deactivating it), `DISCONNECTED`, `NEEDS_ATTENTION` (see `attentionReason`), `UNKNOWN` (Channex gave no clear state). `attentionReason`: set only with `NEEDS_ATTENTION`, otherwise `null`. `DISCONNECT_FAILED`: Domits' switch-off failed after its retries while the channel is still active. `DISCONNECTED_OUTSIDE_DOMITS`: the channel was switched off in Channex itself, not through Domits. A failed switch-off on a channel that is inactive anyway shows `DISCONNECTED`, because nothing is left to fix. A `DISCONNECTED` card always shows the line "If you switched this off outside Domits, close your dates on [OTA] yourself." (D7).
 - `channelsUnavailable`: present (and true) only when Channex could not be read; `channels` is then empty. Show the channels as unknown, never as live.
 
 | Route | Body | Success | Errors |

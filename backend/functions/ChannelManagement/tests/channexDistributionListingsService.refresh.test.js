@@ -66,8 +66,8 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
           readiness: { ready: true, missing: [] },
           distribution: { status: "READY" },
           channels: [
-            { channexChannelId: "c1", otaCode: "BookingCom", label: "LIVE", upcomingBookingCount: 0 },
-            { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", upcomingBookingCount: 0 },
+            { channexChannelId: "c1", otaCode: "BookingCom", label: "LIVE", attentionReason: null, upcomingBookingCount: 0 },
+            { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", attentionReason: null, upcomingBookingCount: 0 },
           ],
         }),
       },
@@ -98,8 +98,8 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
     const { listing: answered } = (await refresh(service)).response;
 
     expect(answered.channels).toEqual([
-      { channexChannelId: "c1", otaCode: "BookingCom", label: "LIVE", upcomingBookingCount: null },
-      { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", upcomingBookingCount: null },
+      { channexChannelId: "c1", otaCode: "BookingCom", label: "LIVE", attentionReason: null, upcomingBookingCount: null },
+      { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", attentionReason: null, upcomingBookingCount: null },
     ]);
     expect(log).toHaveBeenCalled();
     log.mockRestore();
@@ -128,9 +128,24 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
 
     expect(service.channelRows.listByDomitsPropertyId).toHaveBeenCalledWith("listing-1");
     expect(answered.channels).toEqual([
-      { channexChannelId: "c1", otaCode: "BookingCom", label: "DISCONNECTING", upcomingBookingCount: 0 },
-      { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", upcomingBookingCount: 0 },
+      { channexChannelId: "c1", otaCode: "BookingCom", label: "DISCONNECTING", attentionReason: null, upcomingBookingCount: 0 },
+      { channexChannelId: "c2", otaCode: "Airbnb", label: "DISCONNECTED", attentionReason: null, upcomingBookingCount: 0 },
     ]);
+  });
+
+  // Section 6: NEEDS_ATTENTION carries a reason, so the card can tell the host what happened.
+  test("a failed switch-off on a channel that is still active needs attention with the reason DISCONNECT_FAILED", async () => {
+    const { service } = build({ rows: [{ channexChannelId: "c1", status: "ERROR" }] });
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(answered.channels[0]).toEqual({
+      channexChannelId: "c1",
+      otaCode: "BookingCom",
+      label: "NEEDS_ATTENTION",
+      attentionReason: "DISCONNECT_FAILED",
+      upcomingBookingCount: 0,
+    });
   });
 
   // Without the rows Domits could show "Live" for a channel being switched off, so it shows unknown.
