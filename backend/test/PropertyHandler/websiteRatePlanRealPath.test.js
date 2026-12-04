@@ -11,8 +11,9 @@ jest.mock("database", () => ({
 
 jest.mock("stripe", () => {
   const client = {
-    checkout: { sessions: { create: jest.fn() } },
-    subscriptions: { retrieve: jest.fn(), update: jest.fn() },
+    customers: { search: jest.fn(), create: jest.fn() },
+    checkout: { sessions: { create: jest.fn(), list: jest.fn(), expire: jest.fn() } },
+    subscriptions: { retrieve: jest.fn(), update: jest.fn(), list: jest.fn() },
     webhooks: { constructEvent: jest.fn() },
   };
   const StripeClient = jest.fn(() => client);
@@ -28,6 +29,7 @@ const CHECKOUT_ON = Object.freeze({
   DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID: "price_elite",
   DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL: "https://example.test/plans",
   DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL: "https://example.test/plans",
+  DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS: "*",
 });
 const PERIOD_END = 1893456000;
 const SELF_SELECT_VARIABLE = "DIRECT_BOOKING_WEBSITE_ELITE_SELF_SELECT_ACCOUNT_IDS";
@@ -45,6 +47,10 @@ const hostUser = (username) => ({
 const USERS_BY_TOKEN = { "token-host-1": hostUser("host-1"), "token-host-2": hostUser("host-2") };
 
 const stripeMethods = () => [
+  Stripe.client.customers.search,
+  Stripe.client.customers.create,
+  Stripe.client.subscriptions.list,
+  Stripe.client.checkout.sessions.list,
   Stripe.client.checkout.sessions.create,
   Stripe.client.subscriptions.retrieve,
   Stripe.client.subscriptions.update,
@@ -102,6 +108,10 @@ describe("website plan change on the real call path", () => {
     [...Object.keys(CHECKOUT_ON), SELF_SELECT_VARIABLE].forEach((name) => delete process.env[name]);
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     Stripe.client.checkout.sessions.create.mockResolvedValue({ id: "cs_1", url: "https://checkout.example.test/cs_1" });
+    Stripe.client.customers.search.mockResolvedValue({ data: [] });
+    Stripe.client.customers.create.mockResolvedValue({ id: "cus_1" });
+    Stripe.client.subscriptions.list.mockResolvedValue({ data: [] });
+    Stripe.client.checkout.sessions.list.mockResolvedValue({ data: [] });
     Stripe.client.subscriptions.update.mockResolvedValue({ items: { data: [{ current_period_end: PERIOD_END }] } });
   });
 

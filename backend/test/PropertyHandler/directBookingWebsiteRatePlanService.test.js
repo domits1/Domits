@@ -29,6 +29,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
   beforeEach(() => {
     repository = {
       findCurrentByAccountId: jest.fn(),
+      findCurrentPaidByAccountId: jest.fn(),
       findLatestByAccountId: jest.fn(),
       createPlan: jest.fn(),
       updatePlanById: jest.fn(),
@@ -37,6 +38,11 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       expireSubscriptionAndCreateEssentials: jest.fn(),
     };
     stripeRepository = {
+      findWebsiteCustomer: jest.fn().mockResolvedValue(null),
+      createWebsiteCustomer: jest.fn().mockResolvedValue({ id: "cus_1" }),
+      listSubscriptions: jest.fn().mockResolvedValue([]),
+      listOpenCheckoutSessions: jest.fn().mockResolvedValue([]),
+      expireCheckoutSession: jest.fn(),
       createEliteCheckoutSession: jest.fn(),
       cancelSubscriptionAtPeriodEnd: jest.fn(),
       resumeSubscription: jest.fn(),
@@ -53,6 +59,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     delete process.env.DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL;
     delete process.env.STRIPE_WEBHOOK_SECRET;
     delete process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED;
+    delete process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS;
   });
 
   it("defines pricing and the entitlement boundary", () => {
@@ -109,6 +116,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID = "price_elite";
     process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED = "true";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+    process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS = "host-1";
 
     await expect(service.getCurrentPlan("host-1")).resolves.toMatchObject({
       elitePriceCents: 4300,
@@ -162,6 +170,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     process.env.DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL = "https://example.com/cancel?source=plans#checkout";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
     process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED = "true";
+    process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS = "host-1";
 
     await expect(service.changePlan({
       accountId: "host-1", targetPlan: "elite", customerEmail: "host@example.com"

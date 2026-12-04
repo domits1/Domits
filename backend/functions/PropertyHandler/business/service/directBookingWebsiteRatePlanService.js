@@ -4,6 +4,10 @@ import {
 } from "../../data/repository/directBookingWebsiteRatePlanRepository.js";
 import { DirectBookingWebsiteStripeRepository } from "../../data/repository/directBookingWebsiteStripeRepository.js";
 import { isEliteSelfSelectOnFor } from "../../util/websiteEliteSelfSelect.js";
+import { listsAccount } from "../../util/websiteAccountList.js";
+import { CURRENT_SUBSCRIPTION_STATUSES, WebsiteEliteCheckout } from "./websiteEliteCheckout.js";
+
+export const ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE = "DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS";
 
 export const WEBSITE_PLAN_NAMES = Object.freeze({
   ESSENTIALS: "essentials",
@@ -54,6 +58,9 @@ export const isWebsiteCheckoutEnabled = () =>
   Boolean(String(process.env.STRIPE_WEBHOOK_SECRET || "").trim()) &&
   Boolean(getConfiguredElitePriceCents()) &&
   Boolean(String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim());
+
+export const isEliteCheckoutOpenFor = (accountId) =>
+  isWebsiteCheckoutEnabled() && listsAccount(ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE, accountId);
 
 export const getWebsiteEntitlements = (plan) =>
   WEBSITE_PLAN_ENTITLEMENTS[plan] ? [...WEBSITE_PLAN_ENTITLEMENTS[plan]] : [];
@@ -144,7 +151,7 @@ const toView = (plan) => ({
   price: Number(plan.price_cents || 0) / 100,
   priceCents: Number(plan.price_cents || 0),
   elitePriceCents: getConfiguredElitePriceCents(),
-  checkoutEnabled: isWebsiteCheckoutEnabled(),
+  checkoutEnabled: isEliteCheckoutOpenFor(plan.account_id),
   currency: plan.currency || DEFAULT_CURRENCY,
   billingFrequency: plan.billing_frequency || DEFAULT_BILLING_FREQUENCY,
   status: plan.status,
@@ -169,6 +176,7 @@ export class DirectBookingWebsiteRatePlanService {
   ) {
     this.repository = repository;
     this.stripeRepository = stripeRepository;
+    this.eliteCheckout = new WebsiteEliteCheckout(stripeRepository);
   }
 
   async getCurrentPlan(accountId) {
@@ -257,10 +265,14 @@ export class DirectBookingWebsiteRatePlanService {
           503
         );
       }
+      if (!isEliteCheckoutOpenFor(accountId)) {
+        throw serviceError("Elite checkout is not open for your account yet.", 403);
+      }
 
-      const session = await this.stripeRepository.createEliteCheckoutSession({
+      const session = await this.eliteCheckout.start({
         accountId,
         email: customerEmail,
+        knownCustomerId: current.stripeCustomerId,
         priceId: String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim(),
         successUrl: withCheckoutStatus(
           process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL,
@@ -406,6 +418,14 @@ export class DirectBookingWebsiteRatePlanService {
     }
   }
 
+  async findOtherCurrentSubscriptionPlan(accountId, subscriptionId) {
+    const current = await this.repository.findCurrentPaidByAccountId(accountId);
+    const otherSubscriptionId = current?.stripe_subscription_id;
+    if (!otherSubscriptionId || otherSubscriptionId === subscriptionId) return null;
+    const other = await this.stripeRepository.getSubscription(otherSubscriptionId);
+    return CURRENT_SUBSCRIPTION_STATUSES.has(String(other?.status || "")) ? current : null;
+  }
+
   async activateEliteFromSubscription(accountId, subscription, stripeCustomerId = null) {
     if (!accountId || !subscription?.id) {
       throw serviceError("Stripe subscription is missing required plan data.");
@@ -434,6 +454,16 @@ export class DirectBookingWebsiteRatePlanService {
 
     if (status === "CANCELLED") {
       return this.repository.expireSubscriptionAndCreateEssentials(subscriptionId, effectiveFrom);
+    }
+
+    const kept = await this.findOtherCurrentSubscriptionPlan(accountId, subscriptionId);
+    if (kept) {
+      console.error("Website Elite: a second subscription for one account was not activated.", {
+        accountId,
+        subscriptionId,
+        keptSubscriptionId: kept.stripe_subscription_id,
+      });
+      return kept;
     }
 
     const configuredPriceCents = getConfiguredElitePriceCents();

@@ -19,7 +19,7 @@ const readResponse = async (response) => {
       data?.message ||
       data?.error ||
       `Website rate plan request failed (${response.status}).`;
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
 
   return data;

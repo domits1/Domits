@@ -99,6 +99,17 @@ export class DirectBookingWebsiteRatePlanRepository {
     return repository.findOneBy({ id });
   }
 
+  async findCurrentPaidByAccountId(accountId) {
+    const client = await Database.getInstance();
+    const rows = await client.getRepository(DirectBookingWebsiteRatePlan)
+      .createQueryBuilder("plan")
+      .where("plan.account_id = :accountId", { accountId })
+      .andWhere("plan.status IN (:...statuses)", { statuses: CURRENT_STATUSES })
+      .andWhere("(plan.effective_until IS NULL OR plan.effective_until > CURRENT_TIMESTAMP)")
+      .getMany();
+    return rows.find((row) => row.stripe_subscription_id) ?? null;
+  }
+
   async findByStripeSubscriptionId(stripeSubscriptionId) {
     if (!stripeSubscriptionId) return null;
     const client = await Database.getInstance();
