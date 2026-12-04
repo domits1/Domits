@@ -39,5 +39,3 @@ export const channelDisplayState = ({ rowStatus, isActive, pendingOutbox } = {})
   if (!isActive) return shown(CHANNEL_LABEL.DISCONNECTED);
   return shown(pendingOutbox ? CHANNEL_LABEL.SYNCING : CHANNEL_LABEL.LIVE);
 };
-
-export const channelDisplayLabel = (input) => channelDisplayState(input).label;
