@@ -184,3 +184,62 @@ describe("ChannelIntegrationChannelRepository, worker steps", () => {
     expect(write.andWhere).toHaveBeenCalledWith("status = :status", { status: "DISCONNECTING" });
   });
 });
+
+// Outside-disconnect detection (D7): an ACTIVE row remembers that a channel was connected, so a channel that
+// Channex later reports inactive without a Domits switch-off was switched off in Channex itself.
+describe("ChannelIntegrationChannelRepository, connected channels", () => {
+  test("rememberConnected saves an ACTIVE row for the listing on that channel", async () => {
+    const { repository, write } = setup();
+
+    await repository.rememberConnected(request);
+
+    expect(write.values).toHaveBeenCalledWith({
+      id: expect.any(String),
+      integrationPropertyId: "mapping-1",
+      domitsPropertyId: "listing-1",
+      hostId: "host-1",
+      channexChannelId: "c1",
+      otaCode: "BookingCom",
+      status: "ACTIVE",
+      lastErrorCode: null,
+      disconnectRequestedAt: null,
+      attemptCount: 0,
+      createdAt: 1000,
+      updatedAt: 1000,
+    });
+  });
+
+  // Two loads of the tab at once both try to save the row; the loser's refusal means it is already remembered.
+  test.each([
+    ["a duplicate key", { code: "23505" }],
+    ["a DSQL commit conflict", { driverError: { code: "40001" } }],
+  ])("rememberConnected treats %s as already remembered", async (_name, error) => {
+    const { repository, write } = setup();
+    write.execute.mockRejectedValue(error);
+
+    await expect(repository.rememberConnected(request)).resolves.toBe(false);
+  });
+
+  test("rememberConnected does not hide a real database failure", async () => {
+    const { repository, write } = setup();
+    write.execute.mockRejectedValue(new Error("database unreachable"));
+
+    await expect(repository.rememberConnected(request)).rejects.toThrow("database unreachable");
+  });
+
+  // The host connected the channel again in the Channex screen after a switch-off.
+  test("markReconnected sets a DISCONNECTED row back to ACTIVE and only that", async () => {
+    const { repository, write } = setup({ affected: 1 });
+
+    await expect(repository.markReconnected("row-1", 2000)).resolves.toBe(true);
+    expect(write.set).toHaveBeenCalledWith({
+      status: "ACTIVE",
+      lastErrorCode: null,
+      disconnectRequestedAt: null,
+      attemptCount: 0,
+      updatedAt: 2000,
+    });
+    expect(write.where).toHaveBeenCalledWith("id = :id", { id: "row-1" });
+    expect(write.andWhere).toHaveBeenCalledWith("status = :status", { status: "DISCONNECTED" });
+  });
+});

@@ -32,4 +32,10 @@ Connect as in [dsql_booking_columns_runbook.md](./dsql_booking_columns_runbook.m
 
 ## Status
 
-Not applied yet.
+Applied on `main` on Fri 4 Dec 2026, block by block, before #4138 was merged:
+
+- Pre-flight: no table.
+- Table created; 12 columns, only `lastErrorCode` and `disconnectRequestedAt` nullable.
+- Both index jobs `completed`; catalog: pkey and `channel_integration_channel_channel_listing_unique` unique, `channel_integration_channel_listing_status_idx` not unique, all valid.
+- Smoke test: two listings on one channel inserted; the same listing again refused with a duplicate key error on `channel_integration_channel_channel_listing_unique` (the pass); rolled back.
+- Zero-rows check: `smoke_rows = 0`.

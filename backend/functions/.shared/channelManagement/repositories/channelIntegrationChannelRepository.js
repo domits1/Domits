@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { ChannelIntegrationChannel } from "database/models/unified/integrations/ChannelIntegrationChannel";
 
 import Database from "../../integrations/ORM/index.js";
+import { isLostInsertRace } from "../utils/lostInsertRace.js";
 
 const DISCONNECTING = "DISCONNECTING";
 
@@ -59,6 +60,53 @@ export default class ChannelIntegrationChannelRepository {
       .into(ChannelIntegrationChannel)
       .values({ id: randomUUID(), ...state, channexChannelId, domitsPropertyId, createdAt: now })
       .execute();
+  }
+
+  // The row remembers that this channel was connected for the listing, so Domits can tell later that it was
+  // switched off in Channex itself. Returns false when another request already saved it.
+  async rememberConnected(connected) {
+    const client = await Database.getInstance();
+    try {
+      await this.#insertActive(client, connected);
+      return true;
+    } catch (error) {
+      if (isLostInsertRace(error)) return false;
+      throw error;
+    }
+  }
+
+  #insertActive(client, { channexChannelId, otaCode, integrationPropertyId, domitsPropertyId, hostId, now }) {
+    return client
+      .createQueryBuilder()
+      .insert()
+      .into(ChannelIntegrationChannel)
+      .values({
+        id: randomUUID(),
+        integrationPropertyId,
+        domitsPropertyId,
+        hostId,
+        channexChannelId,
+        otaCode,
+        status: "ACTIVE",
+        lastErrorCode: null,
+        disconnectRequestedAt: null,
+        attemptCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .execute();
+  }
+
+  async markReconnected(id, now) {
+    const client = await Database.getInstance();
+    const updated = await client
+      .createQueryBuilder()
+      .update(ChannelIntegrationChannel)
+      .set({ status: "ACTIVE", lastErrorCode: null, disconnectRequestedAt: null, attemptCount: 0, updatedAt: now })
+      .where("id = :id", { id })
+      .andWhere("status = :status", { status: "DISCONNECTED" })
+      .execute();
+    return updated?.affected > 0;
   }
 
   // Oldest first, so a stuck row cannot starve the others.
