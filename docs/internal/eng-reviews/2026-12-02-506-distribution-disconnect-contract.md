@@ -44,9 +44,17 @@ Result: no blocking findings
 
 Each applied, red, then reverted, per step: 11 for the API, hook and section, 4 more for the lock and its flip, 9 for the error classes, 6 for labels and notes, 11 for the confirm and modal. All were caught. One survived at first (the real-or-mock choice after the flip, unreachable while locked); extracting `chooseDisconnectChannel` made it testable and it is now caught.
 
+## Update: merge with acceptance after #4126
+
+- **Conflict resolution.** #4126 (the real `enableDistribution`) and this pull request both appended an export at the end of `hostDistributionRealApi.js` and its test. They do not depend on each other, so both stay, with all their tests. `hostDistributionApi.js` merged without a conflict: one `enableDistribution` real-or-mock switch, and the `DISCONNECT_AVAILABLE` lock and `chooseDisconnectChannel` as before. The lock is unchanged.
+- **Real labels.** Enes confirmed that a channel can be DISCONNECTING (turn-off running) and NEEDS_ATTENTION (turn-off failed after retries). Nothing needed to change: `describePlatformCard` maps by `channel.label` alone, so a real channel and a mock channel read the same, and both labels already have tests. The RESPONSE SHAPES comment already lists both labels as part of the contract.
+- **NEEDS_ATTENTION stays unlocked.** The switch is on and enabled, so the host can retry a failed turn-off. Locking it would leave a failed channel with no way out from the card.
+- **Vrbo line.** "Existing Vrbo bookings are not imported; only new bookings come in." is a fact about the platform, so it sits on the Vrbo entry of `PLATFORMS` and `PlatformCard` renders it as its own line. It is not in `state.note`, because that slot holds the state's text (Disconnected, Needs attention, Disconnecting, Status unknown, the unavailable note) and the platform line would replace it or be replaced by it. It shows in every state, because it is true whether or not the host has connected.
+- **Mutation checks, each red then reverted:** the note dropped from Vrbo, the note added to Airbnb, the platform note replacing the state note, and `PlatformCardsSection` passing only `otaCode` and `name`. All were caught.
+
 ## Not in scope
 
 - Flipping `DISCONNECT_AVAILABLE`: a one-line follow-up once Enes says the backend is live.
-- Switching the real turn-on (`enableDistribution`): waits for Enes.
+- Switching the real turn-on (`enableDistribution`): done in #4126.
 - Dropping `upcomingBookingCount`: waits for Enes.
 - Whether a NEEDS_ATTENTION or DISCONNECTED channel can be switched from the card: waits for Enes.
