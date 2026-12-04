@@ -196,6 +196,7 @@ export class DirectBookingWebsiteRatePlanService {
           status: "ACTIVE",
           effective_from: new Date(),
           effective_until: null,
+          stripe_customer_id: latest?.stripe_customer_id || null,
         });
         return toView(created);
       } catch (error) {

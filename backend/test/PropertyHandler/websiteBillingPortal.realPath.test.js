@@ -102,6 +102,21 @@ describe("Manage billing on the real call path", () => {
     expect(store.plans).toEqual([PAST_DUE_ELITE, HOST_2_PLAN]);
   });
 
+  it("keeps Manage billing on the Essentials plan that follows an Elite whose period ended before its cancellation arrived", async () => {
+    const ended = { ...PAST_DUE_ELITE, status: "ACTIVE", effective_until: new Date(Date.now() - 86400000) };
+    buildRatePlanStore({ plans: [ended] });
+
+    const plan = await readPlan("token-host-1");
+    const response = await openPortal("token-host-1");
+
+    expect(plan).toMatchObject({ plan: "essentials", billingPortalAvailable: true });
+    expect(response.statusCode).toBe(200);
+    expect(Stripe.client.billingPortal.sessions.create).toHaveBeenCalledWith({
+      customer: "cus_host_1",
+      return_url: RETURN_URL,
+    });
+  });
+
   it("never opens another host's billing, even when he sends that host's customer", async () => {
     buildRatePlanStore({ plans: [PAST_DUE_ELITE, HOST_2_PLAN] });
 
