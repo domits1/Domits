@@ -32,6 +32,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       findLatestByAccountId: jest.fn(),
       createPlan: jest.fn(),
       updatePlanById: jest.fn(),
+      updatePlanFromLiveRead: jest.fn(),
       findByStripeSubscriptionId: jest.fn(),
       activatePaidPlan: jest.fn(),
       expireSubscriptionAndCreateEssentials: jest.fn(),
@@ -395,9 +396,9 @@ describe("DirectBookingWebsiteRatePlanService", () => {
 
     await expect(service.handleStripeWebhook("raw", "sig")).resolves.toEqual({ handled: true });
     expect(stripeRepository.getSubscription).toHaveBeenCalledWith("sub_1");
-    expect(repository.updatePlanById).toHaveBeenCalledWith("plan-1", {
+    expect(repository.updatePlanFromLiveRead).toHaveBeenCalledWith("plan-1", {
       status: "PAST_DUE", effective_until: null, stripe_customer_id: "cus_1",
-    });
+    }, expect.any(Date));
   });
 
   it("returns Essentials after Elite is deleted", async () => {

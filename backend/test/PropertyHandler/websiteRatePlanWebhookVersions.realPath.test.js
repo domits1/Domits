@@ -328,6 +328,24 @@ describe("the website plan webhook, whatever the API version of the endpoint", (
     expect(currentRows(store)).toEqual([expect.objectContaining({ plan: "elite", stripe_subscription_id: "sub_1" })]);
   });
 
+  it("keeps the newer live status when an older live read of the same subscription commits last", async () => {
+    const store = buildRatePlanStore({ plans: [PAID] });
+    let finishOlderRead;
+    const olderRead = new Promise((resolve) => {
+      finishOlderRead = () => resolve(liveSubscription({ status: "past_due" }));
+    });
+    Stripe.retrieve.mockReturnValueOnce(olderRead).mockResolvedValueOnce(liveSubscription({ status: "active" }));
+    const event = eventOf("customer.subscription.updated", VERSIONS[1], liveSubscription());
+
+    const older = deliver(event);
+    await new Promise((resolve) => setImmediate(resolve));
+    const newer = await deliver(event);
+    finishOlderRead();
+
+    expect([newer, await older]).toEqual([200, 200]);
+    expect(store.plans).toEqual([expect.objectContaining({ id: "plan-paid", status: "ACTIVE" })]);
+  });
+
   it("keeps one Elite row when the same checkout event arrives twice at the same moment", async () => {
     const store = buildRatePlanStore({ plans: [planRow()] });
     store.holdCommitsUntil(2);

@@ -372,6 +372,7 @@ export class DirectBookingWebsiteRatePlanService {
 
   async syncSubscriptionFromStripe(subscriptionId, accountIdHint) {
     const known = await this.repository.findByStripeSubscriptionId(subscriptionId);
+    const readAt = new Date();
     const subscription = await this.readLiveSubscription(subscriptionId);
     const ended = !subscription || stripeStatus(subscription.status) === "CANCELLED";
     if (known && ended) {
@@ -382,13 +383,25 @@ export class DirectBookingWebsiteRatePlanService {
       return { handled: true };
     }
     if (ended) return { handled: true };
+    if (known) {
+      await this.repository.updatePlanFromLiveRead(
+        known.id,
+        {
+          status: stripeStatus(subscription.status),
+          effective_until: subscription.cancel_at_period_end ? getSubscriptionPeriodEnd(subscription) : null,
+          stripe_customer_id: idOf(subscription.customer) || known.stripe_customer_id,
+        },
+        readAt
+      );
+      return { handled: true };
+    }
 
-    const accountId = known?.account_id || subscription.metadata?.accountId || accountIdHint;
+    const accountId = subscription.metadata?.accountId || accountIdHint;
     if (!accountId) {
       console.error("Website plan webhook: the subscription has no account.", { subscriptionId });
       return { handled: true };
     }
-    if (!known && !(await this.isEliteOfAccount(accountId, subscription))) {
+    if (!(await this.isEliteOfAccount(accountId, subscription))) {
       console.error("Website plan webhook: the subscription is not an Elite plan of this account.", {
         subscriptionId,
         accountId,

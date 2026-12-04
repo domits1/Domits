@@ -197,4 +197,14 @@ export class DirectBookingWebsiteRatePlanRepository {
       throw error;
     }
   }
+
+  async updatePlanFromLiveRead(id, values, readAt) {
+    const client = await Database.getInstance();
+    await client.createQueryBuilder()
+      .update(DirectBookingWebsiteRatePlan)
+      .set({ ...values, updated_at: readAt })
+      .where("id = :id", { id })
+      .andWhere("updated_at < :readAt", { readAt })
+      .execute();
+  }
 }
