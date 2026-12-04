@@ -2,6 +2,9 @@ import Stripe from "stripe";
 
 const CUSTOMER_ACCOUNT_KEY = "domitsWebsiteAccountId";
 const quoteForSearch = (value) => String(value).replaceAll("\\", "\\\\").replaceAll("'", "\\'");
+const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
+const idempotencyKeyFor = (purpose, accountId) =>
+  `domits-website-${purpose}-${accountId}-${Math.floor(Date.now() / IDEMPOTENCY_WINDOW_MS)}`;
 
 export class DirectBookingWebsiteStripeRepository {
   stripe = null;
@@ -30,7 +33,7 @@ export class DirectBookingWebsiteStripeRepository {
   async createWebsiteCustomer({ accountId, email }) {
     return this.getStripeClient().customers.create(
       { email: email || undefined, metadata: { [CUSTOMER_ACCOUNT_KEY]: accountId } },
-      { idempotencyKey: `domits-website-customer-${accountId}` }
+      { idempotencyKey: idempotencyKeyFor("customer", accountId) }
     );
   }
 
@@ -61,7 +64,7 @@ export class DirectBookingWebsiteStripeRepository {
       throw error;
     }
 
-    return this.getStripeClient().checkout.sessions.create({
+    const session = {
       mode: "subscription",
       payment_method_types: ["card"],
       customer: customerId,
@@ -71,6 +74,9 @@ export class DirectBookingWebsiteStripeRepository {
       subscription_data: { metadata: { accountId, plan: "elite" } },
       success_url: successUrl,
       cancel_url: cancelUrl,
+    };
+    return this.getStripeClient().checkout.sessions.create(session, {
+      idempotencyKey: idempotencyKeyFor("elite-checkout", accountId),
     });
   }
 

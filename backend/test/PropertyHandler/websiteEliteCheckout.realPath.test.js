@@ -68,9 +68,11 @@ jest.mock("stripe", () => {
     },
     checkout: {
       sessions: {
-        create: jest.fn(async (params) => {
+        create: jest.fn(async (params, options) => {
           await step("checkout.sessions.create");
           await holdCreate();
+          const key = options?.idempotencyKey;
+          if (key && fake.idempotency.has(key)) return fake.idempotency.get(key);
           const id = nextId("cs");
           const session = {
             id,
@@ -81,6 +83,7 @@ jest.mock("stripe", () => {
             metadata: params.metadata,
           };
           fake.sessions.push(session);
+          if (key) fake.idempotency.set(key, session);
           return session;
         }),
         list: jest.fn(async ({ customer, status }) => {
@@ -158,6 +161,7 @@ const customerOf = (accountId) =>
   Stripe.fake.customers.find((customer) => customer.metadata.domitsWebsiteAccountId === accountId);
 const subscribe = (customer, status) =>
   Stripe.fake.subscriptions.push({ id: `sub_${status}`, customer: customer.id, status, metadata: { plan: "elite" } });
+const ELITE = { accountId: "host-1", plan: "elite" };
 const closeSessions = (status) => Stripe.fake.sessions.forEach((session) => Object.assign(session, { status }));
 
 describe("Elite checkout on the real call path", () => {
@@ -240,6 +244,7 @@ describe("Elite checkout on the real call path", () => {
   describe("one checkout per host", () => {
     beforeEach(() => {
       process.env[ALLOWLIST] = "*";
+      jest.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 11, 4, 12));
     });
 
     it("asks Stripe for a card payment only, whatever the account's default payment methods are", async () => {
@@ -289,16 +294,32 @@ describe("Elite checkout on the real call path", () => {
       expect(openSessions()).toHaveLength(1);
     });
 
-    it("gives two tabs that start at the same moment the same session and leaves one open", async () => {
+    it("gives two tabs at the same moment one session, also when the open sessions can't be read afterwards", async () => {
       buildRatePlanStore({ plans: [planRow()] });
       Stripe.fake.heldCreates = 2;
+      Stripe.fake.failures.set("checkout.sessions.list", stripeError("Stripe is down"));
+      const emptyList = async () => ({ data: [] });
+      Stripe.client.checkout.sessions.list.mockImplementationOnce(emptyList).mockImplementationOnce(emptyList);
 
       const [left, right] = await Promise.all([startElite(), startElite()]);
 
-      expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(2);
-      expect(Stripe.fake.customers).toHaveLength(1);
       expect(left.body.checkoutUrl).toBe(right.body.checkoutUrl);
-      expect(openSessions().map((session) => session.url)).toEqual([left.body.checkoutUrl]);
+      expect(Stripe.fake.customers).toHaveLength(1);
+      expect(Stripe.fake.sessions).toHaveLength(1);
+    });
+
+    it("gives the second tab the first session when that one is paid between the two checks", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+      const first = await startElite();
+      Stripe.client.subscriptions.list.mockImplementationOnce(async () => {
+        closeSessions("complete");
+        return { data: [] };
+      });
+
+      const second = await startElite();
+
+      expect(second.body.checkoutUrl).toBe(first.body.checkoutUrl);
+      expect(Stripe.fake.sessions).toHaveLength(1);
     });
 
     it.each(["active", "trialing", "past_due", "unpaid"])(
@@ -322,10 +343,12 @@ describe("Elite checkout on the real call path", () => {
       await startElite();
       subscribe(customerOf("host-1"), status);
       closeSessions("expired");
+      Date.now.mockReturnValue(Date.UTC(2026, 11, 4, 13));
+      Stripe.fake.customers.forEach((customer) => Object.assign(customer, { searchable: true }));
 
       const again = await startElite();
 
-      expect(again.body).toMatchObject({ action: "checkout_required" });
+      expect(again.body).toMatchObject({ action: "checkout_required", checkoutUrl: openSessions()[0].url });
       expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(2);
     });
 
@@ -363,18 +386,18 @@ describe("Elite checkout on the real call path", () => {
       expect(response.body).toMatchObject({ action: "checkout_required", checkoutUrl: openSessions()[0].url });
     });
 
-    it("keeps the oldest session for both tabs when the extra one can't be expired, and says so in the log", async () => {
-      buildRatePlanStore({ plans: [planRow()] });
-      Stripe.fake.heldCreates = 2;
+    it("keeps the oldest of two open sessions from two windows when the extra one can't be expired, and logs it", async () => {
+      buildRatePlanStore({ plans: [planRow({ stripe_customer_id: "cus_known" })] });
+      const open = (id, created) => ({ id, url: id, status: "open", created, customer: "cus_known", metadata: ELITE });
+      Stripe.fake.sessions.push(open("cs_old", 1), open("cs_new", 2));
       Stripe.fake.failures.set("checkout.sessions.expire", stripeError("Stripe is down"));
 
-      const [left, right] = await Promise.all([startElite(), startElite()]);
+      const response = await startElite();
 
-      expect(left.body.checkoutUrl).toBe(Stripe.fake.sessions[0].url);
-      expect(right.body.checkoutUrl).toBe(Stripe.fake.sessions[0].url);
+      expect(response.body.checkoutUrl).toBe("cs_old");
       expect(console.error).toHaveBeenCalledWith(
         "Website Elite checkout: an extra open session could not be expired.",
-        expect.objectContaining({ accountId: "host-1", sessionId: Stripe.fake.sessions[1].id })
+        expect.objectContaining({ accountId: "host-1", sessionId: "cs_new" })
       );
     });
 
