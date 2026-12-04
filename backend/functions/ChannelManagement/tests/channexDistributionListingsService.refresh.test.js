@@ -48,6 +48,7 @@ const build = ({
       markReconnected: jest.fn().mockResolvedValue(true),
     },
     bookings: { countUpcomingBookingsBySource: jest.fn().mockResolvedValue(bookingCounts) },
+    importBookings: jest.fn().mockResolvedValue({ done: true }),
     now: () => 1000,
   });
   return { service, channex };
@@ -363,5 +364,64 @@ describe("ChannexDistributionListingsService.refreshListing, outside disconnects
     expect(answered.channels.map((channel) => channel.label)).toEqual(["LIVE", "DISCONNECTED"]);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("CHANNEX_DISTRIBUTION_CHANNEL_ROW_FAILED"));
     log.mockRestore();
+  });
+});
+
+// #3582: a host's bookings made on the OTA before connecting are imported once, when Domits first sees the channel
+// active (or active again). The channel is only remembered after the import, so a failed import is tried again.
+describe("ChannexDistributionListingsService.refreshListing, existing bookings", () => {
+  test("a channel seen active for the first time gets its existing bookings imported, then is remembered", async () => {
+    const { service } = build();
+
+    await refresh(service);
+
+    expect(service.importBookings).toHaveBeenCalledTimes(1);
+    expect(service.importBookings).toHaveBeenCalledWith({
+      channex: service.channex,
+      secret: { apiKey: "key-1" },
+      channexChannelId: "c1",
+    });
+    expect(service.channelRows.rememberConnected).toHaveBeenCalled();
+  });
+
+  test("an import that must be tried again leaves the channel unremembered and the card unchanged", async () => {
+    const { service } = build();
+    service.importBookings.mockResolvedValue({ done: false });
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(service.channelRows.rememberConnected).not.toHaveBeenCalled();
+    expect(answered.channels[0].label).toBe("LIVE");
+  });
+
+  test("an import that throws is logged and tried again next time", async () => {
+    const { service } = build();
+    service.importBookings.mockRejectedValue(new Error("boom"));
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const { listing: answered } = (await refresh(service)).response;
+
+    expect(service.channelRows.rememberConnected).not.toHaveBeenCalled();
+    expect(answered.channels[0].label).toBe("LIVE");
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("CHANNEX_EXISTING_BOOKINGS_IMPORT_FAILED"));
+    log.mockRestore();
+  });
+
+  // Bookings made on the OTA while the channel was switched off are imported when the host reconnects.
+  test("a reconnected channel gets its bookings imported before it is marked reconnected", async () => {
+    const { service } = build({ rows: [{ id: "row-1", channexChannelId: "c1", status: "DISCONNECTED" }] });
+
+    await refresh(service);
+
+    expect(service.importBookings).toHaveBeenCalledTimes(1);
+    expect(service.channelRows.markReconnected).toHaveBeenCalledWith("row-1", 1000);
+  });
+
+  test("a channel that is already remembered is not imported again", async () => {
+    const { service } = build({ rows: [{ id: "row-1", channexChannelId: "c1", status: "ACTIVE" }] });
+
+    await refresh(service);
+
+    expect(service.importBookings).not.toHaveBeenCalled();
   });
 });
