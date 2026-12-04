@@ -1,6 +1,6 @@
 # feat(channex): notice a switch-off in Channex itself and import a channel's existing bookings (#506, #3582)
 
-Pull request: (number after opening)
+Pull request: #4152
 Issue: #506, #3582
 Reviewed commit: feat/506-outside-disconnect, one eng-review per commit (staged diff), base acceptance after #4138
 Result: no blocking findings
