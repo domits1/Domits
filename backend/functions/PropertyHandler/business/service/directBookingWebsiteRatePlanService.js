@@ -40,6 +40,8 @@ export const WEBSITE_PLAN_ENTITLEMENTS = Object.freeze({
 const ACTIVE_PLAN_STATUSES = new Set(["ACTIVE", "PAST_DUE", "TRIALING"]);
 const DEFAULT_CURRENCY = "EUR";
 const DEFAULT_BILLING_FREQUENCY = "monthly";
+export const BILLING_PORTAL_RETURN_URL_VARIABLE = "DIRECT_BOOKING_WEBSITE_BILLING_PORTAL_RETURN_URL";
+const getBillingPortalReturnUrl = () => String(process.env[BILLING_PORTAL_RETURN_URL_VARIABLE] || "").trim();
 
 export const getConfiguredElitePriceCents = () => {
   const rawValue = String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS || "").trim();
@@ -54,9 +56,6 @@ export const isWebsiteCheckoutEnabled = () =>
   Boolean(String(process.env.STRIPE_WEBHOOK_SECRET || "").trim()) &&
   Boolean(getConfiguredElitePriceCents()) &&
   Boolean(String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim());
-
-export const BILLING_PORTAL_RETURN_URL_VARIABLE = "DIRECT_BOOKING_WEBSITE_BILLING_PORTAL_RETURN_URL";
-const getBillingPortalReturnUrl = () => String(process.env[BILLING_PORTAL_RETURN_URL_VARIABLE] || "").trim();
 
 export const getWebsiteEntitlements = (plan) =>
   WEBSITE_PLAN_ENTITLEMENTS[plan] ? [...WEBSITE_PLAN_ENTITLEMENTS[plan]] : [];
