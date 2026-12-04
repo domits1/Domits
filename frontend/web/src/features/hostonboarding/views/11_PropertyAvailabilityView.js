@@ -72,6 +72,7 @@ function PropertyAvailabilityView() {
                   registrationNumber: "",
                   status: "",
                   propertyType: selectedType,
+                  bookingType: form.accommodationDetails.bookingType,
                   createdAt: Date.now(),
                   updatedAt: Date.now()
                 });
