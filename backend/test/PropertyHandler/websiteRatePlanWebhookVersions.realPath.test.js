@@ -12,12 +12,15 @@ jest.mock("stripe", () => {
   const actual = jest.requireActual("stripe");
   const RealStripe = actual.default || actual;
   const retrieve = jest.fn();
+  const customerRetrieve = jest.fn();
   const StripeClient = jest.fn((key) => {
     const client = new RealStripe(key);
     client.subscriptions.retrieve = retrieve;
+    client.customers.retrieve = customerRetrieve;
     return client;
   });
   StripeClient.retrieve = retrieve;
+  StripeClient.customerRetrieve = customerRetrieve;
   StripeClient.signer = new RealStripe("sk_test_signer");
   return { __esModule: true, default: StripeClient };
 });
@@ -92,7 +95,12 @@ const liveSubscription = (overrides = {}) => ({
   cancel_at_period_end: false,
   ended_at: null,
   metadata: { accountId: "host-1", plan: "elite" },
-  items: { object: "list", data: [{ id: "si_1", current_period_start: LIVE.start, current_period_end: LIVE.end }] },
+  items: {
+    object: "list",
+    data: [
+      { id: "si_1", price: { id: "price_elite" }, current_period_start: LIVE.start, current_period_end: LIVE.end },
+    ],
+  },
   ...overrides,
 });
 
@@ -119,9 +127,15 @@ describe("the website plan webhook, whatever the API version of the endpoint", (
       STRIPE_SECRET_KEY: "sk_test_for_tests",
       STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
       DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS: "4300",
+      DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID: "price_elite",
     };
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     Stripe.retrieve.mockResolvedValue(liveSubscription());
+    Stripe.customerRetrieve.mockImplementation(async (id) => ({
+      id,
+      object: "customer",
+      metadata: { domitsWebsiteAccountId: id === "cus_1" ? "host-1" : "host-2" },
+    }));
   });
 
   afterEach(() => {
@@ -209,6 +223,32 @@ describe("the website plan webhook, whatever the API version of the endpoint", (
       expect(store.plans).toEqual([
         expect.objectContaining({ id: "plan-paid", status: "ACTIVE", effective_until: null }),
       ]);
+    });
+  });
+
+  describe("a paid checkout that is not an Elite plan of this account", () => {
+    const otherPrice = { object: "list", data: [{ id: "si_2", price: { id: "price_other" } }] };
+
+    it.each([
+      ["from another product on the shared Stripe account", { metadata: {}, items: otherPrice }],
+      ["with a customer of another account", { customer: "cus_2" }],
+    ])("is ignored with 200 when it comes %s", async (_, overrides) => {
+      const store = buildRatePlanStore({ plans: [planRow()] });
+      Stripe.retrieve.mockResolvedValue(liveSubscription(overrides));
+
+      const statusCode = await deliver(eventOf("checkout.session.completed", VERSIONS[1], paidSession));
+
+      expect(statusCode).toBe(200);
+      expect(store.plans).toEqual([planRow()]);
+    });
+
+    it("is activated for the customer of the account's own plan row without reading that customer", async () => {
+      const store = buildRatePlanStore({ plans: [planRow({ stripe_customer_id: "cus_1" })] });
+
+      expect(await deliver(eventOf("checkout.session.completed", VERSIONS[1], paidSession))).toBe(200);
+
+      expect(Stripe.customerRetrieve).not.toHaveBeenCalled();
+      expect(currentRows(store)).toEqual([expect.objectContaining({ plan: "elite", stripe_subscription_id: "sub_1" })]);
     });
   });
 

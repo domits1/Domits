@@ -388,9 +388,27 @@ export class DirectBookingWebsiteRatePlanService {
       console.error("Website plan webhook: the subscription has no account.", { subscriptionId });
       return { handled: true };
     }
+    if (!known && !(await this.isEliteOfAccount(accountId, subscription))) {
+      console.error("Website plan webhook: the subscription is not an Elite plan of this account.", {
+        subscriptionId,
+        accountId,
+      });
+      return { handled: true };
+    }
 
     await this.activateEliteFromSubscription(accountId, subscription);
     return { handled: true };
+  }
+
+  async isEliteOfAccount(accountId, subscription) {
+    const elitePriceId = String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim();
+    const priceIds = (subscription.items?.data ?? []).map((item) => idOf(item?.price));
+    const customerId = idOf(subscription.customer);
+    if (!elitePriceId || !priceIds.includes(elitePriceId) || !customerId) return false;
+
+    const latest = await this.repository.findLatestByAccountId(accountId);
+    if (latest?.stripe_customer_id === customerId) return true;
+    return (await this.stripeRepository.findAccountIdOfCustomer(customerId)) === accountId;
   }
 
   async readLiveSubscription(subscriptionId) {

@@ -57,4 +57,9 @@ export class DirectBookingWebsiteStripeRepository {
     }
     return this.getStripeClient().webhooks.constructEvent(payload, signature, secret);
   }
+
+  async findAccountIdOfCustomer(customerId) {
+    const customer = await this.getStripeClient().customers.retrieve(customerId);
+    return customer?.metadata?.domitsWebsiteAccountId ?? null;
+  }
 }

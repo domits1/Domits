@@ -218,7 +218,9 @@ describe("DirectBookingWebsiteRatePlanService", () => {
 
   it("activates Elite after a paid checkout webhook", async () => {
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS = "4300";
+    process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID = "price_elite";
     repository.findByStripeSubscriptionId.mockResolvedValue(null);
+    repository.findLatestByAccountId.mockResolvedValue(plan({ stripe_customer_id: "cus_1" }));
     stripeRepository.constructWebhookEvent.mockResolvedValue({
       type: "checkout.session.completed",
       data: { object: {
@@ -231,7 +233,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     });
     stripeRepository.getSubscription.mockResolvedValue({
       id: "sub_1", customer: "cus_1", status: "active",
-      items: { data: [{ current_period_start: 1791283200, current_period_end: 1793961600 }] },
+      items: { data: [{ price: { id: "price_elite" }, current_period_start: 1791283200, current_period_end: 1793961600 }] },
     });
     repository.activatePaidPlan.mockResolvedValue(plan({
       plan: "elite", price_cents: 4300, stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1"
