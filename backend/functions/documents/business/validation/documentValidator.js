@@ -85,7 +85,7 @@ const readFileName = (value) => {
   return fileName;
 };
 
-const readCategory = (value) => {
+export const readCategory = (value) => {
   if (!DOCUMENT_CATEGORIES.includes(value)) {
     throw new BadRequestException(CATEGORY_MESSAGE);
   }
@@ -128,7 +128,7 @@ const readDate = (value, field) => {
   return value;
 };
 
-const readLink = (link) => {
+export const readLink = (link) => {
   if (!isPlainObject(link)) {
     throw new BadRequestException(LINK_MESSAGE);
   }
