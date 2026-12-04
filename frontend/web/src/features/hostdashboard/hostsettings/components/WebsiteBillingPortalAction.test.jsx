@@ -56,7 +56,7 @@ describe("Manage billing on the website plan page", () => {
     jest.clearAllMocks();
   });
 
-  it("tells a host whose payment failed to update his card and opens his billing portal", async () => {
+  it("tells a host whose payment failed to update the card and opens the billing portal", async () => {
     fetchWithWebsiteSession.mockResolvedValue(answer(200, { action: "billing_portal", url: PORTAL_URL }));
     const redirect = renderAction(elitePlan({ status: "PAST_DUE" }));
 
@@ -107,7 +107,7 @@ describe("Manage billing on the website plan page", () => {
       "No configuration provided and your live mode default configuration has not been created.",
       copy.billingPortalError,
     ],
-  ])("tells the host what to do after a %s answer and lets him try again", async (status, serverMessage, shown) => {
+  ])("tells the host what to do after a %s answer and allows another try", async (status, serverMessage, shown) => {
     fetchWithWebsiteSession.mockResolvedValue(answer(status, serverMessage));
     const redirect = renderAction(elitePlan({ status: "PAST_DUE" }));
 

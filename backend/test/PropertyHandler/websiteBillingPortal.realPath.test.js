@@ -117,7 +117,7 @@ describe("Manage billing on the real call path", () => {
     });
   });
 
-  it("never opens another host's billing, even when he sends that host's customer", async () => {
+  it("never opens another host's billing, even when the request names that host's customer", async () => {
     buildRatePlanStore({ plans: [PAST_DUE_ELITE, HOST_2_PLAN] });
 
     const response = await openPortal("token-host-2", { action: "billing_portal", customerId: "cus_host_1" });
