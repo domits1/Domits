@@ -28,6 +28,7 @@ const BOOKING_SOURCE_STANDALONE_SITE = "STANDALONE_SITE";
 const RESPONSE_STATUS_REQUESTED = "REQUESTED";
 const RESPONSE_CURRENCY = "EUR";
 const SITE_STATUS_PUBLISHED = "PUBLISHED";
+const REQUIRES_HOUSE_RULES_SETTING = "WEBSITE_BOOKING_REQUESTS_REQUIRE_HOUSE_RULES";
 const SITE_STATUS_SUSPENDED = "SUSPENDED";
 const SITE_BOOKING_REQUESTED_EVENT = "SITE_BOOKING_REQUESTED";
 const HOSTNAME_FALLBACK = "WIP-Host";
@@ -53,6 +54,9 @@ const MESSAGES = Object.freeze({
   siteNotPublished: "This website is not accepting bookings yet.",
   idempotencyKeyReused: "This Idempotency-Key was already used for a different booking request.",
   unavailableDates: "The selected dates are no longer available.",
+  houseRulesNotAccepted:
+    "This property asks you to accept its house rules. Reload the page to read them, accept them and send your request again.",
+  houseRulesChanged: "The house rules have changed, please reload the page.",
   serviceUnavailable: "Your booking request could not be saved. Please try again.",
 });
 
@@ -71,6 +75,9 @@ const isUniqueViolationOn = (error, constraintFragment) =>
 const otherPropertyFields = (site, stay) =>
   stay.propertyId === site.propertyId ? {} : { propertyId: stay.propertyId };
 
+const readHouseRulesFingerprint = (payload) =>
+  typeof payload.houseRulesFingerprint === "string" ? payload.houseRulesFingerprint : null;
+
 const isAvailabilityConflict = (error) =>
   error instanceof ConflictException || error?.name === "ConflictException" || error?.statusCode === 409;
 
@@ -87,6 +94,7 @@ class PublicSiteBookingRequestService {
     sendBookingRequestEmails = defaultSendBookingRequestEmails,
     generatePublicBookingRef = defaultGeneratePublicBookingRef,
     clock = Date.now,
+    requiresHouseRulesAcceptance = process.env[REQUIRES_HOUSE_RULES_SETTING] === "true",
   } = {}) {
     this.standaloneSiteRepository = standaloneSiteRepository;
     this.reservationRepository = reservationRepository;
@@ -99,6 +107,7 @@ class PublicSiteBookingRequestService {
     this.sendBookingRequestEmails = sendBookingRequestEmails;
     this.generatePublicBookingRef = generatePublicBookingRef;
     this.clock = clock;
+    this.requiresHouseRulesAcceptance = requiresHouseRulesAcceptance;
     this.quoteTokenSecretPromise = null;
   }
 
@@ -109,6 +118,7 @@ class PublicSiteBookingRequestService {
     guest,
     message,
     acceptsHouseRules,
+    houseRulesFingerprint,
     session,
     requestId,
   }) {
@@ -126,9 +136,11 @@ class PublicSiteBookingRequestService {
       if (existing) {
         return this.replayResponse(existing, stay, contact, hostNote, houseRulesAccepted);
       }
+      this.assertHouseRulesAccepted(stay, { houseRulesAccepted, houseRulesFingerprint });
 
       const site = await this.loadPublishedSite(normalizedSiteId);
-      const total = await this.confirmLivePrice({ site, stay, sessionId, requestId });
+      const { total, liveQuote } = await this.confirmLivePrice({ site, stay, sessionId, requestId });
+      await this.assertHouseRulesUnchanged(stay, liveQuote);
       await this.assertDatesStillAvailable(stay);
 
       const hostContact = await this.lookupHostContact(site.hostId);
@@ -167,6 +179,18 @@ class PublicSiteBookingRequestService {
       }
       console.error("Public site booking request failed.", describeFailure(error));
       throw new PublicBookingRequestError(CODES.BOOKING_SERVICE_UNAVAILABLE, MESSAGES.serviceUnavailable);
+    }
+  }
+
+  assertHouseRulesAccepted(stay, { houseRulesAccepted, houseRulesFingerprint }) {
+    if (!this.requiresHouseRulesAcceptance || !stay.requiresHouseRules) {
+      return;
+    }
+    if (!houseRulesAccepted) {
+      throw new PublicBookingRequestError(CODES.HOUSE_RULES_NOT_ACCEPTED, MESSAGES.houseRulesNotAccepted);
+    }
+    if (stay.houseRulesFingerprint !== null && houseRulesFingerprint !== stay.houseRulesFingerprint) {
+      throw new PublicBookingRequestError(CODES.HOUSE_RULES_CHANGED, MESSAGES.houseRulesChanged);
     }
   }
 
@@ -246,6 +270,8 @@ class PublicSiteBookingRequestService {
       departureDateMs,
       guests,
       quotedTotal,
+      requiresHouseRules: payload.requiresHouseRules === true,
+      houseRulesFingerprint: readHouseRulesFingerprint(payload),
     };
   }
 
@@ -285,7 +311,22 @@ class PublicSiteBookingRequestService {
     if (!Number.isSafeInteger(liveTotal) || liveTotal < 0 || liveTotal !== stay.quotedTotal) {
       throw new PublicBookingRequestError(CODES.QUOTE_EXPIRED, MESSAGES.priceChanged);
     }
-    return liveTotal;
+    return { total: liveTotal, liveQuote: requote.quote };
+  }
+
+  async assertHouseRulesUnchanged(stay, liveQuote) {
+    if (!this.requiresHouseRulesAcceptance) {
+      return;
+    }
+    const secret = await this.getQuoteTokenSecret();
+    const live = verifyWebsiteQuoteToken(cleanText(liveQuote?.quoteToken), secret, { now: this.clock() });
+    if (!live) {
+      console.error("The live quote token could not be read.", { siteId: stay.siteId });
+      throw new PublicBookingRequestError(CODES.BOOKING_SERVICE_UNAVAILABLE, MESSAGES.serviceUnavailable);
+    }
+    if (readHouseRulesFingerprint(live) !== stay.houseRulesFingerprint) {
+      throw new PublicBookingRequestError(CODES.HOUSE_RULES_CHANGED, MESSAGES.houseRulesChanged);
+    }
   }
 
   async assertDatesStillAvailable(stay) {

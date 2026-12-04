@@ -5,7 +5,7 @@ import { errorResponse, respond } from "./util/http/response.js";
 const METHOD_NOT_ALLOWED_MESSAGE = "Method not allowed.";
 
 const ROUTES = Object.freeze({
-  GET: Object.freeze({ "upload-url": "getUploadUrl" }),
+  GET: Object.freeze({ "upload-url": "getUploadUrl", list: "listDocuments" }),
   POST: Object.freeze({ create: "createDocument" }),
 });
 

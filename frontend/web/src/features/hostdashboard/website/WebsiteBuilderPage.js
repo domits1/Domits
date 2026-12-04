@@ -21,6 +21,8 @@ import {
 } from "./websiteTemplates";
 import WebsiteTemplatePreview from "./rendering/WebsiteTemplatePreview";
 import { WEBSITE_ENTITLEMENTS_STATUS, WEBSITE_PLANS, useWebsiteEntitlements } from "./hooks/useWebsiteEntitlements";
+import { useWebsiteBuilderSiteProperties } from "./hooks/useWebsiteBuilderSiteProperties";
+import WebsiteBuilderPropertiesStep from "./WebsiteBuilderPropertiesStep";
 import { isWebsiteTemplateImplemented } from "./rendering/templateRegistry";
 import {
   PREVIEW_BUILD_STEPS,
@@ -623,6 +625,14 @@ function WebsiteBuilderPage() {
   const websitePlan = useWebsiteEntitlements();
   const selectedPlanCardId = websitePlan.isElitePlan ? WEBSITE_PLAN_CARD_IDS.ELITE : WEBSITE_PLAN_CARD_IDS.ESSENTIALS;
   const selectedPlanCard = templateCopy.plans[selectedPlanCardId];
+  const showsPropertiesStep = websitePlan.isElitePlan;
+  const isPlanRead = websitePlan.status === WEBSITE_ENTITLEMENTS_STATUS.READY;
+  const sitePropertiesChoice = useWebsiteBuilderSiteProperties({
+    mainPropertyId: selectedPropertyId,
+    listings: propertyOptions,
+  });
+  const isStartingBuildRef = useRef(false);
+  const [isBuildingWebsite, setIsBuildingWebsite] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
@@ -1065,7 +1075,7 @@ function WebsiteBuilderPage() {
     }
   };
 
-  const persistSelectedWebsiteDraft = async (buildAttempt = null) => {
+  const persistSelectedWebsiteDraft = async (buildAttempt = null, siteProperties = null) => {
     if (!selectedProperty) {
       return;
     }
@@ -1078,7 +1088,7 @@ function WebsiteBuilderPage() {
         propertyId: selectedProperty.value,
         templateKey: selectedTemplateId,
         status: "DRAFT",
-        contentOverrides: {},
+        contentOverrides: siteProperties ? siteProperties.listOverrides() : {},
         themeOverrides: {},
         buildCompletion: buildAttempt
           ? {
@@ -1093,7 +1103,8 @@ function WebsiteBuilderPage() {
       await loadHostWebsiteDrafts();
       return savedDraft;
     } catch (error) {
-      setPersistWebsiteDraftError(error?.message || "Preview is ready, but saving the website draft failed.");
+      const shownError = siteProperties ? siteProperties.explainSaveError(error) : error;
+      setPersistWebsiteDraftError(shownError?.message || "Preview is ready, but saving the website draft failed.");
       return null;
     } finally {
       setIsPersistingWebsiteDraft(false);
@@ -1101,10 +1112,24 @@ function WebsiteBuilderPage() {
   };
 
   const buildWebsitePreview = async () => {
-    if (!selectedProperty || !selectedTemplateIsBuildable) {
+    if (!selectedProperty || !selectedTemplateIsBuildable || !isPlanRead || isStartingBuildRef.current) {
       return;
     }
+    const withProperties = showsPropertiesStep && sitePropertiesChoice.hasChosen;
+    isStartingBuildRef.current = true;
+    setIsBuildingWebsite(true);
+    try {
+      const areStillLive = !withProperties || (await sitePropertiesChoice.checkStillLive());
+      if (areStillLive) {
+        await buildAndSaveWebsite(withProperties);
+      }
+    } finally {
+      isStartingBuildRef.current = false;
+      setIsBuildingWebsite(false);
+    }
+  };
 
+  const buildAndSaveWebsite = async (withProperties) => {
     const buildAttempt = startWebsiteBuildAttempt();
     setPreviewStage(PREVIEW_STAGE.loading);
     setPreviewModel(null);
@@ -1123,7 +1148,7 @@ function WebsiteBuilderPage() {
       await waitForNextPaint();
       await waitForNextPaint();
       await recordPreviewReadyForBuildAttempt(buildAttempt);
-      const savedDraft = await persistSelectedWebsiteDraft(buildAttempt);
+      const savedDraft = await persistSelectedWebsiteDraft(buildAttempt, withProperties ? sitePropertiesChoice : null);
       if (!savedDraft) {
         await recordBuildTerminalEvent({
           attempt: buildAttempt,
@@ -1474,6 +1499,7 @@ function WebsiteBuilderPage() {
                       type="button"
                       className={styles.primaryButton}
                       onClick={() => openWebsiteDraftEditor(draft)}
+                      disabled={isBuildingWebsite}
                     >
                       Open editor
                     </button>
@@ -1588,7 +1614,7 @@ function WebsiteBuilderPage() {
             className={styles.selectInput}
             value={selectedPropertyId}
             onChange={(event) => setSelectedPropertyId(event.target.value)}
-            disabled={isLoading || isLoadingWebsiteDrafts}
+            disabled={isLoading || isLoadingWebsiteDrafts || isBuildingWebsite}
           >
             <option value={EMPTY_SELECTION}>
               {getPropertySelectPlaceholder({ isLoading, isLoadingWebsiteDrafts })}
@@ -1703,14 +1729,18 @@ function WebsiteBuilderPage() {
             <p className={styles.selectedTemplateName}>{selectedPlanCard.name}</p>
           </div>
 
-          <button
-            type="button"
-            className={styles.primaryButton}
-            onClick={() => void buildWebsitePreview()}
-            disabled={!selectedTemplateIsBuildable || previewStage === PREVIEW_STAGE.loading}
-          >
-            {previewStage === PREVIEW_STAGE.loading ? "Building preview..." : "Build my website"}
-          </button>
+          {showsPropertiesStep ? null : (
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={() => void buildWebsitePreview()}
+              disabled={
+                !selectedTemplateIsBuildable || !isPlanRead || previewStage === PREVIEW_STAGE.loading || isBuildingWebsite
+              }
+            >
+              {previewStage === PREVIEW_STAGE.loading ? "Building preview..." : "Build my website"}
+            </button>
+          )}
         </div>
 
         <p className={styles.selectedTemplateDescription}>{selectedPlanCard.description}</p>
@@ -1771,7 +1801,7 @@ function WebsiteBuilderPage() {
     return (
       <section ref={previewSectionRef} className={styles.builderStepSection}>
         <div className={styles.stepHeader}>
-          <p className={styles.stepEyebrow}>Step 3</p>
+          <p className={styles.stepEyebrow}>Step {showsPropertiesStep ? 4 : 3}</p>
           <h2>Preview your website</h2>
           <p>
             This stage uses the selected listing detail response and maps it into a shared content model
@@ -1814,11 +1844,15 @@ function WebsiteBuilderPage() {
                   type="button"
                   className={styles.secondaryButton}
                   onClick={() => navigate(`/hostdashboard/website/${selectedProperty.value}`)}
-                  disabled={isPersistingWebsiteDraft || Boolean(persistWebsiteDraftError)}
+                  disabled={isBuildingWebsite || isPersistingWebsiteDraft || Boolean(persistWebsiteDraftError)}
                 >
                   Open editor
                 </button>
-                <button type="button" className={styles.primaryButton} onClick={() => void buildWebsitePreview()}>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => void buildWebsitePreview()}
+                  disabled={isBuildingWebsite}>
                   Refresh preview
                 </button>
               </div>
@@ -1903,6 +1937,15 @@ function WebsiteBuilderPage() {
 
                       {renderTemplateStep()}
                     </section>
+
+                    {showsPropertiesStep ? (
+                      <WebsiteBuilderPropertiesStep
+                        mainListing={selectedProperty}
+                        sitePropertiesChoice={sitePropertiesChoice}
+                        isCreating={isBuildingWebsite}
+                        onCreate={() => void buildWebsitePreview()}
+                      />
+                    ) : null}
 
                     {renderPreviewStep()}
                   </>

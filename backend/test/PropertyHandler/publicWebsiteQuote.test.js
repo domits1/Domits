@@ -79,6 +79,7 @@ describe("PropertyController.createPublicWebsiteQuote", () => {
       checkOut: "2026-10-05",
       guests: 2,
       currency: "EUR",
+      houseRules: { rules: undefined, checkIn: undefined },
     });
   });
 
