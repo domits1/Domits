@@ -476,6 +476,21 @@ describe("Elite checkout on the real call path", () => {
       expect(Stripe.client.subscriptions.update).not.toHaveBeenCalled();
     });
 
+    it("keeps the first paid Elite when it is saved after the second one checked and before it writes", async () => {
+      const store = buildRatePlanStore({ plans: [planRow()] });
+      liveStatuses({ sub_first: "active", sub_second: "active" });
+      store.beforeNextTransaction = (plans) => plans.splice(0, 1, planRow({ status: "EXPIRED" }), PAID);
+
+      const statusCode = await deliver(paidCheckout("sub_second"));
+
+      expect(statusCode).toBe(200);
+      expect(currentRows(store)).toEqual([PAID]);
+      expect(console.error).toHaveBeenCalledWith(
+        "Website Elite: a second subscription for one account was not activated.",
+        { accountId: "host-1", subscriptionId: "sub_second", keptSubscriptionId: "sub_first" }
+      );
+    });
+
     it("activates the new subscription when Stripe already ended the one the plan still shows", async () => {
       const store = buildRatePlanStore({ plans: [PAID] });
       liveStatuses({ sub_first: "canceled", sub_second: "active" });

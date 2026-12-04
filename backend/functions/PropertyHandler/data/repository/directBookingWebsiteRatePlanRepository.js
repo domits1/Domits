@@ -8,6 +8,8 @@ const UNIQUE_VIOLATION_CODE = "23505";
 const END_CURRENT_PERIOD_NOW =
   "CASE WHEN effective_until IS NULL OR effective_until > CURRENT_TIMESTAMP THEN CURRENT_TIMESTAMP ELSE effective_until END";
 
+export const PAID_PLAN_OF_OTHER_SUBSCRIPTION = "PAID_PLAN_OF_OTHER_SUBSCRIPTION";
+
 export const UNPAID_PLAN_CHANGE_OUTCOMES = Object.freeze({
   CHANGED: "changed",
   UNCHANGED: "unchanged",
@@ -127,6 +129,16 @@ export class DirectBookingWebsiteRatePlanRepository {
     const client = await Database.getInstance();
     return client.transaction(async (manager) => {
       const repository = manager.getRepository(DirectBookingWebsiteRatePlan);
+      const replaceable = [values.stripeSubscriptionId, values.replaceableSubscriptionId];
+      const kept = (await findCurrentPaidRows(repository, values.accountId)).find(
+        (row) => !replaceable.includes(row.stripe_subscription_id)
+      );
+      if (kept) {
+        throw Object.assign(new Error("Another subscription holds the paid plan."), {
+          code: PAID_PLAN_OF_OTHER_SUBSCRIPTION,
+          plan: kept,
+        });
+      }
       await repository.createQueryBuilder()
         .update(DirectBookingWebsiteRatePlan)
         .set({ status: "EXPIRED", effective_until: values.effectiveFrom, updated_at: new Date() })

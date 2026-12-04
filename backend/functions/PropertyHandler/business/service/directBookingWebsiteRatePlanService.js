@@ -1,5 +1,6 @@
 import {
   DirectBookingWebsiteRatePlanRepository,
+  PAID_PLAN_OF_OTHER_SUBSCRIPTION,
   UNPAID_PLAN_CHANGE_OUTCOMES,
 } from "../../data/repository/directBookingWebsiteRatePlanRepository.js";
 import { DirectBookingWebsiteStripeRepository } from "../../data/repository/directBookingWebsiteStripeRepository.js";
@@ -418,12 +419,23 @@ export class DirectBookingWebsiteRatePlanService {
     }
   }
 
-  async findOtherCurrentSubscriptionPlan(accountId, subscriptionId) {
+  async findOtherSubscriptionPlan(accountId, subscriptionId) {
     const current = await this.repository.findCurrentPaidByAccountId(accountId);
     const otherSubscriptionId = current?.stripe_subscription_id;
-    if (!otherSubscriptionId || otherSubscriptionId === subscriptionId) return null;
+    if (!otherSubscriptionId || otherSubscriptionId === subscriptionId) return {};
     const other = await this.stripeRepository.getSubscription(otherSubscriptionId);
-    return CURRENT_SUBSCRIPTION_STATUSES.has(String(other?.status || "")) ? current : null;
+    return CURRENT_SUBSCRIPTION_STATUSES.has(String(other?.status || ""))
+      ? { kept: current }
+      : { endedSubscriptionId: otherSubscriptionId };
+  }
+
+  keepFirstSubscription(accountId, subscriptionId, kept) {
+    console.error("Website Elite: a second subscription for one account was not activated.", {
+      accountId,
+      subscriptionId,
+      keptSubscriptionId: kept.stripe_subscription_id,
+    });
+    return kept;
   }
 
   async activateEliteFromSubscription(accountId, subscription, stripeCustomerId = null) {
@@ -456,15 +468,8 @@ export class DirectBookingWebsiteRatePlanService {
       return this.repository.expireSubscriptionAndCreateEssentials(subscriptionId, effectiveFrom);
     }
 
-    const kept = await this.findOtherCurrentSubscriptionPlan(accountId, subscriptionId);
-    if (kept) {
-      console.error("Website Elite: a second subscription for one account was not activated.", {
-        accountId,
-        subscriptionId,
-        keptSubscriptionId: kept.stripe_subscription_id,
-      });
-      return kept;
-    }
+    const { kept, endedSubscriptionId } = await this.findOtherSubscriptionPlan(accountId, subscriptionId);
+    if (kept) return this.keepFirstSubscription(accountId, subscriptionId, kept);
 
     const configuredPriceCents = getConfiguredElitePriceCents();
     if (!configuredPriceCents) {
@@ -483,8 +488,12 @@ export class DirectBookingWebsiteRatePlanService {
         effectiveUntil,
         stripeCustomerId: customerId,
         stripeSubscriptionId: subscriptionId,
+        replaceableSubscriptionId: endedSubscriptionId,
       });
     } catch (error) {
+      if (error?.code === PAID_PLAN_OF_OTHER_SUBSCRIPTION) {
+        return this.keepFirstSubscription(accountId, subscriptionId, error.plan);
+      }
       if (String(error?.code || "") === "23505") {
         const raced = await this.repository.findByStripeSubscriptionId(subscriptionId);
         if (raced) return raced;
