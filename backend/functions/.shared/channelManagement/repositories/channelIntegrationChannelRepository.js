@@ -61,6 +61,43 @@ export default class ChannelIntegrationChannelRepository {
       .execute();
   }
 
+  // The row remembers that this channel was connected for the listing, so Domits can tell later that it was
+  // switched off in Channex itself. A second insert for the same pair is refused by the unique index.
+  async rememberConnected({ channexChannelId, otaCode, integrationPropertyId, domitsPropertyId, hostId, now }) {
+    const client = await Database.getInstance();
+    await client
+      .createQueryBuilder()
+      .insert()
+      .into(ChannelIntegrationChannel)
+      .values({
+        id: randomUUID(),
+        integrationPropertyId,
+        domitsPropertyId,
+        hostId,
+        channexChannelId,
+        otaCode,
+        status: "ACTIVE",
+        lastErrorCode: null,
+        disconnectRequestedAt: null,
+        attemptCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .execute();
+  }
+
+  async markReconnected(id, now) {
+    const client = await Database.getInstance();
+    const updated = await client
+      .createQueryBuilder()
+      .update(ChannelIntegrationChannel)
+      .set({ status: "ACTIVE", lastErrorCode: null, disconnectRequestedAt: null, attemptCount: 0, updatedAt: now })
+      .where("id = :id", { id })
+      .andWhere("status = :status", { status: "DISCONNECTED" })
+      .execute();
+    return updated?.affected > 0;
+  }
+
   // Oldest first, so a stuck row cannot starve the others.
   async listDisconnecting(limit) {
     const client = await Database.getInstance();
