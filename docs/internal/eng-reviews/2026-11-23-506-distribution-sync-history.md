@@ -136,3 +136,12 @@ For the pull request description.
 - **Why helpers and not `describe.each`.** The two cards' test names differ ("shows neither card" and "shows no card"), and a shared table would have forced renames.
 - **Mutations, each turned tests red and was reverted:** the 404 rule disabled (2 tests failed) and a second `useSyncHistory` call in the view (3 tests failed).
 - **Tests.** The distribution folder: 29 suites, 406 tests, all passing. The full web suite: only `panoramaElitePagesPin.test.jsx` (4 snapshots) failed, the accepted failure.
+
+## Review update (conflict with acceptance, Availability, DRY_RUN)
+
+- **Merge with acceptance.** One conflict, in `COMING_SOON_CARDS` of `HostChannelDistribution.js`. #4082 removed "Per-channel toggles" and this PR replaces "Sync health" with the Sync history card, so only "Room & rate mapping" is left. Taking either side whole would have brought one of the two cards back. The view test that still expected "Sync health" now expects it absent. #4082's Untitled listing code and the `enabled` option of `useChannexDistribution` merged without a conflict.
+- **Availability.** The booking availability bridge writes the sync type `booking-availability` (hyphen), which fell back to "Sync". It now reads "Availability", like `availability`. The fallback for unknown types is unchanged.
+- **DRY_RUN.** Enes confirmed the statuses written to evidence: SUCCESS, COMPLETED_WITH_WARNINGS, PARTIAL, FAILED, INVALID_REQUEST, BLOCKED, NOOP and DRY_RUN. A test full sync writes DRY_RUN with `overallSuccess: true` and no warnings, so it showed as a green "Synced" although `calledProvider` is false and nothing reached the channel. Without the success flag it fell through to "Warnings". Both were misleading, so DRY_RUN is now checked before the success rule and shows a neutral "Test run" with "Nothing was sent to the channel." The Last sync card shares the rule, so it shows the same when the newest sync is a test run.
+- **Unchanged on purpose.** BLOCKED and NOOP still rely on `overallSuccess` being false, and unknown statuses still show "Warnings". The round stays small.
+- **Status table after this change.** SUCCESS: Synced. COMPLETED_WITH_WARNINGS: Warnings. PARTIAL: Partly failed. FAILED and INVALID_REQUEST: Failed. BLOCKED: Blocked. NOOP: Nothing to send. DRY_RUN: Test run.
+- **Mutations, each turned tests red and was reverted:** the map key changed to `booking_availability` (1 test failed) and the DRY_RUN check disabled (3 tests failed).
