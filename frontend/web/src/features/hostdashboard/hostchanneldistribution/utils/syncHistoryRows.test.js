@@ -18,6 +18,7 @@ describe("toSyncHistoryRow: the kind of sync in host words", () => {
   test.each([
     ["ari", "Prices, availability and rules"],
     ["availability", "Availability"],
+    ["booking-availability", "Availability"],
     ["restrictions", "Prices and stay rules"],
     ["calendar-change", "Calendar update"],
     ["certification_full", "Full sync"],

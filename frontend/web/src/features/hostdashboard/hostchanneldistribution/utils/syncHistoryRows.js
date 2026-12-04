@@ -3,6 +3,7 @@ import { describeSyncOutcome } from "./syncOutcome";
 const SYNC_KIND_LABELS = new Map([
   ["ari", "Prices, availability and rules"],
   ["availability", "Availability"],
+  ["booking-availability", "Availability"],
   ["restrictions", "Prices and stay rules"],
   ["calendar-change", "Calendar update"],
   ["certification_full", "Full sync"],
