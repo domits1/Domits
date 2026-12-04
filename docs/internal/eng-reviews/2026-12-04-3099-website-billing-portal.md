@@ -1,8 +1,8 @@
-# #3099 Let a host manage his Elite billing in the Stripe billing portal
+# #3099 Let a host manage Elite billing in the Stripe billing portal
 
 Branch: `elite-checkout-billing-portal`, from `acceptance`. Issue: #3099. Reviewed commits: 652269826 and cac59add9, each before it was made. Result: no blocking findings.
 
-A host whose card fails saw "Payment overdue" and could not update his card anywhere. The plan page now warns him and has a Manage billing button that opens a Stripe billing portal session; the portal sends him back to the plan page.
+A host whose card fails saw "Payment overdue" and had no way to update the card. The plan page now warns the host and has a Manage billing button that opens a Stripe billing portal session; the portal sends the host back to the plan page.
 
 ```
 plan page
