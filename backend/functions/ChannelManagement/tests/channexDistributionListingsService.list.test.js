@@ -33,6 +33,7 @@ const build = ({ hostListings, hostAccount = account, mappings = {} } = {}) => {
       rememberConnected: jest.fn().mockResolvedValue(undefined),
       markReconnected: jest.fn().mockResolvedValue(true),
     },
+    importBookings: jest.fn().mockResolvedValue({ done: true }),
     bookings: { countUpcomingBookingsBySource: jest.fn().mockResolvedValue([]) },
   });
   return { service, channex };

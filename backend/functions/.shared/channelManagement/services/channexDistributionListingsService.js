@@ -9,6 +9,7 @@ import ListingDistributionRepository from "../repositories/listingDistributionRe
 import { channelDisplayState } from "../utils/channelDisplayLabel.js";
 import { refuseUnlessHostListing } from "../utils/hostListingAccess.js";
 import { upcomingBookingCountsByOta } from "../utils/upcomingOtaBookings.js";
+import { importExistingBookings } from "./channexExistingBookingsImport.js";
 import { listingDistributionReadiness } from "../utils/listingDistributionReadiness.js";
 import { TIMEZONE_PROBLEM, resolveListingTimezone } from "../utils/listingTimezone.js";
 
@@ -47,9 +48,21 @@ export default class ChannexDistributionListingsService {
     credentialStore = new ChannexCredentialStore(),
     channelRows = new ChannelIntegrationChannelRepository(),
     bookings = new ChannexBookingAvailabilityRepository(),
+    importBookings = importExistingBookings,
     now = Date.now,
   } = {}) {
-    Object.assign(this, { listings, accounts, props, outbox, channex, credentialStore, channelRows, bookings, now });
+    Object.assign(this, {
+      listings,
+      accounts,
+      props,
+      outbox,
+      channex,
+      credentialStore,
+      channelRows,
+      bookings,
+      importBookings,
+      now,
+    });
   }
 
   async listHostListings({ userId }) {
@@ -102,8 +115,9 @@ export default class ChannexDistributionListingsService {
 
   // Throws when Channex or the key cannot answer, so the caller logs why and shows the OTAs as unknown,
   // never as live.
-  //   Channex active, no row          ─▶ save an ACTIVE row once (remember it was connected)
-  //   Channex active, row DISCONNECTED ─▶ row back to ACTIVE (reconnected in the Channex screen)
+  //   Channex active, no row          ─▶ import its existing bookings, then save an ACTIVE row once
+  //   Channex active, row DISCONNECTED ─▶ import again, then row back to ACTIVE (reconnected in the Channex screen)
+  //   (an import that must be tried again leaves the row as it is, so the next load of the tab retries it)
   //   Channex inactive, row ACTIVE     ─▶ Needs attention: switched off in Channex itself
   //   row, channel gone from Channex   ─▶ the card stays, from the row (taken off or removed)
   async readChannels(account, mapping, listing) {
@@ -125,11 +139,15 @@ export default class ChannexDistributionListingsService {
       upcomingBookingCount: bookingCounts ? (bookingCounts[otaCode] ?? 0) : null,
     });
 
-    const listedCards = [];
-    for (const channel of listed.channels) {
-      const rowStatus = await this.keepRowInStep(channel, rowByChannel.get(channel.channexChannelId), mapping, listing);
-      listedCards.push(card({ ...channel, rowStatus }));
-    }
+    // In parallel: a channel seen for the first time waits on Channex for its import, and three in a row could
+    // pass API Gateway's 29 s limit.
+    const listedCards = await Promise.all(
+      listed.channels.map(async (channel) => {
+        const row = rowByChannel.get(channel.channexChannelId);
+        const rowStatus = await this.keepRowInStep({ channel, row, mapping, listing, secret });
+        return card({ ...channel, rowStatus });
+      })
+    );
     const listedIds = new Set(listed.channels.map((channel) => channel.channexChannelId));
     const goneCards = rows
       .filter((row) => !listedIds.has(row.channexChannelId))
@@ -139,8 +157,10 @@ export default class ChannexDistributionListingsService {
 
   // Returns the row status to show. A failed write only costs the later detection, so it is logged and the
   // host still gets the channels.
-  async keepRowInStep(channel, row, mapping, listing) {
-    if (channel.isActive !== true) return row?.status;
+  async keepRowInStep({ channel, row, mapping, listing, secret }) {
+    const needsImport = channel.isActive === true && (!row || row.status === "DISCONNECTED");
+    if (!needsImport) return row?.status;
+    if (!(await this.importBookingsOrRetryLater(secret, channel))) return row?.status;
     try {
       if (!row) {
         await this.channelRows.rememberConnected({
@@ -153,10 +173,8 @@ export default class ChannexDistributionListingsService {
         });
         return "ACTIVE";
       }
-      if (row.status === "DISCONNECTED") {
-        await this.channelRows.markReconnected(row.id, this.now());
-        return "ACTIVE";
-      }
+      await this.channelRows.markReconnected(row.id, this.now());
+      return "ACTIVE";
     } catch (error) {
       const event = "CHANNEX_DISTRIBUTION_CHANNEL_ROW_FAILED";
       console.error(
@@ -169,6 +187,22 @@ export default class ChannexDistributionListingsService {
       );
     }
     return row?.status;
+  }
+
+  // True when the import is done or cannot succeed; false means try again on the next load of the tab.
+  async importBookingsOrRetryLater(secret, channel) {
+    try {
+      const imported = await this.importBookings({
+        channex: this.channex,
+        secret,
+        channexChannelId: channel.channexChannelId,
+      });
+      return imported.done;
+    } catch (error) {
+      const event = "CHANNEX_EXISTING_BOOKINGS_IMPORT_FAILED";
+      console.error(JSON.stringify({ event, channexChannelId: channel.channexChannelId, error: error?.message }));
+      return false;
+    }
   }
 
   // The count only adds a line to the switch-off dialog (D5), so a failed read leaves it out (null) instead of
