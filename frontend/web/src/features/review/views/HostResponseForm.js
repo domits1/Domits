@@ -3,6 +3,7 @@ import { Sparkles, Info, Heart, RotateCw, X, Check, Send, MessageCircle, LoaderC
 import { LanguageContext } from "../../../context/LanguageContext";
 import { hostResponseAI } from "../translations/hostResponseAI";
 import { saveHostResponse, saveHostResponseDraft, deleteHostResponse, generateHostResponseSuggestion } from "../services/reviewAPI";
+import ResponseTranslation from "./ResponseTranslation";
 import styles from "../styles/HostResponse.module.css";
 
 const ALLOWED_CONTROL_CODES = new Set([9, 10, 13]);
@@ -144,6 +145,7 @@ function ResponseEditor({ review, onResponseChange }) {
             </div>}
           </div>}
         </div>}
+        {editing && <ResponseTranslation reviewId={review.id} text={message} valid={validMessage} disabled={busy || generating || confirmDelete} onAccept={text => { clearAI(); setMessage(text); editor.current?.focus(); }} />}
         {editing ? (
           <>
             <label className={styles.label} htmlFor={`response-${review.id}`}>

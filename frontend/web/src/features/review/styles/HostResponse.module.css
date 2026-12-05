@@ -51,3 +51,12 @@
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 @media (max-width: 640px) { .toneRow { flex-wrap: wrap; } .toneRow > button { width: 100%; } .aiActions button { flex: 1; } .response .actions { flex-direction: row; } }
 @container (max-width: 400px) { .toneRow { flex-wrap: wrap; } .toneRow > button { width: 100%; } }
+
+.translation { position: relative; padding: 36px 10px 10px; border: 1px solid #edf0f2; border-radius: 10px; background: linear-gradient(135deg, #f8f7ff, #fff 60%, #f3fcf4); }
+.translation h4 { font-size: 19px; margin-bottom: 4px; }
+.translation > p { margin: 0 0 16px 44px; }
+.source { position: absolute; top: 6px; right: 12px; padding: 3px 12px; border-radius: 20px; background: #e9ebf6; font-size: 11px; }
+.translation .translateButton { border-color: #009b13; color: #008b00; }
+.translationPreview { margin-top: 12px; padding: 12px; background: #eafbed; border-radius: 10px; }
+.translationPreview strong { display: inline-flex; align-items: center; padding: 3px 8px; background: #ddf7db; border-radius: 20px; font-size: 12px; }
+.translationPreview textarea { margin-top: 8px; background: transparent; border-color: transparent; font-size: 15px; }

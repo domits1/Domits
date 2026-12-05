@@ -1,4 +1,4 @@
-import { saveHostResponse, saveHostResponseDraft, generateHostResponseSuggestion, deleteHostResponse, API_REVIEW_BASE } from "../services/reviewAPI";
+import { translateHostResponse, saveHostResponse, saveHostResponseDraft, generateHostResponseSuggestion, deleteHostResponse, API_REVIEW_BASE } from "../services/reviewAPI";
 jest.mock("../../../services/getAccessToken", () => ({ getIdToken: async () => "token" }));
 const originalFetch = global.fetch;
 afterEach(() => { global.fetch = originalFetch; });
@@ -39,4 +39,18 @@ test("preserves generation error status and saves drafts through the existing en
   await expect(generateHostResponseSuggestion("r1", "professional")).rejects.toMatchObject({ status: 429 });
   expect(await saveHostResponseDraft("r1", "Draft")).toEqual({ status: "draft", message: "Draft" });
   expect(fetch.mock.calls[1][0]).toBe(`${API_REVIEW_BASE}/reviews/r1/response`);
+});
+
+test("translates through the authenticated endpoint with the selected review and language", async () => {
+  const result = { translatedText: "Gracias", sourceLanguage: "en", targetLanguage: "es" };
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify(result) });
+  const signal = new AbortController().signal;
+  expect(await translateHostResponse("review/id", "Thanks", "es", signal)).toEqual(result);
+  expect(fetch).toHaveBeenCalledWith(`${API_REVIEW_BASE}/reviews/review%2Fid/response/translation`, {
+    method: "POST", signal, headers: { Authorization: "token", "Content-Type": "application/json" }, body: JSON.stringify({ text: "Thanks", targetLanguage: "es" }),
+  });
+});
+test.each([{ ok: false }, { ok: true, translatedText: "" }, { ok: true, translatedText: "<script>" }])("rejects failed or invalid translations", async ({ ok, translatedText }) => {
+  global.fetch = jest.fn().mockResolvedValue({ ok, text: async () => JSON.stringify({ translatedText, sourceLanguage: "en", targetLanguage: "es" }) });
+  await expect(translateHostResponse("r1", "Thanks", "es")).rejects.toThrow();
 });

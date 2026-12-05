@@ -358,3 +358,18 @@ export async function reviewSchedule(propertyId, settings, signal) {
   if (!response.ok) throw new Error(payload?.message || "Could not save review preferences.");
   return payload;
 }
+
+export const translateHostResponse = async (reviewId, text, targetLanguage, signal) => {
+  const token = await getIdToken();
+  if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+  const response = await fetch(`${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}/response/translation`, {
+    method: "POST", signal, headers: { Authorization: token, "Content-Type": "application/json" },
+    body: JSON.stringify({ text, targetLanguage }),
+  });
+  const result = await parseResponse(response);
+  if (!response.ok) throw new Error("Translation failed");
+  // eslint-disable-next-line no-control-regex -- Apply the response API text constraints.
+  if (typeof result?.translatedText !== "string" || !result.translatedText.trim() || result.translatedText.length > 500 || /[<>\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(result.translatedText) ||
+      !["en", "es"].includes(result.sourceLanguage) || result.targetLanguage !== targetLanguage) throw new Error("Invalid translation");
+  return result;
+};
