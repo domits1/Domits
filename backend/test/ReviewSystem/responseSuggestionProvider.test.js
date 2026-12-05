@@ -86,6 +86,9 @@ test("pins model IAM permission to the same guardrail version the deployment exp
   const tags = ["Ref", "Sub", "GetAtt"].map(tag => new yaml.Type(`!${tag}`, { kind: "scalar", construct: value => value }));
   const template = yaml.safeLoad(readFileSync("infrastructure/review-response-ai/template.yaml", "utf8"), { schema: yaml.Schema.create(tags) });
   expect(template.Resources.Access.Properties.PolicyDocument.Statement[3].Condition.StringEquals["bedrock:GuardrailIdentifier"])
-    .toBe("${Guardrail.GuardrailArn}:${Version.Version}");
+    .toEqual(["${Guardrail.GuardrailArn}:${Version.Version}", "${TranslationGuardrail.GuardrailArn}:${TranslationVersion.Version}"]);
   expect(template.Outputs.GuardrailVersion.Value).toBe("Version.Version");
+  expect(template.Outputs.TranslationGuardrailVersion.Value).toBe("TranslationVersion.Version");
+  expect(template.Resources.TranslationGuardrail.Properties).not.toHaveProperty("ContextualGroundingPolicyConfig");
+  expect(template.Resources.TranslationGuardrail.Properties).not.toHaveProperty("TopicPolicyConfig");
 });

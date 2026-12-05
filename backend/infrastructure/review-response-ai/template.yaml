@@ -63,14 +63,45 @@ Resources:
             Action: ['comprehend:DetectDominantLanguage', 'comprehend:DetectPiiEntities']
             Resource: '*'
             Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
-          - {Effect: Allow, Action: 'bedrock:ApplyGuardrail', Resource: !GetAtt Guardrail.GuardrailArn}
+          - Effect: Allow
+            Action: bedrock:ApplyGuardrail
+            Resource: [!GetAtt Guardrail.GuardrailArn, !GetAtt TranslationGuardrail.GuardrailArn]
           - Effect: Allow
             Action: bedrock:InvokeModel
             Resource: !Ref ModelArn
             Condition:
               StringEquals:
-                bedrock:GuardrailIdentifier: !Sub '${Guardrail.GuardrailArn}:${Version.Version}'
+                bedrock:GuardrailIdentifier:
+                  - !Sub '${Guardrail.GuardrailArn}:${Version.Version}'
+                  - !Sub '${TranslationGuardrail.GuardrailArn}:${TranslationVersion.Version}'
+  TranslationGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub '${AWS::StackName}-response-translation'
+      BlockedInputMessaging: Response text cannot be translated.
+      BlockedOutputsMessaging: A safe translation could not be generated.
+      ContentPolicyConfig:
+        FiltersConfig: [{Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE}]
+      SensitiveInformationPolicyConfig:
+        PiiEntitiesConfig:
+          - {Type: EMAIL, Action: BLOCK}
+          - {Type: PHONE, Action: BLOCK}
+          - {Type: ADDRESS, Action: BLOCK}
+          - {Type: PASSWORD, Action: BLOCK}
+          - {Type: AWS_ACCESS_KEY, Action: BLOCK}
+          - {Type: AWS_SECRET_KEY, Action: BLOCK}
+          - {Type: CREDIT_DEBIT_CARD_NUMBER, Action: BLOCK}
+          - {Type: INTERNATIONAL_BANK_ACCOUNT_NUMBER, Action: BLOCK}
+  TranslationVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt TranslationGuardrail.GuardrailId
+      Description: Translation privacy and prompt safety without QA grounding or source commitment denial.
 Outputs:
+  TranslationGuardrailArn:
+    Value: !GetAtt TranslationGuardrail.GuardrailArn
+  TranslationGuardrailVersion:
+    Value: !GetAtt TranslationVersion.Version
   QuotaTable:
     Value: !Ref Quota
   GuardrailArn:
