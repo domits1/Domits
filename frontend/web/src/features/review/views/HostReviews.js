@@ -18,6 +18,7 @@ export default function HostReviews() {
   const [receivedReviews, setReceivedReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState(null);
+  const [identityVersion, setIdentityVersion] = useState(0);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [respondableReviews, setRespondableReviews] = useState({});
@@ -58,21 +59,28 @@ export default function HostReviews() {
     return () => {
       active = false;
     };
-  }, [userId, eligibilityRetry]);
+  }, [userId, eligibilityRetry, identityVersion]);
 
   useEffect(() => {
     let active = true;
-    Auth.currentUserInfo()
+    let version = 0;
+    const loadIdentity = () => {
+      const current = ++version;
+      setUserId(null); setRespondableReviews({}); setReceivedReviews([]); setLoading(true);
+      Auth.currentUserInfo()
       .then((user) => {
-        if (!active) return;
-        if (user?.attributes?.sub) setUserId(user.attributes.sub);
+        if (!active || current !== version) return;
+        if (user?.attributes?.sub) { setUserId(user.attributes.sub); setIdentityVersion(current); }
         else navigate("/login");
       })
       .catch(() => {
-        if (active) navigate("/login");
+        if (active && current === version) navigate("/login");
       });
+    };
+    loadIdentity(); window.addEventListener("authChanged", loadIdentity);
     return () => {
       active = false;
+      window.removeEventListener("authChanged", loadIdentity);
     };
   }, [navigate]);
 
@@ -98,7 +106,7 @@ export default function HostReviews() {
     return () => {
       active = false;
     };
-  }, [userId, retry]);
+  }, [userId, retry, identityVersion]);
 
   return (
     <main className={`page-body ${styles.page}`}>

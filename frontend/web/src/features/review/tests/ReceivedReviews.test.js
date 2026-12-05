@@ -39,8 +39,8 @@ test("selects a review and searches guest names", async () => {
   const detail = screen.getByRole("region", { name: "Selected review" });
   expect(within(detail).getByText("Very clean")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Quiet room", exact: true }));
-  expect(within(detail).getByText("Comfortable bed")).toBeInTheDocument();
-  expect(within(detail).queryByText("Very clean")).not.toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Selected review" })).getByText("Comfortable bed")).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Selected review" })).queryByText("Very clean")).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Sarah Lee" } });
   expect(screen.queryByRole("region", { name: "Selected review" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Wonderful stay", exact: true }));

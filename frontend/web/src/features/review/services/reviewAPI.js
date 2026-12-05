@@ -4,14 +4,29 @@ import { getIdToken } from "../../../services/getAccessToken";
 export const API_REVIEW_BASE =
   "https://vk70rgm6z0.execute-api.eu-north-1.amazonaws.com/default";
 
-export const saveHostResponse = async (reviewId, message) => {
-  const response = await fetch(`${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}/response/publish`, {
+export const saveHostResponse = async (reviewId, message, action = "publish") => {
+  const response = await fetch(`${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}/response${action === "draft" ? "" : "/publish"}`, {
     method: "POST", headers: { Authorization: await getIdToken(), "Content-Type": "application/json" },
     body: JSON.stringify({ message }),
   });
   const payload = await parseResponse(response);
   if (!response.ok) throw new Error(payload?.message || "Could not save your response. Please try again.");
   return payload.response;
+};
+
+export const saveHostResponseDraft = (reviewId, message) => saveHostResponse(reviewId, message, "draft");
+export const generateHostResponseSuggestion = async (reviewId, tone, signal) => {
+  const token = await getIdToken();
+  if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+  const response = await fetch(`${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}/response/suggestion`, {
+    method: "POST", signal, headers: { Authorization: token, "Content-Type": "application/json" }, body: JSON.stringify({ tone }),
+  });
+  const payload = await parseResponse(response);
+  if (!response.ok) throw Object.assign(new Error("AI generation failed"), { status: response.status });
+  // eslint-disable-next-line no-control-regex -- Reject unsafe provider markup and control characters.
+  const invalidText = /[<>\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(payload?.suggestion);
+  if (typeof payload?.suggestion !== "string" || !payload.suggestion.trim() || payload.suggestion.length > 500 || invalidText) throw new Error("Invalid AI suggestion");
+  return payload.suggestion;
 };
 
 export const deleteHostResponse = async (reviewId) => {
