@@ -48,6 +48,7 @@ function ResponseEditor({ review, onResponseChange }) {
         ({ 400: "unsuitable", 401: "denied", 403: "denied", 404: "denied", 429: "limited", 503: "unavailable", 504: "timeout" })[cause?.status] || "failed");
     } finally { clearTimeout(job.timer); if (request.current === job) { request.current = null; setGenerating(false); } }
   };
+  const handleReplaceKeyDown = event => { if (event.key === "Escape") { setReplace(false); editor.current?.focus(); } };
   const accept = () => { setMessage(suggestion); clearAI(); editor.current?.focus(); };
   const initialResponse =
     review.response?.status === "deleted" || review.response?.deletedAt != null ? null : review.response;
@@ -129,19 +130,19 @@ function ResponseEditor({ review, onResponseChange }) {
               </button>
             </div>
           </div>
-          {generating && <span role="status" className={styles.aiStatus}>{t.generating}</span>}
+          {generating && <output className={styles.aiStatus}>{t.generating}</output>}
           {aiError && <div className={styles.error} role="alert">{t[aiError]} <button type="button" onClick={generate} disabled={generating || busy}>{t.retry}</button></div>}
           {suggestion && <div className={styles.preview}>
-            <div className={styles.suggestion}><strong><Sparkles size={14} aria-hidden="true" />{t.suggestion}</strong><p role="status" aria-label={t.suggestion}>{suggestion}</p></div>
+            <div className={styles.suggestion}><strong><Sparkles size={14} aria-hidden="true" />{t.suggestion}</strong><output aria-label={t.suggestion}>{suggestion}</output></div>
             <div className={styles.aiActions}>
               <button type="button" onClick={generate} disabled={generating || busy || confirmDelete}><RotateCw size={14} aria-hidden="true" />{t.regenerate}</button>
               <button type="button" onClick={() => { clearAI(); editor.current?.focus(); }} disabled={busy}><X size={14} aria-hidden="true" />{t.discard}</button>
               <button type="button" className={styles.primary} disabled={generating || busy || confirmDelete} onClick={() => message.trim() ? setReplace(true) : accept()}><Check size={14} aria-hidden="true" />{t.use}</button>
             </div>
-            {replace && <div role="group" aria-labelledby={`replace-${review.id}`} className={styles.confirm} onKeyDown={event => { if (event.key === "Escape") { setReplace(false); editor.current?.focus(); } }}>
-              <strong id={`replace-${review.id}`}>{t.replace}</strong><p>{t.replaceText}</p>
-              <div className={styles.aiActions}><button type="button" ref={keep} onClick={() => { setReplace(false); editor.current?.focus(); }}>{t.keep}</button><button type="button" className={styles.primary} onClick={accept}>{t.confirm}</button></div>
-            </div>}
+            {replace && <fieldset className={`${styles.confirm} ${styles.replaceConfirm}`}>
+              <legend>{t.replace}</legend><p>{t.replaceText}</p>
+              <div className={styles.aiActions}><button type="button" ref={keep} onKeyDown={handleReplaceKeyDown} onClick={() => { setReplace(false); editor.current?.focus(); }}>{t.keep}</button><button type="button" className={styles.primary} onKeyDown={handleReplaceKeyDown} onClick={accept}>{t.confirm}</button></div>
+            </fieldset>}
           </div>}
         </div>}
         {editing ? (
@@ -223,7 +224,7 @@ function ResponseEditor({ review, onResponseChange }) {
               </button>
             )}
             {!published && editing && <>
-              {response?.status === "draft" && !changed && <span className={styles.saved} role="status"><Check size={16} aria-hidden="true" />{t.saved}</span>}
+              {response?.status === "draft" && !changed && <output className={styles.saved}><Check size={16} aria-hidden="true" />{t.saved}</output>}
               <button type="button" disabled={!canPublish || !changed} onClick={event => submit(event, true)}>{t.draft}</button>
             </>}
             <button type="submit" className={styles.publish} disabled={!canPublish}>

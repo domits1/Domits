@@ -127,8 +127,10 @@ export class HostReviewService {
     } catch (error) {
       const status = error instanceof ResponseSuggestionError ? error.statusCode : 502;
       // Do not retain provider content, SDK metadata, or causes in controller logs.
-      throw new ResponseSuggestionError(status, status === 429 ? "AI suggestion limit reached. Please try again later."
-        : status === 400 ? "This review cannot pass the AI privacy/language checks." : "AI response generation is unavailable. Please try again.");
+      let message = "AI response generation is unavailable. Please try again.";
+      if (status === 429) message = "AI suggestion limit reached. Please try again later.";
+      if (status === 400) message = "This review cannot pass the AI privacy/language checks.";
+      throw new ResponseSuggestionError(status, message);
     } finally { clearTimeout(timer); abort.abort(); }
   }
 

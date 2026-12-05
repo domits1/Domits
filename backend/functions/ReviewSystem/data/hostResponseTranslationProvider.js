@@ -31,6 +31,22 @@ export class HostResponseTranslationProvider extends ResponseSuggestionProvider 
     return { language: language.LanguageCode, masked: masked + chars.slice(end).join(""),
       names: names.map(entity => chars.slice(entity.BeginOffset, entity.EndOffset).join("")) };
   }
+  readTranslationOutput(result, text, names) {
+    const sourceLines = text.split("\n");
+    const blocks = result.output?.message?.content;
+    let output = blocks?.length === 1 && typeof blocks[0].text === "string" ? blocks[0].text : "";
+    if (result.stopReason !== "end_turn" || !output.trim() || output.length > 500 ||
+        /[<>\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(output) ||
+        output.split("\n").length !== sourceLines.length ||
+        output.split("\n").some((line, index) => Boolean(line.trim()) !== Boolean(sourceLines[index].trim()))) throw failure(502, "Invalid translation output.");
+    for (const [index, name] of names.entries()) {
+      const token = `ZXNAME${index}XZ`;
+      if (output.split(token).length !== 2) throw failure(502, "Invalid translation output.");
+      output = output.replace(token, () => name);
+    }
+    if (/ZXNAME\d+XZ/.test(output) || output.length > 500) throw failure(502, "Invalid translation output.");
+    return output;
+  }
   async translate({ text, targetLanguage, actorId, signal }) {
     let checkingOutput = false;
     try {
@@ -49,27 +65,19 @@ export class HostResponseTranslationProvider extends ResponseSuggestionProvider 
           guardrailIdentifier: this.env.REVIEW_TRANSLATION_GUARDRAIL_ID, guardrailVersion: this.env.REVIEW_TRANSLATION_GUARDRAIL_VERSION, trace: "disabled",
         } }), { abortSignal: signal });
       signal.throwIfAborted();
-      const blocks = result.output?.message?.content;
-      let output = blocks?.length === 1 && typeof blocks[0].text === "string" ? blocks[0].text : "";
-      if (result.stopReason !== "end_turn" || !output.trim() || output.length > 500 ||
-          /[<>\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(output) ||
-          output.split("\n").length !== text.split("\n").length ||
-          output.split("\n").some((line, index) => !line.trim() !== !text.split("\n")[index].trim())) throw failure(502, "Invalid translation output.");
-      for (const [index, name] of source.names.entries()) {
-        const token = `ZXNAME${index}XZ`;
-        if (output.split(token).length !== 2) throw failure(502, "Invalid translation output.");
-        output = output.replace(token, () => name);
-      }
-      if (/ZXNAME\d+XZ/.test(output) || output.length > 500) throw failure(502, "Invalid translation output.");
+      const output = this.readTranslationOutput(result, text, source.names);
       checkingOutput = true;
       const translated = await this.inspect(output, signal);
       if (translated.language !== targetLanguage || translated.names.some(name => !source.names.includes(name))) throw failure(502, "Invalid translation output.");
       return { translatedText: output, sourceLanguage: source.language, targetLanguage };
     } catch (error) {
-      if (signal.aborted) throw failure(504, "Response translation timed out.");
-      if (error instanceof ResponseSuggestionError) throw failure(checkingOutput && error.statusCode === 400 ? 502 : error.statusCode, "Response translation could not be completed.");
-      if (["ConditionalCheckFailedException", "ThrottlingException", "TooManyRequestsException"].includes(error?.name)) throw failure(429, "Translation limit reached.");
-      throw failure(502, "Response translation is unavailable.");
+      throw this.translationError(error, signal, checkingOutput);
     }
+  }
+  translationError(error, signal, checkingOutput) {
+    if (signal.aborted) return failure(504, "Response translation timed out.");
+    if (error instanceof ResponseSuggestionError) return failure(checkingOutput && error.statusCode === 400 ? 502 : error.statusCode, "Response translation could not be completed.");
+    if (["ConditionalCheckFailedException", "ThrottlingException", "TooManyRequestsException"].includes(error?.name)) return failure(429, "Translation limit reached.");
+    return failure(502, "Response translation is unavailable.");
   }
 }
