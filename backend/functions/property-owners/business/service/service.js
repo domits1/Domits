@@ -14,13 +14,16 @@ const OWNERSHIP_CHANGED_TODAY_MESSAGE =
 const HELD_SHARES_MESSAGE = "This owner still holds ownership shares. Set new shares for these properties first.";
 const DAY_MS = 86400000;
 
-const isChannexBooking = (booking) => String(booking.bookingtype || "").toLowerCase() === "channex";
-const hasStoredBookingPrice = (booking) => booking.total_price !== null && booking.total_price !== undefined;
+const bookingTypeOf = (booking) => String(booking.bookingtype || "").trim().toLowerCase();
+const isChannexBooking = (booking) => bookingTypeOf(booking) === "channex";
+const isEurFallbackBooking = (booking) =>
+  bookingTypeOf(booking) === "direct" || bookingTypeOf(booking) === "inquiry";
 const resolveBookingCurrency = (booking) => {
-  if (typeof booking.currency === "string" && booking.currency.trim() !== "") {
-    return booking.currency;
+  const storedCurrency = typeof booking.currency === "string" ? booking.currency.trim().toUpperCase() : "";
+  if (storedCurrency) {
+    return storedCurrency;
   }
-  return isChannexBooking(booking) && !hasStoredBookingPrice(booking) ? null : "EUR";
+  return isEurFallbackBooking(booking) ? "EUR" : null;
 };
 
 const toShare = ({ owner_id, ownership_basis_points, effective_from, effective_to }) => ({

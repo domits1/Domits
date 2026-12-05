@@ -1,16 +1,20 @@
+import { ChannexBookingAvailabilityRepository } from "../channexBookingAvailabilityBridge.js";
 import IntegrationAccountRepository from "../../integrations/repositories/integrationAccountRepository.js";
 import IntegrationPropertyRepository from "../../integrations/repositories/integrationPropertyRepository.js";
 import ChannexCredentialStore from "../providers/channex/credentialStore.js";
 import ChannexProviderClient from "../providers/channex/providerClient.js";
+import ChannelIntegrationChannelRepository from "../repositories/channelIntegrationChannelRepository.js";
 import ChannexAriOutboxRepository from "../repositories/channexAriOutboxRepository.js";
 import ListingDistributionRepository from "../repositories/listingDistributionRepository.js";
 import { channelDisplayLabel } from "../utils/channelDisplayLabel.js";
 import { refuseUnlessHostListing } from "../utils/hostListingAccess.js";
+import { upcomingBookingCountsByOta } from "../utils/upcomingOtaBookings.js";
 import { listingDistributionReadiness } from "../utils/listingDistributionReadiness.js";
 import { TIMEZONE_PROBLEM, resolveListingTimezone } from "../utils/listingTimezone.js";
 
 // The listings of the Distribution tab, in the shape the frontend cards read (design note D7, section 6).
-// Channex is the source of truth for the OTAs; Domits keeps no channel table until disconnect (D5) needs one.
+// Channex is the source of truth for the OTAs; Domits' own channel row (D5) only adds a disconnect that is
+// running or failed.
 
 const ok = (response) => ({ statusCode: 200, response });
 
@@ -41,8 +45,11 @@ export default class ChannexDistributionListingsService {
     outbox = new ChannexAriOutboxRepository(),
     channex = new ChannexProviderClient(),
     credentialStore = new ChannexCredentialStore(),
+    channelRows = new ChannelIntegrationChannelRepository(),
+    bookings = new ChannexBookingAvailabilityRepository(),
+    now = Date.now,
   } = {}) {
-    Object.assign(this, { listings, accounts, props, outbox, channex, credentialStore });
+    Object.assign(this, { listings, accounts, props, outbox, channex, credentialStore, channelRows, bookings, now });
   }
 
   async listHostListings({ userId }) {
@@ -99,11 +106,30 @@ export default class ChannexDistributionListingsService {
     if (!secret?.apiKey) throw new Error("MISSING_API_KEY");
     const listed = await this.channex.listChannels({ apiKey: secret.apiKey }, externalPropertyId);
     if (!listed.success) throw new Error(listed.errorCode);
-    const pendingOutbox = await this.outbox.hasWaitingRows(domitsPropertyId);
+    const [pendingOutbox, rows, bookingCounts] = await Promise.all([
+      this.outbox.hasWaitingRows(domitsPropertyId),
+      this.channelRows.listByDomitsPropertyId(domitsPropertyId),
+      this.readUpcomingBookingCountsOrNull(domitsPropertyId),
+    ]);
+    const rowStatusByChannel = new Map(rows.map((row) => [row.channexChannelId, row.status]));
     return listed.channels.map(({ channexChannelId, otaCode, isActive }) => ({
       channexChannelId,
       otaCode,
-      label: channelDisplayLabel({ isActive, pendingOutbox }),
+      label: channelDisplayLabel({ rowStatus: rowStatusByChannel.get(channexChannelId), isActive, pendingOutbox }),
+      upcomingBookingCount: bookingCounts ? (bookingCounts[otaCode] ?? 0) : null,
     }));
+  }
+
+  // The count only adds a line to the switch-off dialog (D5), so a failed read leaves it out (null) instead of
+  // hiding the labels.
+  async readUpcomingBookingCountsOrNull(domitsPropertyId) {
+    try {
+      const rows = await this.bookings.countUpcomingBookingsBySource(domitsPropertyId, this.now());
+      return upcomingBookingCountsByOta(rows);
+    } catch (error) {
+      const event = "CHANNEX_DISTRIBUTION_BOOKING_COUNT_UNAVAILABLE";
+      console.error(JSON.stringify({ event, domitsPropertyId, error: error?.message }));
+      return null;
+    }
   }
 }
