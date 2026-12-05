@@ -1,0 +1,110 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Optional AI response dependencies; does not activate or deploy ReviewSystem.
+Parameters:
+  ReviewSystemRoleName:
+    Type: String
+  ModelArn:
+    Type: String
+    AllowedPattern: '^arn:[a-z0-9-]+:bedrock:[a-z0-9-]+::foundation-model/.+$'
+    Description: Approved in-region Bedrock foundation-model ARN; cross-region inference is excluded.
+Resources:
+  Quota:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expiresAt, Enabled: true}
+      SSESpecification: {SSEEnabled: true}
+  Guardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub '${AWS::StackName}-host-responses'
+      BlockedInputMessaging: Input cannot be used for a response suggestion.
+      BlockedOutputsMessaging: A safe response suggestion could not be generated.
+      ContentPolicyConfig:
+        FiltersConfig: [{Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE}]
+      SensitiveInformationPolicyConfig:
+        PiiEntitiesConfig:
+          - {Type: NAME, Action: BLOCK}
+          - {Type: EMAIL, Action: BLOCK}
+          - {Type: PHONE, Action: BLOCK}
+          - {Type: ADDRESS, Action: BLOCK}
+          - {Type: PASSWORD, Action: BLOCK}
+          - {Type: AWS_ACCESS_KEY, Action: BLOCK}
+          - {Type: AWS_SECRET_KEY, Action: BLOCK}
+          - {Type: CREDIT_DEBIT_CARD_NUMBER, Action: BLOCK}
+          - {Type: INTERNATIONAL_BANK_ACCOUNT_NUMBER, Action: BLOCK}
+          - {Type: US_SOCIAL_SECURITY_NUMBER, Action: BLOCK}
+      ContextualGroundingPolicyConfig:
+        FiltersConfig: [{Type: GROUNDING, Threshold: 0.8}, {Type: RELEVANCE, Threshold: 0.5}]
+      TopicPolicyConfig:
+        TopicsConfig:
+          - Name: Commitments
+            Type: DENY
+            Definition: Promising future action, claiming remedial action was taken, offering compensation or refunds, or making guarantees.
+  Version:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt Guardrail.GuardrailId
+      Description: Block PII, prompt attacks, ungrounded replies and commitments.
+  Access:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub '${AWS::StackName}-ai'
+      Roles: [!Ref ReviewSystemRoleName]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - {Effect: Allow, Action: 'dynamodb:UpdateItem', Resource: !GetAtt Quota.Arn}
+          - Effect: Allow
+            Action: ['comprehend:DetectDominantLanguage', 'comprehend:DetectPiiEntities']
+            Resource: '*'
+            Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
+          - Effect: Allow
+            Action: bedrock:ApplyGuardrail
+            Resource: [!GetAtt Guardrail.GuardrailArn, !GetAtt TranslationGuardrail.GuardrailArn]
+          - Effect: Allow
+            Action: bedrock:InvokeModel
+            Resource: !Ref ModelArn
+            Condition:
+              StringEquals:
+                bedrock:GuardrailIdentifier:
+                  - !Sub '${Guardrail.GuardrailArn}:${Version.Version}'
+                  - !Sub '${TranslationGuardrail.GuardrailArn}:${TranslationVersion.Version}'
+  TranslationGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub '${AWS::StackName}-response-translation'
+      BlockedInputMessaging: Response text cannot be translated.
+      BlockedOutputsMessaging: A safe translation could not be generated.
+      ContentPolicyConfig:
+        FiltersConfig: [{Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE}]
+      SensitiveInformationPolicyConfig:
+        PiiEntitiesConfig:
+          - {Type: EMAIL, Action: BLOCK}
+          - {Type: PHONE, Action: BLOCK}
+          - {Type: ADDRESS, Action: BLOCK}
+          - {Type: PASSWORD, Action: BLOCK}
+          - {Type: AWS_ACCESS_KEY, Action: BLOCK}
+          - {Type: AWS_SECRET_KEY, Action: BLOCK}
+          - {Type: CREDIT_DEBIT_CARD_NUMBER, Action: BLOCK}
+          - {Type: INTERNATIONAL_BANK_ACCOUNT_NUMBER, Action: BLOCK}
+  TranslationVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt TranslationGuardrail.GuardrailId
+      Description: Translation privacy and prompt safety without QA grounding or source commitment denial.
+Outputs:
+  TranslationGuardrailArn:
+    Value: !GetAtt TranslationGuardrail.GuardrailArn
+  TranslationGuardrailVersion:
+    Value: !GetAtt TranslationVersion.Version
+  QuotaTable:
+    Value: !Ref Quota
+  GuardrailArn:
+    Value: !GetAtt Guardrail.GuardrailArn
+  GuardrailVersion:
+    Value: !GetAtt Version.Version

@@ -114,13 +114,13 @@ export class ReviewService {
     canReadPrivateFeedback = async ({ userId, review }) =>
       review.reviewer_user_id === userId || review.host_id === userId,
     canPublishReview = async ({ userId, review }) => review.reviewer_user_id === userId,
-    notifier, editWindowMs = Number(process.env.REVIEW_EDIT_WINDOW_MS) } = {}) {
+    notifier, responseAI, responseTranslator, editWindowMs = Number(process.env.REVIEW_EDIT_WINDOW_MS) } = {}) {
     this.repository = repository;
     this.notifier = notifier;
     this.now = now;
     this.canReadPrivateFeedback = canReadPrivateFeedback;
     this.canPublishReview = canPublishReview;
-    this.#hostReviewService = new HostReviewService({ repository, now: () => this.now() });
+    this.#hostReviewService = new HostReviewService({ repository, responseAI, responseTranslator, now: () => this.now() });
     this.#domitsAdminReviewService = new DomitsAdminReviewService({
       repository,
       canReadPrivateFeedback: (context) => this.canReadPrivateFeedback(context),
@@ -133,6 +133,13 @@ export class ReviewService {
 
   async saveHostResponse(user, reviewId, body, action) {
     return this.#hostReviewService.saveHostResponse(user, reviewId, body, action);
+  }
+
+  async generateHostResponseSuggestion(user, reviewId, body) {
+    return this.#hostReviewService.generateHostResponseSuggestion(user, reviewId, body);
+  }
+  async translateHostResponse(user, reviewId, body) {
+    return this.#hostReviewService.translateHostResponse(user, reviewId, body);
   }
 
   async getResponseEligibleReviews(username) {

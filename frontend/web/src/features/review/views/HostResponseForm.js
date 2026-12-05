@@ -1,5 +1,8 @@
-import React, { useState } from "react";
-import { saveHostResponse, deleteHostResponse } from "../services/reviewAPI";
+import React, { useContext, useEffect, useRef, useState } from "react";
+import { Sparkles, Info, Heart, RotateCw, X, Check, Send, MessageCircle, LoaderCircle } from "lucide-react";
+import { LanguageContext } from "../../../context/LanguageContext";
+import { hostResponseAI } from "../translations/hostResponseAI";
+import { saveHostResponse, saveHostResponseDraft, deleteHostResponse, generateHostResponseSuggestion } from "../services/reviewAPI";
 import styles from "../styles/HostResponse.module.css";
 
 const ALLOWED_CONTROL_CODES = new Set([9, 10, 13]);
@@ -10,7 +13,43 @@ const isUnsupportedControlCode = (code) =>
 const hasUnsupportedControlCharacter = (text) =>
   Array.from(text).some((character) => isUnsupportedControlCode(character.charCodeAt(0)));
 
-export default function HostResponseForm({ review, onResponseChange }) {
+export default function HostResponseForm(props) {
+  return <ResponseEditor key={props.review.id} {...props} />;
+}
+function ResponseEditor({ review, onResponseChange }) {
+  const { language } = useContext(LanguageContext);
+  const t = hostResponseAI[language] || hostResponseAI.en;
+  const request = useRef(null);
+  const editor = useRef(null);
+  const [tone, setTone] = useState("professional");
+  const [suggestion, setSuggestion] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [aiError, setAIError] = useState("");
+  const [replace, setReplace] = useState(false);
+  const keep = useRef(null);
+  useEffect(() => { if (replace) keep.current?.focus(); }, [replace]);
+  const cancelAI = () => { if (request.current) { clearTimeout(request.current.timer); request.current.controller.abort(); request.current = null; } };
+  useEffect(() => {
+    const reset = () => { cancelAI(); setGenerating(false); setSuggestion(""); setAIError(""); setReplace(false); };
+    window.addEventListener("authChanged", reset);
+    return () => { window.removeEventListener("authChanged", reset); cancelAI(); };
+  }, []);
+  const clearAI = () => { cancelAI(); setGenerating(false); setSuggestion(""); setAIError(""); setReplace(false); };
+  const generate = async () => {
+    if (request.current || busy || confirmDelete) return;
+    const job = { controller: new AbortController() };
+    request.current = job; setGenerating(true); setAIError(""); setReplace(false);
+    job.timer = setTimeout(() => { if (request.current === job) { cancelAI(); setGenerating(false); setAIError("timeout"); } }, 15000);
+    try {
+      const text = await generateHostResponseSuggestion(review.id, tone, job.controller.signal);
+      if (request.current === job && !job.controller.signal.aborted) setSuggestion(text);
+    } catch (cause) {
+      if (request.current === job && !job.controller.signal.aborted) setAIError(
+        ({ 400: "unsuitable", 401: "denied", 403: "denied", 404: "denied", 429: "limited", 503: "unavailable", 504: "timeout" })[cause?.status] || "failed");
+    } finally { clearTimeout(job.timer); if (request.current === job) { request.current = null; setGenerating(false); } }
+  };
+  const handleReplaceKeyDown = event => { if (event.key === "Escape") { setReplace(false); editor.current?.focus(); } };
+  const accept = () => { setMessage(suggestion); clearAI(); editor.current?.focus(); };
   const initialResponse =
     review.response?.status === "deleted" || review.response?.deletedAt != null ? null : review.response;
   const [response, setResponse] = useState(initialResponse);
@@ -26,17 +65,18 @@ export default function HostResponseForm({ review, onResponseChange }) {
   const changed = normalizedMessage !== (response?.message || "").replace(/\r\n?/g, "\n").trim();
   const canPublish = !busy && !confirmDelete && editing && validMessage && (!published || changed);
   const canDelete = Boolean(response) && !busy;
-  const submit = async (event) => {
+  const submit = async (event, draft = false) => {
     event.preventDefault();
     if (!canPublish) return;
     const text = normalizedMessage;
+    clearAI();
     setBusy(true);
     setError("");
     try {
-      const saved = await saveHostResponse(review.id, text);
+      const saved = await (draft ? saveHostResponseDraft : saveHostResponse)(review.id, text);
       setResponse(saved);
       setMessage(saved.message);
-      setEditing(false);
+      setEditing(draft);
       onResponseChange?.(saved);
     } catch (cause) {
       setError(
@@ -53,6 +93,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
     try {
       await deleteHostResponse(review.id);
       setResponse(null);
+      clearAI();
       onResponseChange?.(null);
       setMessage("");
       setEditing(true);
@@ -69,24 +110,53 @@ export default function HostResponseForm({ review, onResponseChange }) {
   return (
     <section className={styles.response} aria-label="Your response">
       <header className={styles.heading}>
-        <h3>Your response</h3>
+        <MessageCircle size={21} color="#009b13" aria-hidden="true" /><h3>{t.heading}</h3>
         {response && <span className={styles.badge}>{published ? "Published" : "Draft"}</span>}
         {publishedDate && Number.isFinite(publishedDate.getTime()) && (
           <small>Published {publishedDate.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</small>
         )}
       </header>
       <form className={styles.surface} onSubmit={submit} noValidate aria-busy={busy}>
+        {editing && <div className={styles.ai}>
+          <div className={styles.aiControls}>
+            <h4><Sparkles size={16} color="#e4ac00" aria-hidden="true" />{t.title}<Info size={14} aria-label={t.info} role="img"><title>{t.info}</title></Info></h4>
+            <div className={styles.toneRow}>
+              <label htmlFor={`tone-${review.id}`}>{t.tone}</label>
+              <span className={styles.toneSelect}><Heart size={16} aria-hidden="true" /><select id={`tone-${review.id}`} value={tone} disabled={generating || busy || confirmDelete} onChange={event => setTone(event.target.value)}>
+                {["professional", "friendly", "appreciative", "apologetic"].map((value, index) => <option key={value} value={value}>{t.tones[index]}</option>)}
+              </select></span>
+              <button type="button" className={styles.primary} onClick={generate} disabled={generating || busy || confirmDelete}>
+                {generating ? <LoaderCircle className={styles.spinner} size={16} aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}{generating ? t.generating : t.generate}
+              </button>
+            </div>
+          </div>
+          {generating && <output className={styles.aiStatus}>{t.generating}</output>}
+          {aiError && <div className={styles.error} role="alert">{t[aiError]} <button type="button" onClick={generate} disabled={generating || busy}>{t.retry}</button></div>}
+          {suggestion && <div className={styles.preview}>
+            <div className={styles.suggestion}><strong><Sparkles size={14} aria-hidden="true" />{t.suggestion}</strong><output aria-label={t.suggestion}>{suggestion}</output></div>
+            <div className={styles.aiActions}>
+              <button type="button" onClick={generate} disabled={generating || busy || confirmDelete}><RotateCw size={14} aria-hidden="true" />{t.regenerate}</button>
+              <button type="button" onClick={() => { clearAI(); editor.current?.focus(); }} disabled={busy}><X size={14} aria-hidden="true" />{t.discard}</button>
+              <button type="button" className={styles.primary} disabled={generating || busy || confirmDelete} onClick={() => message.trim() ? setReplace(true) : accept()}><Check size={14} aria-hidden="true" />{t.use}</button>
+            </div>
+            {replace && <fieldset className={`${styles.confirm} ${styles.replaceConfirm}`}>
+              <legend>{t.replace}</legend><p>{t.replaceText}</p>
+              <div className={styles.aiActions}><button type="button" ref={keep} onKeyDown={handleReplaceKeyDown} onClick={() => { setReplace(false); editor.current?.focus(); }}>{t.keep}</button><button type="button" className={styles.primary} onKeyDown={handleReplaceKeyDown} onClick={accept}>{t.confirm}</button></div>
+            </fieldset>}
+          </div>}
+        </div>}
         {editing ? (
           <>
             <label className={styles.label} htmlFor={`response-${review.id}`}>
               Your response
             </label>
             <textarea
+              ref={editor}
               id={`response-${review.id}`}
               value={message}
               maxLength={500}
-              rows={8}
-              placeholder="Thank your guest and respond to their feedback..."
+              rows={3}
+              placeholder={t.placeholder}
               required
               disabled={busy}
               aria-invalid={Boolean(error)}
@@ -124,7 +194,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
           </div>
         ) : (
           <div className={styles.actions}>
-            <button
+            {response && <><button
               type="button"
               className={styles.danger}
               disabled={!canDelete}
@@ -139,7 +209,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
                 setError("");
               }}>
               Edit
-            </button>
+            </button></>}
             {response && editing && (
               <button
                 type="button"
@@ -147,13 +217,18 @@ export default function HostResponseForm({ review, onResponseChange }) {
                 onClick={() => {
                   setMessage(response.message);
                   setEditing(false);
+                  clearAI();
                   setError("");
                 }}>
                 Cancel
               </button>
             )}
+            {!published && editing && <>
+              {response?.status === "draft" && !changed && <output className={styles.saved}><Check size={16} aria-hidden="true" />{t.saved}</output>}
+              <button type="button" disabled={!canPublish || !changed} onClick={event => submit(event, true)}>{t.draft}</button>
+            </>}
             <button type="submit" className={styles.publish} disabled={!canPublish}>
-              {busy ? "Publishing..." : "Publish"}
+              <Send size={16} aria-hidden="true" />{t.publish}
             </button>
           </div>
         )}

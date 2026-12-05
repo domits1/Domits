@@ -53,6 +53,22 @@ test("keeps the complete received list and shows forms only for server-authorize
   expect(requestReview).toHaveBeenCalledWith("GET", { scope: "received" });
   expect(requestReview).toHaveBeenCalledWith("GET", { scope: "respondable" });
 });
+test("clears account-bound response controls while a replacement identity is loading", async () => {
+  render(<HostReviews />);
+  fireEvent.click(await screen.findByRole("button", { name: received[0].title, exact: true }));
+  await screen.findByRole("button", { name: "Respond to eligible: Existing reply" });
+  Auth.currentUserInfo.mockImplementation(() => new Promise(() => {}));
+  fireEvent(window, new Event("authChanged"));
+  expect(screen.queryByRole("button", { name: /^Respond to/ })).not.toBeInTheDocument();
+});
+test("refreshes eligibility even when credentials change for the same host", async () => {
+  render(<HostReviews />);
+  fireEvent.click(await screen.findByRole("button", { name: received[0].title, exact: true }));
+  await screen.findByRole("button", { name: "Respond to eligible: Existing reply" });
+  fireEvent(window, new Event("authChanged"));
+  await waitFor(() => expect(requestReview.mock.calls.filter(([, query]) => query.scope === "respondable")).toHaveLength(2));
+  await screen.findByRole("button", { name: "Respond to eligible: Existing reply" });
+});
 
 test("keeps a published reply after switching reviews and visiting Performance", async () => {
   render(<HostReviews />);
@@ -66,9 +82,7 @@ test("keeps a published reply after switching reviews and visiting Performance",
 
   fireEvent.click(screen.getByRole("button", { name: "Review performance over time" }));
   expect(screen.queryByRole("button", { name: "Respond to eligible: Updated reply" })).not.toBeInTheDocument();
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Review", exact: true }));
-  });
+  fireEvent.click(screen.getByRole("button", { name: "Review", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: received[0].title, exact: true }));
   expect(screen.getByRole("button", { name: "Respond to eligible: Updated reply" })).toBeInTheDocument();
 });

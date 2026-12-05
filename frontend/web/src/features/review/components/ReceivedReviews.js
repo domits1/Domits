@@ -296,9 +296,10 @@ export default function ReceivedReviews({ userId, reviews, loading, error, onRet
       </div>
       {!loading && !error && selected && (
         <SelectedReview
+          key={`${userId}:${selected.id}`}
           selected={selected}
           property={properties[selected.property_id]}
-          respondableReview={respondableReviews[selected.id]}
+          respondableReview={userId ? respondableReviews[selected.id] : null}
           onResponseChange={(response) => onResponseChange?.(selected.id, response)}
         />
       )}

@@ -3,6 +3,8 @@ import { assertId, INVALID_TEXT_CONTROLS } from "../model/reviewRules.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
 import { NotFoundException } from "../../util/exception/notFoundException.js";
 import { UnauthorizedException } from "../../util/exception/unauthorizedException.js";
+import { ResponseSuggestionProvider, ResponseSuggestionError } from "../../data/responseSuggestionProvider.js";
+import { HostResponseTranslationProvider, RESPONSE_LANGUAGES } from "../../data/hostResponseTranslationProvider.js";
 
 const DAY_MS = 86_400_000;
 const MAX_PERFORMANCE_PERIODS = 120;
@@ -61,9 +63,75 @@ function generatePerformancePeriods(start, endExclusive, interval) {
 }
 
 export class HostReviewService {
-  constructor({ repository, now }) {
+  constructor({ repository, now, responseAI = new ResponseSuggestionProvider(), responseTranslator = new HostResponseTranslationProvider() }) {
     this.repository = repository;
     this.now = now;
+    this.responseAI = responseAI;
+    this.responseTranslator = responseTranslator;
+  }
+
+  async translateHostResponse(user, reviewId, body) {
+    this.assertHostResponseIdentity(user);
+    assertId(reviewId, "review ID");
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["text", "targetLanguage"].includes(key)) ||
+        typeof body.text !== "string" || !body.text.trim() || body.text.length > 500 || INVALID_TEXT_CONTROLS.test(body.text) ||
+        /[<>]|ZXNAME\d+XZ/.test(body.text) || !RESPONSE_LANGUAGES.includes(body.targetLanguage)) throw new BadRequestException("Provide response text of 1–500 characters and a supported target language (en, es).");
+    if (!await this.repository.findHostResponseReview(user.username, reviewId.trim())) throw new NotFoundException("An eligible review you can respond to was not found.");
+    const abort = new AbortController();
+    let timer;
+    try {
+      const result = await Promise.race([
+        new Promise((resolve, reject) => { timer = setTimeout(() => { reject(new ResponseSuggestionError(504, "Translation timed out.")); abort.abort(); }, 10000); }),
+        this.responseTranslator.translate({ text: body.text.replace(/\r\n?/g, "\n"), targetLanguage: body.targetLanguage, actorId: user.userId, signal: abort.signal }),
+      ]);
+      if (typeof result?.translatedText !== "string" || !result.translatedText.trim() || result.translatedText.length > 500 ||
+          INVALID_TEXT_CONTROLS.test(result.translatedText) || /[<>]/.test(result.translatedText) ||
+          !RESPONSE_LANGUAGES.includes(result.sourceLanguage) || result.targetLanguage !== body.targetLanguage) throw new Error("Invalid translation");
+      return { translatedText: result.translatedText, sourceLanguage: result.sourceLanguage, targetLanguage: body.targetLanguage };
+    } catch (error) {
+      throw new ResponseSuggestionError(error instanceof ResponseSuggestionError ? error.statusCode : 502, "Response translation could not be completed. Your response is unchanged.");
+    } finally { clearTimeout(timer); abort.abort(); }
+  }
+
+  async generateHostResponseSuggestion(user, reviewId, body) {
+    this.assertHostResponseIdentity(user);
+    assertId(reviewId, "review ID");
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => key !== "tone")) {
+      throw new BadRequestException("Only an optional response tone may be submitted.");
+    }
+    const tone = body.tone === undefined ? "professional" : body.tone;
+    if (!["professional", "friendly", "appreciative", "apologetic"].includes(tone)) throw new BadRequestException("Unsupported response tone.");
+    const review = await this.repository.findHostResponseReview(user.username, reviewId.trim());
+    if (!review) throw new NotFoundException("An eligible review you can respond to was not found.");
+    const context = { title: review.title ?? "", public_review: review.public_review, overall_rating: review.overall_rating };
+    if (typeof context.title !== "string" || context.title.length > 120 || typeof context.public_review !== "string" ||
+        !context.public_review.trim() || context.public_review.length > 500 || INVALID_TEXT_CONTROLS.test(context.title + context.public_review) ||
+        !Number.isFinite(context.overall_rating) || context.overall_rating < 1 || context.overall_rating > 5) {
+      throw new BadRequestException("This review cannot be used for response suggestions.");
+    }
+    const abort = new AbortController();
+    let timer;
+    try {
+      const suggestion = await Promise.race([
+        new Promise((resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new ResponseSuggestionError(504, "AI response generation timed out."));
+            abort.abort();
+          }, 10000);
+        }),
+        this.responseAI.generate({ review: context, tone, actorId: user.userId, signal: abort.signal }),
+      ]);
+      if (typeof suggestion !== "string" || !suggestion.trim() || suggestion.length > 500 ||
+          INVALID_TEXT_CONTROLS.test(suggestion) || /[<>]/.test(suggestion)) throw new Error("Invalid suggestion");
+      return { suggestion: suggestion.trim() };
+    } catch (error) {
+      const status = error instanceof ResponseSuggestionError ? error.statusCode : 502;
+      // Do not retain provider content, SDK metadata, or causes in controller logs.
+      let message = "AI response generation is unavailable. Please try again.";
+      if (status === 429) message = "AI suggestion limit reached. Please try again later.";
+      if (status === 400) message = "This review cannot pass the AI privacy/language checks.";
+      throw new ResponseSuggestionError(status, message);
+    } finally { clearTimeout(timer); abort.abort(); }
   }
 
   async saveHostResponse(user, reviewId, body, action) {
