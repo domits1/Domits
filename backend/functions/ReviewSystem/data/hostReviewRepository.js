@@ -28,7 +28,7 @@ export class HostReviewRepository {
     const database = await Database.getInstance();
     const reviews = await this.hostResponseQuery(database, username)
       .select(REVIEW_FIELDS.map((field) => `review.${field}`)).orderBy("review.created_at", "DESC").getMany();
-    return attachPublicDetails(database, reviews);
+    return attachPublicDetails(database, reviews, true);
   }
 
   async findHostResponseReview(username, reviewId) {
