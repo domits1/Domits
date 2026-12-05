@@ -4,6 +4,7 @@ import responseHeaders from "./util/constant/responseHeader.json" with { type: "
 let controller;
 
 const routes = new Map([
+  ["/reviews/{id}/response/translation", new Map([["POST", "translateHostResponse"]])],
   ["/reviews/{id}/response/suggestion", new Map([["POST", "generateHostResponseSuggestion"]])],
   ["/reviews/{id}/approve", new Map([["POST", "approveReview"]])],
   ["/reviews", new Map([["GET", "getReviews"], ["POST", "createReview"], ["PATCH", "updateReview"]])],

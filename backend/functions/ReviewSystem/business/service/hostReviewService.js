@@ -4,6 +4,7 @@ import { BadRequestException } from "../../util/exception/badRequestException.js
 import { NotFoundException } from "../../util/exception/notFoundException.js";
 import { UnauthorizedException } from "../../util/exception/unauthorizedException.js";
 import { ResponseSuggestionProvider, ResponseSuggestionError } from "../../data/responseSuggestionProvider.js";
+import { HostResponseTranslationProvider, RESPONSE_LANGUAGES } from "../../data/hostResponseTranslationProvider.js";
 
 const DAY_MS = 86_400_000;
 const MAX_PERFORMANCE_PERIODS = 120;
@@ -62,10 +63,34 @@ function generatePerformancePeriods(start, endExclusive, interval) {
 }
 
 export class HostReviewService {
-  constructor({ repository, now, responseAI = new ResponseSuggestionProvider() }) {
+  constructor({ repository, now, responseAI = new ResponseSuggestionProvider(), responseTranslator = new HostResponseTranslationProvider() }) {
     this.repository = repository;
     this.now = now;
     this.responseAI = responseAI;
+    this.responseTranslator = responseTranslator;
+  }
+
+  async translateHostResponse(user, reviewId, body) {
+    this.assertHostResponseIdentity(user);
+    assertId(reviewId, "review ID");
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["text", "targetLanguage"].includes(key)) ||
+        typeof body.text !== "string" || !body.text.trim() || body.text.length > 500 || INVALID_TEXT_CONTROLS.test(body.text) ||
+        /[<>]|ZXNAME\d+XZ/.test(body.text) || !RESPONSE_LANGUAGES.includes(body.targetLanguage)) throw new BadRequestException("Provide response text of 1–500 characters and a supported target language (en, es).");
+    if (!await this.repository.findHostResponseReview(user.username, reviewId.trim())) throw new NotFoundException("An eligible review you can respond to was not found.");
+    const abort = new AbortController();
+    let timer;
+    try {
+      const result = await Promise.race([
+        new Promise((resolve, reject) => { timer = setTimeout(() => { reject(new ResponseSuggestionError(504, "Translation timed out.")); abort.abort(); }, 10000); }),
+        this.responseTranslator.translate({ text: body.text.replace(/\r\n?/g, "\n"), targetLanguage: body.targetLanguage, actorId: user.userId, signal: abort.signal }),
+      ]);
+      if (typeof result?.translatedText !== "string" || !result.translatedText.trim() || result.translatedText.length > 500 ||
+          INVALID_TEXT_CONTROLS.test(result.translatedText) || /[<>]/.test(result.translatedText) ||
+          !RESPONSE_LANGUAGES.includes(result.sourceLanguage) || result.targetLanguage !== body.targetLanguage) throw new Error("Invalid translation");
+      return { translatedText: result.translatedText, sourceLanguage: result.sourceLanguage, targetLanguage: body.targetLanguage };
+    } catch (error) {
+      throw new ResponseSuggestionError(error instanceof ResponseSuggestionError ? error.statusCode : 502, "Response translation could not be completed. Your response is unchanged.");
+    } finally { clearTimeout(timer); abort.abort(); }
   }
 
   async generateHostResponseSuggestion(user, reviewId, body) {

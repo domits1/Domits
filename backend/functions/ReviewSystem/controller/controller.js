@@ -43,6 +43,13 @@ export class Controller {
       return { ...this.jsonResponse(200, result), headers: { ...responseHeaders, "Cache-Control": "no-store" } };
     });
   }
+  async translateHostResponse(event) {
+    return this.executeAuthenticated(event, async (userId, user) => {
+      if (Object.keys(event.queryStringParameters ?? {}).length || Object.keys(event.multiValueQueryStringParameters ?? {}).length) throw new BadRequestException("Query parameters are not supported.");
+      const result = await this.service.translateHostResponse(user, this.getPathParameter(event, "id"), parseBody(event));
+      return { ...this.jsonResponse(200, result), headers: { ...responseHeaders, "Cache-Control": "no-store" } };
+    });
+  }
   constructor({ service = new ReviewService(), authManager = new AuthManager() } = {}) {
     this.service = service;
     this.authManager = authManager;

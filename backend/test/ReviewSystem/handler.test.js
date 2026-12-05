@@ -1,4 +1,5 @@
 const routeCases = [
+  ["POST", "/reviews/{id}/response/translation", "translateHostResponse", 200],
   ["POST", "/reviews/{id}/response/suggestion", "generateHostResponseSuggestion", 200],
   ["GET", "/reviews", "getReviews", 200],
   ["POST", "/reviews", "createReview", 201],

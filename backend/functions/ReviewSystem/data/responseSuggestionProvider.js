@@ -27,26 +27,30 @@ export class ResponseSuggestionProvider {
     signal.throwIfAborted();
     if (!Array.isArray(pii.Entities) || pii.Entities.length) fail(400, "Text could not pass the privacy check.");
   }
-  async generate({ review, tone, actorId, signal }) {
+  async prepare(actorId, signal) {
     const env = this.env;
     if (env.REVIEW_AI_ENABLED !== "true" || !env.REVIEW_AI_MODEL_ID || !env.REVIEW_AI_GUARDRAIL_ID ||
         !/^[1-9]\d*$/.test(env.REVIEW_AI_GUARDRAIL_VERSION ?? "") || !env.REVIEW_AI_QUOTA_TABLE ||
         !["eu-west-1", "eu-west-2", "eu-central-1"].includes(env.REVIEW_AI_REGION)) {
       fail(503, "AI response suggestions are not configured.");
     }
+    const options = { maxAttempts: 1, region: env.REVIEW_AI_REGION };
+    this.bedrock ??= new BedrockRuntimeClient(options);
+    this.comprehend ??= new ComprehendClient(options);
+    this.dynamo ??= new DynamoDBClient(options);
+    signal.throwIfAborted();
+    const bucket = Math.floor(this.now() / 3600000);
+    await this.dynamo.send(new UpdateItemCommand({ TableName: env.REVIEW_AI_QUOTA_TABLE,
+      Key: { id: { S: `${createHash("sha256").update(actorId).digest("hex")}:${bucket}` } },
+      UpdateExpression: "SET expiresAt = :ttl ADD #n :one", ConditionExpression: "attribute_not_exists(#n) OR #n < :limit",
+      ExpressionAttributeNames: { "#n": "attempts" }, ExpressionAttributeValues: {
+        ":ttl": { N: String((bucket + 2) * 3600) }, ":one": { N: "1" }, ":limit": { N: "10" },
+      } }), { abortSignal: signal });
+  }
+  async generate({ review, tone, actorId, signal }) {
+    const env = this.env;
     try {
-      const options = { maxAttempts: 1, region: env.REVIEW_AI_REGION };
-      this.bedrock ??= new BedrockRuntimeClient(options);
-      this.comprehend ??= new ComprehendClient(options);
-      this.dynamo ??= new DynamoDBClient(options);
-      signal.throwIfAborted();
-      const bucket = Math.floor(this.now() / 3600000);
-      await this.dynamo.send(new UpdateItemCommand({ TableName: env.REVIEW_AI_QUOTA_TABLE,
-        Key: { id: { S: `${createHash("sha256").update(actorId).digest("hex")}:${bucket}` } },
-        UpdateExpression: "SET expiresAt = :ttl ADD #n :one", ConditionExpression: "attribute_not_exists(#n) OR #n < :limit",
-        ExpressionAttributeNames: { "#n": "attempts" }, ExpressionAttributeValues: {
-          ":ttl": { N: String((bucket + 2) * 3600) }, ":one": { N: "1" }, ":limit": { N: "10" },
-        } }), { abortSignal: signal });
+      await this.prepare(actorId, signal);
       const context = JSON.stringify({ title: review.title, public_review: review.public_review, overall_rating: review.overall_rating });
       await this.screen(`${review.title}\n${review.public_review}`, signal);
       signal.throwIfAborted();
