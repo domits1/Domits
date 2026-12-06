@@ -45,14 +45,13 @@ export class WebsiteEliteCheckout {
     }
 
     const customerId = await this.customerFor({ accountId, email, knownCustomerId });
+    const open = await this.openEliteSessions(customerId, accountId, taxRateId);
     const subscriptions = await this.stripeStep("list subscriptions", accountId, () =>
       this.stripe.listSubscriptions(customerId)
     );
     if (subscriptions.some((subscription) => CURRENT_SUBSCRIPTION_STATUSES.has(subscription?.status))) {
       throw serviceError(ELITE_ALREADY_SUBSCRIBED, 409);
     }
-
-    const open = await this.openEliteSessions(customerId, accountId, taxRateId);
     if (open.length > 0) return this.keepOldest(open, accountId);
 
     const created = await this.stripeStep("create session", accountId, () =>
