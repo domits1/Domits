@@ -25,7 +25,7 @@ reuse one with this tax rate, or create one:
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
 | P1 (9/10) | websiteEliteCheckout.js | A missing tax rate setting would charge 43 euro without VAT. | Closed: 503 before any Stripe call. |
-| P1 (8/10) | websiteEliteCheckout.js | A wrong tax rate (included in the price, archived, 0%) charges the wrong amount. | Closed: the rate is read first and refused unless active, exclusive and above 0%. A wrong id is a Stripe error and a 502. |
+| P1 (8/10) | websiteEliteCheckout.js | A wrong tax rate (included in the price, archived, 0%, 9%) charges the wrong amount. | Closed: the rate is read first and refused unless active, exclusive and exactly 21%. A wrong id is a Stripe error and a 502. |
 | P1 (8/10) | websiteEliteCheckout.js | An open session from before VAT would be reused by #4141 and paid without VAT. | Closed: sessions carry the tax rate id in their metadata; only those are reused, the others of the account are expired. |
 | P2 (8/10) | directBookingWebsiteStripeRepository.js | Within 10 minutes of the deploy the idempotency key can replay a session from before VAT. | Closed: Stripe refuses a key reused with other parameters, so the host gets the 502 and tries again; nothing is charged without VAT. |
 | P3 (6/10) | websiteEliteCheckout.js | An old session whose expire fails stays payable for someone who still has its URL. | Accepted: checkout has never been on, so no such session exists; the failure is logged. |

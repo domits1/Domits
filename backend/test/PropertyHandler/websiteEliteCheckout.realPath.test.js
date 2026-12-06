@@ -281,6 +281,7 @@ describe("Elite checkout on the real call path", () => {
       ["included in the price", { inclusive: true }],
       ["archived", { active: false }],
       ["0%", { percentage: 0 }],
+      ["9% instead of 21%", { percentage: 9 }],
     ])("refuses with 503 and creates nothing in Stripe when the tax rate is %s", async (_, change) => {
       const store = buildRatePlanStore({ plans: [planRow()] });
       Object.assign(Stripe.fake.taxRates.txr_vat, change);
