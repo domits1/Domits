@@ -323,7 +323,7 @@ describe("Elite checkout on the real call path", () => {
       expect(second.body.checkoutUrl).toBe(first.body.checkoutUrl);
     });
 
-    it("gives the second tab the first session when that one is paid between the two checks", async () => {
+    it("gives the second tab the first session when that one is paid after both of its Stripe reads", async () => {
       buildRatePlanStore({ plans: [planRow()] });
       const first = await startElite();
       Stripe.client.subscriptions.list.mockImplementationOnce(async () => {
@@ -334,6 +334,30 @@ describe("Elite checkout on the real call path", () => {
       const second = await startElite();
 
       expect(second.body.checkoutUrl).toBe(first.body.checkoutUrl);
+      expect(Stripe.fake.sessions).toHaveLength(1);
+    });
+
+    it("refuses a tab in a new ten minutes when the first tab pays between its two Stripe reads", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+      await startElite();
+      Date.now.mockReturnValue(Date.UTC(2026, 11, 4, 12, 20));
+      let paid = false;
+      const payAfter = (read) => async (params) => {
+        const answer = await read(params);
+        if (!paid) {
+          paid = true;
+          subscribe(customerOf("host-1"), "active");
+          closeSessions("complete");
+        }
+        return answer;
+      };
+      const { subscriptions, checkout } = Stripe.client;
+      subscriptions.list.mockImplementationOnce(payAfter(subscriptions.list.getMockImplementation()));
+      checkout.sessions.list.mockImplementationOnce(payAfter(checkout.sessions.list.getMockImplementation()));
+
+      const second = await startElite();
+
+      expect(second).toEqual({ statusCode: 409, body: ALREADY_SUBSCRIBED });
       expect(Stripe.fake.sessions).toHaveLength(1);
     });
 
