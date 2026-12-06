@@ -152,7 +152,7 @@ const ElitePlanCard = ({
       ) : (
         <>
           <strong>{elitePrice}</strong>
-          <span>{copy.perMonth}</span>
+          <span>{copy.perMonthExclVat}</span>
         </>
       )}
     </div>

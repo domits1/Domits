@@ -1777,6 +1777,7 @@
           "CANCELLED": "Gekündigt"
         },
         "perMonth": "pro Monat",
+        "perMonthExclVat": "pro Monat zzgl. MwSt.",
         "free": "Kostenlos",
         "upgrade": "Auf Elite upgraden",
         "restoreElite": "Elite reaktivieren",
