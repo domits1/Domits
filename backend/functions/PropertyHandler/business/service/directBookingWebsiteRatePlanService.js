@@ -421,25 +421,6 @@ export class DirectBookingWebsiteRatePlanService {
     }
   }
 
-  async findOtherSubscriptionPlan(accountId, subscriptionId) {
-    const current = await this.repository.findCurrentPaidByAccountId(accountId);
-    const otherSubscriptionId = current?.stripe_subscription_id;
-    if (!otherSubscriptionId || otherSubscriptionId === subscriptionId) return {};
-    const other = await this.stripeRepository.getSubscription(otherSubscriptionId);
-    return CURRENT_SUBSCRIPTION_STATUSES.has(String(other?.status || ""))
-      ? { kept: current }
-      : { endedSubscriptionId: otherSubscriptionId };
-  }
-
-  keepFirstSubscription(accountId, subscriptionId, kept) {
-    console.error("Website Elite: a second subscription for one account was not activated.", {
-      accountId,
-      subscriptionId,
-      keptSubscriptionId: kept.stripe_subscription_id,
-    });
-    return kept;
-  }
-
   async activateEliteFromSubscription(accountId, subscription, stripeCustomerId = null) {
     if (!accountId || !subscription?.id) {
       throw serviceError("Stripe subscription is missing required plan data.");
@@ -502,5 +483,24 @@ export class DirectBookingWebsiteRatePlanService {
       }
       throw error;
     }
+  }
+
+  async findOtherSubscriptionPlan(accountId, subscriptionId) {
+    const current = await this.repository.findCurrentPaidByAccountId(accountId);
+    const otherSubscriptionId = current?.stripe_subscription_id;
+    if (!otherSubscriptionId || otherSubscriptionId === subscriptionId) return {};
+    const other = await this.stripeRepository.getSubscription(otherSubscriptionId);
+    return CURRENT_SUBSCRIPTION_STATUSES.has(String(other?.status || ""))
+      ? { kept: current }
+      : { endedSubscriptionId: otherSubscriptionId };
+  }
+
+  keepFirstSubscription(accountId, subscriptionId, kept) {
+    console.error("Website Elite: a second subscription for one account was not activated.", {
+      accountId,
+      subscriptionId,
+      keptSubscriptionId: kept.stripe_subscription_id,
+    });
+    return kept;
   }
 }

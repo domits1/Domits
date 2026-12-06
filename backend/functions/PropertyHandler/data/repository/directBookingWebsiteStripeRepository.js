@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import Stripe from "stripe";
 
 const CUSTOMER_ACCOUNT_KEY = "domitsWebsiteAccountId";
@@ -31,9 +32,13 @@ export class DirectBookingWebsiteStripeRepository {
   }
 
   async createWebsiteCustomer({ accountId, email }) {
+    const emailKey = createHash("sha256")
+      .update(String(email || ""))
+      .digest("hex")
+      .slice(0, 16);
     return this.getStripeClient().customers.create(
       { email: email || undefined, metadata: { [CUSTOMER_ACCOUNT_KEY]: accountId } },
-      { idempotencyKey: idempotencyKeyFor("customer", accountId) }
+      { idempotencyKey: `domits-website-customer-${accountId}-${emailKey}` }
     );
   }
 

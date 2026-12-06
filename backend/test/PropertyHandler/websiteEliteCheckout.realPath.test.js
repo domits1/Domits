@@ -363,6 +363,18 @@ describe("Elite checkout on the real call path", () => {
       expect(Stripe.fake.sessions).toHaveLength(1);
     });
 
+    it("gives a second tab the same customer and session across a ten-minute boundary", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+      Date.now.mockReturnValue(Date.UTC(2026, 11, 4, 12, 9, 59));
+      const first = await startElite();
+      Date.now.mockReturnValue(Date.UTC(2026, 11, 4, 12, 10, 1));
+
+      const second = await startElite();
+
+      expect(Stripe.fake.customers).toHaveLength(1);
+      expect(second.body.checkoutUrl).toBe(first.body.checkoutUrl);
+    });
+
     it("gives the second tab the first session when that one is paid between the two checks", async () => {
       buildRatePlanStore({ plans: [planRow()] });
       const first = await startElite();
