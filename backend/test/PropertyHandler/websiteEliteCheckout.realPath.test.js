@@ -119,6 +119,7 @@ const CHECKOUT_ON = Object.freeze({
   STRIPE_SECRET_KEY: "stripe-secret-for-tests",
   DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS: "4300",
   DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID: "price_elite",
+  DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID: "txr_vat",
   DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL: "https://example.test/plans",
   DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL: "https://example.test/plans",
 });
@@ -257,6 +258,16 @@ describe("Elite checkout on the real call path", () => {
 
       expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
       expect(Stripe.client.checkout.sessions.create.mock.calls[0][0].payment_method_types).toEqual(["card"]);
+    });
+
+    it("puts the VAT tax rate on the Elite line item, so every invoice of the subscription carries it", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+
+      await startElite();
+
+      expect(Stripe.client.checkout.sessions.create.mock.calls[0][0].line_items).toEqual([
+        { price: "price_elite", quantity: 1, tax_rates: ["txr_vat"] },
+      ]);
     });
 
     it("creates one Stripe customer for the account and finds it again by search the next time", async () => {
@@ -415,15 +426,18 @@ describe("Elite checkout on the real call path", () => {
       );
     });
 
-    it("refuses with 503 before any Stripe call when a return address is missing", async () => {
-      delete process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL;
-      buildRatePlanStore({ plans: [planRow()] });
+    it.each(["DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL", "DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID"])(
+      "refuses with 503 before any Stripe call when %s is missing",
+      async (variable) => {
+        delete process.env[variable];
+        buildRatePlanStore({ plans: [planRow()] });
 
-      const response = await startElite();
+        const response = await startElite();
 
-      expect(response).toEqual({ statusCode: 503, body: "Elite checkout is not fully configured yet." });
-      expect(Stripe).not.toHaveBeenCalled();
-    });
+        expect(response).toEqual({ statusCode: 503, body: "Elite checkout is not fully configured yet." });
+        expect(Stripe).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe("a second subscription in the webhook", () => {

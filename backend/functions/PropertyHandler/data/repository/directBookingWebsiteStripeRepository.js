@@ -62,10 +62,10 @@ export class DirectBookingWebsiteStripeRepository {
     return this.getStripeClient().checkout.sessions.expire(sessionId);
   }
 
-  async createEliteCheckoutSession({ accountId, customerId, priceId, successUrl, cancelUrl }) {
-    if (!priceId || !successUrl || !cancelUrl) {
+  async createEliteCheckoutSession({ accountId, customerId, priceId, taxRateId, successUrl, cancelUrl }) {
+    if (!priceId || !taxRateId || !successUrl || !cancelUrl) {
       const error = new Error(
-        "DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID, DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL and DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL must be configured."
+        "DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID, DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID, DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL and DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL must be configured."
       );
       error.statusCode = 500;
       throw error;
@@ -76,7 +76,7 @@ export class DirectBookingWebsiteStripeRepository {
       payment_method_types: ["card"],
       customer: customerId,
       client_reference_id: accountId,
-      line_items: [{ price: priceId, quantity: 1 }],
+      line_items: [{ price: priceId, quantity: 1, tax_rates: [taxRateId] }],
       metadata: { accountId, plan: "elite" },
       subscription_data: { metadata: { accountId, plan: "elite" } },
       success_url: successUrl,

@@ -24,8 +24,8 @@ export class WebsiteEliteCheckout {
     this.stripe = stripeRepository;
   }
 
-  async start({ accountId, email, knownCustomerId, priceId, successUrl, cancelUrl }) {
-    if (!priceId || !successUrl || !cancelUrl) {
+  async start({ accountId, email, knownCustomerId, priceId, taxRateId, successUrl, cancelUrl }) {
+    if (!priceId || !taxRateId || !successUrl || !cancelUrl) {
       throw serviceError(ELITE_CHECKOUT_NOT_CONFIGURED, 503);
     }
 
@@ -41,7 +41,7 @@ export class WebsiteEliteCheckout {
     if (open.length > 0) return this.keepOldest(open, accountId);
 
     const created = await this.stripeStep("create session", accountId, () =>
-      this.stripe.createEliteCheckoutSession({ accountId, customerId, priceId, successUrl, cancelUrl })
+      this.stripe.createEliteCheckoutSession({ accountId, customerId, priceId, taxRateId, successUrl, cancelUrl })
     );
     let afterCreate;
     try {

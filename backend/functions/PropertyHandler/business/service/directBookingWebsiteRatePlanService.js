@@ -9,6 +9,7 @@ import { listsAccount } from "../../util/websiteAccountList.js";
 import { CURRENT_SUBSCRIPTION_STATUSES, WebsiteEliteCheckout } from "./websiteEliteCheckout.js";
 
 export const ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE = "DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS";
+export const ELITE_TAX_RATE_ID_VARIABLE = "DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID";
 
 export const WEBSITE_PLAN_NAMES = Object.freeze({
   ESSENTIALS: "essentials",
@@ -275,6 +276,7 @@ export class DirectBookingWebsiteRatePlanService {
         email: customerEmail,
         knownCustomerId: current.stripeCustomerId,
         priceId: String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim(),
+        taxRateId: String(process.env[ELITE_TAX_RATE_ID_VARIABLE] || "").trim(),
         successUrl: withCheckoutStatus(
           process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL,
           "success"
