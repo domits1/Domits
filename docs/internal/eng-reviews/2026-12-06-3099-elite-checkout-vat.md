@@ -2,6 +2,8 @@
 
 Branch: `elite-checkout-vat`, built on `elite-checkout-allowlist` (#4141) because it changes the same checkout code. Issue: #3099. Reviewed commits: 88e0ebb6e, 893044b9a, 330b341b0, 23969b289 and 5b539fa46, each before it was made. Result: no blocking findings.
 
+Review of 6 December: a 9% rate passed the check, a failed expire still made a second session, a rate change locked the checkout for 10 minutes, and one test name claimed renewals. Fixed in db21426b1, 44aa01daa, 92f26a7d5 and 9d14babb2, each reviewed before it was made; the rows below show the result.
+
 Stefan decided that the Elite price of 43 euro is without VAT and that 21% Dutch VAT comes on top at the checkout and on the invoice, without Stripe Tax, which is account wide and would change the other products on the shared Stripe account.
 
 ```
