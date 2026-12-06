@@ -1,0 +1,45 @@
+# #3099 Add 21% VAT to the Elite checkout and show the price excl. VAT
+
+Branch: `elite-checkout-vat`, built on `elite-checkout-allowlist` (#4141) because it changes the same checkout code. Issue: #3099. Reviewed commits: 88e0ebb6e, 893044b9a, 330b341b0, 23969b289 and 5b539fa46, each before it was made. Result: no blocking findings.
+
+Stefan decided that the Elite price of 43 euro is without VAT and that 21% Dutch VAT comes on top at the checkout and on the invoice, without Stripe Tax, which is account wide and would change the other products on the shared Stripe account.
+
+```
+PATCH { plan: "elite" }
+  ├─ DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID empty ─────────────▶ 503 "not fully configured", no Stripe call
+  ▼
+taxRates.retrieve(id)
+  ├─ Stripe error ──────────────────────────────────────────────▶ 502, nothing created
+  ├─ archived, included in the price, or 0% ──────────────────────▶ 503, logged, nothing created
+  ▼
+open Elite sessions of the account
+  ├─ without this tax rate in their metadata ─▶ expired, never returned
+  ▼
+reuse one with this tax rate, or create one:
+  line_items [{ price, quantity 1, tax_rates [id] }], metadata { accountId, plan, taxRateId }
+  the tax rate moves onto the subscription item, so every renewal invoice has VAT
+```
+
+## Findings
+
+| Severity | Where | Finding | Decision |
+|---|---|---|---|
+| P1 (9/10) | websiteEliteCheckout.js | A missing tax rate setting would charge 43 euro without VAT. | Closed: 503 before any Stripe call. |
+| P1 (8/10) | websiteEliteCheckout.js | A wrong tax rate (included in the price, archived, 0%) charges the wrong amount. | Closed: the rate is read first and refused unless active, exclusive and above 0%. A wrong id is a Stripe error and a 502. |
+| P1 (8/10) | websiteEliteCheckout.js | An open session from before VAT would be reused by #4141 and paid without VAT. | Closed: sessions carry the tax rate id in their metadata; only those are reused, the others of the account are expired. |
+| P2 (8/10) | directBookingWebsiteStripeRepository.js | Within 10 minutes of the deploy the idempotency key can replay a session from before VAT. | Closed: Stripe refuses a key reused with other parameters, so the host gets the 502 and tries again; nothing is charged without VAT. |
+| P3 (6/10) | websiteEliteCheckout.js | An old session whose expire fails stays payable for someone who still has its URL. | Accepted: checkout has never been on, so no such session exists; the failure is logged. |
+| P4 (5/10) | DirectBookingWebsitePlanSection.jsx | Without a price the card reads "Price unavailable per month excl. VAT". | Accepted: it read "Price unavailable per month" before. |
+
+Checks: every new guard first turned its test red. Web `npm test`: 365 suites and 5473 tests green. Backend `npm test`: 579 suites green; the 5 red ones are red on acceptance locally too.
+
+## Set up before it works
+
+- Stripe, in test and in live mode: a tax rate, type VAT, display name `VAT`, 21%, exclusive, country Netherlands. Nothing else in Stripe changes.
+- AWS: `DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID` on `PropertyHandler`, the id of that tax rate in the same mode as the Elite price.
+- After the first test-mode checkout: open the subscription in the Stripe Dashboard and check that its item carries the VAT rate, so the renewals have it too.
+
+## Not in scope
+
+- Stripe Tax: account wide, it would change the other products on the shared Stripe account.
+- Reverse charge for businesses in other EU countries, and VAT rates of other countries: Stefan decided on a flat 21%.
