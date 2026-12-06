@@ -89,9 +89,13 @@ export class WebsiteEliteCheckout {
       this.stripe.listOpenCheckoutSessions(customerId)
     );
     const elite = sessions.filter(isEliteSessionOf(accountId));
-    await this.expireSessions(
-      elite.filter((session) => !withTaxRate(taxRateId)(session)),
-      accountId
+    const withoutVat = elite.filter((session) => !withTaxRate(taxRateId)(session));
+    await Promise.all(
+      withoutVat.map((session) =>
+        this.stripeStep("expire session without the tax rate", accountId, () =>
+          this.stripe.expireCheckoutSession(session.id)
+        )
+      )
     );
     return elite.filter(withTaxRate(taxRateId));
   }

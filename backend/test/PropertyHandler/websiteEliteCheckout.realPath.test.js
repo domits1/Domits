@@ -312,6 +312,30 @@ describe("Elite checkout on the real call path", () => {
       expect(openSessions().map((session) => session.metadata.taxRateId)).toEqual(["txr_vat"]);
     });
 
+    it("answers 502 and makes no second payable session when the session without VAT can't be expired", async () => {
+      const store = buildRatePlanStore({ plans: [planRow({ stripe_customer_id: "cus_known" })] });
+      const beforeVat = { accountId: "host-1", plan: "elite" };
+      Stripe.fake.sessions.push({
+        id: "cs_old",
+        url: "cs_old",
+        status: "open",
+        customer: "cus_known",
+        metadata: beforeVat,
+      });
+      Stripe.fake.failures.set("checkout.sessions.expire", stripeError("Stripe is down"));
+
+      const response = await startElite();
+
+      expect(response).toEqual({ statusCode: 502, body: UNAVAILABLE });
+      expect(Stripe.client.checkout.sessions.create).not.toHaveBeenCalled();
+      expect(openSessions().map((session) => session.id)).toEqual(["cs_old"]);
+      expect(store.plans).toEqual([planRow({ stripe_customer_id: "cus_known" })]);
+      expect(console.error).toHaveBeenCalledWith(
+        "Website Elite checkout: a Stripe call failed.",
+        expect.objectContaining({ accountId: "host-1" })
+      );
+    });
+
     it("creates one Stripe customer for the account and finds it again by search the next time", async () => {
       buildRatePlanStore({ plans: [planRow()] });
 

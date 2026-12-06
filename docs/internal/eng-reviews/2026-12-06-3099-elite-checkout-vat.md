@@ -9,11 +9,12 @@ PATCH { plan: "elite" }
   ├─ DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID empty ─────────────▶ 503 "not fully configured", no Stripe call
   ▼
 taxRates.retrieve(id)
-  ├─ Stripe error ──────────────────────────────────────────────▶ 502, nothing created
-  ├─ archived, included in the price, or 0% ──────────────────────▶ 503, logged, nothing created
+  ├─ Stripe error ───────────────────────────────────────────────▶ 502, nothing created
+  ├─ archived, included in the price, or not 21% ────────────────▶ 503, logged, nothing created
   ▼
 open Elite sessions of the account
   ├─ without this tax rate in their metadata ─▶ expired, never returned
+  │    └─ expire fails ──────────────────────────────────────────▶ 502, nothing created
   ▼
 reuse one with this tax rate, or create one:
   line_items [{ price, quantity 1, tax_rates [id] }], metadata { accountId, plan, taxRateId }
@@ -28,7 +29,7 @@ reuse one with this tax rate, or create one:
 | P1 (8/10) | websiteEliteCheckout.js | A wrong tax rate (included in the price, archived, 0%, 9%) charges the wrong amount. | Closed: the rate is read first and refused unless active, exclusive and exactly 21%. A wrong id is a Stripe error and a 502. |
 | P1 (8/10) | websiteEliteCheckout.js | An open session from before VAT would be reused by #4141 and paid without VAT. | Closed: sessions carry the tax rate id in their metadata; only those are reused, the others of the account are expired. |
 | P2 (8/10) | directBookingWebsiteStripeRepository.js | Within 10 minutes of the deploy the idempotency key can replay a session from before VAT. | Closed: Stripe refuses a key reused with other parameters, so the host gets the 502 and tries again; nothing is charged without VAT. |
-| P3 (6/10) | websiteEliteCheckout.js | An old session whose expire fails stays payable for someone who still has its URL. | Accepted: checkout has never been on, so no such session exists; the failure is logged. |
+| P3 (6/10) | websiteEliteCheckout.js | An old session whose expire fails stays payable for someone who still has its URL. | Closed: a failed expire answers 502 and no new session is made, so there is never a second payable link; the host tries again. |
 | P4 (5/10) | DirectBookingWebsitePlanSection.jsx | Without a price the card reads "Price unavailable per month excl. VAT". | Accepted: it read "Price unavailable per month" before. |
 
 Checks: every new guard first turned its test red. Web `npm test`: 365 suites and 5473 tests green. Backend `npm test`: 579 suites green; the 5 red ones are red on acceptance locally too.
