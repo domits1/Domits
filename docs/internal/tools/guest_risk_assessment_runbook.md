@@ -6,14 +6,16 @@ Table for the Truvi guest screening results (#3371). One row per provider and bo
 
 | Schema | Migration | Ran on | Ran by |
 | ------ | --------- | ------ | ------ |
-| test | `20261012_create_guest_risk_assessment.sql` | not run yet | - |
-| main | `20261012_create_guest_risk_assessment.sql` | not run yet | - |
-| test | `20261104_guest_risk_assessment_failed_attempts.sql` | not run yet | - |
-| main | `20261104_guest_risk_assessment_failed_attempts.sql` | not run yet | - |
+| test | `20261012_create_guest_risk_assessment.sql` | 2026-12-03 | Tufan |
+| main | `20261012_create_guest_risk_assessment.sql` | 2026-12-03 | Tufan |
+| test | `20261104_guest_risk_assessment_failed_attempts.sql` | 2026-12-03 | Tufan |
+| main | `20261104_guest_risk_assessment_failed_attempts.sql` | 2026-12-03 | Tufan |
 
 Update this table in the same pull request or right after running the migration.
 
 Checked on 2026-10-19: `information_schema.columns` returned no rows for `guest_risk_assessment`, so the table did not exist yet in the shared database.
+
+Ran on 2026-12-03 in the Query Editor, statement by statement: both tables and their `bookingid` indexes (index jobs `completed`), then `failedattempts`. The column check returned 11 columns per schema and `failedattempts` as a nullable `integer` in both. The `BEGIN ... ROLLBACK` smoke blocks were skipped, because the Query Editor may not run them as one transaction and a smoke row could stay behind in `main`.
 
 ## Columns
 
@@ -23,14 +25,14 @@ Checked on 2026-10-19: `information_schema.columns` returned no rows for `guest_
 | provider | VARCHAR(50) | no | `truvi` |
 | bookingid | VARCHAR(255) | no | Domits booking id |
 | providerassessmentid | VARCHAR(255) | yes | Truvi verification id |
-| status | VARCHAR(30) | no | `PASSED`, `FLAGGED`, `FAILED`, `ERROR` or `SKIPPED` (later Truvi PRs add `CANCELLED` and `CANCEL_REFUSED`) |
+| status | VARCHAR(30) | no | `PASSED`, `FLAGGED`, `FAILED`, `ERROR`, `SKIPPED` or `RETRY` (later Truvi PRs add `CANCELLED` and `CANCEL_REFUSED`). `RETRY` means the screening run tries the booking again |
 | flaggedreason | TEXT | yes | Reason Truvi gave for a flag |
 | errormessage | TEXT | yes | Short error message (max 200 characters, no guest data) |
 | arrivaldate | BIGINT | yes | Check-in (epoch ms) last sent to Truvi, used to send date changes. Set by the screening run. When Truvi refused a change, it holds the refused date and `errormessage` says why |
 | departuredate | BIGINT | yes | Check-out (epoch ms) last sent to Truvi, same rules as `arrivaldate` |
 | createdat | BIGINT | no | Epoch ms |
 | updatedat | BIGINT | no | Epoch ms |
-| failedattempts | INTEGER | yes | Unexpected Truvi 400 answers since the last saved result of a modify or cancel run. Other 4xx, 5xx and timeouts do not count. After 3 the run gives up, see "Failed Attempts" in `truvi-screening-schedule.md`. Added by `20261104_guest_risk_assessment_failed_attempts.sql` |
+| failedattempts | INTEGER | yes | For a `RETRY` row: the failed screening tries (timeout, 5xx, 408, 429), at most 5. Otherwise: unexpected Truvi 400 answers since the last saved result of a modify or cancel run. Other 4xx, 5xx and timeouts do not count. After 3 the run gives up, see "Failed Attempts" in `truvi-screening-schedule.md`. Added by `20261104_guest_risk_assessment_failed_attempts.sql` |
 
 Index: `guest_risk_assessment_bookingid_idx` (main) and `guest_risk_assessment_bookingid_idx_test` (test) on `bookingid`, created with `CREATE INDEX ASYNC`.
 
