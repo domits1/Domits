@@ -274,7 +274,7 @@ describe("Elite checkout on the real call path", () => {
       expect(Stripe.client.checkout.sessions.create.mock.calls[0][0].payment_method_types).toEqual(["card"]);
     });
 
-    it("puts the VAT tax rate on the Elite line item, so every invoice of the subscription carries it", async () => {
+    it("asks Stripe for the VAT tax rate on the Elite line item of the checkout session", async () => {
       buildRatePlanStore({ plans: [planRow()] });
 
       await startElite();
