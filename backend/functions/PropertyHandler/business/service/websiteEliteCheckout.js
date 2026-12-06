@@ -13,6 +13,9 @@ export const CURRENT_SUBSCRIPTION_STATUSES = new Set([
 
 const serviceError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
+const isVatOnTopOfPrice = (taxRate) =>
+  taxRate?.active === true && taxRate?.inclusive === false && Number(taxRate?.percentage) > 0;
+
 const isEliteSessionOf = (accountId) => (session) =>
   session?.metadata?.accountId === accountId && session?.metadata?.plan === "elite" && Boolean(session?.url);
 
@@ -26,6 +29,14 @@ export class WebsiteEliteCheckout {
 
   async start({ accountId, email, knownCustomerId, priceId, taxRateId, successUrl, cancelUrl }) {
     if (!priceId || !taxRateId || !successUrl || !cancelUrl) {
+      throw serviceError(ELITE_CHECKOUT_NOT_CONFIGURED, 503);
+    }
+    const taxRate = await this.stripeStep("read tax rate", accountId, () => this.stripe.getTaxRate(taxRateId));
+    if (!isVatOnTopOfPrice(taxRate)) {
+      console.error("Website Elite checkout: the tax rate is not an active rate on top of the price.", {
+        accountId,
+        taxRateId,
+      });
       throw serviceError(ELITE_CHECKOUT_NOT_CONFIGURED, 503);
     }
 

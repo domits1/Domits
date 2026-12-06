@@ -37,6 +37,10 @@ export class DirectBookingWebsiteStripeRepository {
     );
   }
 
+  async getTaxRate(taxRateId) {
+    return this.getStripeClient().taxRates.retrieve(taxRateId);
+  }
+
   async listSubscriptions(customerId) {
     const subscriptions = [];
     let page;

@@ -15,6 +15,7 @@ jest.mock("stripe", () => {
       customers: [],
       sessions: [],
       subscriptions: [],
+      taxRates: { txr_vat: { id: "txr_vat", active: true, inclusive: false, percentage: 21 } },
       failures: new Map(),
       idempotency: new Map(),
       sequence: 0,
@@ -102,6 +103,12 @@ jest.mock("stripe", () => {
           return session;
         }),
       },
+    },
+    taxRates: {
+      retrieve: jest.fn(async (id) => {
+        await step("taxRates.retrieve");
+        return fake.taxRates[id];
+      }),
     },
     webhooks: { constructEvent: jest.fn() },
   };
@@ -270,6 +277,22 @@ describe("Elite checkout on the real call path", () => {
       ]);
     });
 
+    it.each([
+      ["included in the price", { inclusive: true }],
+      ["archived", { active: false }],
+      ["0%", { percentage: 0 }],
+    ])("refuses with 503 and creates nothing in Stripe when the tax rate is %s", async (_, change) => {
+      const store = buildRatePlanStore({ plans: [planRow()] });
+      Object.assign(Stripe.fake.taxRates.txr_vat, change);
+
+      const response = await startElite();
+
+      expect(response).toEqual({ statusCode: 503, body: "Elite checkout is not fully configured yet." });
+      expect(Stripe.client.customers.create).not.toHaveBeenCalled();
+      expect(Stripe.client.checkout.sessions.create).not.toHaveBeenCalled();
+      expect(store.plans).toEqual([planRow()]);
+    });
+
     it("creates one Stripe customer for the account and finds it again by search the next time", async () => {
       buildRatePlanStore({ plans: [planRow()] });
 
@@ -378,6 +401,7 @@ describe("Elite checkout on the real call path", () => {
     });
 
     it.each([
+      ["the tax rate read", "taxRates.retrieve"],
       ["the customer search", "customers.search"],
       ["the customer creation", "customers.create"],
       ["the subscription list", "subscriptions.list"],

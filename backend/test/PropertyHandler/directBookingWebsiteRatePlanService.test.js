@@ -48,6 +48,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       resumeSubscription: jest.fn(),
       constructWebhookEvent: jest.fn(),
       getSubscription: jest.fn(),
+      getTaxRate: jest.fn().mockResolvedValue({ id: "txr_vat", active: true, inclusive: false, percentage: 21 }),
     };
     service = new DirectBookingWebsiteRatePlanService(repository, stripeRepository);
   });
