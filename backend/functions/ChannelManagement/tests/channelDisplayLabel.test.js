@@ -22,7 +22,35 @@ describe("channelDisplayLabel", () => {
     }
   );
 
+  // Domits' own row (D5) wins while a disconnect runs or failed: Channex still says active until the
+  // worker deactivates, and the host must not see "Live" for a channel they just switched off.
+  test.each([
+    [{ rowStatus: "DISCONNECTING", isActive: true, pendingOutbox: true }, CHANNEL_LABEL.DISCONNECTING],
+    [{ rowStatus: "DISCONNECTING", isActive: false, pendingOutbox: false }, CHANNEL_LABEL.DISCONNECTING],
+    [{ rowStatus: "DISCONNECTING", isActive: null, pendingOutbox: false }, CHANNEL_LABEL.DISCONNECTING],
+    [{ rowStatus: "ERROR", isActive: true, pendingOutbox: false }, CHANNEL_LABEL.NEEDS_ATTENTION],
+    [{ rowStatus: "ERROR", isActive: false, pendingOutbox: false }, CHANNEL_LABEL.NEEDS_ATTENTION],
+  ])("a channel with row %p is %p", (input, label) => {
+    expect(channelDisplayLabel(input)).toBe(label);
+  });
+
+  // A finished disconnect leaves the row behind; when the host connects that channel again in the
+  // Channex screen, Channex is the truth again.
+  test.each([
+    [{ rowStatus: "DISCONNECTED", isActive: true, pendingOutbox: false }, CHANNEL_LABEL.LIVE],
+    [{ rowStatus: "DISCONNECTED", isActive: false, pendingOutbox: false }, CHANNEL_LABEL.DISCONNECTED],
+  ])("a channel with an old disconnect row %p is %p", (input, label) => {
+    expect(channelDisplayLabel(input)).toBe(label);
+  });
+
   test("the labels are the ones the frontend contract names", () => {
-    expect(Object.values(CHANNEL_LABEL).sort()).toEqual(["DISCONNECTED", "LIVE", "SYNCING", "UNKNOWN"]);
+    expect(Object.values(CHANNEL_LABEL).sort()).toEqual([
+      "DISCONNECTED",
+      "DISCONNECTING",
+      "LIVE",
+      "NEEDS_ATTENTION",
+      "SYNCING",
+      "UNKNOWN",
+    ]);
   });
 });

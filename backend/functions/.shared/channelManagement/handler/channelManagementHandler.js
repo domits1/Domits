@@ -174,6 +174,7 @@ const routeDefinitions = [
   ["POST", /\/integrations\/channex\/host\/listings\/[^/]+\/connect-session$/, "createDistributionConnectSession"],
   ["GET", /\/integrations\/channex\/host\/listings$/, "listDistributionListings"],
   ["POST", /\/integrations\/channex\/host\/listings\/[^/]+\/channels\/refresh$/, "refreshDistributionListing"],
+  ["POST", /\/integrations\/channex\/host\/listings\/[^/]+\/channels\/[^/]+\/disconnect$/, "disconnectDistributionChannel"],
   [
     "GET",
     "/integrations/channex/admin-access",
