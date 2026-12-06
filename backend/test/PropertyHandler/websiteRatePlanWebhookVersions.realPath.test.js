@@ -263,6 +263,20 @@ describe("the website plan webhook, whatever the API version of the endpoint", (
       expect(store.plans).toEqual([PAID]);
     });
 
+    it("answers an error when the read after starting Elite fails, and the retry ends a canceled Elite", async () => {
+      const store = buildRatePlanStore({ plans: [planRow()] });
+      Stripe.retrieve
+        .mockResolvedValueOnce(liveSubscription())
+        .mockRejectedValueOnce(Object.assign(new Error("Stripe is down"), { statusCode: 500 }))
+        .mockResolvedValue(liveSubscription({ status: "canceled", ended_at: LIVE.endedAt }));
+      const event = eventOf("checkout.session.completed", VERSIONS[1], paidSession);
+
+      expect(await deliver(event)).toBeGreaterThanOrEqual(400);
+      expect(currentRows(store)).toEqual([expect.objectContaining({ plan: "elite" })]);
+      expect(await deliver(event)).toBe(200);
+      expect(currentRows(store)).toEqual([expect.objectContaining({ plan: "essentials" })]);
+    });
+
     it("answers an error so Stripe retries when the plan can't be written", async () => {
       const store = buildRatePlanStore({ plans: [planRow()], commitFailures: [conflictError()] });
 
