@@ -256,7 +256,7 @@ describe("website plan change on the real call path", () => {
       expectNoStripeCall();
     });
 
-    it("writes nothing when the listed host chooses the plan he is on", async () => {
+    it("writes nothing when the listed host chooses their current plan", async () => {
       const store = buildRatePlanStore({ plans: [UNPAID_ELITE] });
 
       const response = await patchPlan("token-host-1", { plan: "elite", withoutPayment: true });
