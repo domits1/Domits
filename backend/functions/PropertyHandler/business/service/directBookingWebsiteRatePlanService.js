@@ -408,7 +408,7 @@ export class DirectBookingWebsiteRatePlanService {
       return { handled: true };
     }
 
-    await this.activateEliteFromSubscription(accountId, subscription);
+    await this.activateEliteFromSubscription(accountId, subscription, null, readAt);
     const afterActivation = await this.readLiveSubscription(subscriptionId);
     if (hasSubscriptionEnded(afterActivation)) await this.endSubscription(subscriptionId, afterActivation);
     return { handled: true };
@@ -442,7 +442,7 @@ export class DirectBookingWebsiteRatePlanService {
     }
   }
 
-  async activateEliteFromSubscription(accountId, subscription, stripeCustomerId = null) {
+  async activateEliteFromSubscription(accountId, subscription, stripeCustomerId = null, readAt = new Date()) {
     if (!accountId || !subscription?.id) {
       throw serviceError("Stripe subscription is missing required plan data.");
     }
@@ -457,11 +457,16 @@ export class DirectBookingWebsiteRatePlanService {
 
     const existing = await this.repository.findByStripeSubscriptionId(subscriptionId);
     if (existing) {
-      return this.repository.updatePlanById(existing.id, {
-        status,
-        effective_until: subscription.cancel_at_period_end ? effectiveUntil : null,
-        stripe_customer_id: customerId,
-      });
+      await this.repository.updatePlanFromLiveRead(
+        existing.id,
+        {
+          status,
+          effective_until: subscription.cancel_at_period_end ? effectiveUntil : null,
+          stripe_customer_id: customerId,
+        },
+        readAt
+      );
+      return existing;
     }
 
     if (status === "INCOMPLETE") {
@@ -479,6 +484,7 @@ export class DirectBookingWebsiteRatePlanService {
 
     try {
       return await this.repository.activatePaidPlan({
+        liveReadAt: readAt,
         accountId,
         plan: WEBSITE_PLAN_NAMES.ELITE,
         priceCents: configuredPriceCents,

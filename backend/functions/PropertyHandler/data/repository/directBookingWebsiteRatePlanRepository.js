@@ -121,6 +121,7 @@ export class DirectBookingWebsiteRatePlanRepository {
 
       return repository.save(repository.create({
         account_id: values.accountId,
+        updated_at: values.liveReadAt,
         plan: values.plan,
         price_cents: values.priceCents,
         currency: values.currency,

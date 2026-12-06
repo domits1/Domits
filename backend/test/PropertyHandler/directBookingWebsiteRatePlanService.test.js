@@ -325,7 +325,6 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       plan: "elite", price_cents: 4300, stripe_subscription_id: "sub_1"
     });
     repository.findByStripeSubscriptionId.mockResolvedValue(current);
-    repository.updatePlanById.mockResolvedValue(current);
 
     await expect(service.activateEliteFromSubscription("host-1", {
       id: "sub_1", customer: "cus_1", status: "active",
@@ -333,9 +332,9 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     })).resolves.toBe(current);
 
     expect(repository.activatePaidPlan).not.toHaveBeenCalled();
-    expect(repository.updatePlanById).toHaveBeenCalledWith("plan-1", expect.objectContaining({
+    expect(repository.updatePlanFromLiveRead).toHaveBeenCalledWith("plan-1", expect.objectContaining({
       status: "ACTIVE", effective_until: null, stripe_customer_id: "cus_1"
-    }));
+    }), expect.any(Date));
   });
 
   it("schedules Elite downgrade for the paid period end", async () => {

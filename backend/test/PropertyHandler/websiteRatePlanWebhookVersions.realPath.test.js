@@ -348,6 +348,52 @@ describe("the website plan webhook, whatever the API version of the endpoint", (
     expect(store.plans.find((row) => row.stripe_subscription_id === "sub_1")).toMatchObject({ status: "EXPIRED" });
   });
 
+  it("keeps Elite active when an older delivery that read an incomplete subscription finishes last", async () => {
+    const store = buildRatePlanStore({ plans: [planRow()] });
+    let finishOlderRead;
+    const olderRead = new Promise((resolve) => {
+      finishOlderRead = () => resolve(liveSubscription({ status: "incomplete" }));
+    });
+    Stripe.retrieve.mockReturnValueOnce(olderRead).mockResolvedValue(liveSubscription());
+
+    const older = deliver(eventOf("checkout.session.completed", VERSIONS[1], paidSession));
+    await new Promise((resolve) => setImmediate(resolve));
+    const newer = await deliver(eventOf("customer.subscription.updated", VERSIONS[1], liveSubscription()));
+    finishOlderRead();
+
+    expect([newer, await older]).toEqual([200, 200]);
+    expect(currentRows(store)).toEqual([expect.objectContaining({ plan: "elite", status: "ACTIVE" })]);
+  });
+
+  it("keeps a cancellation at the period end that was read after the checkout but written after its new row", async () => {
+    const store = buildRatePlanStore({ plans: [planRow()] });
+    const cancelled = liveSubscription({ cancel_at_period_end: true });
+    let finishCheckoutRead;
+    let finishCancelCheck;
+    Stripe.retrieve
+      .mockReturnValueOnce(new Promise((resolve) => (finishCheckoutRead = () => resolve(liveSubscription()))))
+      .mockResolvedValue(cancelled);
+    Stripe.customerRetrieve.mockReturnValueOnce(
+      new Promise(
+        (resolve) =>
+          (finishCancelCheck = () => resolve({ id: "cus_1", metadata: { domitsWebsiteAccountId: "host-1" } }))
+      )
+    );
+
+    const checkout = deliver(eventOf("checkout.session.completed", VERSIONS[1], paidSession));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const cancel = deliver(eventOf("customer.subscription.updated", VERSIONS[1], cancelled));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    finishCheckoutRead();
+    expect(await checkout).toBe(200);
+    finishCancelCheck();
+
+    expect(await cancel).toBe(200);
+    expect(currentRows(store)).toEqual([
+      expect.objectContaining({ plan: "elite", effective_until: new Date(LIVE.end * 1000) }),
+    ]);
+  });
+
   it("keeps the newer live status when an older live read of the same subscription commits last", async () => {
     const store = buildRatePlanStore({ plans: [PAID] });
     let finishOlderRead;
