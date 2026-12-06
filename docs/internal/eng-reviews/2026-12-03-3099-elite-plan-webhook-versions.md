@@ -6,7 +6,7 @@ The live Stripe webhook endpoint for `/property/website/rate-plan/webhook` is on
 
 ```
 signed event (constructEvent, real signature check)
-  ├─ not one of the four events ─────────────────────────────▶ 200 { handled: false }
+  ├─ not one of the four events ─────────────────────────────▶ 200 { received: true }, nothing written
   ▼
 subscription id only:
   checkout.session.completed      session.subscription (mode subscription)
@@ -46,6 +46,7 @@ unknown subscription:
 | P3 (7/10) | directBookingWebsiteStripeRepository.js | A deleted Stripe customer makes the customer read fail, so Stripe retries that event for days. | Accepted: rare, and nothing is written. |
 | P2 (8/10) | directBookingWebsiteRatePlanService.js | The same checkout event twice at the same moment. | Closed: the unique subscription index and the existing race handling keep one row; tested with both deliveries held until both are in flight. |
 | P3 (6/10) | directBookingWebsiteRatePlanService.js | A paid checkout whose subscription is still incomplete (3-D Secure, a slow card) now waits for the next subscription event instead of the payment status in the session. | Accepted: the live status decides; `customer.subscription.updated` follows when it becomes active. |
+| P3 (5/10) | directBookingWebsiteRatePlanService.js | Review of 6 December: two first deliveries that saw different live states, or two reads in the same millisecond, can leave the older state on the row (for example no scheduled end date). | Accepted: every change at Stripe sends a new event, whose handler starts after the change, reads the newer state and wins; access still ends at the deletion event. |
 
 Checks: guards broken on purpose, each turned a test red: 4 of 4 (the invoice read only the basil way, no live fetch, a cancelled subscription not ended, a missing subscription retried). The tests sign real payloads with the Stripe SDK and go through the controller, the real signature check, the service and the repository with an in-memory plan store; only the live subscription and customer reads are faked. Web `npm test`: 355 suites and 5350 tests green. Backend `npm test`: 572 suites green; the 5 red ones are red on acceptance locally too.
 
