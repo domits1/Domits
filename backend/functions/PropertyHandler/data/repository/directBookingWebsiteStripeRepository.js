@@ -81,7 +81,7 @@ export class DirectBookingWebsiteStripeRepository {
       customer: customerId,
       client_reference_id: accountId,
       line_items: [{ price: priceId, quantity: 1, tax_rates: [taxRateId] }],
-      metadata: { accountId, plan: "elite" },
+      metadata: { accountId, plan: "elite", taxRateId },
       subscription_data: { metadata: { accountId, plan: "elite" } },
       success_url: successUrl,
       cancel_url: cancelUrl,

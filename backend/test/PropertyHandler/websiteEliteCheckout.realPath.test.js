@@ -172,7 +172,7 @@ const customerOf = (accountId) =>
   Stripe.fake.customers.find((customer) => customer.metadata.domitsWebsiteAccountId === accountId);
 const subscribe = (customer, status) =>
   Stripe.fake.subscriptions.push({ id: `sub_${status}`, customer: customer.id, status, metadata: { plan: "elite" } });
-const ELITE = { accountId: "host-1", plan: "elite" };
+const ELITE = { accountId: "host-1", plan: "elite", taxRateId: "txr_vat" };
 const closeSessions = (status) => Stripe.fake.sessions.forEach((session) => Object.assign(session, { status }));
 
 describe("Elite checkout on the real call path", () => {
@@ -291,6 +291,24 @@ describe("Elite checkout on the real call path", () => {
       expect(Stripe.client.customers.create).not.toHaveBeenCalled();
       expect(Stripe.client.checkout.sessions.create).not.toHaveBeenCalled();
       expect(store.plans).toEqual([planRow()]);
+    });
+
+    it("never sends the host to an open session made without the VAT tax rate, and expires it", async () => {
+      buildRatePlanStore({ plans: [planRow({ stripe_customer_id: "cus_known" })] });
+      const beforeVat = { accountId: "host-1", plan: "elite" };
+      Stripe.fake.sessions.push({
+        id: "cs_old",
+        url: "cs_old",
+        status: "open",
+        customer: "cus_known",
+        metadata: beforeVat,
+      });
+
+      const response = await startElite();
+
+      expect(response.body.checkoutUrl).not.toBe("cs_old");
+      expect(Stripe.fake.sessions.find((session) => session.id === "cs_old").status).toBe("expired");
+      expect(openSessions().map((session) => session.metadata.taxRateId)).toEqual(["txr_vat"]);
     });
 
     it("creates one Stripe customer for the account and finds it again by search the next time", async () => {

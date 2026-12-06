@@ -19,6 +19,8 @@ const isVatOnTopOfPrice = (taxRate) =>
 const isEliteSessionOf = (accountId) => (session) =>
   session?.metadata?.accountId === accountId && session?.metadata?.plan === "elite" && Boolean(session?.url);
 
+const withTaxRate = (taxRateId) => (session) => session?.metadata?.taxRateId === taxRateId;
+
 const oldestFirst = (left, right) =>
   Number(left.created || 0) - Number(right.created || 0) || String(left.id).localeCompare(String(right.id));
 
@@ -48,7 +50,7 @@ export class WebsiteEliteCheckout {
       throw serviceError(ELITE_ALREADY_SUBSCRIBED, 409);
     }
 
-    const open = await this.openEliteSessions(customerId, accountId);
+    const open = await this.openEliteSessions(customerId, accountId, taxRateId);
     if (open.length > 0) return this.keepOldest(open, accountId);
 
     const created = await this.stripeStep("create session", accountId, () =>
@@ -56,7 +58,9 @@ export class WebsiteEliteCheckout {
     );
     let afterCreate;
     try {
-      afterCreate = (await this.stripe.listOpenCheckoutSessions(customerId)).filter(isEliteSessionOf(accountId));
+      afterCreate = (await this.stripe.listOpenCheckoutSessions(customerId))
+        .filter(isEliteSessionOf(accountId))
+        .filter(withTaxRate(taxRateId));
     } catch (error) {
       console.error("Website Elite checkout: the open sessions could not be read after creating one.", {
         accountId,
@@ -78,11 +82,16 @@ export class WebsiteEliteCheckout {
     return created.id;
   }
 
-  async openEliteSessions(customerId, accountId) {
+  async openEliteSessions(customerId, accountId, taxRateId) {
     const sessions = await this.stripeStep("list open sessions", accountId, () =>
       this.stripe.listOpenCheckoutSessions(customerId)
     );
-    return sessions.filter(isEliteSessionOf(accountId));
+    const elite = sessions.filter(isEliteSessionOf(accountId));
+    await this.expireSessions(
+      elite.filter((session) => !withTaxRate(taxRateId)(session)),
+      accountId
+    );
+    return elite.filter(withTaxRate(taxRateId));
   }
 
   async keepOldest(sessions, accountId) {

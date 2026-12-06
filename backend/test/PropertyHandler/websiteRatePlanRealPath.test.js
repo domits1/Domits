@@ -158,7 +158,10 @@ describe("website plan change on the real call path", () => {
       });
       expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
       expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledWith(
-        expect.objectContaining({ client_reference_id: "host-1", metadata: { accountId: "host-1", plan: "elite" } }),
+        expect.objectContaining({
+          client_reference_id: "host-1",
+          metadata: { accountId: "host-1", plan: "elite", taxRateId: "txr_vat" },
+        }),
         { idempotencyKey: expect.stringMatching(/^domits-website-elite-checkout-host-1-\d+$/) }
       );
       expect(store.plans).toEqual([planRow(), OTHER_HOST_PLAN]);
