@@ -409,6 +409,8 @@ export class DirectBookingWebsiteRatePlanService {
     }
 
     await this.activateEliteFromSubscription(accountId, subscription);
+    const afterActivation = await this.readLiveSubscription(subscriptionId);
+    if (hasSubscriptionEnded(afterActivation)) await this.endSubscription(subscriptionId, afterActivation);
     return { handled: true };
   }
 

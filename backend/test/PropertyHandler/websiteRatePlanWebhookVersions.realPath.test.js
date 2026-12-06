@@ -328,6 +328,26 @@ describe("the website plan webhook, whatever the API version of the endpoint", (
     expect(currentRows(store)).toEqual([expect.objectContaining({ plan: "elite", stripe_subscription_id: "sub_1" })]);
   });
 
+  it("ends Elite when the subscription is canceled while the checkout event is still being handled", async () => {
+    const store = buildRatePlanStore({ plans: [planRow()] });
+    let finishCheckoutRead;
+    const checkoutRead = new Promise((resolve) => {
+      finishCheckoutRead = () => resolve(liveSubscription());
+    });
+    Stripe.retrieve
+      .mockReturnValueOnce(checkoutRead)
+      .mockResolvedValue(liveSubscription({ status: "canceled", ended_at: LIVE.endedAt }));
+
+    const checkout = deliver(eventOf("checkout.session.completed", VERSIONS[1], paidSession));
+    await new Promise((resolve) => setImmediate(resolve));
+    const deleted = await deliver(eventOf("customer.subscription.deleted", VERSIONS[1], liveSubscription()));
+    finishCheckoutRead();
+
+    expect([deleted, await checkout]).toEqual([200, 200]);
+    expect(currentRows(store)).toEqual([expect.objectContaining({ plan: "essentials" })]);
+    expect(store.plans.find((row) => row.stripe_subscription_id === "sub_1")).toMatchObject({ status: "EXPIRED" });
+  });
+
   it("keeps the newer live status when an older live read of the same subscription commits last", async () => {
     const store = buildRatePlanStore({ plans: [PAID] });
     let finishOlderRead;
