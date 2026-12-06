@@ -139,6 +139,8 @@ const HANDLED_WEBHOOK_EVENTS = new Set([
   "invoice.payment_failed",
 ]);
 
+const hasSubscriptionEnded = (subscription) => !subscription || stripeStatus(subscription.status) === "CANCELLED";
+
 const idOf = (value) => String((typeof value === "string" ? value : value?.id) || "");
 
 export const readEventSubscriptionId = (event) => {
@@ -374,12 +376,9 @@ export class DirectBookingWebsiteRatePlanService {
     const known = await this.repository.findByStripeSubscriptionId(subscriptionId);
     const readAt = new Date();
     const subscription = await this.readLiveSubscription(subscriptionId);
-    const ended = !subscription || stripeStatus(subscription.status) === "CANCELLED";
+    const ended = hasSubscriptionEnded(subscription);
     if (known && ended) {
-      await this.repository.expireSubscriptionAndCreateEssentials(
-        subscriptionId,
-        fromUnix(subscription?.ended_at) || new Date()
-      );
+      await this.endSubscription(subscriptionId, subscription);
       return { handled: true };
     }
     if (ended) return { handled: true };
@@ -411,6 +410,13 @@ export class DirectBookingWebsiteRatePlanService {
 
     await this.activateEliteFromSubscription(accountId, subscription);
     return { handled: true };
+  }
+
+  async endSubscription(subscriptionId, subscription) {
+    await this.repository.expireSubscriptionAndCreateEssentials(
+      subscriptionId,
+      fromUnix(subscription?.ended_at) || new Date()
+    );
   }
 
   async isEliteOfAccount(accountId, subscription) {
