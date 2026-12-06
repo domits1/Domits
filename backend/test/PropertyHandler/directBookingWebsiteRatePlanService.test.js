@@ -118,6 +118,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID = "price_elite";
     process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED = "true";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+    process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID = "txr_vat";
     process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS = "host-1";
 
     await expect(service.getCurrentPlan("host-1")).resolves.toMatchObject({

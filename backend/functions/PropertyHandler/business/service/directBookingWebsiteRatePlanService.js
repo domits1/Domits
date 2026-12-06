@@ -61,6 +61,8 @@ export const isWebsiteCheckoutEnabled = () =>
   Boolean(getConfiguredElitePriceCents()) &&
   Boolean(String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim());
 
+const getEliteTaxRateId = () => String(process.env[ELITE_TAX_RATE_ID_VARIABLE] || "").trim();
+
 export const isEliteCheckoutOpenFor = (accountId) =>
   isWebsiteCheckoutEnabled() && listsAccount(ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE, accountId);
 
@@ -153,7 +155,7 @@ const toView = (plan) => ({
   price: Number(plan.price_cents || 0) / 100,
   priceCents: Number(plan.price_cents || 0),
   elitePriceCents: getConfiguredElitePriceCents(),
-  checkoutEnabled: isEliteCheckoutOpenFor(plan.account_id),
+  checkoutEnabled: isEliteCheckoutOpenFor(plan.account_id) && Boolean(getEliteTaxRateId()),
   currency: plan.currency || DEFAULT_CURRENCY,
   billingFrequency: plan.billing_frequency || DEFAULT_BILLING_FREQUENCY,
   status: plan.status,
@@ -276,7 +278,7 @@ export class DirectBookingWebsiteRatePlanService {
         email: customerEmail,
         knownCustomerId: current.stripeCustomerId,
         priceId: String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim(),
-        taxRateId: String(process.env[ELITE_TAX_RATE_ID_VARIABLE] || "").trim(),
+        taxRateId: getEliteTaxRateId(),
         successUrl: withCheckoutStatus(
           process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL,
           "success"

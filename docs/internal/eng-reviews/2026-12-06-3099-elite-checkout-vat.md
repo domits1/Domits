@@ -9,6 +9,7 @@ Stefan decided that the Elite price of 43 euro is without VAT and that 21% Dutch
 ```
 PATCH { plan: "elite" }
   ├─ DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID empty ─────────────▶ 503 "not fully configured", no Stripe call
+  │    (the plan answer then has checkoutEnabled false, so the page offers no upgrade)
   ▼
 taxRates.retrieve(id)
   ├─ Stripe error ───────────────────────────────────────────────▶ 502, nothing created
@@ -29,6 +30,7 @@ reuse one with this tax rate, or create one:
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
 | P1 (9/10) | websiteEliteCheckout.js | A missing tax rate setting would charge 43 euro without VAT. | Closed: 503 before any Stripe call. |
+| P2 (8/10) | directBookingWebsiteRatePlanService.js | Review of 6 December: the plan page still offered the upgrade without the tax rate setting, so every click got a 503. | Closed: the plan answer has `checkoutEnabled` false without the setting; a direct request keeps the 503 "not fully configured". |
 | P1 (8/10) | websiteEliteCheckout.js | A wrong tax rate (included in the price, archived, 0%, 9%) charges the wrong amount. | Closed: the rate is read first and refused unless active, exclusive and exactly 21%. A wrong id is a Stripe error and a 502. |
 | P1 (8/10) | websiteEliteCheckout.js | An open session from before VAT would be reused by #4141 and paid without VAT. | Closed: sessions carry the tax rate id in their metadata; only those are reused, the others of the account are expired. |
 | P2 (8/10) | directBookingWebsiteStripeRepository.js | Within 10 minutes of a tax rate change (or of the deploy) the session key is the same, so Stripe refuses the new request and every retry in those 10 minutes gets a 502. | Closed: the session key is per account, tax rate id and 10 minutes, so a session with another rate never shares a key; two tabs with the same rate still get one session. |

@@ -550,6 +550,16 @@ describe("Elite checkout on the real call path", () => {
       );
     });
 
+    it("shows no Elite upgrade on the plan answer while the VAT tax rate setting is empty", async () => {
+      process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID = " ";
+      buildRatePlanStore({ plans: [planRow()] });
+
+      const answer = await call("GET", "token-host-1");
+
+      expect(answer.body.checkoutEnabled).toBe(false);
+      expect(Stripe).not.toHaveBeenCalled();
+    });
+
     it.each(["DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL", "DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID"])(
       "refuses with 503 before any Stripe call when %s is missing",
       async (variable) => {
