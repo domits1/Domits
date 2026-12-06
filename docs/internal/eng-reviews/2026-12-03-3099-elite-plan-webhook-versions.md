@@ -1,6 +1,6 @@
 # #3099 Read the subscription live in the website plan webhook, whatever the endpoint API version
 
-Branch: `elite-checkout-webhook-versions`, from `acceptance`. Issue: #3099. Reviewed commits: fa1c47c2b, and after the review of 4 December 10dba672a, 0f1aadc09 and 8472af22e, each before it was made. Result: no blocking findings.
+Branch: `elite-checkout-webhook-versions`, from `acceptance`. Issue: #3099. Reviewed commits: fa1c47c2b, and after the review of 4 December 10dba672a, 0f1aadc09, 8472af22e, fbe516d08 and ba5814a46, each before it was made. Result: no blocking findings.
 
 The live Stripe webhook endpoint for `/property/website/rate-plan/webhook` is on API version 2023-10-16, while the code read the basil shape. On 2023-10-16 a failed invoice has `subscription` at the top and no `parent`, so `invoice.payment_failed` was ignored without a trace. Every event also wrote the status and dates of its own payload, so an old event could set an old status.
 
@@ -27,7 +27,7 @@ unknown subscription:
   ├─ no account in the live metadata (or the session's, for checkout) ─▶ 200, logged
   ├─ no item with DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID, or a customer that is neither on the
   │  account's latest plan row nor has metadata domitsWebsiteAccountId = account ─▶ 200, logged
-  └─ otherwise ─▶ a paid Elite starts
+  └─ otherwise ─▶ a paid Elite starts, then one more live read: canceled or missing ─▶ Elite ends
 ```
 
 ## Findings
@@ -41,7 +41,8 @@ unknown subscription:
 | P1 (9/10) | directBookingWebsiteRatePlanService.js | Review of 4 December: a cancellation was skipped when the live subscription had no account in its metadata, and `resource_missing` kept a paid row we know. | Fixed: the subscription is looked up in the plan table first; a known one that is canceled or missing in Stripe ends Elite. |
 | P1 (9/10) | directBookingWebsiteRatePlanService.js | Review of 4 December: a new subscription could fall back to the checkout metadata and start Elite without checking its customer or price, also for another product on the shared Stripe account. | Fixed: a new subscription needs the Elite price and a customer of the account (plan row, or `domitsWebsiteAccountId` on the Stripe customer); otherwise 200 and a log line. The customer metadata is written by #4141: on this branch alone a first real checkout would be ignored, so the checkout goes on only after #4141 is on acceptance. |
 | P1 (9/10) | directBookingWebsiteRatePlanRepository.js | Review of 4 December: an older live read could overwrite a newer status when two handlers finished in reverse order. | Fixed: the write is conditional on the read time, tested with two reads that commit in reverse order. The read time is kept in `updated_at`, not in a new column: a new column needs a migration on test and production before the deploy, or every plan read fails. |
-| P3 (5/10) | directBookingWebsiteRatePlanService.js | A checkout handler that read before a cancellation and writes after the cancellation handler found no row leaves Elite on. | Accepted: needs a cancellation seconds after checkout, which the portal does not offer; not new. |
+| P2 (8/10) | directBookingWebsiteRatePlanService.js | A checkout handler that read before a cancellation and writes after the cancellation handler found no row left Elite on. The portal cancels at the end of the period, so this needs an immediate cancellation from the Stripe dashboard or the API. | Fixed: after an activation the subscription is read live once more and Elite ends when it is canceled or missing; tested with the deletion handled while the checkout waits on its read. Unknown subscriptions still get 200. |
+| P3 (5/10) | directBookingWebsiteRatePlanService.js | A host who cancels at the end of the period seconds after the checkout can lose the end date on the plan page through the older write in `activateEliteFromSubscription`. | Accepted: Elite still ends at the deletion; the page only misses the scheduled end. |
 | P3 (7/10) | directBookingWebsiteRatePlanService.js | A row that appears between the lookup and `activateEliteFromSubscription` is still written without the read time check. | Accepted: a very narrow window; that method is also changed in #4141. |
 | P3 (7/10) | directBookingWebsiteStripeRepository.js | A deleted Stripe customer makes the customer read fail, so Stripe retries that event for days. | Accepted: rare, and nothing is written. |
 | P2 (8/10) | directBookingWebsiteRatePlanService.js | The same checkout event twice at the same moment. | Closed: the unique subscription index and the existing race handling keep one row; tested with both deliveries held until both are in flight. |
