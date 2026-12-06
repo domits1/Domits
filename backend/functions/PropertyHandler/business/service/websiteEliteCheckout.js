@@ -87,8 +87,13 @@ export class WebsiteEliteCheckout {
 
   async keepOldest(sessions, accountId) {
     const [kept, ...extra] = [...sessions].sort(oldestFirst);
+    await this.expireSessions(extra, accountId);
+    return kept;
+  }
+
+  async expireSessions(sessions, accountId) {
     await Promise.all(
-      extra.map(async (session) => {
+      sessions.map(async (session) => {
         try {
           await this.stripe.expireCheckoutSession(session.id);
         } catch (error) {
@@ -100,7 +105,6 @@ export class WebsiteEliteCheckout {
         }
       })
     );
-    return kept;
   }
 
   async stripeStep(step, accountId, run) {
