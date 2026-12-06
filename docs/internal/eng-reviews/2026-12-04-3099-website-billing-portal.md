@@ -38,7 +38,7 @@ Checks: guards broken on purpose, each turned a test red: 4 of 4 (no double clic
 ## Set up before it works
 
 - AWS: `DIRECT_BOOKING_WEBSITE_BILLING_PORTAL_RETURN_URL` on `PropertyHandler`, the plan page on www (`https://www.domits.com/hostdashboard/settings/rate-plans/direct-booking-website`).
-- Stripe, in live and test mode: Settings, Billing, Customer portal. Save the default configuration (sessions fail until it exists), turn on updating payment methods and the invoice history, and fill in the business information with the privacy policy and terms links. Keep cancelling and switching plans off in the portal, because Domits does that on the plan page; if cancelling is turned on, the webhook still follows it.
+- Stripe, in live and test mode: Settings, Billing, Customer portal. Save the default configuration (sessions fail until it exists), turn on updating payment methods and the invoice history, and fill in the business information with the privacy policy and terms links. Switching plans stays off in the portal. Cancelling at the end of the period is on in our account: the webhook follows it, the plan page shows the end date, and Elite ends when Stripe deletes the subscription.
 
 ## Not in scope
 
