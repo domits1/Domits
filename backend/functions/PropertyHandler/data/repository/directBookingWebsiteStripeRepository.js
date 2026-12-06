@@ -4,8 +4,8 @@ import Stripe from "stripe";
 const CUSTOMER_ACCOUNT_KEY = "domitsWebsiteAccountId";
 const quoteForSearch = (value) => String(value).replaceAll("\\", "\\\\").replaceAll("'", "\\'");
 const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
-const idempotencyKeyFor = (purpose, accountId) =>
-  `domits-website-${purpose}-${accountId}-${Math.floor(Date.now() / IDEMPOTENCY_WINDOW_MS)}`;
+const idempotencyKeyFor = (purpose, ...parts) =>
+  `domits-website-${purpose}-${parts.join("-")}-${Math.floor(Date.now() / IDEMPOTENCY_WINDOW_MS)}`;
 
 export class DirectBookingWebsiteStripeRepository {
   stripe = null;
@@ -92,7 +92,7 @@ export class DirectBookingWebsiteStripeRepository {
       cancel_url: cancelUrl,
     };
     return this.getStripeClient().checkout.sessions.create(session, {
-      idempotencyKey: idempotencyKeyFor("elite-checkout", accountId),
+      idempotencyKey: idempotencyKeyFor("elite-checkout", accountId, taxRateId),
     });
   }
 

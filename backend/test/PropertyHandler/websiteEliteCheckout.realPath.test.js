@@ -76,7 +76,14 @@ jest.mock("stripe", () => {
           await step("checkout.sessions.create");
           await holdCreate();
           const key = options?.idempotencyKey;
-          if (key && fake.idempotency.has(key)) return fake.idempotency.get(key);
+          const sent = JSON.stringify(params);
+          const earlier = key && fake.idempotency.get(key);
+          if (earlier && earlier.sent !== sent) {
+            throw Object.assign(new Error("Keys for idempotent requests can only be used with the same parameters."), {
+              type: "StripeIdempotencyError",
+            });
+          }
+          if (earlier) return earlier.session;
           const id = nextId("cs");
           const session = {
             id,
@@ -87,7 +94,7 @@ jest.mock("stripe", () => {
             metadata: params.metadata,
           };
           fake.sessions.push(session);
-          if (key) fake.idempotency.set(key, session);
+          if (key) fake.idempotency.set(key, { sent, session });
           return session;
         }),
         list: jest.fn(async ({ customer, status }) => {
@@ -310,6 +317,20 @@ describe("Elite checkout on the real call path", () => {
       expect(response.body.checkoutUrl).not.toBe("cs_old");
       expect(Stripe.fake.sessions.find((session) => session.id === "cs_old").status).toBe("expired");
       expect(openSessions().map((session) => session.metadata.taxRateId)).toEqual(["txr_vat"]);
+    });
+
+    it("starts a session with a new tax rate in the same ten minutes as one with the old rate", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+      Stripe.fake.taxRates.txr_vat_new = { id: "txr_vat_new", active: true, inclusive: false, percentage: 21 };
+      await startElite();
+      process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID = "txr_vat_new";
+
+      const response = await startElite();
+
+      expect(response.statusCode).not.toBe(502);
+      expect(openSessions().map((session) => session.metadata.taxRateId)).toEqual(["txr_vat_new"]);
+      expect(response.body).toMatchObject({ action: "checkout_required", checkoutUrl: openSessions()[0].url });
+      expect(Stripe.fake.sessions.map((session) => session.status)).toEqual(["expired", "open"]);
     });
 
     it("answers 502 and makes no second payable session when the session without VAT can't be expired", async () => {

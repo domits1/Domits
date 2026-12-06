@@ -18,6 +18,7 @@ open Elite sessions of the account
   ▼
 reuse one with this tax rate, or create one:
   line_items [{ price, quantity 1, tax_rates [id] }], metadata { accountId, plan, taxRateId }
+  idempotency key per account, tax rate id and 10 minutes
   the tax rate moves onto the subscription item, so every renewal invoice has VAT
 ```
 
@@ -28,7 +29,7 @@ reuse one with this tax rate, or create one:
 | P1 (9/10) | websiteEliteCheckout.js | A missing tax rate setting would charge 43 euro without VAT. | Closed: 503 before any Stripe call. |
 | P1 (8/10) | websiteEliteCheckout.js | A wrong tax rate (included in the price, archived, 0%, 9%) charges the wrong amount. | Closed: the rate is read first and refused unless active, exclusive and exactly 21%. A wrong id is a Stripe error and a 502. |
 | P1 (8/10) | websiteEliteCheckout.js | An open session from before VAT would be reused by #4141 and paid without VAT. | Closed: sessions carry the tax rate id in their metadata; only those are reused, the others of the account are expired. |
-| P2 (8/10) | directBookingWebsiteStripeRepository.js | Within 10 minutes of the deploy the idempotency key can replay a session from before VAT. | Closed: Stripe refuses a key reused with other parameters, so the host gets the 502 and tries again; nothing is charged without VAT. |
+| P2 (8/10) | directBookingWebsiteStripeRepository.js | Within 10 minutes of a tax rate change (or of the deploy) the session key is the same, so Stripe refuses the new request and every retry in those 10 minutes gets a 502. | Closed: the session key is per account, tax rate id and 10 minutes, so a session with another rate never shares a key; two tabs with the same rate still get one session. |
 | P3 (6/10) | websiteEliteCheckout.js | An old session whose expire fails stays payable for someone who still has its URL. | Closed: a failed expire answers 502 and no new session is made, so there is never a second payable link; the host tries again. |
 | P4 (5/10) | DirectBookingWebsitePlanSection.jsx | Without a price the card reads "Price unavailable per month excl. VAT". | Accepted: it read "Price unavailable per month" before. |
 
