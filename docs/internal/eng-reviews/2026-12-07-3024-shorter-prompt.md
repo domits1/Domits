@@ -1,8 +1,8 @@
 # feat(footer): use the shorter Domits evaluation prompt (#3024)
 
-Pull request: #TBD
+Pull request: #4167
 Issue: #3024
-Reviewed commit: staged diff of "feat(footer): use the shorter Domits evaluation prompt (#3024)"
+Reviewed commit: 5c216a673
 Result: no blocking findings
 
 ## Findings
