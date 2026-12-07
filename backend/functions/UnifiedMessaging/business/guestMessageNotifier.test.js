@@ -153,6 +153,9 @@ describe("GuestMessageNotifier", () => {
     await jest.advanceTimersByTimeAsync(3000);
     await done;
 
-    expect(JSON.parse(logged.mock.calls[0][0]).code).toBe("NOTIFICATION_TIMEOUT");
+    expect(JSON.parse(logged.mock.calls[0][0])).toEqual({
+      event: "GUEST_MESSAGE_EMAIL_TIMED_OUT",
+      messageId: "message-1",
+    });
   });
 });

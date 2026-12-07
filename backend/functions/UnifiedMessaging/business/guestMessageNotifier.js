@@ -15,6 +15,11 @@ const isSwitchedOn = () => process.env.GUEST_MESSAGE_EMAIL_ENABLED === "true";
 
 const failure = (code, text) => Object.assign(new Error(text), { code });
 
+const describeProblem = (messageId, error) => {
+  if (error?.code === "NOTIFICATION_TIMEOUT") return { event: "GUEST_MESSAGE_EMAIL_TIMED_OUT", messageId };
+  return { event: "GUEST_MESSAGE_EMAIL_FAILED", messageId, code: error?.code || error?.name || "UNKNOWN" };
+};
+
 const toSingleLine = (title) =>
   String(title ?? "")
     .replaceAll(/\s+/g, " ")
@@ -56,13 +61,7 @@ export default class GuestMessageNotifier {
         failure("NOTIFICATION_TIMEOUT", "The guest message email took too long.")
       );
     } catch (error) {
-      console.error(
-        JSON.stringify({
-          event: "GUEST_MESSAGE_EMAIL_FAILED",
-          messageId: message.messageId,
-          code: error?.code || error?.name || "UNKNOWN",
-        })
-      );
+      console.error(JSON.stringify(describeProblem(message.messageId, error)));
     }
   }
 
