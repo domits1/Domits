@@ -57,7 +57,7 @@ const ReviewCard = ({ review }) => (
           Reviewed on {new Date(review.date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}
         </time> : <span className="reviews-section__card-time">{review.timeAgo}</span>}
       {review.verified === true && (
-        <span className="reviews-section__card-verified" title="Linked to a paid or confirmed reservation whose checkout has passed.">
+        <span className="reviews-section__card-verified" title="Stay verified against a paid or confirmed reservation after checkout.">
           <CheckCircleIcon fontSize="inherit" aria-hidden="true" /> Verified Stay
         </span>
       )}
@@ -79,6 +79,8 @@ const ReviewsSection = ({
   totalReviews = 0,
   categoryScores = {},
   onShowAll,
+  headerAction,
+  beforeReviews,
   emptyMessage = "No reviews yet.",
 }) => {
   const hasReviews = reviews.length > 0;
@@ -98,8 +100,10 @@ const ReviewsSection = ({
             )}
           </span>
         )}
+        {headerAction}
       </div>
 
+      {beforeReviews}
       {hasCategories && (
         <div className="reviews-section__categories">
           {CATEGORY_LABELS.map(({ key, label }) =>
@@ -174,6 +178,8 @@ ReviewsSection.propTypes = {
     value: PropTypes.number,
   }),
   onShowAll: PropTypes.func,
+  headerAction: PropTypes.node,
+  beforeReviews: PropTypes.node,
   emptyMessage: PropTypes.string,
 };
 

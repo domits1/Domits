@@ -1,19 +1,34 @@
 {
   "websiteTemplatePicker": {
     "currentPick": "Gekozen sjabloon",
-    "availabilityHint": "Je kunt nu aan de slag met Essentials. Elite is binnenkort beschikbaar.",
     "selected": "Geselecteerd",
-    "comingSoon": "Binnenkort beschikbaar",
-    "title": "Kies een websitesjabloon",
+    "title": "Je type website",
+    "stepDescription": "Je abonnement bepaalt het type website, dus de kaart van je abonnement is al voor je gekozen.",
     "unsupportedPreview": "Er is nog geen voorbeeld beschikbaar voor dit sjabloon.",
+    "neutralLabel": "Website",
+    "includedInElite": "Zit in je Elite-abonnement.",
+    "upgradeToElite": "Upgraden naar Elite",
+    "checkingPlan": "Je abonnement wordt gecontroleerd...",
+    "planUnavailable": "Je abonnement kon niet worden gecontroleerd.",
+    "retryPlan": "Opnieuw proberen",
+    "plans": {
+      "essentials": {
+        "name": "Essentials",
+        "description": "Website met één pagina, basisaanpassingen en essentiële functies"
+      },
+      "elite": {
+        "name": "Elite",
+        "description": "Veelzijdige website, uitgebreide aanpassingsmogelijkheden en exclusieve functies"
+      }
+    },
     "templates": {
       "panorama-landing": {
         "name": "Essentials",
         "description": "Website met één pagina, basisaanpassingen en essentiële functies"
       },
       "trust-signals": {
-        "name": "Elite",
-        "description": "Veelzijdige website, uitgebreide aanpassingsmogelijkheden en exclusieve functies"
+        "name": "Trust Signals",
+        "description": "Eerdere opmaak met vertrouwenskaarten naast de hoofdfoto."
       }
     }
   },
@@ -1374,8 +1389,8 @@
       "statusUnknown": "Status kon niet worden gecontroleerd",
       "channelsComingSoon": "Binnenkort beschikbaar",
       "enterprise": {
-        "breadcrumb": "Enterprise-onboarding",
-        "title": "Enterprise-onboarding",
+        "breadcrumb": "Manager- en Enterprise-onboarding",
+        "title": "Manager- en Enterprise-onboarding",
         "subtitle": "Volg de voortgang van je hele portefeuille, van bedrijfsinstellingen tot livegang.",
         "goLiveSection": {
           "title": "Live gaan",
@@ -1637,7 +1652,9 @@
         "publicPhone": "Openbaar telefoonnummer",
         "publicPhonePlaceholder": "+31 6 12345678",
         "country": "Land",
-        "countryPlaceholder": "Voer land in"
+        "countryPlaceholder": "Selecteer een land",
+        "countryNote": "Gebruik je woonland als je als particulier host, of het land waar je bedrijf officieel is gevestigd. Verplicht voor Stripe-uitbetalingen.",
+        "countryInvalid": "De opgeslagen waarde is geen herkend land. Selecteer een land uit de lijst."
       },
       "errors": {
         "website": "Voer een geldige website-URL in.",
@@ -1779,6 +1796,11 @@
         "checkoutSuccess": "Je Elite-abonnement is actief.",
         "checkoutCancelled": "De betaling is geannuleerd. Je abonnement is niet gewijzigd.",
         "checkoutStillPending": "We hebben nog geen bevestiging ontvangen. De betaling wordt mogelijk nog verwerkt. Vernieuw deze pagina over een moment en start geen nieuwe checkout.",
+        "manageBilling": "Betalingen beheren",
+        "openingBilling": "Betalingen openen...",
+        "billingPortalError": "We konden het betaalbeheer niet openen. Probeer het opnieuw.",
+        "paymentFailed": "Je laatste betaling is mislukt. Werk je kaart bij onder Betalingen beheren om Elite te houden.",
+        "paymentFailedContactSupport": "Je laatste betaling is mislukt. Neem contact op met support om je kaart bij te werken en Elite te houden.",
         "cardTitle": "Direct Booking-website (maandelijks)",
         "cardSubtitle": "Start gratis",
         "cardNote": "Breid uit met een Elite-website",
@@ -2210,5 +2232,17 @@
       "remotelock": "Maak toegang tot je accommodatie eenvoudiger met verbonden slimme sloten en automatisch toegangsbeheer.",
       "whatsapp": "Communiceer met gasten via WhatsApp als onderdeel van je accommodatiebeheer."
     }
+  },
+  "ownerManagementNavigation": {
+    "label": "Eigenaarbeheer",
+    "owners": "Eigenaren",
+    "statements": "Overzichten"
+  },
+  "hostOwnerStatements": {
+    "title": "Eigenaarsoverzichten",
+    "description": "Dit onderdeel wordt voorbereid. Het genereren van eigenaarsoverzichten is nog niet beschikbaar.",
+    "emptyTitle": "Er zijn nog geen overzichten gegenereerd",
+    "emptyDescription": "Zodra het genereren van overzichten beschikbaar is, zie je hier per eigenaar de verslagperiode, inkomsten, inhoudingen, netto-opbrengst en het openstaande saldo.",
+    "payoutNote": "Een overzicht laat zien welk bedrag een eigenaar tegoed heeft. Het start geen bankoverschrijving en vervangt geen geregistreerde uitbetalingen."
   }
 }

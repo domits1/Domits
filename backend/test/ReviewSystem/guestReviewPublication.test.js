@@ -65,6 +65,26 @@ describe("Guest review publication", () => {
     expect(repository.publishDraft).toHaveBeenCalledTimes(1);
   });
 
+  it.each([false, true])("rechecks an approver role after concurrent publication (revoked: %s)", async (revoked) => {
+    draft.status = "APPROVED";
+    repository.findById.mockResolvedValueOnce({ ...draft }).mockResolvedValueOnce(published());
+    repository.publishDraft.mockResolvedValue(null);
+    const roleCheck = jest.spyOn(service, "assertReviewApprover").mockResolvedValueOnce(undefined);
+    if (revoked) roleCheck.mockRejectedValueOnce(Object.assign(new Error("Role revoked"), { statusCode: 403 }));
+    else roleCheck.mockResolvedValueOnce(undefined);
+
+    const result = service.publishReview("approver-1", draft.id, "approver-name");
+    if (revoked) await expect(result).rejects.toMatchObject({ statusCode: 403 });
+    else {
+      const review = await result;
+      expect(review).toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED" });
+      expect(review).not.toHaveProperty("private_feedback");
+    }
+    expect(roleCheck).toHaveBeenCalledTimes(2);
+    expect(roleCheck).toHaveBeenLastCalledWith("approver-1", "approver-name");
+    expect(repository.publishDraft).toHaveBeenCalledTimes(1);
+  });
+
   it("accepts a concurrent submission for approval without publishing it", async () => {
     repository.findById.mockResolvedValueOnce({ ...draft }).mockResolvedValueOnce({ ...draft,
       status: "PENDING_APPROVAL", publication_status: "UNPUBLISHED", updated_at: now });

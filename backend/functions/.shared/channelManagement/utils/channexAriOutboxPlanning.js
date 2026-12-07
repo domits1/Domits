@@ -75,8 +75,23 @@ const isTemporary = (httpStatus) =>
   httpStatus === null || httpStatus === undefined || httpStatus === 429 || httpStatus >= 500;
 
 // A provider call in the 2xx range is accepted even when Channex reports warnings as a
-// failure (providerClient.js:156 sets success: false but httpStatus stays 200).
+// failure (providerClient.js:185 sets success: false but httpStatus stays 200).
 const isAccepted = (httpStatus) => httpStatus >= 200 && httpStatus < 300;
+
+// Channex answers 200 "Success" with a warning and no task when it ignores a change, for
+// example for a property it does not know (monitoring test, 30 Nov). Nothing arrived, so
+// it must not be recorded as sent. A warning with a task was accepted with a remark.
+const acceptedNothing = (item) => isAccepted(item.httpStatus) && item.warnings?.length > 0 && !item.taskId;
+
+// { warning: { property_id: ["Not found property for this change"] } } → "property_id: Not found property for this change".
+// A plain-text warning is kept as it is, because Object.entries would split it into letters.
+const describeWarning = (warning) => {
+  const detail = warning?.warning;
+  if (typeof detail === "string") return detail;
+  return Object.entries(detail || {})
+    .map(([field, messages]) => `${field}: ${[].concat(messages).join(", ")}`)
+    .join("; ");
+};
 
 // These errorCodes mean the pipeline never reached the provider: a local exception with no
 // results (channexAvailabilitySyncService.js:636-643) or a secret that could not be read
@@ -90,6 +105,11 @@ export const classifySyncResponse = (result) => {
   const results = (body.steps || []).flatMap((step) => step.results || []);
 
   if (results.length && results.every((item) => isAccepted(item.httpStatus))) {
+    const ignored = results.find(acceptedNothing);
+    if (ignored) {
+      const reason = ["CHANNEX_WARNING", describeWarning(ignored.warnings[0])].filter(Boolean).join(" ");
+      return { outcome: OUTCOME.FAILED, reason, taskIds: [] };
+    }
     return { outcome: OUTCOME.PROCESSED, reason: null, taskIds: body.taskIds || [] };
   }
 

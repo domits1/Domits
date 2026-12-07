@@ -1,16 +1,16 @@
 import {
   getChannexStatus as fetchRealChannexStatus,
-  getLatestChannexSyncEvidence,
   getLinkedChannexRoomTypes,
+  listChannexSyncEvidence,
 } from "../../hostintegrations/channexApi";
 import { getAccessToken } from "../../../../services/getAccessToken";
 import { fetchListingsFromHostDashboard } from "../../../../services/hostPropertyService";
-import { getChannexStatus, getLatestSyncEvidence, getMappedProperties } from "./channexDistributionService";
+import { getChannexStatus, getMappedProperties, getSyncHistory } from "./channexDistributionService";
 
 jest.mock("../../hostintegrations/channexApi", () => ({
   getChannexStatus: jest.fn(),
-  getLatestChannexSyncEvidence: jest.fn(),
   getLinkedChannexRoomTypes: jest.fn(),
+  listChannexSyncEvidence: jest.fn(),
 }));
 jest.mock("../../../../services/getAccessToken", () => ({ getAccessToken: jest.fn() }));
 jest.mock("../../../../services/hostPropertyService", () => ({ fetchListingsFromHostDashboard: jest.fn() }));
@@ -38,30 +38,6 @@ describe("channexDistributionService getChannexStatus", () => {
     fetchRealChannexStatus.mockRejectedValue(error);
 
     await expect(getChannexStatus()).rejects.toBe(error);
-  });
-});
-
-describe("channexDistributionService getLatestSyncEvidence", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  test("asks the real endpoint for the given property only, without a userId, and returns its result", async () => {
-    const response = { channel: "CHANNEX", domitsPropertyId: "property-1", item: null };
-    getLatestChannexSyncEvidence.mockResolvedValue(response);
-
-    const result = await getLatestSyncEvidence({ domitsPropertyId: "property-1" });
-
-    // The backend takes the user from the token, so only the property is sent.
-    expect(getLatestChannexSyncEvidence).toHaveBeenCalledWith({ domitsPropertyId: "property-1" });
-    expect(result).toBe(response);
-  });
-
-  test("propagates a thrown error, including its status and body, unchanged", async () => {
-    const error = Object.assign(new Error("not found"), { status: 404, responseBody: { errorCode: "CHANNEX_NOT_FOUND" } });
-    getLatestChannexSyncEvidence.mockRejectedValue(error);
-
-    await expect(getLatestSyncEvidence({ domitsPropertyId: "property-1" })).rejects.toBe(error);
   });
 });
 
@@ -152,5 +128,38 @@ describe("channexDistributionService getMappedProperties", () => {
 
     await expect(getMappedProperties()).rejects.toBe(conflict);
     expect(fetchListingsFromHostDashboard).not.toHaveBeenCalled();
+  });
+});
+
+describe("channexDistributionService getSyncHistory", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test("asks for the last 10 syncs of the given property only, without a userId, and returns the answer", async () => {
+    const response = { channel: "CHANNEX", items: [] };
+    listChannexSyncEvidence.mockResolvedValue(response);
+
+    const result = await getSyncHistory({ domitsPropertyId: "property-1" });
+
+    expect(listChannexSyncEvidence).toHaveBeenCalledTimes(1);
+    expect(listChannexSyncEvidence).toHaveBeenCalledWith({ domitsPropertyId: "property-1", limit: 10 });
+    expect(result).toBe(response);
+  });
+
+  test.each([[undefined], [""], [null]])(
+    "refuses %p as the property and makes no request, because the endpoint would answer the whole account",
+    async (domitsPropertyId) => {
+      await expect(getSyncHistory({ domitsPropertyId })).rejects.toThrow("needs a property id");
+      await expect(getSyncHistory()).rejects.toThrow("needs a property id");
+      expect(listChannexSyncEvidence).not.toHaveBeenCalled();
+    }
+  );
+
+  test("propagates a thrown error, including its status and body, unchanged", async () => {
+    const error = Object.assign(new Error("not found"), { status: 404, responseBody: { errorCode: "CHANNEX_NOT_FOUND" } });
+    listChannexSyncEvidence.mockRejectedValue(error);
+
+    await expect(getSyncHistory({ domitsPropertyId: "property-1" })).rejects.toBe(error);
   });
 });

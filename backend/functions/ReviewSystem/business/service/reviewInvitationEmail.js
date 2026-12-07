@@ -28,8 +28,12 @@ const date = value => {
 
 export function buildReviewInvitationEmail({ booking, guestName, propertyTitle, city,
   propertyImageUrl, logoUrl, frontendUrl }) {
-  const base = httpsUrl(frontendUrl);
-  if (!base) throw new Error("FRONTEND_URL must be an HTTPS URL.");
+  let base;
+  try { base = new URL(frontendUrl); }
+  catch { throw new Error("FRONTEND_URL must be an absolute HTTP or HTTPS URL."); }
+  if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) {
+    throw new Error("FRONTEND_URL must be an absolute HTTP or HTTPS URL.");
+  }
   const reviewUrl = new URL("/review", base);
   reviewUrl.searchParams.set("bookingId", booking.id);
   const name = guestName?.trim() || booking.guestname?.trim() || "there";

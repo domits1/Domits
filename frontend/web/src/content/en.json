@@ -1,19 +1,34 @@
 {
   "websiteTemplatePicker": {
     "currentPick": "Current template pick",
-    "availabilityHint": "Essentials is the template you can use now. Elite is coming soon.",
     "selected": "Selected",
-    "comingSoon": "Coming soon",
-    "title": "Choose a website template",
+    "title": "Your website type",
+    "stepDescription": "Your plan decides the type of your website, so the card of your plan is picked for you.",
     "unsupportedPreview": "Preview not available for this template yet.",
+    "neutralLabel": "Website",
+    "includedInElite": "Included in your Elite plan.",
+    "upgradeToElite": "Upgrade to Elite",
+    "checkingPlan": "Checking your plan...",
+    "planUnavailable": "Your plan could not be checked.",
+    "retryPlan": "Try again",
+    "plans": {
+      "essentials": {
+        "name": "Essentials",
+        "description": "Single-page website, basic customization and essential features"
+      },
+      "elite": {
+        "name": "Elite",
+        "description": "Multi-everything website, advanced customization and elite features"
+      }
+    },
     "templates": {
       "panorama-landing": {
         "name": "Essentials",
         "description": "Single-page website, basic customization and essential features"
       },
       "trust-signals": {
-        "name": "Elite",
-        "description": "Multi-everything website, advanced customization and elite features"
+        "name": "Trust Signals",
+        "description": "Earlier layout with trust cards next to the main photo."
       }
     }
   },
@@ -1373,8 +1388,8 @@
       "statusUnknown": "Could not check status",
       "channelsComingSoon": "Coming soon",
       "enterprise": {
-        "breadcrumb": "Enterprise Onboarding",
-        "title": "Enterprise Onboarding",
+        "breadcrumb": "Manager and Enterprise Onboarding",
+        "title": "Manager and Enterprise Onboarding",
         "subtitle": "Track your progress across your whole portfolio, from company setup to going live.",
         "goLiveSection": {
           "title": "Go Live",
@@ -1636,7 +1651,9 @@
         "publicPhone": "Public phone",
         "publicPhonePlaceholder": "+31 6 12345678",
         "country": "Country",
-        "countryPlaceholder": "Enter country"
+        "countryPlaceholder": "Select country",
+        "countryNote": "Use your country of residence if you host as an individual, or the country where your business is legally established. Required for Stripe payouts.",
+        "countryInvalid": "The saved value is not a recognized country. Please select a country from the list."
       },
       "errors": {
         "website": "Enter a valid website URL.",
@@ -1778,6 +1795,11 @@
         "checkoutSuccess": "Your Elite subscription is active.",
         "checkoutCancelled": "Checkout was cancelled. Your plan has not changed.",
         "checkoutStillPending": "We haven't received confirmation yet. Your payment may still be processing. Refresh this page in a moment; don't start another checkout.",
+        "manageBilling": "Manage billing",
+        "openingBilling": "Opening billing...",
+        "billingPortalError": "We couldn't open billing management. Please try again.",
+        "paymentFailed": "Your last payment failed. Update your card under Manage billing to keep Elite.",
+        "paymentFailedContactSupport": "Your last payment failed. Contact support to update your card and keep Elite.",
         "cardTitle": "Direct Booking Website (Monthly)",
         "cardSubtitle": "Start for free",
         "cardNote": "Accelerate with Elite website",
@@ -2209,5 +2231,17 @@
       "remotelock": "Simplify property access with connected smart locks and automated access management.",
       "whatsapp": "Communicate with guests through WhatsApp as part of your property management workflow."
     }
+  },
+  "ownerManagementNavigation": {
+    "label": "Owner Management",
+    "owners": "Owners",
+    "statements": "Statements"
+  },
+  "hostOwnerStatements": {
+    "title": "Owner Statements",
+    "description": "This section is being prepared. Owner statement generation is not available yet.",
+    "emptyTitle": "No statements generated yet",
+    "emptyDescription": "When statement generation is available, this area will show each owner's reporting period, income, deductions, net earnings and outstanding balance.",
+    "payoutNote": "A statement shows what an owner is owed. It does not initiate a bank transfer or replace recorded payout transactions."
   }
 }

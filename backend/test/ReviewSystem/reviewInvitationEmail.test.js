@@ -41,7 +41,14 @@ test("supports the local development frontend", () => {
     .toContain("http://localhost:3000/review?bookingId=");
 });
 
-test.each(["http://example.com", "javascript:alert(1)", undefined, "https://user:password@example.com"])(
+test.each(["javascript:alert(1)", undefined, "https://user:password@example.com"])(
+
   "rejects invalid frontend URL %s", frontendUrl => {
     expect(() => buildReviewInvitationEmail({ ...input, frontendUrl })).toThrow("HTTPS");
   });
+
+
+test("preserves supported local HTTP frontend URLs", () => {
+  const email = buildReviewInvitationEmail({ ...input, frontendUrl: "http://localhost:3000" });
+  expect(email.text).toContain("http://localhost:3000/review?bookingId=booking+%26+one");
+});

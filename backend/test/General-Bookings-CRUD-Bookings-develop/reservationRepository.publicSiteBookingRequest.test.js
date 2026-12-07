@@ -4,11 +4,12 @@ jest.mock("database", () => ({
 }));
 
 const Database = require("database").default;
+const { Booking } = require("database/models/Booking");
 const ReservationRepository = require("../../functions/General-Bookings-CRUD-Bookings-develop/data/reservationRepository.js").default;
 
 const createBuilder = ({ executeResult = { identifiers: [] }, getOneResult = null } = {}) => {
   const builder = {};
-  ["insert", "into", "values", "where", "select"].forEach((method) => {
+  ["insert", "into", "values", "where", "select", "addSelect"].forEach((method) => {
     builder[method] = jest.fn(() => builder);
   });
   builder.execute = jest.fn(async () => executeResult);
@@ -24,14 +25,20 @@ const buildClient = ({ insertBuilder, selectBuilder }) => ({
 const ROW = { id: "booking-1", idempotency_key: "idem-1", public_booking_ref: "DBW-ABCDEFGHJK" };
 
 describe("ReservationRepository public site booking request", () => {
-  test("createPublicSiteBookingRequest inserts the given values and returns them", async () => {
+  test("createPublicSiteBookingRequest inserts the given values, its phone and house rules acceptance by name, and returns them", async () => {
     const insertBuilder = createBuilder();
     Database.getInstance.mockResolvedValue(buildClient({ insertBuilder, selectBuilder: createBuilder() }));
-    const values = { id: "booking-1", status: "Inquiry", booking_source: "STANDALONE_SITE", idempotency_key: "idem-1" };
+    const values = { id: "booking-1", status: "Inquiry", guest_phone: "+31 6 1234 5678", house_rules_accepted_at: 1 };
 
     await expect(new ReservationRepository().createPublicSiteBookingRequest(values)).resolves.toEqual(values);
 
     expect(insertBuilder.insert).toHaveBeenCalledTimes(1);
+    expect(insertBuilder.into).toHaveBeenCalledWith(Booking, [
+      "id",
+      "status",
+      "guest_phone",
+      "house_rules_accepted_at",
+    ]);
     expect(insertBuilder.values).toHaveBeenCalledWith(values);
     expect(insertBuilder.execute).toHaveBeenCalledTimes(1);
   });
@@ -52,6 +59,7 @@ describe("ReservationRepository public site booking request", () => {
     Database.getInstance.mockResolvedValue(buildClient({ insertBuilder: createBuilder(), selectBuilder }));
 
     await expect(new ReservationRepository().getByIdempotencyKey("idem-1")).resolves.toEqual(ROW);
+    expect(selectBuilder.addSelect).toHaveBeenCalledWith(["booking.guest_phone", "booking.house_rules_accepted_at"]);
     expect(selectBuilder.where).toHaveBeenCalledWith("booking.idempotency_key = :idempotencyKey", { idempotencyKey: "idem-1" });
 
     const emptyBuilder = createBuilder({ getOneResult: null });

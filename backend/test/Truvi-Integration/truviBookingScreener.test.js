@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { TruviBookingScreener } from "../../functions/Truvi-Integration/business/truviBookingScreener.js";
+import { TruviInputError } from "../../functions/Truvi-Integration/util/truviMapper.js";
 
 const candidate = (overrides = {}) => ({
   booking: {
@@ -20,7 +21,13 @@ const candidate = (overrides = {}) => ({
   ...overrides,
 });
 
-const build = ({ candidates = [candidate()], screen, guestEmail = "john@example.com", host = { name: "Host BV", email: "host@example.com" } } = {}) => {
+const build = ({
+  candidates = [candidate()],
+  screen,
+  guestEmail = "john@example.com",
+  host = { name: "Host BV", email: "host@example.com" },
+  logger = { warn: jest.fn() },
+} = {}) => {
   const bookingRepository = { listBookingsToScreen: jest.fn(async () => candidates) };
   const screeningService = {
     screenBooking: jest.fn(screen || (async () => ({ providerAssessmentId: "v-1", status: "PASSED", flaggedReason: null }))),
@@ -33,11 +40,27 @@ const build = ({ candidates = [candidate()], screen, guestEmail = "john@example.
     assessmentRepository,
     contactLookup,
     extendedAmount: 1000,
+    logger,
   });
-  return { screener, bookingRepository, screeningService, assessmentRepository, contactLookup };
+  return { screener, bookingRepository, screeningService, assessmentRepository, contactLookup, logger };
 };
 
 describe("TruviBookingScreener", () => {
+  it("still screens a booking whose dates are not at UTC midnight, but counts and logs it without guest data", async () => {
+    const booking = { ...candidate().booking, arrivaldate: Date.UTC(2026, 10, 30, 23), departuredate: Date.UTC(2026, 11, 5) };
+    const { screener, screeningService, logger } = build({ candidates: [candidate({ booking })] });
+
+    const summary = await screener.run({ now: 1000 });
+
+    expect(screeningService.screenBooking).toHaveBeenCalledTimes(1);
+    expect(summary.saved).toBe(1);
+    expect(summary.notUtcMidnight).toBe(1);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const logged = logger.warn.mock.calls[0][0];
+    expect(JSON.parse(logged)).toEqual({ event: "TRUVI_DATE_NOT_UTC_MIDNIGHT", bookingId: "booking-1" });
+    expect(logged).not.toMatch(/John|example\.com/);
+  });
+
   it("refuses to start without an extendedAmount", () => {
     expect(() => new TruviBookingScreener({})).toThrow("extendedAmount is required");
   });
@@ -58,9 +81,11 @@ describe("TruviBookingScreener", () => {
     expect(assessmentRepository.saveResult).toHaveBeenCalledWith({
       bookingId: "booking-1",
       result: { providerAssessmentId: "v-1", status: "PASSED", flaggedReason: null },
+      arrivalDate: Date.UTC(2026, 11, 1),
+      departureDate: Date.UTC(2026, 11, 5),
       now: 1000,
     });
-    expect(summary).toEqual({ listed: 1, saved: 1, retryLater: 0, rejected: 0, errors: [] });
+    expect(summary).toEqual({ listed: 1, saved: 1, retryLater: 0, rejected: 0, notUtcMidnight: 0, gaveUp: 0, errors: [] });
   });
 
   it("sends Truvi the same time as the run, so one run uses one clock", async () => {
@@ -83,39 +108,70 @@ describe("TruviBookingScreener", () => {
     expect(screeningService.screenBooking.mock.calls[0][0].channel).toBe("Airbnb");
   });
 
-  it("does not save when Truvi is down, so the next run tries again", async () => {
+  const truviError = (status, message = "no") => async () => ({
+    providerAssessmentId: null,
+    status: "ERROR",
+    flaggedReason: null,
+    error: { status, message },
+  });
+
+  it.each([503, null, 408, 429])(
+    "saves a RETRY row with one failed try after a %p, so the booking waits behind new ones and is tried again",
+    async (status) => {
+      const { screener, assessmentRepository } = build({ screen: truviError(status, "Truvi did not answer") });
+
+      const summary = await screener.run({ now: 1000 });
+
+      expect(assessmentRepository.saveResult).toHaveBeenCalledWith({
+        bookingId: "booking-1",
+        result: { providerAssessmentId: null, status: "RETRY", flaggedReason: null, error: { status, message: "Truvi did not answer" } },
+        failedAttempts: 1,
+        now: 1000,
+      });
+      expect(summary).toMatchObject({ saved: 0, retryLater: 1, gaveUp: 0 });
+    }
+  );
+
+  it("counts up the failed tries of a booking that already waits for another try", async () => {
     const { screener, assessmentRepository } = build({
-      screen: async () => ({ providerAssessmentId: null, status: "ERROR", flaggedReason: null, error: { status: 503, message: "down" } }),
+      candidates: [candidate({ failedAttempts: 3 })],
+      screen: truviError(503),
+    });
+
+    await screener.run({ now: 1000 });
+
+    expect(assessmentRepository.saveResult.mock.calls[0][0]).toMatchObject({ result: { status: "RETRY" }, failedAttempts: 4 });
+  });
+
+  it("gives up after the fifth failed try and saves an ERROR, so the booking stops coming back", async () => {
+    const { screener, assessmentRepository } = build({
+      candidates: [candidate({ failedAttempts: 4 })],
+      screen: truviError(503, "Truvi failed with status 503"),
     });
 
     const summary = await screener.run({ now: 1000 });
 
-    expect(assessmentRepository.saveResult).not.toHaveBeenCalled();
-    expect(summary.retryLater).toBe(1);
-  });
-
-  it("does not save after a timeout, which has no status", async () => {
-    const { screener, assessmentRepository } = build({
-      screen: async () => ({ providerAssessmentId: null, status: "ERROR", flaggedReason: null, error: { status: null, message: "timeout" } }),
+    expect(assessmentRepository.saveResult).toHaveBeenCalledWith({
+      bookingId: "booking-1",
+      result: { providerAssessmentId: null, status: "ERROR", flaggedReason: null, error: { status: 503, message: "Truvi failed with status 503" } },
+      now: 1000,
     });
-
-    const summary = await screener.run({ now: 1000 });
-
-    expect(assessmentRepository.saveResult).not.toHaveBeenCalled();
-    expect(summary.retryLater).toBe(1);
+    expect(summary).toMatchObject({ saved: 0, retryLater: 0, gaveUp: 1 });
+    expect(summary.errors).toEqual([{ bookingId: "booking-1", message: "Truvi failed with status 503" }]);
   });
 
-  it.each([401, 403, 408, 429])(
-    "does not save a %p, because it is about the key, the time or the rate limit and not about this booking",
+  it.each([401, 403])(
+    "does not save or count a %p, because a wrong key would otherwise give every booking an ERROR",
     async (status) => {
       const { screener, assessmentRepository } = build({
-        screen: async () => ({ providerAssessmentId: null, status: "ERROR", flaggedReason: null, error: { status, message: "no" } }),
+        candidates: [candidate({ failedAttempts: 4 })],
+        screen: truviError(status),
       });
 
       const summary = await screener.run({ now: 1000 });
 
       expect(assessmentRepository.saveResult).not.toHaveBeenCalled();
-      expect(summary.retryLater).toBe(1);
+      expect(summary).toMatchObject({ retryLater: 1, gaveUp: 0 });
     }
   );
 
@@ -132,28 +188,30 @@ describe("TruviBookingScreener", () => {
     expect(summary.saved).toBe(1);
   });
 
-  it("saves an ERROR without calling Truvi when the booking data is not usable", async () => {
+  it("saves SKIPPED without calling Truvi when the booking data is not usable", async () => {
     const { screener, screeningService, assessmentRepository } = build({ candidates: [candidate({ location: null })] });
 
     const summary = await screener.run({ now: 1000 });
 
     expect(screeningService.screenBooking).not.toHaveBeenCalled();
     const saved = assessmentRepository.saveResult.mock.calls[0][0].result;
-    expect(saved.status).toBe("ERROR");
+    expect(saved.status).toBe("SKIPPED");
     expect(saved.error.message).toBe("Property has no location");
-    expect(summary).toEqual({ listed: 1, saved: 1, retryLater: 0, rejected: 1, errors: [] });
+    expect(summary).toEqual({ listed: 1, saved: 1, retryLater: 0, rejected: 1, notUtcMidnight: 0, gaveUp: 0, errors: [] });
   });
 
-  it("saves an ERROR when the mapper refuses the booking", async () => {
+  it("saves SKIPPED when the mapper refuses the booking", async () => {
     const { screener, assessmentRepository } = build({
       screen: async () => {
-        throw new Error("Guest needs a first and a last name");
+        throw new TruviInputError("Guest needs a first and a last name");
       },
     });
 
     const summary = await screener.run({ now: 1000 });
 
-    expect(assessmentRepository.saveResult.mock.calls[0][0].result.error.message).toBe("Guest needs a first and a last name");
+    expect(assessmentRepository.saveResult.mock.calls[0][0].result).toEqual(
+      expect.objectContaining({ status: "SKIPPED", error: { status: null, message: "Guest needs a first and a last name" } })
+    );
     expect(summary.rejected).toBe(1);
   });
 
@@ -173,12 +231,26 @@ describe("TruviBookingScreener", () => {
     }
   );
 
-  it("saves an ERROR when the host has no email", async () => {
+  it("does not save any other error, like a failed secret read, but reports it so the booking is tried again", async () => {
+    const { screener, assessmentRepository } = build({
+      screen: async () => {
+        throw new Error("The Truvi secret could not be read");
+      },
+    });
+
+    const summary = await screener.run({ now: 1000 });
+
+    expect(assessmentRepository.saveResult).not.toHaveBeenCalled();
+    expect(summary.errors).toEqual([{ bookingId: "booking-1", message: "The Truvi secret could not be read" }]);
+  });
+
+  it("saves SKIPPED when the host has no email", async () => {
     const { screener, screeningService, assessmentRepository } = build({ host: null });
 
     await screener.run({ now: 1000 });
 
     expect(screeningService.screenBooking).not.toHaveBeenCalled();
+    expect(assessmentRepository.saveResult.mock.calls[0][0].result).toEqual(expect.objectContaining({ status: "SKIPPED" }));
     expect(assessmentRepository.saveResult.mock.calls[0][0].result.error.message).toBe("Host has no email");
   });
 
