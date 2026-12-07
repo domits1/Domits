@@ -1,6 +1,6 @@
 # fix(channex): read the channel codes the Channex API really returns (#506)
 
-Pull request: (number after opening)
+Pull request: #4194
 Issue: #506
 Reviewed commit: fix/506-channex-channel-codes, staged diff (base acceptance after #4152)
 Result: one blocking defect found on Channex staging, fixed here
