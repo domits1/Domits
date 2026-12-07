@@ -2230,7 +2230,8 @@
   "ownerManagementNavigation": {
     "label": "Owner Management",
     "owners": "Owners",
-    "statements": "Statements"
+    "statements": "Statements",
+    "documents": "Documents"
   },
   "hostOwnerStatements": {
     "title": "Owner Statements",
@@ -2238,5 +2239,57 @@
     "emptyTitle": "No statements generated yet",
     "emptyDescription": "When statement generation is available, this area will show each owner's reporting period, income, deductions, net earnings and outstanding balance.",
     "payoutNote": "A statement shows what an owner is owed. It does not initiate a bank transfer or replace recorded payout transactions."
+  },
+  "hostDocuments": {
+    "title": "Documents",
+    "loading": "Loading documents…",
+    "empty": "You have no documents yet.",
+    "noResults": "No documents match your search and filters.",
+    "clearFilters": "Clear filters",
+    "retry": "Retry",
+    "errorSignedOut": "Your session has ended. Please sign in again.",
+    "errorForbidden": "Only hosts can view documents.",
+    "errorGeneric": "We could not load your documents. Please try again.",
+    "lookupWarning": "We could not load your owners or properties, so some documents show \"Unknown owner\" or \"Unknown property\". Reload the page to try again.",
+    "searchLabel": "Search documents",
+    "searchPlaceholder": "Search by title, file name, owner or property",
+    "filtersLabel": "Filter documents",
+    "categoryFilter": "Category",
+    "ownerFilter": "Owner",
+    "propertyFilter": "Property",
+    "allCategories": "All categories",
+    "allOwners": "All owners",
+    "allProperties": "All properties",
+    "tabsLabel": "Documents by status",
+    "tabs": {
+      "all": "All",
+      "active": "Active",
+      "expiringSoon": "Expiring soon",
+      "expired": "Expired"
+    },
+    "statuses": {
+      "active": "Active",
+      "expiringSoon": "Expiring soon",
+      "expired": "Expired"
+    },
+    "categories": {
+      "ownership_property": "Ownership & Property",
+      "agreements_contracts": "Agreements & Contracts",
+      "financial_documents": "Financial Documents",
+      "tax_legal": "Tax & Legal",
+      "insurance": "Insurance",
+      "maintenance_inspections": "Maintenance & Inspections",
+      "compliance_safety": "Compliance & Safety",
+      "identity_verification": "Identity & Verification",
+      "property_information": "Property Information",
+      "other_documents": "Other Documents",
+      "unknown": "Unknown category"
+    },
+    "unknownOwner": "Unknown owner",
+    "unknownProperty": "Unknown property",
+    "notLinked": "Not linked",
+    "moreLinks": "+{count} more",
+    "uploadedOn": "Uploaded {date}",
+    "version": "v{number}"
   }
 }
