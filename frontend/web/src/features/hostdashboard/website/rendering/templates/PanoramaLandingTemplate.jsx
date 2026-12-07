@@ -67,6 +67,7 @@ import {
   resolvePanoramaPageSections,
 } from "../websitePages";
 import { SITE_PROPERTY_PAGE_KINDS } from "../websiteSiteProperties";
+import { formatClockTime } from "../formatClockTime";
 
 const PANORAMA_TOP_BAR_SOLID_THRESHOLD_PX = 24;
 const PANORAMA_TOP_BAR_SELECTOR = "[data-panorama-top-bar]";
@@ -302,12 +303,12 @@ const buildPanoramaViewState = (model) => {
       {
         id: "residence-check-in",
         label: "Check-in",
-        value: model.stay?.checkInLabel,
+        value: formatClockTime(model.stay?.checkInLabel),
       },
       {
         id: "residence-check-out",
         label: "Check-out",
-        value: model.stay?.checkOutLabel,
+        value: formatClockTime(model.stay?.checkOutLabel),
       },
     ].filter((item) => Boolean(item?.value)),
     featuredTrustCards: Array.isArray(model.trustCards) ? model.trustCards.slice(0, 3) : [],
