@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS main.booking (
   checked_out_at BIGINT,
   special_request TEXT,
   cancelled_at BIGINT,
+  awaiting_payment_since BIGINT,
   currency VARCHAR(3),
   total_price_minor BIGINT,
   refund_requested_amount BIGINT,
@@ -744,6 +745,7 @@ ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS currency VARCHAR(3);
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS total_price_minor BIGINT;
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS refund_requested_amount BIGINT;
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS guest_phone VARCHAR(32);
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS awaiting_payment_since BIGINT;
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS house_rules_accepted_at BIGINT;
 CREATE UNIQUE INDEX ASYNC booking_public_booking_ref_unique_test ON test.booking (public_booking_ref);
 CREATE UNIQUE INDEX ASYNC booking_idempotency_key_unique_test ON test.booking (idempotency_key);

@@ -37,6 +37,7 @@ const CATALOG_COLUMNS = [
   "refund_requested_amount",
   "guest_phone",
   "house_rules_accepted_at",
+  "awaiting_payment_since",
 ];
 
 const CATALOG_NOT_NULL_COLUMNS = [
@@ -156,6 +157,7 @@ describe("booking column migrations", () => {
     ["20261124_booking_money_fields.sql", "refund_requested_amount BIGINT"],
     ["20261201_booking_request_guest_details.sql", "guest_phone VARCHAR(32)"],
     ["20261201_booking_request_guest_details.sql", "house_rules_accepted_at BIGINT"],
+    ["20261207_booking_awaiting_payment_since.sql", "awaiting_payment_since BIGINT"],
   ])("%s adds %s to both booking schemas", (fileName, columnDefinition) => {
     const sql = loadMigrationSql(fileName);
     ["test", "main"].forEach((schema) => {
