@@ -12,7 +12,7 @@ const channexWith = ({ channel, read = true, loaded = { success: true } } = {}) 
           success: true,
           channel: {
             channexChannelId: "c1",
-            channelCode: "BDC",
+            channelCode: "BookingCom",
             actions: ["load_future_reservations"],
             ratePlanMappings: [],
             ...channel,
@@ -41,7 +41,7 @@ describe("importExistingBookings", () => {
   test("loads an Airbnb channel once per Airbnb listing mapped to this listing's rate plans", async () => {
     const channex = channexWith({
       channel: {
-        channelCode: "ABB",
+        channelCode: "AirBNB",
         ratePlanMappings: [
           { id: "m1", ratePlanId: "r1", settings: { listing_id: "111" } },
           { id: "m2", ratePlanId: "r2", settings: { listing_id: "111" } },

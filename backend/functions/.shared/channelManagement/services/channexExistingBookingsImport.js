@@ -10,7 +10,8 @@
 //                                          not change the answer, so the caller flags the channel instead
 
 const IMPORT_ACTION = "load_future_reservations";
-const AIRBNB = "ABB";
+// The Channels API code for Airbnb (checked on Channex staging, 7 Dec); "ABB" is only the iframe filter code.
+const AIRBNB = "AirBNB";
 
 // Only this Domits listing's mappings: one Airbnb channel carries all of a host's listings, and each Domits listing
 // imports its own, so N listings make N calls instead of N×N.
