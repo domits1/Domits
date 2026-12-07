@@ -51,6 +51,7 @@ const STATUS_CLASS = {
   DECLINED: styles.statusFailed,
   CANCELLED: styles.statusFailed,
   INQUIRY: styles.statusAwaiting,
+  CLOSED: styles.statusPaid,
 };
 
 const PAYMENT_BOX_CLASS = {
@@ -64,6 +65,7 @@ const PAYMENT_BOX_CLASS = {
 
 const RECEIPT_STATUS_LABELS = {
   PAID: "Confirmed",
+  CLOSED: "Closed",
   AWAITING_PAYMENT: "Awaiting payment",
   FAILED: "Failed",
   DECLINED: "Declined",
@@ -92,7 +94,11 @@ const getStatusConfig = (t) => ({
   DECLINED: { label: t.status.DECLINED, icon: <FiAlertCircle /> },
   CANCELLED: { label: t.status.CANCELLED, icon: <FiAlertCircle /> },
   INQUIRY: { label: t.status.INQUIRY, icon: <FiClock /> },
+  CLOSED: { label: t.status.CLOSED, icon: <FiCheckCircle /> },
 });
+
+const toDisplayStatus = (reservation) =>
+  reservation.status === "PAID" && reservation.checked_out_at ? "CLOSED" : reservation.status;
 
 const getPaymentStatusConfig = (t) => ({
   PAID: {
@@ -692,7 +698,7 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
   const paymentStatusConfig = getPaymentStatusConfig(t);
   const nights = calculateReservationNights(reservation.arrivaldate, reservation.departuredate);
   const total = reservation.channelTotal ?? reservation.pricePerNight * nights + reservation.cleaningFee;
-  const statusMeta = statusConfig[reservation.status] || {
+  const statusMeta = statusConfig[toDisplayStatus(reservation)] || {
     label: isShellLoading ? t.loading.status : t.empty.reservation,
     icon: null,
   };
@@ -783,7 +789,7 @@ const buildReservationReceiptPayload = (reservation, t) => {
     bookingId: getBookingId(reservation),
     reservationId: reservation.reservationId || "unavailable",
     confirmationCode: reservation.confirmationCode || "unavailable",
-    statusLabel: RECEIPT_STATUS_LABELS[reservation.status] || "Reservation",
+    statusLabel: RECEIPT_STATUS_LABELS[toDisplayStatus(reservation)] || "Reservation",
     channel: reservation.channel || DEFAULT_CHANNEL,
     bookedOn: reservation.bookedOn,
     title: reservation.title || "Listing",
@@ -1868,7 +1874,7 @@ const HostReservationDetails = () => {
       <h1 className={styles.title}>{viewModel.title}</h1>
 
       <div className={styles.meta}>
-        <span className={`${styles.status} ${STATUS_CLASS[reservation.status] || ""}`}>
+        <span className={`${styles.status} ${STATUS_CLASS[toDisplayStatus(reservation)] || ""}`}>
           {viewModel.statusMeta.icon}
           {viewModel.statusMeta.label}
         </span>

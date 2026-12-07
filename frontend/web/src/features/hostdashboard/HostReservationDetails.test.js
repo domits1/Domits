@@ -42,4 +42,22 @@ describe("HostReservationDetails status", () => {
     expect(screen.getAllByText("Cancelled").length).toBeGreaterThan(0);
     expect(screen.queryByText("Payment status unavailable")).toBeNull();
   });
+
+  test("shows Closed and no check-out action for a paid stay the host checked out", async () => {
+    renderDetailsFor({
+      id: "booking-2",
+      status: "Paid",
+      checked_out_at: 1792281600000,
+      property_id: "property-1",
+      title: "Test Apartment",
+      city: "Amsterdam",
+      country: "Netherlands",
+      arrivaldate: "2026-12-10",
+      departuredate: "2026-12-12",
+    });
+
+    await screen.findAllByText("Test Apartment");
+    expect(screen.getAllByText("Closed").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /check out/i })).toBeNull();
+  });
 });

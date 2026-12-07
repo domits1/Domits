@@ -100,7 +100,10 @@ const labelMap = {
   FAILED: "Failed",
   DECLINED: "Declined",
   CANCELLED: "Cancelled",
+  CLOSED: "Closed",
 };
+
+const toDisplayStatus = (booking) => (booking.status === "PAID" && booking.checked_out_at ? "CLOSED" : booking.status);
 
 const formatDate = (date) => (date ? new Date(date).toLocaleDateString() : "-");
 
@@ -632,8 +635,8 @@ const HostReservations = () => {
                               {formatDate(booking.arrivaldate)} - {formatDate(booking.departuredate)}
                             </td>
                             <td data-label="Status">
-                              <span className={`${styles.status} ${styles[mapStatusToClass(booking.status)]}`}>
-                                {labelMap[booking.status]}
+                              <span className={`${styles.status} ${styles[mapStatusToClass(toDisplayStatus(booking))]}`}>
+                                {labelMap[toDisplayStatus(booking)]}
                               </span>
                             </td>
                             <td data-label="Total">
