@@ -1,10 +1,11 @@
 # Guest message email
 
-Emails a host when a guest sends a message on Domits (#2260). The code is in `UnifiedMessaging/business/guestMessageNotifier.js`.
+Emails a host when a guest sends a message on Domits, through Channex (Booking.com, Airbnb, Vrbo, Expedia) or on WhatsApp (#2260). The code is in `UnifiedMessaging/business/guestMessageNotifier.js`.
 
 ## When a host gets an email
 
-- The guest wrote on Domits. Channex and WhatsApp messages come in the next pull request.
+- The guest wrote on Domits, through Channex or on WhatsApp. A webhook that arrives twice gives one email.
+- The host shows that channel in the inbox (Messages, Preferences). A Channex message follows the booking platform once the booking is linked. Before that, it is only skipped when all four booking platforms are off, the same as the inbox.
 - The host has email on for "New guest message" in the communication preferences. With nothing saved, it is on.
 - The host has no older unread message in that conversation from the last hour. A burst of messages gives one email.
 
