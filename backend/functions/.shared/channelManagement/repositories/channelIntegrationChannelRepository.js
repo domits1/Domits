@@ -113,6 +113,19 @@ export default class ChannelIntegrationChannelRepository {
     return updated?.affected > 0;
   }
 
+  // The host switched off a channel that was already off in Channex itself. A running switch-off is left to the worker.
+  async acknowledgeDisconnected(id, now) {
+    const client = await Database.getInstance();
+    const updated = await client
+      .createQueryBuilder()
+      .update(ChannelIntegrationChannel)
+      .set({ status: "DISCONNECTED", lastErrorCode: null, updatedAt: now })
+      .where("id = :id", { id })
+      .andWhere("status IN (:...statuses)", { statuses: ["ACTIVE", "ERROR"] })
+      .execute();
+    return updated?.affected > 0;
+  }
+
   // Oldest first, so a stuck row cannot starve the others.
   async listDisconnecting(limit) {
     const client = await Database.getInstance();
