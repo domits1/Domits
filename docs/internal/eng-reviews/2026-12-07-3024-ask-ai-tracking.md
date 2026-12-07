@@ -1,8 +1,8 @@
 # feat(footer): push an ask_ai_click event to the GTM dataLayer (#3024)
 
-Pull request: not opened yet (stacked on #4170)
+Pull request: #4192 (stacked on #4170)
 Issue: #3024
-Reviewed commit: staged diff of "feat(footer): push an ask_ai_click event to the GTM dataLayer (#3024)"
+Reviewed commit: a4810bb
 Result: no blocking findings
 
 ## Findings
