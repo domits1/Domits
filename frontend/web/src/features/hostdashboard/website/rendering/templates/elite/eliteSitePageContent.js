@@ -1,6 +1,7 @@
 import { POLICY_RULE_CONFIG } from "../../../../hostproperty/constants";
 import { placeholderImage } from "../../../../../../utils/accommodationImage";
 import { readGuestHouseRules, readHouseRuleFlag } from "./eliteGuestHouseRules";
+import { formatClockTime } from "../../formatClockTime";
 
 export const ELITE_LEAD_MAX_LENGTH = 200;
 export const ELITE_PARAGRAPH_TARGET_LENGTH = 260;
@@ -8,7 +9,6 @@ export const ELITE_VISIBLE_PARAGRAPH_COUNT = 2;
 export const TEMPLATE_GALLERY_INTRO = "A more editorial presentation of the property";
 export const DEFAULT_ELITE_AVAILABILITY_LABEL = "Check availability";
 
-const CLOCK_TIME_PATTERN = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/;
 const SENTENCE_END_PATTERN = /[.!?…]["'”’)\]]*$/u;
 const SENTENCE_START_PATTERN = /^["'“‘([]*[\p{Lu}\p{N}]/u;
 const DOTTED_ABBREVIATION_PATTERN = /^(?:\p{L}\.){2,}$/u;
@@ -57,16 +57,6 @@ const isRealImage = (imageUrl) => {
   return Boolean(url) && url !== placeholderImage;
 };
 
-export const formatEliteClockTime = (value) => {
-  const text = cleanText(value);
-  const match = CLOCK_TIME_PATTERN.exec(text);
-  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) {
-    return text;
-  }
-
-  return `${match[1].padStart(2, "0")}:${match[2]}`;
-};
-
 export const formatEliteNightlyPrice = (value) => {
   const amount = readCount(value);
   return amount ? NIGHTLY_PRICE_FORMAT.format(amount) : "";
@@ -94,7 +84,7 @@ export const buildEliteFacts = (stay = {}) => {
     guests ? { id: "guests", label: "Guests", value: guests === 1 ? "1" : `Up to ${guests}` } : null,
     bedrooms ? { id: "bedrooms", label: "Bedrooms", value: String(bedrooms) } : null,
     bathrooms ? { id: "bathrooms", label: "Bathrooms", value: String(bathrooms) } : null,
-    buildArrivalFact(formatEliteClockTime(stay?.checkInLabel), formatEliteClockTime(stay?.checkOutLabel)),
+    buildArrivalFact(formatClockTime(stay?.checkInLabel), formatClockTime(stay?.checkOutLabel)),
     minimumStay ? { id: "minimum-stay", label: "Minimum stay", value: formatNights(minimumStay) } : null,
   ].filter(Boolean);
 };
