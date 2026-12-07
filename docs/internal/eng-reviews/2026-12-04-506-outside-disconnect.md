@@ -53,7 +53,7 @@ mappings; others ─▶ one call; temporary failure ─▶ try again later; refu
 | import | throws | yes | logged, retried next load | no |
 | display | channel removed in Channex | yes | card from the row, Needs attention or Disconnected | yes |
 
-The alarm on `CHANNEX_EXISTING_BOOKINGS_IMPORT_REFUSED` is added with the `CHANNEX_CHANNEL_DISCONNECT_FAILED` alarm on Mon 7 Dec (a temporary `..._IMPORT_FAILED` retries by itself and gets no alarm).
+Alarms added on Mon 7 Dec (CloudWatch console, same settings as the other Channex alarms, email through `channex-alerts`): `channex-bookings-import-refused` on `CHANNEX_EXISTING_BOOKINGS_IMPORT_REFUSED` (UnifiedMessaging) and `channex-channel-disconnect-failed` on `CHANNEX_CHANNEL_DISCONNECT_FAILED` (ChannelManagement). A temporary `..._IMPORT_FAILED` retries by itself and gets no alarm. Both are in the production runbook's alarm table.
 
 ## Not in scope
 
