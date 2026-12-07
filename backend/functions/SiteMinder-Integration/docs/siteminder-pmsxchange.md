@@ -19,9 +19,10 @@ Docs: https://developer.siteminder.com/pmsxchange-api
 | Asking for, confirming and failing reservations | `util/reservationsMessage.js`, `business/siteMinderReservationsReader.js` | both | `OTA_ReadRQ`, `OTA_NotifReportRQ` |
 | Saving reservations as Domits bookings | `util/reservationBookings.js`, `business/siteMinderReservationImporter.js` | SiteMinder -> Domits | shared booking import |
 | One reservations run: read, save, confirm or fail | `business/siteMinderReservationSync.js` | both | `OTA_ReadRQ`, `OTA_NotifReportRQ` |
-| Lambda handler with a kill switch (`read-reservations` task) | `index.js` | both | - |
+| One availability run: the changed villas from `siteminder_ari_outbox` | `business/siteMinderAvailabilityWorker.js`, `util/villaAvailability.js`, `data/siteMinderOutboxQueueRepository.js`, `data/villaAvailabilityRepository.js` | Domits -> SiteMinder | `OTA_HotelAvailNotifRQ` |
+| Lambda handler, each task with its own kill switch (`read-reservations`, `push-availability`) | `index.js` | both | - |
 
-Not built yet: the EventBridge schedule itself (set up by hand, see `siteminder-reservations-schedule.md`) and the host screen.
+Not built yet: the EventBridge schedules themselves (set up by hand, see `siteminder-reservations-schedule.md` and `siteminder-availability-schedule.md`) and the host screen.
 
 ## Receiving reservations
 
@@ -106,7 +107,7 @@ Once a message of a reservation has to wait, the later messages of the same rese
 Not built yet:
 
 - Turning on the schedule (every 3 minutes): done by hand with `siteminder-reservations-schedule.md`.
-- Step 5: sending the new availability to SiteMinder after a reservation.
+- Turning on step 5, sending the new availability after a reservation (every minute): done by hand with `siteminder-availability-schedule.md`.
 - What to do when the nights are already taken in Domits (an overbooking). The booking is saved like a Channex import; how to warn the host is still a product decision.
 - The frontend shows `bookingtype = siteminder` like any other booking. `isChannexBooking` only knows `channex`.
 
@@ -134,7 +135,7 @@ The mapping uses the shared `channel_integration_*` tables that Channex also use
 
 One SiteMinder room type is one Domits property. In SiteMinder a host sells villas, apartments and holiday homes as room types inside one property (the API calls it a hotel), each with a number of units. In Domits one property is one rentable unit. So a villa park with two villas is one SiteMinder hotel with two room types, linked to two Domits properties, and a reservation for both villas becomes two Domits bookings. Decided with Stefan on 9 November 2026; refusing multi-room reservations is not an option, and SiteMinder tests them in its certification.
 
-Availability for a linked room type must be sent as 1 or 0 per date, taken from the calendar of its Domits property, so SiteMinder never sells one villa twice, even when the room type says more units. The part that builds availability from the calendar is not built yet.
+Availability for a linked room type must be sent as 1 or 0 per date, taken from the calendar of its Domits property, so SiteMinder never sells one villa twice, even when the room type says more units. `util/villaAvailability.js` does this with the same rules as the Channex payload.
 
 `SiteMinderMappingService.syncRoomType({ userId, domitsPropertyId, hotelCode, roomTypeCode })`:
 

@@ -34,7 +34,7 @@ A failed run is safe to repeat: saving the same reservation again never makes a 
   - `ssm:GetParameter` on `/aurora/dsql/*`
   - `dsql:DbConnectAdmin`
 - Timeout: 2 minutes, so a run always ends before the next one starts.
-- Reserved concurrency: 1, so two runs never read the same reservations at the same time.
+- Reserved concurrency: 2, because the Lambda also runs `push-availability` (`siteminder-availability-schedule.md`). Two reservation runs at once are not expected, because a run ends before the next one starts, and saving the same reservation twice never makes a second booking.
 - Asynchronous invocation: maximum retry attempts 0. The next scheduled run is the retry.
 
 ## Required Environment Variables
@@ -57,7 +57,7 @@ Without `SITEMINDER_BASE_URL` the Lambda uses SiteMinder pre-production. Product
 Safety behavior:
 
 - If `SITEMINDER_RESERVATIONS_ENABLED` is not `true` (spaces around it are allowed, other spellings are not), the run returns `{ "skipped": true }` without reading the secret, the database or calling SiteMinder.
-- An event without `"task": "read-reservations"` returns 400 and does nothing.
+- An event without a known `task` returns 400 and does nothing.
 - A missing `SITEMINDER_PMS_CODE`, an invalid `SITEMINDER_CURRENCY` or a non-https `SITEMINDER_BASE_URL` fails the run before the secret is read.
 
 ## EventBridge Rule
@@ -122,6 +122,6 @@ Saved bookings stay. Reservations that were not confirmed stay undelivered at Si
 ## What Not To Claim
 
 - Do not claim the schedule is running; it is off until the steps above are done.
-- Do not claim Domits sends the new availability to SiteMinder after a reservation; that is step 5 in `siteminder-pmsxchange.md`, not built yet.
+- Do not claim Domits sends the new availability to SiteMinder after a reservation; that has its own schedule (`siteminder-availability-schedule.md`), which is off too.
 - Do not claim Domits warns the host about an overbooking.
 - Do not claim the host dashboard shows SiteMinder bookings as channel bookings; `isChannexBooking` only knows `channex`.
