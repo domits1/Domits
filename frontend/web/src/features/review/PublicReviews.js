@@ -45,6 +45,7 @@ const PropertyReviews = ({ propertyId }) => {
     ? "Minimum rating must not exceed maximum rating."
     : draft.startDate && draft.endDate && draft.startDate > draft.endDate
       ? "From date must be on or before To date." : "";
+  const hasActiveFilters = Object.keys(defaults).some((key) => filters[key] !== defaults[key]);
   const { data } = state;
   return <section id="listing-reviews" className={`listing-section-block ${styles.container}`}>
     <ReviewsSection overallRating={data?.overall_score} totalReviews={data?.review_count || 0}
@@ -77,7 +78,8 @@ const PropertyReviews = ({ propertyId }) => {
           <button className={styles.apply} type="submit" disabled={Boolean(rangeError)} aria-describedby={rangeError ? "review-filter-error" : undefined}>Apply filters</button>
         </form>
         {rangeError && <p id="review-filter-error" className={styles.validation} role="alert">{rangeError}</p>}
-        {(filters.minRating || filters.maxRating || filters.startDate || filters.endDate || filters.sort !== "recent") && <div className={styles.active} aria-label="Active filters">
+      </div>
+      {hasActiveFilters && <div className={styles.active} aria-label="Active filters">
           <strong>Active filters:</strong>
           {(filters.minRating || filters.maxRating) && <button type="button" className={styles.chip}
             onClick={() => remove(["minRating", "maxRating"])} aria-label="Remove rating filter">
@@ -91,7 +93,6 @@ const PropertyReviews = ({ propertyId }) => {
             Sort: {sortLabels[filters.sort]}<X size={15} />
           </button>
         </div>}
-      </div>
     {state.loading && <output className={styles.loading}>Loading guest reviews…</output>}
     {state.error && <div role="alert">{state.error}
       <button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry</button>
@@ -100,8 +101,8 @@ const PropertyReviews = ({ propertyId }) => {
     <p className={styles.matchCount} aria-live="polite">{data.matching_count} matching reviews</p>
     {data.matching_count === 0 && <div className={styles.empty}>
       <MessageCircle size={36} strokeWidth={1.7} aria-hidden="true" />
-      <strong>No reviews found</strong>
-      <p>No reviews match your selected filters.</p>
+      <strong>{hasActiveFilters ? "No reviews found" : "No reviews yet"}</strong>
+      {hasActiveFilters && <p>No reviews match your selected filters.</p>}
     </div>}
     </>}
     </>} />

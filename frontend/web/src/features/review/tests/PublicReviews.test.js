@@ -19,7 +19,7 @@ test("preserves the reviews anchor through loading, error, retry and success", a
   expect(container.querySelector("#listing-reviews")).toBe(section);
 
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(section.contains(await screen.findByText("No reviews match your selected filters."))).toBe(true);
+  expect(section.contains(await screen.findByText("No reviews yet"))).toBe(true);
   expect(container.querySelector("#listing-reviews")).toBe(section);
 });
 test("shows loading, empty, error and retry states", async () => {
@@ -30,7 +30,7 @@ test("shows loading, empty, error and retry states", async () => {
   expect(screen.getByRole("status").textContent).toContain("Loading");
   expect((await screen.findByRole("alert")).textContent).toContain("Could not load reviews");
   fireEvent.click(screen.getByText("Retry"));
-  await screen.findByText("No reviews match your selected filters.");
+  await screen.findByText("No reviews yet");
 });
 test("shows all page cards, summary, categories, verified stay and pagination", async () => {
   getPublicReviews.mockResolvedValueOnce({ overall_score: 4.5, review_count: 11, matching_count: 11, next_offset: 10, next_cursor: "page-two",
@@ -97,7 +97,7 @@ test("keeps filters visible when there are no matches", async () => {
   getPublicReviews.mockResolvedValue(empty);
   render(<PublicReviews propertyId="p1" />);
   fireEvent.click(screen.getByRole("button", { name: "Expand review filters" }));
-  await screen.findByText("No reviews match your selected filters.");
+  await screen.findByText("No reviews yet");
   expect(screen.getByLabelText("Minimum rating")).toBeInTheDocument();
   expect(screen.getByText("0 matching reviews")).toBeInTheDocument();
   expect(screen.queryByText("Next reviews")).not.toBeInTheDocument();
@@ -182,7 +182,7 @@ test.each([
 test("starts collapsed and preserves applied and draft filters through toggling", async () => {
   getPublicReviews.mockResolvedValue(empty);
   render(<PublicReviews propertyId="p1" />);
-  await screen.findByText("No reviews found");
+  await screen.findByText("No reviews yet");
   const toggle = screen.getByRole("button", { name: "Expand review filters" });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByLabelText("Minimum rating")).not.toBeVisible();
@@ -198,6 +198,7 @@ test("starts collapsed and preserves applied and draft filters through toggling"
   fireEvent.click(toggle);
   expect(screen.getByLabelText("Minimum rating")).not.toBeVisible();
   expect(screen.getByText("0 matching reviews")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Remove rating filter" })).toBeVisible();
   fireEvent.click(toggle);
   expect(screen.getByLabelText("Minimum rating")).toHaveValue("4");
   expect(screen.getByLabelText("Maximum rating")).toHaveValue("5");
@@ -209,7 +210,7 @@ test("toggles review filters using Enter and Space from the keyboard", async () 
   getPublicReviews.mockResolvedValue(empty);
   const user = userEvent.setup();
   render(<PublicReviews propertyId="p1" />);
-  await screen.findByText("No reviews found");
+  await screen.findByText("No reviews yet");
   await user.tab();
   const toggle = screen.getByRole("button", { name: "Expand review filters" });
   expect(toggle).toHaveFocus();
@@ -219,4 +220,21 @@ test("toggles review filters using Enter and Space from the keyboard", async () 
   await user.keyboard(" ");
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByLabelText("Minimum rating")).not.toBeVisible();
+});
+
+test("shows the filtered empty state and allows clearing chips while controls are collapsed", async () => {
+  getPublicReviews.mockResolvedValue(empty);
+  render(<PublicReviews propertyId="p1" />);
+  await screen.findByText("No reviews yet");
+  expect(screen.queryByText("No reviews match your selected filters.")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Expand review filters" }));
+  fireEvent.change(screen.getByLabelText("Minimum rating"), { target: { value: "4" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  await screen.findByText("No reviews match your selected filters.");
+  fireEvent.click(screen.getByRole("button", { name: "Collapse review filters" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove rating filter" }));
+  await screen.findByText("No reviews yet");
+  expect(screen.getByLabelText("Minimum rating")).not.toBeVisible();
+  expect(screen.queryByRole("button", { name: "Remove rating filter" })).not.toBeInTheDocument();
+  expect(getPublicReviews).toHaveBeenLastCalledWith("p1", 0, expect.anything(), expect.objectContaining({ minRating: "" }));
 });

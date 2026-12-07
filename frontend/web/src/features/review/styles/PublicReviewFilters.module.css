@@ -16,15 +16,14 @@
 .apply:disabled { opacity: 0.5; cursor: not-allowed; }
 .loading { display: block; margin: 16px 0; }
 
-/* Keep the integrated section scoped to public listing reviews. */
 .container { min-width: 0; background: #fff; }
 .container.container :global(.reviews-section) { padding: 16px 24px 24px; border: 1px solid #d7dde5; border-radius: 12px; background: #fff; }
 .container.container :global(.reviews-section__header) { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
 .container.container :global(.reviews-section__title) { margin: 0; color: #0c1029; font-size: 26px; font-weight: 700; }
 .container.container :global(.reviews-section__header-icon) { color: #49a35a; font-size: 28px; }
-.container .toggle { display: grid; place-items: center; flex: 0 0 48px; height: 46px; margin-left: auto; padding: 0; border: 1px solid #bbc1d0; border-radius: 12px; background: #fff; color: #00a600; cursor: pointer; }
+.container .toggle { display: grid; place-items: center; flex: 0 0 48px; height: 46px; margin-left: auto; padding: 0; border: 1px solid #bbc1d0; border-radius: 12px; background: #fff; color: #008a00; cursor: pointer; }
 .container .toggle[aria-expanded="true"] { background: #d2f8ce; border-color: #d2f8ce; }
-.container .toggle:focus-visible { outline: 2px solid #00a600; outline-offset: 3px; }
+.container .toggle:focus-visible { outline: 2px solid #008a00; outline-offset: 3px; }
 .matchCount { line-height: 24px; color: #0c1029; margin: 12px 0 0; padding-top: 16px; border-top: 1px solid #d7dde5; font-size: 20px; font-weight: 700; }
 .empty { margin: 0; line-height: 22px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 12px 4px; text-align: center; color: #0c1029; font-size: 18px; }
 .empty svg { color: #6b6d72; }
@@ -44,4 +43,4 @@
 
 .container button { font-family: inherit; cursor: pointer; }
 .container .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 7px 15px; border: 0; border-radius: 15px; color: #101810; background: #d2f8ce; font-size: 14px; font-weight: 600; }
-.container button:focus-visible, .controls input:focus-visible, .controls select:focus-visible { outline: 2px solid #00a600; outline-offset: 3px; }
+.container button:focus-visible, .controls input:focus-visible, .controls select:focus-visible { outline: 2px solid #008a00; outline-offset: 3px; }
