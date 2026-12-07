@@ -1,0 +1,134 @@
+import React from "react";
+import { render, screen, within } from "@testing-library/react";
+import en from "../../../../content/en.json";
+import nl from "../../../../content/nl.json";
+import { utcDateFormatter } from "../../hostowners/components/SetSharesModal";
+import { buildNameLookups } from "../utils/documentFilters";
+import DocumentCard from "./DocumentCard";
+
+const TODAY = Date.UTC(2026, 11, 3);
+const NOW = TODAY + 12 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ANNA = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a";
+const BRAM = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+const VILLA = "property-villa";
+const LOFT = "property-loft";
+
+const LOOKUPS = buildNameLookups({
+  owners: [
+    { id: ANNA, first_name: "Anna", last_name: "de Vries" },
+    { id: BRAM, first_name: "Bram", last_name: "Jansen" },
+  ],
+  propertyOptions: [
+    { value: VILLA, title: "Villa Kalimaya", label: "Villa Kalimaya - Bali" },
+    { value: LOFT, title: "Canal Loft", label: "Canal Loft - Amsterdam" },
+  ],
+});
+
+const EMPTY_LOOKUPS = buildNameLookups();
+
+const ownerLink = (id) => ({ entity_type: "owner", entity_id: id });
+const propertyLink = (id) => ({ entity_type: "property", entity_id: id });
+
+const documentWith = (overrides = {}) => ({
+  id: "document-1",
+  title: "Lease 2026",
+  category: "agreements_contracts",
+  expiration_date: null,
+  current_version: { version_number: 2, created_at: Date.UTC(2026, 11, 1, 9), file_name: "lease.pdf" },
+  links: [ownerLink(ANNA), propertyLink(VILLA)],
+  ...overrides,
+});
+
+const renderCard = (document, { lookups = LOOKUPS, language = "en" } = {}) => {
+  const t = { en, nl }[language].hostDocuments;
+  render(
+    <DocumentCard document={document} lookups={lookups} t={t} formatDate={utcDateFormatter(language)} now={NOW} />
+  );
+  return within(screen.getByRole("article", { name: document.title }));
+};
+
+describe("DocumentCard", () => {
+  test("shows the title, category, links, status, upload date and version", () => {
+    const card = renderCard(documentWith());
+
+    expect(card.getByRole("heading", { name: "Lease 2026" })).toBeTruthy();
+    expect(card.getByText("Agreements & Contracts")).toBeTruthy();
+    expect(card.getByText("Anna de Vries · Villa Kalimaya")).toBeTruthy();
+    expect(card.getByText("Active")).toBeTruthy();
+    expect(card.getByText("Uploaded December 1, 2026 · v2")).toBeTruthy();
+  });
+
+  test.each([
+    ["expired", TODAY - DAY_MS, "Expired"],
+    ["expiring soon", TODAY + 10 * DAY_MS, "Expiring soon"],
+    ["active", TODAY + 90 * DAY_MS, "Active"],
+  ])("shows the %s status from the expiration date", (_label, expirationDate, text) => {
+    const card = renderCard(documentWith({ expiration_date: expirationDate }));
+
+    expect(card.getByText(text)).toBeTruthy();
+  });
+
+  test("shows Not linked for a document without links", () => {
+    const card = renderCard(documentWith({ links: [] }));
+
+    expect(card.getByText("Not linked")).toBeTruthy();
+  });
+
+  test("counts the links beyond the first owner and the first property", () => {
+    const card = renderCard(
+      documentWith({ links: [ownerLink(ANNA), ownerLink(BRAM), propertyLink(VILLA), propertyLink(LOFT)] })
+    );
+
+    expect(card.getByText("Anna de Vries · Villa Kalimaya +2 more")).toBeTruthy();
+  });
+
+  test("shows only the property when no owner is linked", () => {
+    const card = renderCard(documentWith({ links: [propertyLink(LOFT)] }));
+
+    expect(card.getByText("Canal Loft")).toBeTruthy();
+  });
+
+  test("names an owner or property it cannot look up as unknown", () => {
+    const card = renderCard(documentWith(), { lookups: EMPTY_LOOKUPS });
+
+    expect(card.getByText("Unknown owner · Unknown property")).toBeTruthy();
+  });
+
+  test("shows an unknown category as such", () => {
+    const card = renderCard(documentWith({ category: "brochures" }));
+
+    expect(card.getByText("Unknown category")).toBeTruthy();
+  });
+
+  test("leaves out the upload date and version without a current version", () => {
+    const card = renderCard(documentWith({ current_version: null }));
+
+    expect(card.queryByText(/Uploaded|v\d/)).toBeNull();
+  });
+
+  test("formats the upload date with the formatter it is given", () => {
+    const formatDate = jest.fn(() => "the first of December");
+    render(
+      <DocumentCard
+        document={documentWith()}
+        lookups={LOOKUPS}
+        t={en.hostDocuments}
+        formatDate={formatDate}
+        now={NOW}
+      />
+    );
+
+    expect(screen.getByText("Uploaded the first of December · v2")).toBeTruthy();
+    expect(formatDate).toHaveBeenCalledWith(Date.UTC(2026, 11, 1, 9));
+  });
+
+  test("uses the texts and date format of the language", () => {
+    const card = renderCard(documentWith({ links: [], expiration_date: TODAY - DAY_MS }), { language: "nl" });
+
+    expect(card.getByText("Overeenkomsten & contracten")).toBeTruthy();
+    expect(card.getByText("Verlopen")).toBeTruthy();
+    expect(card.getByText("Niet gekoppeld")).toBeTruthy();
+    expect(card.getByText("Geüpload op 1 december 2026 · v2")).toBeTruthy();
+  });
+});
