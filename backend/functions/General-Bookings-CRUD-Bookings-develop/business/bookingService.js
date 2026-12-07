@@ -45,6 +45,10 @@ const isCancelledBookingStatus = (status) =>
   normalizeStatus(status) === "cancelled" || normalizeStatus(status) === "canceled";
 
 const MIN_CHECK_IN_OUT_GAP_MS = 60 * 60 * 1000;
+const CLOSED_BOOKING_MESSAGE = "This stay is closed and can no longer be changed.";
+const assertBookingNotClosed = (booking) => {
+  if (booking.checked_out_at) throw new BadRequestException(CLOSED_BOOKING_MESSAGE);
+};
 
 class BookingService {
   constructor({
@@ -409,6 +413,7 @@ class BookingService {
     if (bookingBefore.hostid !== user.sub) {
       throw new Forbidden("Only the host may modify this booking.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     const arrivalDateMs = this.parseBookingDateToMs(arrivalDate, "arrivalDate");
     const departureDateMs = this.parseBookingDateToMs(departureDate, "departureDate");
@@ -490,6 +495,7 @@ class BookingService {
     if (bookingBefore.guestid !== user.sub) {
       throw new Forbidden("Only the guest of this booking may update the special request.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     return await this.reservationRepository.updateBookingSpecialRequest(normalizedBookingId, specialRequest);
   }
@@ -513,6 +519,7 @@ class BookingService {
     if (!isHost && !isGuest) {
       throw new Forbidden("Only the host or guest of this booking may cancel this booking.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     const alreadyCancelled = isCancelledBookingStatus(bookingBefore.status);
     if (!alreadyCancelled) {
