@@ -32,9 +32,9 @@ const setup = ({ latestVersion = null } = {}) => {
   };
   const client = { createQueryBuilder: jest.fn(() => query()), transaction: jest.fn(async (work) => work(manager)) };
   Database.getInstance.mockResolvedValue(client);
-  const channexAriOutboxWriter = { enqueueChannexAriChange: jest.fn().mockResolvedValue(true) };
-  const repository = new ReservationRepository({ channexAriOutboxWriter });
-  return { repository, manager, client, queries, channexAriOutboxWriter };
+  const ariChangeFanout = { enqueueAriChange: jest.fn().mockResolvedValue(true) };
+  const repository = new ReservationRepository({ ariChangeFanout });
+  return { repository, manager, client, queries, ariChangeFanout };
 };
 
 const arrival = Date.parse("2026-11-10");
@@ -111,12 +111,12 @@ describe("ReservationRepository booking dates changed outbox event", () => {
   );
 
   test("saves the Channex rows and the event in the same transaction", async () => {
-    const { repository, client, manager, channexAriOutboxWriter, queries } = setup();
+    const { repository, client, manager, ariChangeFanout, queries } = setup();
 
     await repository.updateBookingDates("booking-1", arrival, departure, [channexChange], { notifyAutomations: true });
 
     expect(client.transaction).toHaveBeenCalledTimes(1);
-    expect(channexAriOutboxWriter.enqueueChannexAriChange).toHaveBeenCalledWith(manager, channexChange);
+    expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(manager, channexChange);
     expect(queries.insert.execute).toHaveBeenCalledTimes(1);
   });
 
@@ -147,7 +147,7 @@ describe("ReservationRepository booking dates changed outbox event", () => {
       })
       .mockImplementationOnce(async (work) => work(managers[1]));
     Database.getInstance.mockResolvedValue({ transaction, createQueryBuilder: jest.fn(() => query()) });
-    const repository = new ReservationRepository({ channexAriOutboxWriter: { enqueueChannexAriChange: jest.fn() } });
+    const repository = new ReservationRepository({ ariChangeFanout: { enqueueAriChange: jest.fn() } });
 
     await repository.updateBookingDates("booking-1", arrival, departure, [], { notifyAutomations: true });
 

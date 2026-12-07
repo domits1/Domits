@@ -9,7 +9,7 @@ import ConflictException from "../util/exception/ConflictException.js";
 import { Booking } from "database/models/Booking";
 import { Property_Rule } from "database/models/Property_Rule";
 import { withDsqlRetry } from "../.shared/dsqlRetry.js";
-import ChannexAriOutboxWriter from "../.shared/channelManagement/services/channexAriOutboxWriter.js";
+import AriChangeFanout from "../.shared/channelManagement/services/ariChangeFanout.js";
 import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/channexBookingChange.js";
 import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 import { BookingAutomationOutbox } from "database/models/automation/BookingAutomationOutbox";
@@ -43,11 +43,11 @@ const ACCEPT_INQUIRY_EXCLUDED_STATUSES = NON_BLOCKING_BOOKING_STATUSES.filter((s
 export const CONFLICT_EXISTING_BOOKING = "CONFLICT_EXISTING_BOOKING";
 
 class ReservationRepository {
-  constructor({ channexAriOutboxWriter = new ChannexAriOutboxWriter() } = {}) {
-    this.channexAriOutboxWriter = channexAriOutboxWriter;
+  constructor({ ariChangeFanout = new AriChangeFanout() } = {}) {
+    this.ariChangeFanout = ariChangeFanout;
   }
 
-  // A booking change that opens or closes nights must reach Channex, so its outbox rows
+  // A booking change that opens or closes nights must reach Channex and SiteMinder, so their outbox rows
   // are saved in the same transaction (design D8). Without changes the write runs as before.
   async #saveWithOutbox(channexChanges, work, writeAutomationEvent = null) {
     const client = await Database.getInstance();
@@ -57,7 +57,7 @@ class ReservationRepository {
       client.transaction(async (manager) => {
         const result = await work(manager);
         for (const change of changes) {
-          await this.channexAriOutboxWriter.enqueueChannexAriChange(manager, change);
+          await this.ariChangeFanout.enqueueAriChange(manager, change);
         }
         if (writeAutomationEvent) await writeAutomationEvent(manager);
         return result;
@@ -612,13 +612,13 @@ class ReservationRepository {
 
       await manager.createQueryBuilder().update(Booking).set({ status: "Awaiting Payment" }).where("id = :id", { id: bookingId }).execute();
 
-      // The accepted booking now blocks its nights, so Channex has to close them too. The
+      // The accepted booking now blocks its nights, so Channex and SiteMinder have to close them too. The
       // locked row has the current dates; the ones passed in were read before the lock.
       const channexChange = bookingAvailabilityChange(propertyId, ARI_CHANGE_SOURCE.BOOKING, {
         arrivalMs: Number(targetRow.arrivaldate),
         departureMs: Number(targetRow.departuredate),
       });
-      if (channexChange) await this.channexAriOutboxWriter.enqueueChannexAriChange(manager, channexChange);
+      if (channexChange) await this.ariChangeFanout.enqueueAriChange(manager, channexChange);
 
       const overlapping = lockedRows.filter((row) => row.id !== bookingId);
       for (const overlap of overlapping) {
