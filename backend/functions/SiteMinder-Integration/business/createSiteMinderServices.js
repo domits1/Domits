@@ -3,13 +3,17 @@ import IntegrationAccountRepository from "../.shared/integrations/repositories/i
 import IntegrationPropertyRepository from "../.shared/integrations/repositories/integrationPropertyRepository.js";
 import IntegrationRoomTypeRepository from "../.shared/integrations/repositories/integrationRoomTypeRepository.js";
 import IntegrationRatePlanRepository from "../.shared/integrations/repositories/integrationRatePlanRepository.js";
+import IntegrationSyncRepository from "../.shared/integrations/repositories/integrationSyncRepository.js";
 import ChannexExternalBookingImportRepository from "../.shared/channelManagement/repositories/channexExternalBookingImportRepository.js";
 import ReservationLinkRepository from "../.shared/integrations/repositories/reservationLinkRepository.js";
 import { SiteMinderRestClient } from "../data/siteMinderRestClient.js";
 import { SiteMinderSoapClient } from "../data/siteMinderSoapClient.js";
 import { SiteMinderSecretRepository } from "../data/siteMinderSecretRepository.js";
+import { SiteMinderOutboxQueueRepository } from "../data/siteMinderOutboxQueueRepository.js";
+import { VillaAvailabilityRepository } from "../data/villaAvailabilityRepository.js";
 import { readSiteMinderConfig } from "../util/siteMinderConfig.js";
 import { SiteMinderAvailabilityPusher } from "./siteMinderAvailabilityPusher.js";
+import { SiteMinderAvailabilityWorker } from "./siteMinderAvailabilityWorker.js";
 import { SiteMinderRestrictionsPusher } from "./siteMinderRestrictionsPusher.js";
 import { SiteMinderRatesPusher } from "./siteMinderRatesPusher.js";
 import { SiteMinderMappingService } from "./siteMinderMappingService.js";
@@ -33,6 +37,13 @@ export const createSiteMinderServices = async ({ env = process.env, secretReposi
   };
   const soapClient = new SiteMinderSoapClient(login);
   const reservations = new SiteMinderReservationsReader({ soapClient });
+  const inventory = new SiteMinderInventoryService({
+    ...tables,
+    availabilityPusher: new SiteMinderAvailabilityPusher({ soapClient }),
+    restrictionsPusher: new SiteMinderRestrictionsPusher({ soapClient }),
+    ratesPusher: new SiteMinderRatesPusher({ soapClient }),
+    currency: config.currency,
+  });
 
   return {
     mapping: new SiteMinderMappingService({
@@ -43,12 +54,13 @@ export const createSiteMinderServices = async ({ env = process.env, secretReposi
       credentialsRef: config.secretName,
       newId: randomUUID,
     }),
-    inventory: new SiteMinderInventoryService({
+    inventory,
+    availabilityWorker: new SiteMinderAvailabilityWorker({
       ...tables,
-      availabilityPusher: new SiteMinderAvailabilityPusher({ soapClient }),
-      restrictionsPusher: new SiteMinderRestrictionsPusher({ soapClient }),
-      ratesPusher: new SiteMinderRatesPusher({ soapClient }),
-      currency: config.currency,
+      queue: new SiteMinderOutboxQueueRepository(),
+      villas: new VillaAvailabilityRepository(),
+      locks: new IntegrationSyncRepository(),
+      inventory,
     }),
     reservations,
     reservationSync: new SiteMinderReservationSync({

@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { createHandler, RESERVATIONS_TASK } from "../../functions/SiteMinder-Integration/index.js";
+import { AVAILABILITY_TASK, createHandler, RESERVATIONS_TASK } from "../../functions/SiteMinder-Integration/index.js";
 
 jest.mock("database", () => ({
   __esModule: true,
@@ -41,7 +41,7 @@ describe("SiteMinder-Integration handler", () => {
     expect(createServices).toHaveBeenCalledTimes(2);
   });
 
-  it.each([[undefined], [null], [{}], [{ task: "something-else" }]])(
+  it.each([[undefined], [null], [{}], [{ task: "something-else" }], [{ task: "constructor" }]])(
     "answers 400 for an unknown task without calling SiteMinder (%#)",
     async (event) => {
       const { handler, createServices, secretRepositoryFactory } = build();
@@ -49,7 +49,7 @@ describe("SiteMinder-Integration handler", () => {
       const response = await handler(event);
 
       expect(response.statusCode).toBe(400);
-      expect(JSON.parse(response.body)).toEqual({ message: `Unknown task, expected ${RESERVATIONS_TASK}` });
+      expect(JSON.parse(response.body)).toEqual({ message: "Unknown task, expected read-reservations or push-availability" });
       expect(secretRepositoryFactory).not.toHaveBeenCalled();
       expect(createServices).not.toHaveBeenCalled();
     }
@@ -112,5 +112,68 @@ describe("SiteMinder-Integration handler", () => {
     await handler({ task: RESERVATIONS_TASK });
 
     expect(reservationSync.run).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SiteMinder-Integration handler, push-availability", () => {
+  const AVAILABILITY_ON = { SITEMINDER_AVAILABILITY_ENABLED: "true", SITEMINDER_PMS_CODE: "PMSXTEST" };
+
+  const buildAvailability = ({ runResult = { villas: 1, sent: 1, needsAttention: 0 }, env = AVAILABILITY_ON } = {}) => {
+    const availabilityWorker = { run: jest.fn(async () => runResult) };
+    const reservationSync = { run: jest.fn() };
+    const createServices = jest.fn(async () => ({ availabilityWorker, reservationSync }));
+    const secretRepositoryFactory = jest.fn(() => ({ getCredentials: jest.fn() }));
+    const handler = createHandler({ createServices, secretRepositoryFactory, env });
+    return { handler, availabilityWorker, reservationSync, createServices, secretRepositoryFactory };
+  };
+
+  it("runs the availability worker and nothing else, and answers its counts", async () => {
+    const { handler, availabilityWorker, reservationSync } = buildAvailability();
+
+    const response = await handler({ task: AVAILABILITY_TASK });
+
+    expect(AVAILABILITY_TASK).toBe("push-availability");
+    expect(availabilityWorker.run).toHaveBeenCalledTimes(1);
+    expect(reservationSync.run).not.toHaveBeenCalled();
+    expect(response).toEqual({ statusCode: 200, body: JSON.stringify({ villas: 1, sent: 1, needsAttention: 0 }) });
+  });
+
+  it.each([[undefined], ["false"], ["TRUE"], ["1"]])(
+    "skips without reading the secret or the database when SITEMINDER_AVAILABILITY_ENABLED is %p, also when reservations are on",
+    async (value) => {
+      const { handler, createServices, secretRepositoryFactory } = buildAvailability({
+        env: { ...ENABLED, SITEMINDER_AVAILABILITY_ENABLED: value },
+      });
+
+      const response = await handler({ task: AVAILABILITY_TASK });
+
+      expect(JSON.parse(response.body)).toEqual({ skipped: true, reason: "SITEMINDER_AVAILABILITY_ENABLED is not true" });
+      expect(secretRepositoryFactory).not.toHaveBeenCalled();
+      expect(createServices).not.toHaveBeenCalled();
+    }
+  );
+
+  it("does not turn reservations on with the availability switch", async () => {
+    const { handler, createServices } = buildAvailability();
+
+    const response = await handler({ task: RESERVATIONS_TASK });
+
+    expect(JSON.parse(response.body)).toEqual({ skipped: true, reason: "SITEMINDER_RESERVATIONS_ENABLED is not true" });
+    expect(createServices).not.toHaveBeenCalled();
+  });
+
+  it("fails the run when a villa needs attention, so the alarm sees it", async () => {
+    const runResult = { villas: 2, sent: 1, failed: 1, needsAttention: 1 };
+    const { handler } = buildAvailability({ runResult });
+
+    await expect(handler({ task: AVAILABILITY_TASK })).rejects.toThrow(
+      `SiteMinder availability needs attention for 1 villa(s): ${JSON.stringify(runResult)}`
+    );
+  });
+
+  it("does not fail a run that only has to try a villa again", async () => {
+    const { handler } = buildAvailability({ runResult: { villas: 1, retryLater: 1, needsAttention: 0 } });
+
+    await expect(handler({ task: AVAILABILITY_TASK })).resolves.toMatchObject({ statusCode: 200 });
   });
 });
