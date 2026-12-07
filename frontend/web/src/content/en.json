@@ -1388,8 +1388,8 @@
       "statusUnknown": "Could not check status",
       "channelsComingSoon": "Coming soon",
       "enterprise": {
-        "breadcrumb": "Enterprise Onboarding",
-        "title": "Enterprise Onboarding",
+        "breadcrumb": "Manager and Enterprise Onboarding",
+        "title": "Manager and Enterprise Onboarding",
         "subtitle": "Track your progress across your whole portfolio, from company setup to going live.",
         "goLiveSection": {
           "title": "Go Live",

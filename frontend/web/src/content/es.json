@@ -1389,8 +1389,8 @@
       "statusUnknown": "No se pudo comprobar el estado",
       "channelsComingSoon": "Próximamente",
       "enterprise": {
-        "breadcrumb": "Incorporación empresarial",
-        "title": "Incorporación empresarial",
+        "breadcrumb": "Incorporación de gestores y empresas",
+        "title": "Incorporación de gestores y empresas",
         "subtitle": "Sigue el progreso de toda tu cartera, desde la configuración de la empresa hasta la publicación.",
         "goLiveSection": {
           "title": "Poner en marcha",

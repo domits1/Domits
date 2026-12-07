@@ -1389,8 +1389,8 @@
       "statusUnknown": "Status konnte nicht geprüft werden",
       "channelsComingSoon": "Demnächst verfügbar",
       "enterprise": {
-        "breadcrumb": "Enterprise-Onboarding",
-        "title": "Enterprise-Onboarding",
+        "breadcrumb": "Manager- und Enterprise-Onboarding",
+        "title": "Manager- und Enterprise-Onboarding",
         "subtitle": "Verfolge den Fortschritt für dein gesamtes Portfolio, von der Unternehmenseinrichtung bis zur Veröffentlichung.",
         "goLiveSection": {
           "title": "Veröffentlichen",
