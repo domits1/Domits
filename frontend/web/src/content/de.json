@@ -138,6 +138,14 @@
       },
       "rightsReserved": {
         "title": "Alle Rechte vorbehalten"
+      },
+      "askAi": {
+        "heading": "Frag eine KI über Domits",
+        "ariaLabel": "{name} zu Domits fragen (öffnet in einem neuen Tab)",
+        "pasteHint": "Gemini und DeepSeek: Die Frage wurde kopiert, einfach einfügen (Strg+V / Cmd+V).",
+        "toastCopiedToo": "Frage auch kopiert, falls sie nicht eingetragen wurde.",
+        "toastPaste": "Frage kopiert. Füge sie in {name} ein.",
+        "toastCopyFailed": "Die Frage konnte nicht kopiert werden."
       }
     }
   },

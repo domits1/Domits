@@ -138,6 +138,14 @@
       },
       "rightsReserved": {
         "title": "Todos los derechos reservados"
+      },
+      "askAi": {
+        "heading": "Pregunta a una IA sobre Domits",
+        "ariaLabel": "Pregunta a {name} sobre Domits (se abre en una pestaña nueva)",
+        "pasteHint": "Gemini y DeepSeek: la pregunta está copiada, solo pégala (Ctrl+V / Cmd+V).",
+        "toastCopiedToo": "Pregunta copiada también, por si no se rellena.",
+        "toastPaste": "Pregunta copiada. Pégala en {name}.",
+        "toastCopyFailed": "No se pudo copiar la pregunta."
       }
     }
   },
