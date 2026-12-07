@@ -1,6 +1,6 @@
 # Design: send Domits availability to SiteMinder (#603, step 5)
 
-Status: agreed with Enes on 23 November 2026. Step 1 is built (the shared night availability and `ARI_CHANGE_SOURCE`, #4059). Step 2 is built (the `siteminder_ari_outbox` table and its writer). Steps 3 and 4 are not built yet.
+Status: agreed with Enes on 23 November 2026. Step 1 is built (the shared night availability and `ARI_CHANGE_SOURCE`, #4059). Step 2 is built (the `siteminder_ari_outbox` table and its writer, #4094). Step 3 is built (`AriChangeFanout` at the three write sites). Step 4 is not built yet.
 
 ## Problem
 
@@ -118,7 +118,7 @@ Because the worker always reads the current state and never the state at the tim
 
 1. Refactor: shared night availability. Pure move, no behaviour change, Enes as reviewer.
 2. The SiteMinder outbox table (migration and runbook), the repository and the writer, with tests. Nothing writes to it yet.
-3. `AriChangeFanout` and the four write sites, with tests that a change reaches both writers in one transaction. Enes as reviewer.
+3. `AriChangeFanout` and the three write sites, with tests that a change reaches both writers in one transaction. Enes as reviewer.
 4. The worker task, its kill switch and the runbook update.
 
 Each stays under 1000 lines. The schedule stays off until the certification.

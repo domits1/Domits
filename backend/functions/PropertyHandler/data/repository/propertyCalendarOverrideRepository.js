@@ -1,7 +1,7 @@
 import Database from "database";
 import { DatabaseException } from "../../util/exception/DatabaseException.js";
 import { withDsqlRetry } from "../../.shared/dsqlRetry.js";
-import ChannexAriOutboxWriter from "../../.shared/channelManagement/services/channexAriOutboxWriter.js";
+import AriChangeFanout from "../../.shared/channelManagement/services/ariChangeFanout.js";
 
 const quoteIdentifier = (value) => `"${String(value || "").replaceAll('"', '""')}"`;
 
@@ -135,9 +135,9 @@ const mapRowToOverride = (row) => ({
 });
 
 export class PropertyCalendarOverrideRepository {
-  constructor(systemManager, { channexAriOutboxWriter = new ChannexAriOutboxWriter() } = {}) {
+  constructor(systemManager, { ariChangeFanout = new AriChangeFanout() } = {}) {
     this.systemManager = systemManager;
-    this.channexAriOutboxWriter = channexAriOutboxWriter;
+    this.ariChangeFanout = ariChangeFanout;
   }
 
   async getOverridesByPropertyId(propertyId, range = {}) {
@@ -325,7 +325,7 @@ export class PropertyCalendarOverrideRepository {
             );
           }
           for (const channexChange of channexChanges) {
-            await this.channexAriOutboxWriter.enqueueChannexAriChange(transactionManager, channexChange);
+            await this.ariChangeFanout.enqueueAriChange(transactionManager, channexChange);
           }
         })
       );

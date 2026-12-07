@@ -1,10 +1,13 @@
 const mockGetUploadUrl = jest.fn();
 const mockCreateDocument = jest.fn();
+const mockListDocuments = jest.fn();
 
 jest.mock("../../functions/documents/controller/controller.js", () => ({
-  Controller: jest
-    .fn()
-    .mockImplementation(() => ({ getUploadUrl: mockGetUploadUrl, createDocument: mockCreateDocument })),
+  Controller: jest.fn().mockImplementation(() => ({
+    getUploadUrl: mockGetUploadUrl,
+    createDocument: mockCreateDocument,
+    listDocuments: mockListDocuments,
+  })),
 }));
 
 import { handler } from "../../functions/documents/index.js";
@@ -22,6 +25,8 @@ beforeEach(() => {
   mockGetUploadUrl.mockResolvedValue(CONTROLLER_ANSWER);
   mockCreateDocument.mockReset();
   mockCreateDocument.mockResolvedValue(CONTROLLER_ANSWER);
+  mockListDocuments.mockReset();
+  mockListDocuments.mockResolvedValue(CONTROLLER_ANSWER);
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -33,6 +38,7 @@ describe("the documents router", () => {
     await expect(handler(event)).resolves.toBe(CONTROLLER_ANSWER);
     expect(mockGetUploadUrl).toHaveBeenCalledWith(event);
     expect(mockCreateDocument).not.toHaveBeenCalled();
+    expect(mockListDocuments).not.toHaveBeenCalled();
   });
 
   it("sends POST ?action=create to the controller with the whole event", async () => {
@@ -41,6 +47,16 @@ describe("the documents router", () => {
     await expect(handler(event)).resolves.toBe(CONTROLLER_ANSWER);
     expect(mockCreateDocument).toHaveBeenCalledWith(event);
     expect(mockGetUploadUrl).not.toHaveBeenCalled();
+    expect(mockListDocuments).not.toHaveBeenCalled();
+  });
+
+  it("sends GET ?action=list to the controller with the whole event", async () => {
+    const event = eventOf("GET", { action: "list", category: "insurance" });
+
+    await expect(handler(event)).resolves.toBe(CONTROLLER_ANSWER);
+    expect(mockListDocuments).toHaveBeenCalledWith(event);
+    expect(mockGetUploadUrl).not.toHaveBeenCalled();
+    expect(mockCreateDocument).not.toHaveBeenCalled();
   });
 
   it("answers the CORS preflight itself, for any query", async () => {
@@ -54,6 +70,7 @@ describe("the documents router", () => {
     });
     expect(mockGetUploadUrl).not.toHaveBeenCalled();
     expect(mockCreateDocument).not.toHaveBeenCalled();
+    expect(mockListDocuments).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -65,6 +82,9 @@ describe("the documents router", () => {
     ["POST without an action", "POST", null],
     ["POST with create in another case", "POST", { action: "CREATE" }],
     ["POST with an inherited property as action", "POST", { action: "toString" }],
+    ["POST list", "POST", { action: "list" }],
+    ["GET with list in another case", "GET", { action: "LIST" }],
+    ["PUT list", "PUT", { action: "list" }],
     ["PUT create", "PUT", { action: "create" }],
     ["PUT upload-url", "PUT", { action: "upload-url" }],
     ["PATCH upload-url", "PATCH", { action: "upload-url" }],
@@ -79,6 +99,7 @@ describe("the documents router", () => {
     expect(response.headers).toMatchObject({ "Access-Control-Allow-Origin": "*" });
     expect(mockGetUploadUrl).not.toHaveBeenCalled();
     expect(mockCreateDocument).not.toHaveBeenCalled();
+    expect(mockListDocuments).not.toHaveBeenCalled();
   });
 
   it("logs an unexpected failure and answers only the generic message", async () => {

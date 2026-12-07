@@ -28,6 +28,8 @@ const build = ({ hostListings, hostAccount = account, mappings = {} } = {}) => {
     outbox: { hasWaitingRows: jest.fn().mockResolvedValue(false) },
     channex,
     credentialStore: { readSecretOrNull: jest.fn().mockResolvedValue({ apiKey: "key-1" }) },
+    channelRows: { listByDomitsPropertyId: jest.fn().mockResolvedValue([]) },
+    bookings: { countUpcomingBookingsBySource: jest.fn().mockResolvedValue([]) },
   });
   return { service, channex };
 };

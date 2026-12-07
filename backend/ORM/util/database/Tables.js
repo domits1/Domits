@@ -39,6 +39,7 @@ import { UnifiedThread } from "../../models/unified/messaging/UnifiedThread.js";
 import { UnifiedMessage } from "../../models/unified/messaging/UnifiedMessage.js";
 
 import { ChannelIntegrationAccount } from "../../models/unified/integrations/ChannelIntegrationAccount.js";
+import { ChannelIntegrationChannel } from "../../models/unified/integrations/ChannelIntegrationChannel.js";
 import { ChannelIntegrationProperty } from "../../models/unified/integrations/ChannelIntegrationProperty.js";
 import { ChannelIntegrationRatePlan } from "../../models/unified/integrations/ChannelIntegrationRatePlan.js";
 import { ChannelIntegrationRoomType } from "../../models/unified/integrations/ChannelIntegrationRoomType.js";
@@ -127,6 +128,7 @@ export const Tables = [
   UnifiedMessage,
 
   ChannelIntegrationAccount,
+  ChannelIntegrationChannel,
   ChannelIntegrationProperty,
   ChannelIntegrationRatePlan,
   ChannelIntegrationRoomType,

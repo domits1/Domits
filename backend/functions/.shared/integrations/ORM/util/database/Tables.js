@@ -2,6 +2,8 @@ import { UnifiedThread } from "database/models/unified/messaging/UnifiedThread";
 import { UnifiedMessage } from "database/models/unified/messaging/UnifiedMessage";
 import { UnifiedInboxChannelPreference } from "database/models/unified/messaging/UnifiedInboxChannelPreference";
 import { Booking } from "database/models/Booking";
+import { Communication_Preferences } from "database/models/Communication_Preferences";
+import { Host_Notification_Preferences } from "database/models/Host_Notification_Preferences";
 import { Property } from "database/models/Property";
 import { Property_Check_In } from "database/models/Property_Check_In";
 import { Property_Location } from "database/models/Property_Location";
@@ -28,6 +30,8 @@ export const Tables = [
   UnifiedThread,
   UnifiedMessage,
   UnifiedInboxChannelPreference,
+  Communication_Preferences,
+  Host_Notification_Preferences,
   Booking,
   Property,
   Property_Check_In,
