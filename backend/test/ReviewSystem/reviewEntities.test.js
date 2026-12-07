@@ -241,9 +241,13 @@ it("returns empty public aggregates without querying child tables", async () => 
     expect(requestInsert.orIgnore).toHaveBeenCalledTimes(1);
   });
 
-  it("retries the complete transaction after a serialization conflict", async () => {
-    const conflict = Object.assign(new Error("Serialization conflict"), {
-      driverError: { code: "40001" },
+  it.each([
+    "Serialization conflict",
+    "change conflicts with another transaction (OC000)",
+    "schema has been updated by another transaction (OC001)",
+  ])("retries the complete transaction after SQLSTATE 40001: %s", async (message) => {
+    const conflict = Object.assign(new Error(message), {
+      driverError: { code: "40001", message },
     });
     repositories.get(Review_Rating).save.mockRejectedValueOnce(conflict);
     const record = {
@@ -261,8 +265,9 @@ it("returns empty public aggregates without querying child tables", async () => 
     expect(requestInsert.execute).toHaveBeenCalledTimes(1);
   });
 
-  it("stops after three transaction attempts", async () => {
-    const conflict = Object.assign(new Error("Serialization conflict"), { code: "40001" });
+  it.each(["Serialization conflict", "OC000", "OC001"])(
+    "stops after three SQLSTATE 40001 transaction attempts: %s", async (message) => {
+    const conflict = Object.assign(new Error(message), { code: "40001" });
     dataSource.transaction.mockRejectedValue(conflict);
 
     await expect(repository.create({ id: "retry-review" })).rejects.toBe(conflict);

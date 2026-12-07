@@ -2,8 +2,8 @@ import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { Filter, MessageCircle, X } from "lucide-react";
 import ReviewsSection from "./ReviewsSection";
-import { getPublicReviews } from "./services/reviewAPI";
-import styles from "./styles/PublicReviewFilters.module.css";
+import { getPublicReviews } from "../services/reviewAPI";
+import styles from "../styles/PublicReviewFilters.module.css";
 
 const defaults = { minRating: "", maxRating: "", startDate: "", endDate: "", sort: "recent" };
 const PropertyReviews = ({ propertyId }) => {
