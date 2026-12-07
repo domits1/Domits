@@ -1,9 +1,12 @@
 import BookingRepository from "../data/bookingRepository.js";
 import HostEmailRepository from "../data/hostEmailRepository.js";
 import HostNotificationSettingRepository from "../data/hostNotificationSettingRepository.js";
+import InboxChannelPreferenceRepository from "../data/inboxChannelPreferenceRepository.js";
 import MessageRepository from "../data/messageRepository.js";
+import ThreadRepository from "../data/threadRepository.js";
 import { withinTimeLimit } from "../util/timeLimit.js";
 import { isGuestMessageEmailOn } from "./guestMessageEmailSetting.js";
+import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
 
 const NOTIFICATION_TIMEOUT_MS = 3000;
 const ONE_EMAIL_PER_MS = 60 * 60 * 1000;
@@ -46,12 +49,16 @@ export default class GuestMessageNotifier {
     settings = new HostNotificationSettingRepository(),
     bookings = new BookingRepository(),
     emails = new HostEmailRepository(),
+    channels = new InboxChannelPreferenceRepository(),
+    threads = new ThreadRepository(),
   } = {}) {
     this.isEnabled = isEnabled;
     this.messages = messages;
     this.settings = settings;
     this.bookings = bookings;
     this.emails = emails;
+    this.channels = channels;
+    this.threads = threads;
   }
 
   async notify(message) {
@@ -75,6 +82,7 @@ export default class GuestMessageNotifier {
     });
     if (alreadyEmailed) return;
     if (!isGuestMessageEmailOn(await this.settings.findForHost(hostId))) return;
+    if (await this.isHiddenInInbox(hostId, threadId)) return;
 
     const [toEmail, propertyTitle] = await Promise.all([
       this.emails.getHostEmail(hostId),
@@ -83,5 +91,19 @@ export default class GuestMessageNotifier {
     if (!toEmail) throw failure("HOST_EMAIL_MISSING", "The host has no email address.");
 
     await this.emails.send({ toEmail, ...buildEmail(propertyTitle) });
+  }
+  async isHiddenInInbox(hostId, threadId) {
+    const hiddenPlatforms = findHiddenPlatforms(await this.channels.listForHost(hostId));
+    if (hiddenPlatforms.size === 0) return false;
+
+    const thread = await this.threads.getThreadById(threadId);
+    if (!thread) return false;
+
+    const bookingSource = thread.bookingId
+      ? (await this.bookings.findBookingDetailsForHostBookings({ hostId, bookingIds: [thread.bookingId] }))[
+          thread.bookingId
+        ]?.bookingSource
+      : null;
+    return isThreadHidden(thread.platform, bookingSource, hiddenPlatforms);
   }
 }
