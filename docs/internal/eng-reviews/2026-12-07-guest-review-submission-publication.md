@@ -109,3 +109,10 @@ A separate reviewer independently confirmed both P2 findings. Both reviewers agr
 
 1. User chose A: fix published-state approver recovery and add regression coverage. Implemented.
 2. User chose A: use persisted historical verification consistently. Implemented.
+
+## Follow-up: DSQL retry feedback and branch currency
+
+- Verified against AWS concurrency-control documentation: https://docs.aws.amazon.com/aurora-dsql/latest/userguide/working-with-concurrency-control.html. OC000 (data conflict) and OC001 (schema conflict) both carry SQLSTATE 40001. TypeORM retains the PostgreSQL driver error; the existing helper unwraps it and retries the entire transaction with bounded exponential backoff and jitter. No broader error matching is necessary for the documented driver path.
+- Expanded transaction regressions to explicitly exercise both DSQL messages with wrapped SQLSTATE 40001 errors and to verify the three-attempt bound for each direct error shape. Unrelated SQLSTATE errors remain non-retryable.
+- Merged acceptance at 54213c4e3 into this branch (merge aa14e5199), with no conflicts. At verification the branch has zero commits missing from acceptance. Its three-dot diff remains limited to review changes and their documentation/tests; unrelated acceptance changes do not become PR changes.
+- Focused validation: reviewEntities.test.js and guestReviewPublication.test.js passed, 2 suites / 70 tests. git diff --check passed. No live DSQL execution performed.
