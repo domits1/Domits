@@ -1,6 +1,6 @@
 # fix(channex): switching off a channel that is already off outside Domits clears its card (#506)
 
-Pull request: (number after opening)
+Pull request: #4197
 Issue: #506
 Reviewed commit: fix/506-acknowledge-outside-disconnect, staged diff (base acceptance after #4152)
 Result: no blocking findings
