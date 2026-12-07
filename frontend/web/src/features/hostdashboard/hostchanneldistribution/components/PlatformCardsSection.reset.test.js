@@ -14,7 +14,7 @@ const listing = (propertyId, title) => ({
   propertyId,
   title,
   distribution: { status: "READY", missing: [], timezone: { required: false, options: [] } },
-  channels: [{ channelId: "c-BookingCom", otaCode: "BookingCom", label: "LIVE", upcomingBookingCount: 0 }],
+  channels: [{ channexChannelId: "c-BookingCom", otaCode: "BookingCom", label: "LIVE", upcomingBookingCount: 0 }],
 });
 
 const hostDistribution = (listings, loadState = HOST_DISTRIBUTION_STATE.LOADED) => ({
@@ -23,7 +23,6 @@ const hostDistribution = (listings, loadState = HOST_DISTRIBUTION_STATE.LOADED) 
   reload: jest.fn(),
   rereadListings: jest.fn(),
   refresh: jest.fn(),
-  applyListing: jest.fn(),
   refreshingPropertyId: null,
   refreshFailedPropertyId: null,
 });
@@ -113,7 +112,9 @@ describe("PlatformCardsSection when the disconnect confirm's modal unmounts", ()
     const { rerender } = render(<PlatformCardsSection />);
     await user.click(bookingCom());
 
-    useHostDistribution.mockReturnValue(hostDistribution([listing("p1", "Canal House")], HOST_DISTRIBUTION_STATE.LOADING));
+    useHostDistribution.mockReturnValue(
+      hostDistribution([listing("p1", "Canal House")], HOST_DISTRIBUTION_STATE.LOADING)
+    );
     rerender(<PlatformCardsSection />);
     useHostDistribution.mockReturnValue(hostDistribution([listing("p1", "Canal House")]));
     rerender(<PlatformCardsSection />);

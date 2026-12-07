@@ -10,7 +10,7 @@ export const DISCONNECT_STEP = {
 
 const IDLE_FLOW = { step: DISCONNECT_STEP.IDLE, platform: null, channel: null, propertyId: null };
 
-export function useDisconnectFlow({ refresh, applyListing }) {
+export function useDisconnectFlow({ refresh }) {
   const [flow, setFlow] = useState(IDLE_FLOW);
   const [errorMessage, setErrorMessage] = useState("");
   const stepRef = useRef(DISCONNECT_STEP.IDLE);
@@ -31,7 +31,7 @@ export function useDisconnectFlow({ refresh, applyListing }) {
   const start = useCallback(
     ({ platform, propertyId, channel }) => {
       if (stepRef.current !== DISCONNECT_STEP.IDLE) return;
-      if (!channel?.channelId) return;
+      if (!channel?.channexChannelId) return;
       setErrorMessage("");
       moveTo({ step: DISCONNECT_STEP.CONFIRM, platform, channel, propertyId });
     },
@@ -49,9 +49,8 @@ export function useDisconnectFlow({ refresh, applyListing }) {
     moveTo({ step: DISCONNECT_STEP.DISCONNECTING, platform, channel, propertyId });
 
     const isCurrent = () => mountedRef.current && stepRef.current === DISCONNECT_STEP.DISCONNECTING;
-    let answer;
     try {
-      answer = await disconnectChannel({ channelId: channel.channelId });
+      await disconnectChannel({ propertyId, channexChannelId: channel.channexChannelId });
     } catch (err) {
       console.error("Failed to turn off a channel:", err);
       if (!isCurrent()) return;
@@ -64,12 +63,9 @@ export function useDisconnectFlow({ refresh, applyListing }) {
     if (!isCurrent()) return;
 
     moveTo(IDLE_FLOW);
-    if (answer?.listing?.propertyId === propertyId) {
-      applyListing(propertyId, answer.listing);
-    } else {
-      refresh(propertyId);
-    }
-  }, [applyListing, flow, moveTo, refresh]);
+    // The answer (202 or 200) is one channel, not a listing, so the card is read again.
+    refresh(propertyId);
+  }, [flow, moveTo, refresh]);
 
   const reset = useCallback(() => {
     if (stepRef.current === DISCONNECT_STEP.IDLE) return;
