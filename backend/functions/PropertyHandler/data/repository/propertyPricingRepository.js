@@ -2,7 +2,8 @@ import { PricingMapping } from "../../util/mapping/pricing.js";
 import Database from "database";
 import { withDsqlRetry } from "../../.shared/dsqlRetry.js";
 import ChannexAriOutboxWriter, { buildForwardSyncRange } from "../../.shared/channelManagement/services/channexAriOutboxWriter.js";
-import { CHANNEX_ARI_CHANGE_TYPE, CHANNEX_ARI_OUTBOX_SOURCE } from "../../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { CHANNEX_ARI_CHANGE_TYPE } from "../../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { ARI_CHANGE_SOURCE } from "../../.shared/channelManagement/utils/ariChangeConstants.js";
 
 export class PropertyPricingRepository {
   constructor(systemManager, { channexAriOutboxWriter = new ChannexAriOutboxWriter() } = {}) {
@@ -16,7 +17,7 @@ export class PropertyPricingRepository {
   }
 
   getSchemaName(client) {
-    const schema = client?.options?.schema;
+    const schema = client?.options?.schema ?? client?.connection?.options?.schema;
     if (typeof schema !== "string") {
       return null;
     }
@@ -73,6 +74,11 @@ export class PropertyPricingRepository {
     return Math.trunc(weekendRate);
   }
 
+  // Run before a transaction opens, so the catalog lookup is cached and not issued mid-transaction.
+  async warmProbes() {
+    await this.supportsWeekendRateColumn(await Database.getInstance());
+  }
+
   async supportsWeekendRateColumn(client) {
     if (this.weekendRateColumnSupported === true) {
       return true;
@@ -103,8 +109,8 @@ export class PropertyPricingRepository {
     return weekendRateSupported;
   }
 
-  async getPricingById(id) {
-    const client = await Database.getInstance();
+  async getPricingById(id, transactionManager = null) {
+    const client = transactionManager || (await Database.getInstance());
     const hasWeekendRateColumn = await this.supportsWeekendRateColumn(client);
     const pricingTable = this.getPricingTableName(client);
 
@@ -126,8 +132,8 @@ export class PropertyPricingRepository {
     return result ? PricingMapping.mapDatabaseEntryToPricing(result) : null;
   }
 
-  async create(pricing) {
-    const client = await Database.getInstance();
+  async create(pricing, transactionManager = null) {
+    const client = transactionManager || (await Database.getInstance());
     const hasWeekendRateColumn = await this.supportsWeekendRateColumn(client);
     const pricingTable = this.getPricingTableName(client);
     const roomRateValue = this.parseRoomRate(pricing);
@@ -152,7 +158,7 @@ export class PropertyPricingRepository {
       );
     }
 
-    const result = await this.getPricingById(pricing.property_id);
+    const result = await this.getPricingById(pricing.property_id, transactionManager);
     return result ? result : null;
   }
 
@@ -213,7 +219,7 @@ export class PropertyPricingRepository {
           domitsPropertyId: propertyId,
           changeTypes: [CHANNEX_ARI_CHANGE_TYPE.RATES],
           ...buildForwardSyncRange(),
-          source: CHANNEX_ARI_OUTBOX_SOURCE.GLOBAL_SETTINGS,
+          source: ARI_CHANGE_SOURCE.GLOBAL_SETTINGS,
         });
       })
     );

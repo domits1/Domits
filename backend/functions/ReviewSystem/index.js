@@ -1,9 +1,7 @@
-import { ReviewService } from "./business/service/reviewService.js";
 import { Controller } from "./controller/controller.js";
 import responseHeaders from "./util/constant/responseHeader.json" with { type: "json" };
 
 let controller;
-let scheduledService;
 
 const routes = new Map([
   ["/reviews/{id}/approve", new Map([["POST", "approveReview"]])],
@@ -32,13 +30,13 @@ const jsonResponse = (statusCode, message, extraHeaders = {}) => ({
   body: JSON.stringify({ message }),
 });
 
-export const handler = async (event) => {
+export const handler = async (event, context) => {
+  if (event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event" &&
+      event?.resources?.some(arn => arn.endsWith("/domits-review-requests"))) {
+    controller ??= new Controller();
+    return controller.processReviewRequests(context);
+  }
   try {
-    if (event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event" &&
-        event?.resources?.some(arn => arn.endsWith("/domits-review-requests"))) {
-      scheduledService ??= new ReviewService();
-      return { statusCode: 200, body: JSON.stringify(await scheduledService.processReviewRequests()) };
-    }
     const method = event?.httpMethod;
     const resourceRoutes = routes.get(event?.resource);
 

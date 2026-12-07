@@ -215,7 +215,7 @@ const withPushRequestContext = (result, endpointPath) => ({
   method: "POST",
 });
 
-const postChannexPushRequest = async ({ apiKey, endpointPath, requestBody, requestTimeoutMs = null }) => {
+const postChannexPushRequest = async ({ apiKey, endpointPath, requestBody, requestTimeoutMs = null, method = "POST" }) => {
   const url = new URL(endpointPath, CHANNEX_BASE_URL);
   const controller =
     Number.isFinite(Number(requestTimeoutMs)) && Number(requestTimeoutMs) > 0
@@ -227,7 +227,7 @@ const postChannexPushRequest = async ({ apiKey, endpointPath, requestBody, reque
 
   try {
     const response = await fetch(url, {
-      method: "POST",
+      method,
       headers: {
         "Content-Type": "application/json",
         "user-api-key": apiKey,
@@ -256,6 +256,148 @@ const postChannexPushRequest = async ({ apiKey, endpointPath, requestBody, reque
     if (timeout) clearTimeout(timeout);
   }
 };
+
+// Channex lists answer 10 records unless asked for more, and 100 is the most per page.
+// Look-before-create (design note D2) needs the whole list: a cut-off list makes it create a duplicate,
+// so a page that fails fails the whole list. All hosts share Domits' key (D8), so the property list
+// grows with Domits; the page cap keeps a Lambda from paging until its timeout and fails loudly instead.
+const LIST_PAGE_LIMIT = 100;
+const LIST_MAX_PAGES = 20;
+// One deadline for all pages of a list: a turn-on runs three lists and three creates inside
+// API Gateway's 29 s, and a per-page timeout could still add up past it over twenty pages.
+const LIST_REQUEST_TIMEOUT_MS = 5000;
+
+const fetchPages = async ({ url, apiKey, signal }) => {
+  const rows = [];
+  for (let page = 1; page <= LIST_MAX_PAGES; page += 1) {
+    const pageUrl = new URL(url);
+    pageUrl.searchParams.set("pagination[limit]", String(LIST_PAGE_LIMIT));
+    pageUrl.searchParams.set("pagination[page]", String(page));
+
+    const response = await fetch(pageUrl, {
+      method: "GET",
+      headers: { "Content-Type": "application/json", "user-api-key": apiKey },
+      signal,
+    });
+    const parsed = parseJsonSafely(await response.text());
+    if (!response.ok) return { httpStatus: response.status, parsed };
+
+    const data = Array.isArray(parsed?.data) ? parsed.data : null;
+    if (!data) return { invalidResponse: true };
+    rows.push(...data);
+
+    const total = parsed?.meta?.total;
+    const lastPage = data.length < LIST_PAGE_LIMIT || (Number.isInteger(total) && rows.length >= total);
+    if (lastPage) return { rows };
+  }
+  return { tooManyPages: true };
+};
+
+// Returns { rows }, { httpStatus, parsed } for an error answer, { invalidResponse: true } or { tooManyPages: true }.
+// Throws an error with code CHANNEX_LIST_TIMEOUT when the deadline passes.
+const readAllPages = async ({ url, apiKey, requestTimeoutMs = LIST_REQUEST_TIMEOUT_MS }) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
+  try {
+    return await fetchPages({ url, apiKey, signal: controller.signal });
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+    const timeoutError = new Error(`Channex list request timed out after ${requestTimeoutMs} ms.`);
+    timeoutError.code = "CHANNEX_LIST_TIMEOUT";
+    throw timeoutError;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+// A 4xx is a known refusal: nothing was created (design note D2).
+// A timeout, a 5xx, a network error or a success without an id may still have created it in Channex,
+// so those report outcomeUnknown and the caller must look before it creates again.
+const CREATE_REQUEST_TIMEOUT_MS = 8000;
+
+const createChannexObject = async ({ credentials, endpointPath, requestBody, requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS }) => {
+  const apiKey = requireStr(credentials?.apiKey);
+  if (!apiKey) {
+    return { success: false, outcomeUnknown: false, errorCode: "MISSING_API_KEY", errorMessage: "Channex credentials must include apiKey." };
+  }
+
+  let response;
+  let parsed;
+  try {
+    ({ response, parsed } = await postChannexPushRequest({ apiKey, endpointPath, requestBody, requestTimeoutMs }));
+  } catch (error) {
+    const timedOut = error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT";
+    return {
+      success: false,
+      outcomeUnknown: true,
+      errorCode: timedOut ? "CHANNEX_CREATE_TIMEOUT" : error?.code || "CHANNEX_CREATE_REQUEST_FAILED",
+      errorMessage: error?.message || "Channex create request failed.",
+    };
+  }
+
+  if (!response.ok) {
+    return {
+      success: false,
+      outcomeUnknown: response.status >= 500,
+      retryable: response.status === 429,
+      httpStatus: response.status,
+      errorCode: parsed?.errors?.code || `CHANNEX_CREATE_${response.status}`,
+      errorMessage: parsed?.errors?.title || `Channex create failed with status ${response.status}.`,
+      validationDetails: parsed?.errors?.details ?? null,
+    };
+  }
+
+  const externalId = requireStr(parsed?.data?.id);
+  if (!externalId) {
+    return { success: false, outcomeUnknown: true, errorCode: "CHANNEX_CREATE_INVALID_RESPONSE", errorMessage: "Channex create response had no id." };
+  }
+  return { success: true, externalId, outcomeUnknown: false };
+};
+
+// Channex adapter codes of the OTAs Domits supports (design note D6), translated to the otaCode of D7.
+const OTA_CODE_BY_CHANNEX_CODE = Object.freeze({ BDC: "BookingCom", ABB: "Airbnb", VRB: "Vrbo" });
+
+const getChannexWithTimeout = async ({ apiKey, url, requestTimeoutMs }) => {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { "Content-Type": "application/json", "user-api-key": apiKey },
+      signal: controller.signal,
+    });
+    return { response, parsed: parseJsonSafely(await response.text()), timedOut: false };
+  } catch (error) {
+    if (controller.signal.aborted) return { response: null, parsed: null, timedOut: true };
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
+// Channel calls of the disconnect worker (D5): only what can pass on a later try is retryable.
+const isRetryableStatus = (status) => status === 429 || status >= 500;
+
+const channelCallFailure = (response, parsed, codePrefix, label = "call") => ({
+  success: false,
+  retryable: isRetryableStatus(response.status),
+  errorCode: parsed?.errors?.code || `${codePrefix}_${response.status}`,
+  errorMessage: parsed?.errors?.title || `Channex ${label} failed with status ${response.status}.`,
+});
+
+// No answer at all (timeout or network): Channex may not have seen the call, so it can be tried again.
+const channelRequestFailure = (error, codePrefix, label) => ({
+  success: false,
+  retryable: true,
+  errorCode: error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT" ? `${codePrefix}_TIMEOUT` : `${codePrefix}_REQUEST_FAILED`,
+  errorMessage: error?.message || `Channex ${label} request failed.`,
+});
+
+const toRatePlanMapping = (row) => ({
+  id: requireStr(row?.id),
+  ratePlanId: requireStr(row?.rate_plan_id),
+  settings: row?.settings ?? null,
+});
 
 const pushGroupedPayloads = async ({
   apiKey,
@@ -431,7 +573,7 @@ export default class ChannexProviderClient {
     }
   }
 
-  async listProperties(credentials) {
+  async listProperties(credentials, { requestTimeoutMs } = {}) {
     const apiKey = requireStr(credentials?.apiKey);
 
     if (!apiKey) {
@@ -446,34 +588,34 @@ export default class ChannexProviderClient {
 
     try {
       const url = new URL("/api/v1/properties", CHANNEX_BASE_URL);
-      const response = await fetch(url, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          "user-api-key": apiKey,
-        },
-      });
+      const { rows, httpStatus, parsed, tooManyPages } = await readAllPages({ url, apiKey, requestTimeoutMs });
 
-      const rawText = await response.text();
-      const parsed = parseJsonSafely(rawText);
-
-      if (!response.ok) {
+      if (httpStatus) {
         return {
           success: false,
           properties: [],
-          providerStatus: getProviderStatusForHttpStatus(response.status, "PROPERTY_LIST_FAILED"),
+          providerStatus: getProviderStatusForHttpStatus(httpStatus, "PROPERTY_LIST_FAILED"),
           errorCode:
             parsed?.errors?.code ||
             parsed?.error?.code ||
-            `CHANNEX_PROPERTIES_${response.status}`,
+            `CHANNEX_PROPERTIES_${httpStatus}`,
           errorMessage:
             parsed?.errors?.title ||
             parsed?.error?.message ||
-            `Channex property list failed with status ${response.status}.`,
+            `Channex property list failed with status ${httpStatus}.`,
         };
       }
 
-      const rows = Array.isArray(parsed?.data) ? parsed.data : null;
+      if (tooManyPages) {
+        return {
+          success: false,
+          properties: [],
+          providerStatus: "PROPERTY_LIST_FAILED",
+          errorCode: "CHANNEX_PROPERTIES_TOO_MANY_PAGES",
+          errorMessage: `Channex property list has more than ${LIST_MAX_PAGES} pages.`,
+        };
+      }
+
       if (!rows) {
         return {
           success: false,
@@ -496,6 +638,7 @@ export default class ChannexProviderClient {
               requireStr(row?.attributes?.name) ||
               null,
             propertyStatus: requireStr(row?.attributes?.state) || null,
+            website: requireStr(row?.attributes?.website) || null,
           };
         })
         .filter(Boolean);
@@ -518,7 +661,7 @@ export default class ChannexProviderClient {
     }
   }
 
-  async listRoomTypes(credentials, externalPropertyId) {
+  async listRoomTypes(credentials, externalPropertyId, { requestTimeoutMs } = {}) {
     const apiKey = requireStr(credentials?.apiKey);
     const propertyId = requireStr(externalPropertyId);
 
@@ -545,35 +688,34 @@ export default class ChannexProviderClient {
     try {
       const url = new URL("/api/v1/room_types", CHANNEX_BASE_URL);
       url.searchParams.set("filter[property_id]", propertyId);
+      const { rows, httpStatus, parsed, tooManyPages } = await readAllPages({ url, apiKey, requestTimeoutMs });
 
-      const response = await fetch(url, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          "user-api-key": apiKey,
-        },
-      });
-
-      const rawText = await response.text();
-      const parsed = parseJsonSafely(rawText);
-
-      if (!response.ok) {
+      if (httpStatus) {
         return {
           success: false,
           roomTypes: [],
-          providerStatus: getProviderStatusForHttpStatus(response.status, "ROOM_TYPE_LIST_FAILED"),
+          providerStatus: getProviderStatusForHttpStatus(httpStatus, "ROOM_TYPE_LIST_FAILED"),
           errorCode:
             parsed?.errors?.code ||
             parsed?.error?.code ||
-            `CHANNEX_ROOM_TYPES_${response.status}`,
+            `CHANNEX_ROOM_TYPES_${httpStatus}`,
           errorMessage:
             parsed?.errors?.title ||
             parsed?.error?.message ||
-            `Channex room type list failed with status ${response.status}.`,
+            `Channex room type list failed with status ${httpStatus}.`,
         };
       }
 
-      const rows = Array.isArray(parsed?.data) ? parsed.data : null;
+      if (tooManyPages) {
+        return {
+          success: false,
+          roomTypes: [],
+          providerStatus: "ROOM_TYPE_LIST_FAILED",
+          errorCode: "CHANNEX_ROOM_TYPES_TOO_MANY_PAGES",
+          errorMessage: `Channex room type list has more than ${LIST_MAX_PAGES} pages.`,
+        };
+      }
+
       if (!rows) {
         return {
           success: false,
@@ -624,7 +766,7 @@ export default class ChannexProviderClient {
     }
   }
 
-  async listRatePlans(credentials, externalRoomTypeId) {
+  async listRatePlans(credentials, externalRoomTypeId, { requestTimeoutMs } = {}) {
     const apiKey = requireStr(credentials?.apiKey);
     const roomTypeId = requireStr(externalRoomTypeId);
 
@@ -651,35 +793,34 @@ export default class ChannexProviderClient {
     try {
       const url = new URL("/api/v1/rate_plans", CHANNEX_BASE_URL);
       url.searchParams.set("filter[room_type_id]", roomTypeId);
+      const { rows, httpStatus, parsed, tooManyPages } = await readAllPages({ url, apiKey, requestTimeoutMs });
 
-      const response = await fetch(url, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          "user-api-key": apiKey,
-        },
-      });
-
-      const rawText = await response.text();
-      const parsed = parseJsonSafely(rawText);
-
-      if (!response.ok) {
+      if (httpStatus) {
         return {
           success: false,
           ratePlans: [],
-          providerStatus: getProviderStatusForHttpStatus(response.status, "RATE_PLAN_LIST_FAILED"),
+          providerStatus: getProviderStatusForHttpStatus(httpStatus, "RATE_PLAN_LIST_FAILED"),
           errorCode:
             parsed?.errors?.code ||
             parsed?.error?.code ||
-            `CHANNEX_RATE_PLANS_${response.status}`,
+            `CHANNEX_RATE_PLANS_${httpStatus}`,
           errorMessage:
             parsed?.errors?.title ||
             parsed?.error?.message ||
-            `Channex rate plan list failed with status ${response.status}.`,
+            `Channex rate plan list failed with status ${httpStatus}.`,
         };
       }
 
-      const rows = Array.isArray(parsed?.data) ? parsed.data : null;
+      if (tooManyPages) {
+        return {
+          success: false,
+          ratePlans: [],
+          providerStatus: "RATE_PLAN_LIST_FAILED",
+          errorCode: "CHANNEX_RATE_PLANS_TOO_MANY_PAGES",
+          errorMessage: `Channex rate plan list has more than ${LIST_MAX_PAGES} pages.`,
+        };
+      }
+
       if (!rows) {
         return {
           success: false,
@@ -721,6 +862,204 @@ export default class ChannexProviderClient {
         errorCode: error?.code || error?.name || "CHANNEX_RATE_PLAN_LIST_REQUEST_FAILED",
         errorMessage: error?.message || "Channex rate plan list request failed.",
       };
+    }
+  }
+
+  async createProperty(credentials, body, { requestTimeoutMs } = {}) {
+    return createChannexObject({ credentials, endpointPath: "/api/v1/properties", requestBody: body, requestTimeoutMs });
+  }
+
+  async createRoomType(credentials, body, { requestTimeoutMs } = {}) {
+    return createChannexObject({ credentials, endpointPath: "/api/v1/room_types", requestBody: body, requestTimeoutMs });
+  }
+
+  async createRatePlan(credentials, body, { requestTimeoutMs } = {}) {
+    return createChannexObject({ credentials, endpointPath: "/api/v1/rate_plans", requestBody: body, requestTimeoutMs });
+  }
+
+  // A single-use token (15 minutes) that opens Channex's channel screen for exactly one property
+  // (design note D1). Always requested by the backend for the host's own property, never for a browser id.
+  async createOneTimeToken(credentials, { propertyId, username } = {}, { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, errorCode: "MISSING_API_KEY", errorMessage: "Channex credentials must include apiKey." };
+    const property = requireStr(propertyId);
+    if (!property) return { success: false, errorCode: "MISSING_PROPERTY_ID", errorMessage: "A Channex property id is required." };
+
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        endpointPath: "/api/v1/auth/one_time_token",
+        requestBody: { one_time_token: { property_id: property, username: requireStr(username) } },
+        requestTimeoutMs,
+      });
+      if (!response.ok) {
+        return {
+          success: false,
+          errorCode: parsed?.errors?.code || `CHANNEX_ONE_TIME_TOKEN_${response.status}`,
+          errorMessage: parsed?.errors?.title || `Channex one-time token failed with status ${response.status}.`,
+        };
+      }
+      const token = requireStr(parsed?.data?.token);
+      if (!token) {
+        return { success: false, errorCode: "CHANNEX_ONE_TIME_TOKEN_INVALID_RESPONSE", errorMessage: "Channex returned no token." };
+      }
+      return { success: true, token };
+    } catch (error) {
+      const timedOut = error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT";
+      return {
+        success: false,
+        errorCode: timedOut ? "CHANNEX_ONE_TIME_TOKEN_TIMEOUT" : error?.code || "CHANNEX_ONE_TIME_TOKEN_REQUEST_FAILED",
+        errorMessage: error?.message || "Channex one-time token request failed.",
+      };
+    }
+  }
+
+  async listChannels(credentials, propertyId, { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, channels: [], errorCode: "MISSING_API_KEY" };
+    const property = requireStr(propertyId);
+    if (!property) return { success: false, channels: [], errorCode: "MISSING_PROPERTY_ID" };
+
+    const url = new URL("/api/v1/channels", CHANNEX_BASE_URL);
+    url.searchParams.set("filter[property_id]", property);
+    try {
+      const { response, parsed, timedOut } = await getChannexWithTimeout({ apiKey, url, requestTimeoutMs });
+      if (timedOut) return { success: false, channels: [], errorCode: "CHANNEX_CHANNELS_TIMEOUT" };
+      if (!response.ok) return { success: false, channels: [], errorCode: `CHANNEX_CHANNELS_${response.status}` };
+      if (!Array.isArray(parsed?.data)) {
+        return { success: false, channels: [], errorCode: "CHANNEX_CHANNELS_INVALID_RESPONSE" };
+      }
+      const channels = parsed.data
+        .map((row) => ({
+          channexChannelId: requireStr(row?.id),
+          otaCode: OTA_CODE_BY_CHANNEX_CODE[row?.attributes?.channel] ?? null,
+          isActive: typeof row?.attributes?.is_active === "boolean" ? row.attributes.is_active : null,
+        }))
+        .filter((row) => row.channexChannelId && row.otaCode);
+      return { success: true, channels };
+    } catch (error) {
+      return { success: false, channels: [], errorCode: error?.code || "CHANNEX_CHANNELS_REQUEST_FAILED" };
+    }
+  }
+
+  // Design note D5: the worker reads which properties and mappings a channel carries before taking one
+  // listing off it.
+  async getChannel(credentials, channexChannelId, { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    const url = new URL(`/api/v1/channels/${encodeURIComponent(channelId)}`, CHANNEX_BASE_URL);
+    try {
+      const { response, parsed, timedOut } = await getChannexWithTimeout({ apiKey, url, requestTimeoutMs });
+      if (timedOut) return { success: false, retryable: true, errorCode: "CHANNEX_CHANNEL_TIMEOUT" };
+      if (!response.ok) {
+        const retryable = isRetryableStatus(response.status);
+        return { success: false, retryable, errorCode: `CHANNEX_CHANNEL_${response.status}` };
+      }
+      const attributes = parsed?.data?.attributes;
+      if (!attributes) return { success: false, retryable: false, errorCode: "CHANNEX_CHANNEL_INVALID_RESPONSE" };
+      return {
+        success: true,
+        channel: {
+          channexChannelId: requireStr(parsed.data.id),
+          channelCode: requireStr(attributes.channel),
+          isActive: typeof attributes.is_active === "boolean" ? attributes.is_active : null,
+          propertyIds: (Array.isArray(attributes.properties) ? attributes.properties : [])
+            .map(requireStr)
+            .filter(Boolean),
+          ratePlanMappings: Array.isArray(attributes.rate_plans) ? attributes.rate_plans.map(toRatePlanMapping) : [],
+          actions: (Array.isArray(attributes.actions) ? attributes.actions : []).map(requireStr).filter(Boolean),
+        },
+      };
+    } catch {
+      return { success: false, retryable: true, errorCode: "CHANNEX_CHANNEL_REQUEST_FAILED" };
+    }
+  }
+
+  // Design note D5: takes one listing off a channel. Channex replaces the mapping set as a whole and removes a
+  // mapping sent with settings null; a part left out of the body is kept as it is.
+  async updateChannel(
+    credentials,
+    channexChannelId,
+    { channelCode, propertyIds, ratePlanMappings } = {},
+    { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}
+  ) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+    const code = requireStr(channelCode);
+    if (!code) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_CODE" };
+
+    const channel = { channel: code };
+    if (propertyIds) channel.properties = propertyIds;
+    if (ratePlanMappings) {
+      channel.rate_plans = ratePlanMappings.map(({ id, ratePlanId, settings }) => ({
+        id,
+        rate_plan_id: ratePlanId,
+        settings,
+      }));
+    }
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        method: "PUT",
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}`,
+        requestBody: { channel },
+        requestTimeoutMs,
+      });
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_CHANNEL_UPDATE");
+    } catch (error) {
+      return channelRequestFailure(error, "CHANNEX_CHANNEL_UPDATE", "channel update");
+    }
+  }
+
+  // Design note D5: switches an OTA off. Deactivating an inactive channel succeeds without changes (Channex
+  // docs), so a retry after a timeout is safe. A 4xx other than 429 fails the same way every time.
+  async deactivateChannel(credentials, channexChannelId, { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}/deactivate`,
+        requestTimeoutMs,
+      });
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_DEACTIVATE", "deactivate");
+    } catch (error) {
+      return channelRequestFailure(error, "CHANNEX_DEACTIVATE", "deactivate");
+    }
+  }
+
+  // #3582: bookings made on the OTA before the channel was connected are not in the booking feed. This action
+  // pulls them into Channex without changing availability, and they reach Domits like new bookings. Airbnb
+  // takes one listing per call; without a listing id the whole channel is loaded.
+  async loadFutureReservations(
+    credentials,
+    channexChannelId,
+    { listingId = null, requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}
+  ) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    const listing = requireStr(listingId);
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}/execute/load_future_reservations`,
+        requestBody: listing ? { listing_id: listing } : undefined,
+        requestTimeoutMs,
+      });
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_LOAD_RESERVATIONS");
+    } catch (error) {
+      return channelRequestFailure(error, "CHANNEX_LOAD_RESERVATIONS", "load future reservations");
     }
   }
 

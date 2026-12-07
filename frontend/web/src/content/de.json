@@ -1,19 +1,34 @@
 {
   "websiteTemplatePicker": {
     "currentPick": "Ausgewählte Vorlage",
-    "availabilityHint": "Essentials kannst du bereits jetzt nutzen. Elite ist demnächst verfügbar.",
     "selected": "Ausgewählt",
-    "comingSoon": "Demnächst verfügbar",
-    "title": "Wähle eine Website-Vorlage",
+    "title": "Dein Website-Typ",
+    "stepDescription": "Dein Tarif bestimmt den Typ deiner Website, deshalb ist die Karte deines Tarifs schon für dich gewählt.",
     "unsupportedPreview": "Für diese Vorlage ist noch keine Vorschau verfügbar.",
+    "neutralLabel": "Website",
+    "includedInElite": "In deinem Elite-Tarif enthalten.",
+    "upgradeToElite": "Auf Elite upgraden",
+    "checkingPlan": "Dein Tarif wird geprüft...",
+    "planUnavailable": "Dein Tarif konnte nicht geprüft werden.",
+    "retryPlan": "Erneut versuchen",
+    "plans": {
+      "essentials": {
+        "name": "Essentials",
+        "description": "Website mit einer Seite, grundlegenden Anpassungsmöglichkeiten und wesentlichen Funktionen"
+      },
+      "elite": {
+        "name": "Elite",
+        "description": "Vielseitige Website mit erweiterten Anpassungsmöglichkeiten und exklusiven Funktionen"
+      }
+    },
     "templates": {
       "panorama-landing": {
         "name": "Essentials",
         "description": "Website mit einer Seite, grundlegenden Anpassungsmöglichkeiten und wesentlichen Funktionen"
       },
       "trust-signals": {
-        "name": "Elite",
-        "description": "Vielseitige Website mit erweiterten Anpassungsmöglichkeiten und exklusiven Funktionen"
+        "name": "Trust Signals",
+        "description": "Frühere Gestaltung mit Vertrauenskarten neben dem Hauptfoto."
       }
     }
   },
@@ -1637,7 +1652,9 @@
         "publicPhone": "Öffentliche Telefonnummer",
         "publicPhonePlaceholder": "+49 30 12345678",
         "country": "Land",
-        "countryPlaceholder": "Land eingeben"
+        "countryPlaceholder": "Land auswählen",
+        "countryNote": "Wähle dein Wohnsitzland, wenn du als Privatperson Gastgeber bist, oder das Land, in dem dein Unternehmen rechtlich ansässig ist. Für Stripe-Auszahlungen erforderlich.",
+        "countryInvalid": "Der gespeicherte Wert ist kein erkanntes Land. Bitte wähle ein Land aus der Liste aus."
       },
       "errors": {
         "website": "Gib eine gültige Website-URL ein.",
@@ -2210,5 +2227,17 @@
       "remotelock": "Vereinfache den Zugang zu deiner Unterkunft mit vernetzten smarten Schlössern und automatischer Zugangsverwaltung.",
       "whatsapp": "Kommuniziere mit Gästen über WhatsApp als Teil der Verwaltung deiner Unterkunft."
     }
+  },
+  "ownerManagementNavigation": {
+    "label": "Eigentümerverwaltung",
+    "owners": "Eigentümer",
+    "statements": "Abrechnungen"
+  },
+  "hostOwnerStatements": {
+    "title": "Eigentümerabrechnungen",
+    "description": "Dieser Bereich wird vorbereitet. Die Erstellung von Eigentümerabrechnungen ist noch nicht verfügbar.",
+    "emptyTitle": "Noch keine Abrechnungen erstellt",
+    "emptyDescription": "Sobald die Erstellung von Abrechnungen verfügbar ist, werden hier je Eigentümer der Berichtszeitraum, Einnahmen, Abzüge, Nettoerlöse und offene Beträge angezeigt.",
+    "payoutNote": "Eine Abrechnung zeigt, welchen Betrag ein Eigentümer erhalten soll. Sie löst keine Banküberweisung aus und ersetzt keine erfassten Auszahlungen."
   }
 }

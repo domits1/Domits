@@ -2,7 +2,7 @@ import React from "react";
 import PropTypes from "prop-types";
 import styles from "./QuoteAvailabilitySection.module.scss";
 import GuestCountField from "./GuestCountField";
-import BookingRequestForm from "./BookingRequestForm";
+import BookingRequestForm, { NO_HOUSE_RULES_BOX, houseRulesBoxPropType } from "./BookingRequestForm";
 import BookingRequestSuccess from "./BookingRequestSuccess";
 import { QUOTE_STALE_REASONS, QUOTE_STATUS } from "./useWebsiteQuote";
 import { BOOKING_REQUEST_STATUS } from "./useWebsiteBookingRequest";
@@ -37,7 +37,7 @@ const STALE_NOTICES = Object.freeze({
 
 const resolveStaleNotice = (staleReason) => STALE_NOTICES[staleReason] || "Selection changed — check again";
 
-const deriveQuoteView = (quoteState) => {
+export const deriveQuoteView = (quoteState) => {
   const isLoading = quoteState.status === QUOTE_STATUS.LOADING;
   const isStale = quoteState.status === QUOTE_STATUS.STALE;
   const isQuoted = quoteState.status === QUOTE_STATUS.SUCCESS && Boolean(quoteState.quote);
@@ -74,7 +74,7 @@ const deriveBookingView = (bookingState) => {
   };
 };
 
-function QuoteBreakdown({ quote, isStale, staleReason }) {
+export function QuoteBreakdown({ quote, isStale, staleReason }) {
   const { priceBreakdown, nights } = quote;
   const nightlyRate = nights > 0 ? Math.round(priceBreakdown.nightlyBaseTotal / nights) : null;
   const validUntil = formatQuoteValidUntil(quote.expiresAt);
@@ -117,7 +117,7 @@ QuoteBreakdown.propTypes = {
   staleReason: PropTypes.string,
 };
 
-function QuotePanelAlert({ presentation, requestId, contactHref, onRetry }) {
+export function QuotePanelAlert({ presentation, requestId, contactHref, onRetry }) {
   const showActions = presentation.canRetry || (presentation.showContact && contactHref) || presentation.showReference;
 
   return (
@@ -223,6 +223,7 @@ function QuotePanelBody({
   hideAction,
   canRequestQuote,
   showRequestForm,
+  houseRulesBox,
 }) {
   const { isLoading, isStale, showBreakdown, guestsError, panelError } = quoteView;
   const { isSubmitting, bookingPanelError, bookingQuoteNotice, bookingContactError } = bookingView;
@@ -275,6 +276,7 @@ function QuotePanelBody({
           isSubmitting={isSubmitting}
           fieldErrors={guestErrors}
           formError={bookingContactError}
+          houseRulesBox={houseRulesBox}
         />
       ) : null}
     </>
@@ -338,6 +340,7 @@ QuotePanelBody.propTypes = {
   hideAction: PropTypes.bool.isRequired,
   canRequestQuote: PropTypes.bool.isRequired,
   showRequestForm: PropTypes.bool.isRequired,
+  houseRulesBox: houseRulesBoxPropType.isRequired,
 };
 
 export default function QuotePanel({
@@ -354,6 +357,7 @@ export default function QuotePanel({
   guestErrors = {},
   onGuestChange = noop,
   onSubmitBookingRequest = noop,
+  houseRulesBox = NO_HOUSE_RULES_BOX,
 }) {
   const quoteView = deriveQuoteView(quoteState);
   const bookingView = deriveBookingView(bookingState);
@@ -404,6 +408,7 @@ export default function QuotePanel({
           hideAction={hideAction}
           canRequestQuote={canRequestQuote}
           showRequestForm={showRequestForm}
+          houseRulesBox={houseRulesBox}
         />
       )}
     </aside>
@@ -427,4 +432,5 @@ QuotePanel.propTypes = {
   guestErrors: guestPropType,
   onGuestChange: PropTypes.func,
   onSubmitBookingRequest: PropTypes.func,
+  houseRulesBox: houseRulesBoxPropType,
 };
