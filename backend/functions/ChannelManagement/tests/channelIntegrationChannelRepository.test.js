@@ -57,7 +57,9 @@ describe("ChannelIntegrationChannelRepository", () => {
   test("returns null when the listing has no row on that channel", async () => {
     setup({ found: undefined });
 
-    await expect(new ChannelIntegrationChannelRepository().findByChannelAndListing("c1", "listing-1")).resolves.toBeNull();
+    await expect(
+      new ChannelIntegrationChannelRepository().findByChannelAndListing("c1", "listing-1")
+    ).resolves.toBeNull();
   });
 
   // The Distribution tab reads one listing's rows to show "Disconnecting…" and "Needs attention" (D7).
@@ -225,6 +227,27 @@ describe("ChannelIntegrationChannelRepository, connected channels", () => {
     write.execute.mockRejectedValue(new Error("database unreachable"));
 
     await expect(repository.rememberConnected(request)).rejects.toThrow("database unreachable");
+  });
+
+  // A refused booking import is kept on the row, so the team can find the channels to re-run by hand.
+  test("rememberConnected keeps the reason a booking import was refused", async () => {
+    const { repository, write } = setup();
+
+    await repository.rememberConnected({ ...request, lastErrorCode: "CHANNEX_IMPORT_REFUSED" });
+
+    expect(write.values).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "ACTIVE", lastErrorCode: "CHANNEX_IMPORT_REFUSED" })
+    );
+  });
+
+  test("markReconnected keeps the reason a booking import was refused", async () => {
+    const { repository, write } = setup({ affected: 1 });
+
+    await repository.markReconnected("row-1", 2000, "CHANNEX_IMPORT_REFUSED");
+
+    expect(write.set).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "ACTIVE", lastErrorCode: "CHANNEX_IMPORT_REFUSED" })
+    );
   });
 
   // The host connected the channel again in the Channex screen after a switch-off.

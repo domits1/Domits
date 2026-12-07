@@ -49,6 +49,18 @@ const build = ({
     },
     bookings: { countUpcomingBookingsBySource: jest.fn().mockResolvedValue(bookingCounts) },
     importBookings: jest.fn().mockResolvedValue({ done: true }),
+    roomTypes: {
+      listByAccountId: jest.fn().mockResolvedValue([
+        { externalPropertyId: "channex-property-1", externalRoomTypeId: "room-1" },
+        { externalPropertyId: "other-property", externalRoomTypeId: "room-other" },
+      ]),
+    },
+    ratePlans: {
+      listByAccountId: jest.fn().mockResolvedValue([
+        { externalRoomTypeId: "room-1", externalRatePlanId: "rate-1" },
+        { externalRoomTypeId: "room-other", externalRatePlanId: "rate-other" },
+      ]),
+    },
     now: () => 1000,
   });
   return { service, channex };
@@ -290,6 +302,7 @@ describe("ChannexDistributionListingsService.refreshListing, outside disconnects
       integrationPropertyId: "mapping-1",
       domitsPropertyId: "listing-1",
       hostId: "host-1",
+      lastErrorCode: null,
       now: 1000,
     });
   });
@@ -308,7 +321,7 @@ describe("ChannexDistributionListingsService.refreshListing, outside disconnects
 
     const { listing: answered } = (await refresh(service)).response;
 
-    expect(service.channelRows.markReconnected).toHaveBeenCalledWith("row-1", 1000);
+    expect(service.channelRows.markReconnected).toHaveBeenCalledWith("row-1", 1000, null);
     expect(answered.channels[0].label).toBe("LIVE");
   });
 
@@ -380,8 +393,31 @@ describe("ChannexDistributionListingsService.refreshListing, existing bookings",
       channex: service.channex,
       secret: { apiKey: "key-1" },
       channexChannelId: "c1",
+      ratePlanIds: ["rate-1"],
     });
     expect(service.channelRows.rememberConnected).toHaveBeenCalled();
+  });
+
+  // Mounir's review: a refused import must not pass silently. The channel is still remembered (no retry on every
+  // load), but its row carries the reason, and the refusal was logged for the alarm, so the team re-runs it by hand.
+  test("a refused import remembers the channel flagged CHANNEX_IMPORT_REFUSED", async () => {
+    const { service } = build();
+    service.importBookings.mockResolvedValue({ done: true, refused: true });
+
+    await refresh(service);
+
+    expect(service.channelRows.rememberConnected).toHaveBeenCalledWith(
+      expect.objectContaining({ channexChannelId: "c1", lastErrorCode: "CHANNEX_IMPORT_REFUSED" })
+    );
+  });
+
+  test("a refused import on reconnect marks the row reconnected with the same flag", async () => {
+    const { service } = build({ rows: [{ id: "row-1", channexChannelId: "c1", status: "DISCONNECTED" }] });
+    service.importBookings.mockResolvedValue({ done: true, refused: true });
+
+    await refresh(service);
+
+    expect(service.channelRows.markReconnected).toHaveBeenCalledWith("row-1", 1000, "CHANNEX_IMPORT_REFUSED");
   });
 
   test("an import that must be tried again leaves the channel unremembered and the card unchanged", async () => {
@@ -414,7 +450,7 @@ describe("ChannexDistributionListingsService.refreshListing, existing bookings",
     await refresh(service);
 
     expect(service.importBookings).toHaveBeenCalledTimes(1);
-    expect(service.channelRows.markReconnected).toHaveBeenCalledWith("row-1", 1000);
+    expect(service.channelRows.markReconnected).toHaveBeenCalledWith("row-1", 1000, null);
   });
 
   test("a channel that is already remembered is not imported again", async () => {

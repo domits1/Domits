@@ -75,7 +75,10 @@ export default class ChannelIntegrationChannelRepository {
     }
   }
 
-  #insertActive(client, { channexChannelId, otaCode, integrationPropertyId, domitsPropertyId, hostId, now }) {
+  #insertActive(
+    client,
+    { channexChannelId, otaCode, integrationPropertyId, domitsPropertyId, hostId, lastErrorCode = null, now }
+  ) {
     return client
       .createQueryBuilder()
       .insert()
@@ -88,7 +91,7 @@ export default class ChannelIntegrationChannelRepository {
         channexChannelId,
         otaCode,
         status: "ACTIVE",
-        lastErrorCode: null,
+        lastErrorCode,
         disconnectRequestedAt: null,
         attemptCount: 0,
         createdAt: now,
@@ -97,12 +100,13 @@ export default class ChannelIntegrationChannelRepository {
       .execute();
   }
 
-  async markReconnected(id, now) {
+  // lastErrorCode is set when the booking import on reconnect was refused, so the team can re-run it.
+  async markReconnected(id, now, lastErrorCode = null) {
     const client = await Database.getInstance();
     const updated = await client
       .createQueryBuilder()
       .update(ChannelIntegrationChannel)
-      .set({ status: "ACTIVE", lastErrorCode: null, disconnectRequestedAt: null, attemptCount: 0, updatedAt: now })
+      .set({ status: "ACTIVE", lastErrorCode, disconnectRequestedAt: null, attemptCount: 0, updatedAt: now })
       .where("id = :id", { id })
       .andWhere("status = :status", { status: "DISCONNECTED" })
       .execute();

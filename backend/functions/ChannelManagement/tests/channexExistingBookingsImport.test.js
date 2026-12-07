@@ -36,8 +36,9 @@ describe("importExistingBookings", () => {
     expect(channex.loadFutureReservations).toHaveBeenCalledWith(SECRET, "c1");
   });
 
-  // Airbnb takes one listing per call; one Airbnb channel carries all of a host's listings.
-  test("loads an Airbnb channel once per Airbnb listing in its mappings", async () => {
+  // Airbnb takes one listing per call, and one Airbnb channel carries all of a host's listings. Only the Airbnb
+  // listings mapped to this Domits listing's rate plans are loaded, so N listings on one channel make N calls, not N×N.
+  test("loads an Airbnb channel once per Airbnb listing mapped to this listing's rate plans", async () => {
     const channex = channexWith({
       channel: {
         channelCode: "ABB",
@@ -50,12 +51,9 @@ describe("importExistingBookings", () => {
       },
     });
 
-    await importExistingBookings({ channex, secret: SECRET, channexChannelId: "c1" });
+    await importExistingBookings({ channex, secret: SECRET, channexChannelId: "c1", ratePlanIds: ["r1", "r2"] });
 
-    expect(channex.loadFutureReservations.mock.calls).toEqual([
-      [SECRET, "c1", { listingId: "111" }],
-      [SECRET, "c1", { listingId: "222" }],
-    ]);
+    expect(channex.loadFutureReservations.mock.calls).toEqual([[SECRET, "c1", { listingId: "111" }]]);
   });
 
   // Channex offers no import for Vrbo; the host is told on the card instead.
@@ -82,14 +80,20 @@ describe("importExistingBookings", () => {
     expect(log.error).toHaveBeenCalledWith(expect.stringContaining("CHANNEX_EXISTING_BOOKINGS_IMPORT_FAILED"));
   });
 
-  // A refusal will not change by asking again; it is logged and the channel is still remembered.
-  test("a refusal is logged and counts as done", async () => {
+  // A refusal will not change by asking again. It is reported as refused, so the caller flags the channel for the
+  // team, and logged under its own event, which the alarm watches.
+  test("a refusal is reported as refused and logged for the team", async () => {
     const channex = channexWith({ loaded: { success: false, retryable: false, errorCode: "some_code" } });
     const log = { error: jest.fn() };
 
     await expect(importExistingBookings({ channex, secret: SECRET, channexChannelId: "c1", log })).resolves.toEqual({
       done: true,
+      refused: true,
     });
-    expect(log.error).toHaveBeenCalledWith(expect.stringContaining("some_code"));
+    const [line] = log.error.mock.calls[0];
+    expect(JSON.parse(line)).toMatchObject({
+      event: "CHANNEX_EXISTING_BOOKINGS_IMPORT_REFUSED",
+      errorCode: "some_code",
+    });
   });
 });

@@ -1,6 +1,8 @@
 import { ChannexBookingAvailabilityRepository } from "../channexBookingAvailabilityBridge.js";
 import IntegrationAccountRepository from "../../integrations/repositories/integrationAccountRepository.js";
 import IntegrationPropertyRepository from "../../integrations/repositories/integrationPropertyRepository.js";
+import IntegrationRatePlanRepository from "../../integrations/repositories/integrationRatePlanRepository.js";
+import IntegrationRoomTypeRepository from "../../integrations/repositories/integrationRoomTypeRepository.js";
 import ChannexCredentialStore from "../providers/channex/credentialStore.js";
 import ChannexProviderClient from "../providers/channex/providerClient.js";
 import ChannelIntegrationChannelRepository from "../repositories/channelIntegrationChannelRepository.js";
@@ -18,6 +20,10 @@ import { TIMEZONE_PROBLEM, resolveListingTimezone } from "../utils/listingTimezo
 // connected, and a switch-off that is running, finished or failed.
 
 const ok = (response) => ({ statusCode: 200, response });
+
+// Kept on the channel row when Channex refused the booking import; the refusal is logged for the alarm, and the
+// team re-runs the import by hand (runbook).
+const IMPORT_REFUSED = "CHANNEX_IMPORT_REFUSED";
 
 const CHANNEL = "CHANNEX";
 const ACTIVE = "ACTIVE";
@@ -49,6 +55,8 @@ export default class ChannexDistributionListingsService {
     channelRows = new ChannelIntegrationChannelRepository(),
     bookings = new ChannexBookingAvailabilityRepository(),
     importBookings = importExistingBookings,
+    roomTypes = new IntegrationRoomTypeRepository(),
+    ratePlans = new IntegrationRatePlanRepository(),
     now = Date.now,
   } = {}) {
     Object.assign(this, {
@@ -61,6 +69,8 @@ export default class ChannexDistributionListingsService {
       channelRows,
       bookings,
       importBookings,
+      roomTypes,
+      ratePlans,
       now,
     });
   }
@@ -139,12 +149,16 @@ export default class ChannexDistributionListingsService {
       upcomingBookingCount: bookingCounts ? (bookingCounts[otaCode] ?? 0) : null,
     });
 
+    // Read once, and only when a channel needs an import: Airbnb imports only this listing's own rate plans.
+    let ratePlanIdsRead = null;
+    const ratePlanIds = () => (ratePlanIdsRead ??= this.ratePlanIdsOf(account, mapping));
+
     // In parallel: a channel seen for the first time waits on Channex for its import, and three in a row could
     // pass API Gateway's 29 s limit.
     const listedCards = await Promise.all(
       listed.channels.map(async (channel) => {
         const row = rowByChannel.get(channel.channexChannelId);
-        const rowStatus = await this.keepRowInStep({ channel, row, mapping, listing, secret });
+        const rowStatus = await this.keepRowInStep({ channel, row, mapping, listing, secret, ratePlanIds });
         return card({ ...channel, rowStatus });
       })
     );
@@ -157,10 +171,12 @@ export default class ChannexDistributionListingsService {
 
   // Returns the row status to show. A failed write only costs the later detection, so it is logged and the
   // host still gets the channels.
-  async keepRowInStep({ channel, row, mapping, listing, secret }) {
+  async keepRowInStep({ channel, row, mapping, listing, secret, ratePlanIds }) {
     const needsImport = channel.isActive === true && (!row || row.status === "DISCONNECTED");
     if (!needsImport) return row?.status;
-    if (!(await this.importBookingsOrRetryLater(secret, channel))) return row?.status;
+    const imported = await this.importBookingsOrRetryLater(secret, channel, ratePlanIds);
+    if (!imported.done) return row?.status;
+    const lastErrorCode = imported.refused ? IMPORT_REFUSED : null;
     try {
       if (!row) {
         await this.channelRows.rememberConnected({
@@ -169,11 +185,12 @@ export default class ChannexDistributionListingsService {
           integrationPropertyId: mapping.id,
           domitsPropertyId: listing.propertyId,
           hostId: listing.hostId,
+          lastErrorCode,
           now: this.now(),
         });
         return "ACTIVE";
       }
-      await this.channelRows.markReconnected(row.id, this.now());
+      await this.channelRows.markReconnected(row.id, this.now(), lastErrorCode);
       return "ACTIVE";
     } catch (error) {
       const event = "CHANNEX_DISTRIBUTION_CHANNEL_ROW_FAILED";
@@ -189,20 +206,36 @@ export default class ChannexDistributionListingsService {
     return row?.status;
   }
 
-  // True when the import is done or cannot succeed; false means try again on the next load of the tab.
-  async importBookingsOrRetryLater(secret, channel) {
+  // { done: false } means try again on the next load of the tab; refused means Channex will not import them.
+  async importBookingsOrRetryLater(secret, channel, ratePlanIds) {
     try {
-      const imported = await this.importBookings({
+      return await this.importBookings({
         channex: this.channex,
         secret,
         channexChannelId: channel.channexChannelId,
+        ratePlanIds: await ratePlanIds(),
       });
-      return imported.done;
     } catch (error) {
       const event = "CHANNEX_EXISTING_BOOKINGS_IMPORT_FAILED";
       console.error(JSON.stringify({ event, channexChannelId: channel.channexChannelId, error: error?.message }));
-      return false;
+      return { done: false };
     }
+  }
+
+  // The listing's Channex rate plans: its room types on its Channex property, then their rate plans.
+  async ratePlanIdsOf(account, mapping) {
+    const [roomTypes, ratePlans] = await Promise.all([
+      this.roomTypes.listByAccountId(account.id),
+      this.ratePlans.listByAccountId(account.id),
+    ]);
+    const roomTypeIds = new Set(
+      roomTypes
+        .filter((roomType) => roomType.externalPropertyId === mapping.externalPropertyId)
+        .map((roomType) => roomType.externalRoomTypeId)
+    );
+    return ratePlans
+      .filter((ratePlan) => roomTypeIds.has(ratePlan.externalRoomTypeId))
+      .map((ratePlan) => ratePlan.externalRatePlanId);
   }
 
   // The count only adds a line to the switch-off dialog (D5), so a failed read leaves it out (null) instead of
