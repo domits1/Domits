@@ -49,4 +49,17 @@ describe("HostReservations status badge", () => {
     await screen.findByText("Guest 1");
     expect(screen.getAllByText("Cancelled")).toHaveLength(2);
   });
+
+  test("shows Expired for a booking that was not paid in time", async () => {
+    getReservationsFromToken.mockResolvedValue(buildReservationsResponse(["Expired"]));
+
+    render(
+      <MemoryRouter>
+        <HostReservations />
+      </MemoryRouter>
+    );
+
+    await screen.findByText("Guest 0");
+    expect(screen.getByText("Expired")).toBeInTheDocument();
+  });
 });

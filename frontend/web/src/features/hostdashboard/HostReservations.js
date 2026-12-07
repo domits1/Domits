@@ -100,6 +100,7 @@ const labelMap = {
   FAILED: "Failed",
   DECLINED: "Declined",
   CANCELLED: "Cancelled",
+  EXPIRED: "Expired",
 };
 
 const formatDate = (date) => (date ? new Date(date).toLocaleDateString() : "-");
@@ -118,6 +119,7 @@ const mapStatusToClass = (status) => {
   if (status === "AWAITING_PAYMENT") return "statusAwaitingPayment";
   if (status === "FAILED") return "statusFailed";
   if (status === "DECLINED") return "statusDeclined";
+  if (status === "EXPIRED") return "statusDeclined";
 
   return "statusOther";
 };

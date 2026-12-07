@@ -42,4 +42,22 @@ describe("HostReservationDetails status", () => {
     expect(screen.getAllByText("Cancelled").length).toBeGreaterThan(0);
     expect(screen.queryByText("Payment status unavailable")).toBeNull();
   });
+
+  test("shows Expired and the missed payment for a booking that was not paid in time", async () => {
+    renderDetailsFor({
+      id: "booking-3",
+      status: "Expired",
+      property_id: "property-1",
+      title: "Test Apartment",
+      city: "Amsterdam",
+      country: "Netherlands",
+      arrivaldate: "2026-12-10",
+      departuredate: "2026-12-12",
+    });
+
+    await screen.findAllByText("Test Apartment");
+    expect(screen.getAllByText("Expired").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Payment not received in time").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Payment status unavailable")).toBeNull();
+  });
 });
