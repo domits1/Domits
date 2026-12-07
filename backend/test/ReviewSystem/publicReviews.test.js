@@ -16,7 +16,7 @@ describe("public review retrieval", () => {
     property = { id: "p1" };
     summary = { score: "4", count: "11" };
     reviews = [{ id: "r1", overall_rating: 4, public_review: "Good stay", created_at: 1000,
-      verification_status: "UNVERIFIED", private_feedback: "secret", reviewer_user_id: "private" }];
+      verification_status: "VERIFIED_STAY", private_feedback: "secret", reviewer_user_id: "private" }];
     query = { getRawOne: jest.fn(async () => summary), getMany: jest.fn(async () => reviews),
       getRawMany: jest.fn(async () => [{ review_id: "r1", key: "comfort", label: "Comfort", rating: "4.5" }]) };
     for (const method of ["where", "andWhere", "innerJoin", "select", "addSelect", "orderBy", "addOrderBy", "offset", "limit"]) {
@@ -31,24 +31,15 @@ describe("public review retrieval", () => {
     const result = await controller.getPublicReviews(request());
     expect(result.statusCode).toBe(200);
     expect(JSON.parse(result.body)).toEqual({ property_id: "p1", overall_score: 4, review_count: 11, matching_count: 11,
-      next_offset: null, next_cursor: null, reviews: [{ id: "r1", rating: 4, text: "Good stay", date: 1000, verified: false, response: { message: "Thanks", publishedAt: 2000 },
+      next_offset: null, next_cursor: null, reviews: [{ id: "r1", rating: 4, text: "Good stay", date: 1000, verified: true, response: { message: "Thanks", publishedAt: 2000 },
         categories: [{ key: "comfort", label: "Comfort", rating: 4.5 }] }] });
     expect(query.where).toHaveBeenCalledWith("review.property_id = :propertyId", { propertyId: "p1" });
     expect(query.andWhere).toHaveBeenCalledWith("review.publication_status = :publicationStatus", { publicationStatus: "PUBLISHED" });
-    expect(query.andWhere.mock.calls.some(([clause]) => clause.includes("verification_status"))).toBe(false);
-    expect(query.select).toHaveBeenCalledWith(["review.id", "review.overall_rating", "review.public_review", "review.created_at", "review.verification_status"]);
+    expect(query.select).toHaveBeenCalledWith(["review.id", "review.overall_rating", "review.public_review", "review.created_at"]);
     expect(query.orderBy).toHaveBeenCalledWith("review.created_at", "DESC");
     expect(query.limit).toHaveBeenCalledWith(11);
     expect(query.andWhere).toHaveBeenCalledWith("review.status = :status", { status: "PUBLISHED" });
     expect(query.andWhere).toHaveBeenCalledWith("review.review_type = :reviewType", { reviewType: "GUEST_TO_PROPERTY" });
-  });
-  test.each([
-    ["VERIFIED_STAY", true], ["UNVERIFIED", false], ["VERIFIED", false], [null, false], [undefined, false],
-  ])("derives the verified stay badge from status %s", async (status, verified) => {
-    reviews[0].verification_status = status;
-    const result = await new ReviewRepository().getPublicReviewPage("p1", 0);
-    expect(result.reviews[0].verified).toBe(verified);
-    expect(result.review_count).toBe(11);
   });
   test.each(["-1", "1.5", "", "100001", [], {}])("rejects invalid offset %j", async (offset) => {
     expect((await controller.getPublicReviews(request({ offset }))).statusCode).toBe(400);
@@ -73,7 +64,7 @@ describe("public review retrieval", () => {
     const result = await controller.getPublicReviews(request({ minRating: "4", maxRating: "5",
       startDate: "2026-01-01", endDate: "2026-01-31", sort: "highest", offset: "10" }));
     expect(result.statusCode).toBe(200);
-    expect(JSON.parse(result.body)).toMatchObject({ review_count: 11, matching_count: 11, next_offset: null });
+    expect(JSON.parse(result.body)).toMatchObject({ review_count: 11, next_offset: null });
     expect(query.andWhere.mock.calls.filter(([sql]) => sql.includes(":filterMinimum"))).toHaveLength(2);
     expect(query.andWhere).toHaveBeenCalledWith("review.overall_rating BETWEEN :filterMinimum AND :filterMaximum",
       { filterMinimum: 4, filterMaximum: 5 });
@@ -103,17 +94,15 @@ describe("public review retrieval", () => {
     expect((await controller.getPublicReviews(request())).statusCode).toBe(404);
     expect(query.getMany).not.toHaveBeenCalled();
   });
-  test("checks reservation evidence before counts and paging without exposing booking data", async () => {
+  test("uses persisted stay verification for counts and paging without exposing booking data", async () => {
     const result = await controller.getPublicReviews(request({ minRating: "4", sort: "recent" }));
     expect(result.statusCode).toBe(200);
-    expect(query.innerJoin).toHaveBeenCalledWith(Booking, "stay",
-      "stay.id = review.booking_id AND stay.guestid = review.reviewer_user_id AND stay.property_id = review.property_id");
-    expect(query.andWhere).toHaveBeenCalledWith("LOWER(TRIM(stay.status)) IN (:...stayStatuses)",
-      { stayStatuses: ["paid", "confirmed"] });
-    expect(query.andWhere.mock.calls.filter(([sql]) => sql.includes(":stayNow"))).toHaveLength(3);
-    expect(query.andWhere).toHaveBeenCalledWith("stay.departuredate > 0 AND stay.departuredate <= :stayNow", { stayNow: 2000 });
+    expect(query.andWhere.mock.calls.filter(([sql]) => sql.includes(":stayVerification"))).toHaveLength(3);
+    expect(query.andWhere).toHaveBeenCalledWith("review.verification_status = :stayVerification",
+      { stayVerification: "VERIFIED_STAY" });
+    expect(query.innerJoin.mock.calls.some(([, alias]) => alias === "stay")).toBe(false);
     const review = JSON.parse(result.body).reviews[0];
-    expect(review.verified).toBe(false);
+    expect(review.verified).toBe(true);
     for (const key of ["booking_id", "reviewer_user_id", "private_feedback", "guestname", "paymentid"]) {
       expect(review).not.toHaveProperty(key);
     }
@@ -179,6 +168,7 @@ test("keeps review publication and property visibility parameters independent in
     propertyId: "p1", filterMinimum: 4, filterMaximum: 5, filterStart: 1000, filterEnd: 2000 });
   expect(query.getQuery()).toContain(">= :filterStart");
   expect(query.getQuery()).toContain("< :filterEnd");
+  expect(query.getParameters()).toMatchObject({ stayVerification: "VERIFIED_STAY" });
   expect(query.getParameters()).toMatchObject({ cursorDate: 1500, cursorId: "r2" });
   expect(query.getQuery()).toContain("< :cursorId");
   expect(query.getQueryAndParameters()[1]).toEqual(expect.arrayContaining(["PUBLISHED", "ACTIVE", "GUEST_TO_PROPERTY"]));
@@ -202,10 +192,11 @@ test("applies filters to count and list but never to the overall rating SQL", as
   Database.getInstance.mockResolvedValue(database);
   const result = await new ReviewRepository().getPublicReviewPage("p1", 0,
     { minRating: 5, maxRating: 5, start: 1000, endExclusive: 2000 });
-  expect(result).toMatchObject({ overall_score: 4.2, review_count: 0 });
+  expect(result).toMatchObject({ overall_score: 4.2, review_count: 0, matching_count: 0 });
   expect(queries).toHaveLength(3);
   expect(queries[0].getQuery()).toContain('AVG("review"."overall_rating")');
   expect(queries[0].getQuery()).not.toContain(":filter");
+  expect(queries[0].getQuery()).toContain("COUNT(*)");
   for (const query of queries.slice(1)) {
     expect(query.getParameters()).toMatchObject({ filterMinimum: 5, filterMaximum: 5,
       filterStart: 1000, filterEnd: 2000 });

@@ -105,7 +105,6 @@ export class ReviewService {
     }
     const result = await this.repository.getPublicReviewPage(propertyId.trim(), Number(offset), {
       minRating, maxRating, start, endExclusive: end === undefined ? undefined : end + 86400000, sort, cursor,
-      verificationNow: this.now(),
     });
     if (!result) throw new NotFoundException("Property not found.");
     return result;
@@ -571,9 +570,15 @@ export class ReviewService {
     } catch (error) {
       if (error.statusCode !== 409) throw error;
       const current = await this.requireReview(review.id);
+      if (isPublished(current)) {
+        if (!(await this.canPublishReview({ userId, review: current }))) {
+          await this.assertReviewApprover(userId, username);
+        }
+        return toReviewView(current);
+      }
       if (!(await authorize(current))) throw new ForbiddenException("You cannot publish this review.");
-      if (isPublished(current) || (review.status === "DRAFT" && current.status === "PENDING_APPROVAL"
-        && current.publication_status === "UNPUBLISHED")) return toReviewView(current);
+      if (review.status === "DRAFT" && current.status === "PENDING_APPROVAL"
+        && current.publication_status === "UNPUBLISHED") return toReviewView(current);
       throw error;
     }
   }
