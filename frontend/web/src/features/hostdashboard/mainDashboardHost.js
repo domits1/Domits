@@ -12,6 +12,7 @@ import HostOwners from "./hostowners/pages/HostOwners";
 import OwnerManagementLayout from "./hostowners/pages/OwnerManagementLayout";
 import HostOwnerStatements from "./hostowners/pages/HostOwnerStatements";
 import HostOwnerDetail from "./hostowners/pages/HostOwnerDetail";
+import HostDocuments from "./hostdocuments/pages/HostDocuments";
 import HostFinanceTab from "./hostfinance/components/HostFinanceTab";
 import HostListings from "./HostListings";
 import WebsiteBuilderPage from "./website/WebsiteBuilderPage";
@@ -175,6 +176,7 @@ function MainDashboardHost() {
           <Route path="owners" element={<OwnerManagementLayout />}>
             <Route index element={<HostOwners />} />
             <Route path="statements" element={<HostOwnerStatements />} />
+            <Route path="documents" element={<HostDocuments />} />
           </Route>
           <Route path="owners/:id" element={<HostOwnerDetail />} />
           <Route path="website" element={<WebsiteBuilderPage />} />
