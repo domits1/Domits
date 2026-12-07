@@ -94,10 +94,20 @@ The `201` body had:
 
 Not covered yet: a save with links, so the locked property and owner lookup (`SELECT … FOR UPDATE` with `In(...)`) and the `document_relationship` rows have not run on DSQL. Check them with the next save that links a property and an owner.
 
+## Live check of the create route with links (2026-12-02)
+
+Done on acceptance, as the live check above, with links.
+
+| Check | Expected | Result |
+|---|---|---|
+| `POST ?action=create` linking one property and one owner of the host | `201` with two links | `201`, two `document_relationship` rows, confirmed in psql (schema `main`) |
+| The same save with an owner id that does not belong to the host | `400`, nothing written | `400` `A linked property or owner was not found.`, no version written (0 rows) |
+
+This closes the "not covered yet" point of the live check above: the locked property and owner lookup and the `document_relationship` rows have now run on DSQL.
+
 ## Not in scope
 
 - Listing and reading documents: D2b.
-- A live check of a save with links against DSQL: see the live check above.
 - The Lambda timeout and memory: a cold create now reads SSM, signs a DSQL token, connects and calls HeadObject. Compare the setting with `property-owners` in the console; not visible in the repository.
 - Moving `parseBody` to `backend/functions/.shared/`: a change there redeploys every Lambda.
 - Deleting the stored file when the save fails: an uploaded file that is never saved already stays in storage (Todo in documents.md).

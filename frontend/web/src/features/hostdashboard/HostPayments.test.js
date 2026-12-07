@@ -40,6 +40,10 @@ describe("HostRevenues gross missed revenue display", () => {
     Auth.currentSession.mockResolvedValue({});
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   const monthlyKpis = (overrides = {}) => ({
     revenue: { totalRevenue: 5000 },
     bookedNights: { bookedNights: 10 },
@@ -94,7 +98,22 @@ describe("HostRevenues gross missed revenue display", () => {
     });
 
     expect(HostKpiAllService.fetchAll).toHaveBeenCalledTimes(1);
-    jest.useRealTimers();
+  });
+
+  test("keeps the figures on screen when a background refresh fails", async () => {
+    jest.useFakeTimers();
+    HostKpiAllService.fetchAll.mockResolvedValueOnce(monthlyKpis()).mockResolvedValueOnce(null);
+
+    render(<HostRevenues />);
+    await screen.findByText("€5,000");
+
+    await act(async () => {
+      jest.advanceTimersByTime(30000);
+    });
+
+    expect(HostKpiAllService.fetchAll).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("€5,000")).toBeInTheDocument();
+    expect(screen.queryByText("Failed to fetch revenue data")).not.toBeInTheDocument();
   });
 
   test("labels the downloaded report as this month, not the year, and shows the monthly page title", async () => {

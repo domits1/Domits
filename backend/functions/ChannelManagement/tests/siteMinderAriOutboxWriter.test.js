@@ -119,16 +119,69 @@ describe("SiteMinderAriOutboxWriter.enqueueAriChange", () => {
     expect(outbox.insert).not.toHaveBeenCalled();
   });
 
+  test("reads a date with a time part the way the Channex writer does, by its first ten characters", async () => {
+    const { outbox, writer } = buildWriter();
+
+    await writer.enqueueAriChange(
+      buildManager(),
+      change({ dateFrom: "2026-12-05T00:00:00.000Z", dateTo: "2026-12-08T00:00:00.000Z" })
+    );
+
+    expect(outbox.insert).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ dateFrom: 20261205, dateTo: 20261208 })
+    );
+  });
+
   test.each([
     ["dateFrom", { dateFrom: "05-12-2026" }],
     ["dateTo", { dateTo: undefined }],
-  ])("refuses a change with an unreadable %s instead of dropping it", async (_field, overrides) => {
+  ])("never fails the save of a villa without SiteMinder over an unreadable %s", async (_field, overrides) => {
+    const { outbox, writer } = buildWriter();
+
+    await expect(writer.enqueueAriChange(buildManager(0), change(overrides))).resolves.toBe(false);
+    expect(outbox.insert).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["dateFrom", { dateFrom: "05-12-2026" }],
+    ["dateTo", { dateTo: undefined }],
+  ])("refuses an unreadable %s for a villa linked to SiteMinder instead of dropping it", async (_field, overrides) => {
     const { outbox, writer } = buildWriter();
 
     await expect(writer.enqueueAriChange(buildManager(), change(overrides))).rejects.toThrow(
       "dateFrom and dateTo must be dates in YYYY-MM-DD form."
     );
     expect(outbox.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe("the switch in the logs", () => {
+  const loadFreshWriter = async () => {
+    let freshModule;
+    await jest.isolateModulesAsync(async () => {
+      freshModule = await import("../../.shared/channelManagement/services/siteMinderAriOutboxWriter.js");
+    });
+    return freshModule.default;
+  };
+
+  test.each([
+    [{ SITEMINDER_AVAILABILITY_ENABLED: "true" }, true, "true"],
+    [{ SITEMINDER_AVAILABILITY_ENABLED: "TRUE" }, false, "TRUE"],
+    [{}, false, null],
+  ])("logs the switch once per Lambda, with %j read as %p", async (env, enabled, rawValue) => {
+    const Writer = await loadFreshWriter();
+    const logger = { info: jest.fn() };
+
+    new Writer({ outbox: {}, env, logger });
+    new Writer({ outbox: {}, env, logger });
+
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(logger.info.mock.calls[0][0])).toEqual({
+      event: "SITEMINDER_AVAILABILITY_SWITCH",
+      enabled,
+      rawValue,
+    });
   });
 });
 
