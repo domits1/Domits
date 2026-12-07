@@ -47,3 +47,13 @@ export const changeWebsiteRatePlan = async (plan, { withoutPayment = false } = {
 
   return readResponse(response);
 };
+
+export const openWebsiteBillingPortal = async () => {
+  const response = await fetchWithWebsiteSession(RATE_PLAN_URL, {
+    method: "PATCH",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ action: "billing_portal" }),
+  });
+
+  return readResponse(response);
+};
