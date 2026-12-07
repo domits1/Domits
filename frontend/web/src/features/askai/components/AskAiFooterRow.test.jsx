@@ -145,6 +145,85 @@ describe("AskAiFooterRow", () => {
   });
 });
 
+describe("AskAiFooterRow tracking", () => {
+  beforeEach(() => {
+    globalThis.dataLayer = [];
+  });
+
+  afterEach(() => {
+    delete globalThis.dataLayer;
+  });
+
+  test.each(ASK_AI_PROVIDERS.map((provider) => [provider.name, provider]))(
+    "%s click pushes exactly one ask_ai_click with provider, strategy, site_language and click_location",
+    async (_name, provider) => {
+      renderRow();
+
+      fireEvent.click(getLink(provider));
+
+      expect(globalThis.dataLayer).toEqual([
+        {
+          event: "ask_ai_click",
+          ai_provider: provider.id,
+          ai_strategy: provider.strategy,
+          site_language: "en",
+          click_location: "footer",
+        },
+      ]);
+      await screen.findByText(/copied/i);
+    }
+  );
+
+  test("reports site_language nl when the row is rendered in Dutch", async () => {
+    renderRow("nl");
+
+    fireEvent.click(getLink(providerById("claude"), "nl"));
+
+    expect(globalThis.dataLayer[0].site_language).toBe("nl");
+    await screen.findByText(labelsFor("nl").toastCopiedToo);
+  });
+
+  test("starts the clipboard write before the dataLayer push", async () => {
+    const calls = [];
+    writeText.mockImplementation(() => {
+      calls.push("copy");
+      return Promise.resolve();
+    });
+    globalThis.dataLayer = {
+      push: () => calls.push("track"),
+    };
+    renderRow();
+
+    fireEvent.click(getLink(providerById("claude")));
+
+    expect(calls).toEqual(["copy", "track"]);
+    await screen.findByText(labelsFor("en").toastCopiedToo);
+  });
+
+  test("never puts the prompt text in the pushed event", async () => {
+    renderRow();
+
+    fireEvent.click(getLink(providerById("chatgpt")));
+
+    expect(JSON.stringify(globalThis.dataLayer)).not.toContain(buildDomitsPrompt("en").slice(0, 40));
+    await screen.findByText(labelsFor("en").toastCopiedToo);
+  });
+
+  test("still copies and shows the toast when the dataLayer push throws", async () => {
+    globalThis.dataLayer = {
+      push: () => {
+        throw new Error("blocked");
+      },
+    };
+    renderRow();
+
+    fireEvent.click(getLink(providerById("chatgpt")));
+
+    expect(writeText).toHaveBeenCalledWith(buildDomitsPrompt("en"));
+    await screen.findByText(labelsFor("en").toastCopiedToo);
+  });
+});
+
 describe("footer askAi texts", () => {
   const KEYS = ["heading", "ariaLabel", "pasteHint", "toastCopiedToo", "toastPaste", "toastCopyFailed"];
 
