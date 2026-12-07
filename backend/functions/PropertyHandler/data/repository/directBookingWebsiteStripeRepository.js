@@ -1,4 +1,11 @@
+import { createHash } from "node:crypto";
 import Stripe from "stripe";
+
+const CUSTOMER_ACCOUNT_KEY = "domitsWebsiteAccountId";
+const quoteForSearch = (value) => String(value).replaceAll("\\", "\\\\").replaceAll("'", "\\'");
+const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
+const idempotencyKeyFor = (purpose, accountId) =>
+  `domits-website-${purpose}-${accountId}-${Math.floor(Date.now() / IDEMPOTENCY_WINDOW_MS)}`;
 
 export class DirectBookingWebsiteStripeRepository {
   stripe = null;
@@ -16,7 +23,51 @@ export class DirectBookingWebsiteStripeRepository {
     return this.stripe;
   }
 
-  async createEliteCheckoutSession({ accountId, email, priceId, successUrl, cancelUrl }) {
+  async findWebsiteCustomer(accountId) {
+    const result = await this.getStripeClient().customers.search({
+      query: `metadata['${CUSTOMER_ACCOUNT_KEY}']:'${quoteForSearch(accountId)}'`,
+      limit: 1,
+    });
+    return result?.data?.[0] ?? null;
+  }
+
+  async createWebsiteCustomer({ accountId, email }) {
+    const emailKey = createHash("sha256")
+      .update(String(email || ""))
+      .digest("hex")
+      .slice(0, 16);
+    return this.getStripeClient().customers.create(
+      { email: email || undefined, metadata: { [CUSTOMER_ACCOUNT_KEY]: accountId } },
+      { idempotencyKey: `domits-website-customer-${accountId}-${emailKey}` }
+    );
+  }
+
+  async listSubscriptions(customerId) {
+    const subscriptions = [];
+    let page;
+    do {
+      const after = subscriptions.at(-1)?.id;
+      const params = { customer: customerId, status: "all", limit: 100, ...(after && { starting_after: after }) };
+      page = await this.getStripeClient().subscriptions.list(params);
+      subscriptions.push(...(page?.data ?? []));
+    } while (page?.has_more && page.data.length > 0);
+    return subscriptions;
+  }
+
+  async listOpenCheckoutSessions(customerId) {
+    const result = await this.getStripeClient().checkout.sessions.list({
+      customer: customerId,
+      status: "open",
+      limit: 100,
+    });
+    return result?.data ?? [];
+  }
+
+  async expireCheckoutSession(sessionId) {
+    return this.getStripeClient().checkout.sessions.expire(sessionId);
+  }
+
+  async createEliteCheckoutSession({ accountId, customerId, priceId, successUrl, cancelUrl }) {
     if (!priceId || !successUrl || !cancelUrl) {
       const error = new Error(
         "DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID, DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL and DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL must be configured."
@@ -25,15 +76,19 @@ export class DirectBookingWebsiteStripeRepository {
       throw error;
     }
 
-    return this.getStripeClient().checkout.sessions.create({
+    const session = {
       mode: "subscription",
-      customer_email: email || undefined,
+      payment_method_types: ["card"],
+      customer: customerId,
       client_reference_id: accountId,
       line_items: [{ price: priceId, quantity: 1 }],
       metadata: { accountId, plan: "elite" },
       subscription_data: { metadata: { accountId, plan: "elite" } },
       success_url: successUrl,
       cancel_url: cancelUrl,
+    };
+    return this.getStripeClient().checkout.sessions.create(session, {
+      idempotencyKey: idempotencyKeyFor("elite-checkout", accountId),
     });
   }
 

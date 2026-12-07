@@ -37,6 +37,13 @@ const isLoginFailure = (error) =>
 const describeFailure = (error, fallbackMessage) =>
   isLoginFailure(error) ? error.message : fallbackMessage;
 
+const CHECKOUT_REFUSAL_STATUSES = new Set([403, 409]);
+
+const describeCheckoutFailure = (error, fallbackMessage) =>
+  !isLoginFailure(error) && CHECKOUT_REFUSAL_STATUSES.has(error?.status)
+    ? error.message
+    : describeFailure(error, fallbackMessage);
+
 const getEssentialsButtonLabel = ({
   changingPlan,
   essentialsIsCurrent,
@@ -493,11 +500,10 @@ const DirectBookingWebsitePlanSection = ({
 
       setNotice(copy[PLAN_CHANGE_NOTICES[result?.action]] || copy.unchanged);
     } catch (error) {
-      const fallbackMessage =
-        targetPlan === "elite" && !isReactivation
-          ? copy.checkoutError
-          : copy.changeError;
-      setActionError(describeFailure(error, fallbackMessage));
+      const startsCheckout = targetPlan === "elite" && !isReactivation;
+      setActionError(
+        startsCheckout ? describeCheckoutFailure(error, copy.checkoutError) : describeFailure(error, copy.changeError)
+      );
     } finally {
       setChangingPlan(null);
     }

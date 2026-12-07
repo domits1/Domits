@@ -76,6 +76,11 @@ Do this against the **same Stripe mode** (live or test) used by the PropertyHand
 4. If the price ID or amount is absent, mismatched, or belongs to the wrong Stripe mode, leave checkout disabled and fix the Lambda configuration before enabling it. Never enable checkout just to test whether the values match.
 5. Record the verified amount, currency, billing interval, price ID suffix (not any secret), mode, check date, and operator in this Status section. Keep credentials out of this document.
 
+## Checkout list and a second subscription
+
+- `DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS` lists the accounts that may start an Elite checkout, separated by commas, spaces or semicolons. `*` opens it to everyone; empty or missing closes it to everyone. It only matters while `DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED` is `true`.
+- When the webhook gets a second subscription for an account whose first one is still current in Stripe, it keeps the first and logs `Website Elite: a second subscription for one account was not activated.` with both subscription ids. Cancel the second one at once in Stripe and refund its invoice, then tell the host.
+
 ## Rollback
 
 Use `docs/internal/tools/rollback_direct_booking_website_rate_plan_schemas.sql` only if rollback is approved and the `test` table/indexes were introduced by this migration. It drops only the test-schema objects. **Do not drop or recreate `main.direct_booking_website_rate_plans`**: it may contain real host plans. If a production rollback is needed, assess the main-schema indexes individually and obtain approval before changing them.
