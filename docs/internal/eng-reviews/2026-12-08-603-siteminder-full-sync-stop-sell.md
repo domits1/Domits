@@ -1,6 +1,6 @@
 # feat: full sync and stop sell for SiteMinder #603
 
-Pull request: #<number>
+Pull request: #4214
 Issue: #603
 Reviewed commits: de35e14b0, 87162e820, 9dd89cfe2 and ef68bb65c. Each one was reviewed as a staged diff before it was made.
 Result: no blocking findings while the schedule is off
