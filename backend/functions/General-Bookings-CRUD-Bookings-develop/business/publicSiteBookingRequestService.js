@@ -140,7 +140,8 @@ class PublicSiteBookingRequestService {
 
       const site = await this.loadPublishedSite(normalizedSiteId);
       const { total, liveQuote } = await this.confirmLivePrice({ site, stay, sessionId, requestId });
-      const accommodationCents = Number(liveQuote?.priceBreakdown?.nightlyBaseTotal);
+      const nightlyBaseTotal = liveQuote?.priceBreakdown?.nightlyBaseTotal;
+      const accommodationCents = typeof nightlyBaseTotal === "number" ? nightlyBaseTotal : null;
       await this.assertHouseRulesUnchanged(stay, liveQuote);
       await this.assertDatesStillAvailable(stay);
 

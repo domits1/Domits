@@ -2,6 +2,9 @@ import { describe, expect, it } from "@jest/globals";
 import { DataSource } from "typeorm";
 import { Booking } from "database/models/Booking";
 import { extractAddColumnNames, extractCreateTableColumns, loadMigrationSql, loadSchemaSql, sorted } from "./schemaSql";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { BookingDirectBookingCommission20261208 } from "../../ORM/migrations/20261208_booking_direct_booking_commission.js";
 
 const CATALOG_COLUMNS = [
   "id",
@@ -167,6 +170,21 @@ describe("booking column migrations", () => {
     ["test", "main"].forEach((schema) => {
       expect(sql).toContain(`ALTER TABLE ${schema}.booking ADD COLUMN IF NOT EXISTS ${columnDefinition};`);
     });
+  });
+});
+
+describe("the direct booking commission columns", () => {
+  it("are never dropped, because they hold the fee of every website payment and may predate this migration", async () => {
+    const queries = [];
+
+    await expect(
+      new BookingDirectBookingCommission20261208().down({ query: async (sql) => queries.push(sql) })
+    ).rejects.toThrow("Revert the code instead: the columns can stay.");
+
+    expect(queries).toEqual([]);
+    expect(
+      existsSync(path.join(__dirname, "../../ORM/migrations/20261208_booking_direct_booking_commission_rollback.sql"))
+    ).toBe(false);
   });
 });
 

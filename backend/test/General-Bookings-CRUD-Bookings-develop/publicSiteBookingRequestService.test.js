@@ -104,6 +104,22 @@ const expectError = async (promise, code) => {
 };
 
 describe("PublicSiteBookingRequestService.createBookingRequest", () => {
+  it.each([null, "", "  ", undefined])(
+    "keeps the commissionable amount empty when the quote's nightly total is %p",
+    async (nightlyBaseTotal) => {
+      const quote = { ...FRESH_QUOTE, priceBreakdown: { ...PRICE_BREAKDOWN, nightlyBaseTotal } };
+      const { service, deps } = buildService({
+        quoteRevalidationClient: { requoteSite: jest.fn().mockResolvedValue({ ok: true, quote }) },
+      });
+
+      await service.createBookingRequest(REQUEST);
+
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ commissionable_accommodation_cents: null })
+      );
+    }
+  );
+
   it("creates an Inquiry booking attributed to the direct booking website and returns the public reference", async () => {
     const { service, deps } = buildService();
 

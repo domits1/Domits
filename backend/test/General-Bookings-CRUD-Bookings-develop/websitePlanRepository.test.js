@@ -29,6 +29,9 @@ describe("WebsitePlanRepository", () => {
       statuses: ["ACTIVE", "PAST_DUE", "TRIALING"],
     });
     expect(query.andWhere).toHaveBeenCalledWith("plan.effective_from <= CURRENT_TIMESTAMP");
+    expect(query.andWhere).toHaveBeenCalledWith(
+      "(plan.effective_until IS NULL OR plan.effective_until > CURRENT_TIMESTAMP)"
+    );
     expect(query.orderBy).toHaveBeenCalledWith("plan.effective_from", "DESC");
   });
 
@@ -36,5 +39,11 @@ describe("WebsitePlanRepository", () => {
     planQuery(null);
 
     await expect(new WebsitePlanRepository().findCurrentPlanName("host-1")).resolves.toBeNull();
+  });
+
+  test("lets a failed lookup fail instead of falling back to Essentials", async () => {
+    planQuery(null).getOne.mockRejectedValue(new Error("database down"));
+
+    await expect(new WebsitePlanRepository().findCurrentPlanName("host-1")).rejects.toThrow("database down");
   });
 });
