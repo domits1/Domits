@@ -302,9 +302,9 @@ class ReservationRepository {
       return uniqueRules.length > 0 ? uniqueRules : fallbackRules;
     };
 
-    const results = await Promise.all(
-      properties.map(async (property) => {
-        const bookings = await client
+    const propertyIds = properties.map((property) => property.id);
+    const bookings = propertyIds.length
+      ? await client
           .getRepository(Booking)
           .createQueryBuilder("booking")
           .leftJoinAndMapMany(
@@ -313,19 +313,25 @@ class ReservationRepository {
             "property_rule",
             "property_rule.property_id = booking.property_id"
           )
-          .where("booking.property_id = :property_id", { property_id: property.id })
-          .getMany();
+          .where("booking.property_id IN (:...propertyIds)", { propertyIds })
+          .andWhere("booking.hostid = :hostId", { hostId: host_Id })
+          .getMany()
+      : [];
 
-        const rules = buildPropertyRules(bookings, property.rules || []);
-        const normalizedBookings = bookings.map(({ rules: bookingRules, ...booking }) => booking);
+    const bookingsByProperty = new Map(propertyIds.map((propertyId) => [propertyId, []]));
+    bookings.forEach((booking) => bookingsByProperty.get(booking.property_id)?.push(booking));
 
-        return {
-          ...property,
-          rules,
-          res: { response: normalizedBookings },
-        };
-      })
-    );
+    const results = properties.map((property) => {
+      const propertyBookings = bookingsByProperty.get(property.id) || [];
+      const rules = buildPropertyRules(propertyBookings, property.rules || []);
+      const normalizedBookings = propertyBookings.map(({ rules: bookingRules, ...booking }) => booking);
+
+      return {
+        ...property,
+        rules,
+        res: { response: normalizedBookings },
+      };
+    });
     return {
       response: results,
       statusCode: 200,
