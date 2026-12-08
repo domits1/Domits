@@ -58,6 +58,28 @@ class StripeRepository {
   async calculateBookingCommission(database, booking) {
     if (booking.booking_source !== STANDALONE_SITE_BOOKING_SOURCE) return null;
     const commissionableAccommodationCents = Number(booking.commissionable_accommodation_cents);
+    const storedRate = Number(booking.commission_rate);
+    const storedAmount = Number(booking.commission_amount_cents);
+    const storedAnnualRevenue = Number(booking.commission_annual_revenue_cents);
+    const storedYear = Number(booking.commission_year);
+    if (
+      Number.isFinite(storedRate) &&
+      Number.isSafeInteger(storedAmount) &&
+      Number.isSafeInteger(storedAnnualRevenue) &&
+      Number.isSafeInteger(storedYear)
+    ) {
+      const rateBasisPoints = Math.round(storedRate * 10_000);
+      if ([490, 450, 390].includes(rateBasisPoints) && Number.isSafeInteger(commissionableAccommodationCents)) {
+        return {
+          rate: storedRate,
+          rateBasisPoints,
+          commissionAmountCents: storedAmount,
+          annualRevenueCents: storedAnnualRevenue,
+          year: storedYear,
+          commissionableAccommodationCents,
+        };
+      }
+    }
     if (!Number.isSafeInteger(commissionableAccommodationCents) || commissionableAccommodationCents <= 0) {
       throw new Error("Direct Booking Website booking has an invalid commissionable accommodation amount.");
     }
@@ -133,7 +155,10 @@ class StripeRepository {
         commission.commissionAmountCents < 0 ||
         commission.commissionAmountCents > storedTotalCents ||
         !Number.isSafeInteger(commission.annualRevenueCents) ||
-        !Number.isInteger(commission.rateBasisPoints)
+        !Number.isInteger(commission.rateBasisPoints) ||
+        ![490, 450, 390].includes(commission.rateBasisPoints) ||
+        commission.commissionableAccommodationCents !== commissionableAccommodationCents ||
+        !Number.isSafeInteger(commission.year)
       ) {
         throw new Error("Direct Booking Website commission could not be verified.");
       }
@@ -293,7 +318,7 @@ class StripeRepository {
   }
 
   async updatePaymentId(bookingId, stripePaymentId, totalCents = null, { expectedPaymentId = null, commission = null } = {}) {
-    const client = await Database.getInstance();
+    const client = await this.databaseProvider();
     const updateObject = { paymentid: stripePaymentId };
     if (commission) {
       updateObject.commission_rate = commission.rate;
