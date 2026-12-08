@@ -1,6 +1,6 @@
 # fix(distribution): hide the account-level + Add channel button on the real Distribution tab (#506)
 
-Pull request: [to fill in]
+Pull request: #4218
 Issue: #506
 Reviewed commit: staged diff on acceptance after #4215 (2 files)
 Result: no blocking findings
