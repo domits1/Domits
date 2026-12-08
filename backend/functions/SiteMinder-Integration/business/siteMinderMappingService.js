@@ -22,8 +22,8 @@ const requireText = (value, label) => {
 };
 
 export class SiteMinderMappingService {
-  constructor({ restClient, accounts, props, roomTypes, ratePlans, propertyLookup, pmsCode, credentialsRef, now = () => Date.now(), newId, logger = console }) {
-    Object.assign(this, { restClient, accounts, props, roomTypes, ratePlans, propertyLookup, pmsCode, credentialsRef, now, newId, logger });
+  constructor({ restClient, accounts, props, roomTypes, ratePlans, propertyLookup, fullSync, pmsCode, credentialsRef, now = () => Date.now(), newId, logger = console }) {
+    Object.assign(this, { restClient, accounts, props, roomTypes, ratePlans, propertyLookup, fullSync, pmsCode, credentialsRef, now, newId, logger });
   }
 
   async syncRoomType({ userId, domitsPropertyId, hotelCode, roomTypeCode }) {
@@ -52,7 +52,6 @@ export class SiteMinderMappingService {
 
     const base = { integrationAccountId: account.id, domitsPropertyId: propertyId, externalPropertyId: hotel };
     await this.#linkProperty(base);
-    await this.roomTypes.upsert({ ...base, externalRoomTypeId: room.roomTypeCode, externalRoomTypeName: room.roomTypeName, status: ACTIVE });
     for (const plan of room.ratePlans) {
       await this.ratePlans.upsert({
         ...base,
@@ -63,6 +62,7 @@ export class SiteMinderMappingService {
       });
     }
     const deactivated = await this.#deactivateRemoved(base, [room]);
+    const fullSyncQueued = await this.#linkRoomType(base, room);
 
     return {
       hotelCode: hotel,
@@ -70,6 +70,7 @@ export class SiteMinderMappingService {
       integrationAccountId: account.id,
       ratePlans: room.ratePlans.length,
       deactivated,
+      fullSyncQueued,
     };
   }
 
@@ -117,6 +118,27 @@ export class SiteMinderMappingService {
         "SITEMINDER_PROPERTY_ALREADY_MAPPED",
         `Domits property ${base.domitsPropertyId} is already linked to SiteMinder hotel ${error.existingExternalPropertyId}`
       );
+    }
+  }
+
+  async #linkRoomType(base, room) {
+    const link = { ...base, externalRoomTypeId: room.roomTypeCode };
+    const alreadyLinked = (await this.roomTypes.listByAccountId(base.integrationAccountId)).some(
+      (row) =>
+        row.domitsPropertyId === base.domitsPropertyId &&
+        row.externalPropertyId === base.externalPropertyId &&
+        row.externalRoomTypeId === room.roomTypeCode &&
+        isActive(row)
+    );
+    await this.roomTypes.upsert({ ...link, externalRoomTypeName: room.roomTypeName, status: ACTIVE });
+    if (alreadyLinked) {
+      return false;
+    }
+    try {
+      return await this.fullSync.queueVilla(base.domitsPropertyId);
+    } catch (error) {
+      await this.roomTypes.upsert({ ...link, status: INACTIVE });
+      throw error;
     }
   }
 

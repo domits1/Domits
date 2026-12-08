@@ -4,6 +4,7 @@ import { readSiteMinderConfig } from "./util/siteMinderConfig.js";
 
 export const RESERVATIONS_TASK = "read-reservations";
 export const AVAILABILITY_TASK = "push-availability";
+export const FULL_SYNC_TASK = "full-sync";
 
 const reservationsProblem = ({ retryLater, skipped }) => {
   const problems = [
@@ -31,6 +32,14 @@ const TASKS = new Map([
         needsAttention > 0 ? `SiteMinder availability needs attention for ${needsAttention} villa(s)` : null,
     },
   ],
+  [
+    FULL_SYNC_TASK,
+    {
+      switchName: "SITEMINDER_AVAILABILITY_ENABLED",
+      run: ({ fullSync }, event) => fullSync.run(event),
+      problemOf: ({ villas, queued }) => (queued < villas ? `SiteMinder full sync queued only ${queued} of ${villas} villa(s)` : null),
+    },
+  ],
 ]);
 
 const isSwitchedOn = (env, switchName) => String(env[switchName] ?? "").trim() === "true";
@@ -55,7 +64,7 @@ export const createHandler = ({
     }
 
     secretRepository ??= secretRepositoryFactory(env);
-    const summary = await task.run(await createServices({ env, secretRepository }));
+    const summary = await task.run(await createServices({ env, secretRepository }), event);
     const problem = task.problemOf(summary);
     if (problem) {
       throw new Error(`${problem}: ${JSON.stringify(summary)}`);

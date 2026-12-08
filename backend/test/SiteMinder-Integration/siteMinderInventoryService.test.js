@@ -10,6 +10,7 @@ const build = async ({ mapped = true } = {}) => {
   if (mapped) {
     const mapping = new SiteMinderMappingService({
       ...tables,
+      fullSync: { queueVilla: async () => true },
       restClient: { getRoomRates: async () => PMSXTEST1_ROOM_RATES },
       propertyLookup: { getDomitsPropertyContext: async (id) => ({ propertyId: id, hostId: "host-1" }) },
       pmsCode: "PMSXTEST",
