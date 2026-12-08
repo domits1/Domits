@@ -3,15 +3,18 @@
  */
 
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { toast } from "react-toastify";
 import { MemoryRouter } from "react-router-dom";
 import HostReservations from "./HostReservations";
 import getReservationsFromToken from "./services/getReservationsFromToken.js";
+import { updateInquiryStatus } from "./services/reservationService.js";
 
 jest.mock("./services/getReservationsFromToken.js", () => jest.fn());
 jest.mock("../../services/getAccessToken.js", () => ({ getAccessToken: () => "token" }));
 jest.mock("../guestdashboard/services/propertySummaryService", () => ({ fetchPropertySummaries: async () => ({}) }));
-jest.mock("react-toastify", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
+jest.mock("react-toastify", () => ({ toast: { error: jest.fn(), success: jest.fn(), warning: jest.fn() } }));
+jest.mock("./services/reservationService.js", () => ({ updateInquiryStatus: jest.fn() }));
 
 const buildReservationsResponse = (statuses) => ({
   response: [
@@ -117,5 +120,63 @@ describe("HostReservations commission", () => {
     const marketplaceRow = screen.getByText("Marketplace Guest").closest("tr");
     expect(within(marketplaceRow).getByText("€20.00")).toBeInTheDocument();
     expect(within(marketplaceRow).getByText("€200")).toBeInTheDocument();
+  });
+});
+
+const PAYMENT_URL = "https://checkout.stripe.com/c/pay/cs_test_link";
+
+const acceptTheRequest = async () => {
+  getReservationsFromToken.mockResolvedValue(
+    propertyWith([websiteBooking({ id: "site-request", status: "Inquiry", guestname: "Request Guest" })])
+  );
+  renderReservations();
+  await screen.findByText("Request Guest");
+  fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, accept" }));
+};
+
+describe("HostReservations accepting a website booking", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test.each([
+    ["a response without a payment link, as for a marketplace booking", { declinedCount: 0 }, "Request accepted."],
+    [
+      "emailed, nothing declined",
+      { declinedCount: 0, paymentLink: { url: PAYMENT_URL, emailed: true } },
+      "Request accepted. The payment link was emailed to the guest.",
+    ],
+    [
+      "emailed, one overlapping request declined",
+      { declinedCount: 1, paymentLink: { url: PAYMENT_URL, emailed: true } },
+      "Request accepted. 1 other overlapping request was automatically declined. The payment link was emailed to the guest.",
+    ],
+  ])("tells the host what happened after accepting (%s)", async (_, response, message) => {
+    updateInquiryStatus.mockResolvedValue({ bookingId: "site-request", status: "Awaiting Payment", ...response });
+
+    await acceptTheRequest();
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(message));
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  test("keeps a warning open with the link when the payment link could not be emailed", async () => {
+    updateInquiryStatus.mockResolvedValue({
+      bookingId: "site-request",
+      status: "Awaiting Payment",
+      declinedCount: 0,
+      paymentLink: { url: PAYMENT_URL, emailed: false },
+    });
+
+    await acceptTheRequest();
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        `Request accepted, but the payment link could not be emailed. Send this link to the guest: ${PAYMENT_URL}`,
+        { autoClose: false }
+      )
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });

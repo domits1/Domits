@@ -190,6 +190,27 @@ const describeCommission = (booking, total) => {
   return `€${(total * 0.1).toFixed(2)}`;
 };
 
+const describeDeclinedOverlaps = (declinedCount) => {
+  if (declinedCount < 1) return "";
+  const suffix = declinedCount > 1 ? "s were" : " was";
+  return ` ${declinedCount} other overlapping request${suffix} automatically declined.`;
+};
+
+const notifyAccepted = (result) => {
+  const declinedCount = Number(result?.declinedCount || 0);
+  const paymentLink = result?.paymentLink;
+  if (paymentLink?.emailed === false && paymentLink.url) {
+    toast.warning(
+      "Request accepted, but the payment link could not be emailed. " +
+        `Send this link to the guest: ${paymentLink.url}${describeDeclinedOverlaps(declinedCount)}`,
+      { autoClose: false }
+    );
+    return;
+  }
+  const emailedSentence = paymentLink?.emailed === true ? " The payment link was emailed to the guest." : "";
+  toast.success(`Request accepted.${describeDeclinedOverlaps(declinedCount)}${emailedSentence}`);
+};
+
 const ModalText = ({ overlappingCount }) => {
   if (overlappingCount > 0) {
     const verb = overlappingCount === 1 ? "is" : "are";
@@ -440,15 +461,7 @@ const HostReservations = () => {
       });
 
       if (action === "accept-inquiry") {
-        if (declinedCount > 0) {
-          const suffix = declinedCount > 1 ? "s were" : " was";
-
-          toast.success(
-            `Request accepted. ${declinedCount} other overlapping request${suffix} automatically declined.`
-          );
-        } else {
-          toast.success("Request accepted.");
-        }
+        notifyAccepted(result);
       } else {
         toast.success("Request declined.");
       }
