@@ -25,6 +25,7 @@ const setup = () => {
     update: jest.fn().mockReturnThis(),
     set: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
     execute: jest.fn().mockResolvedValue({ affected: 1 }),
   };
   const client = {
@@ -55,6 +56,10 @@ describe("StripeRepository.updatePaymentId", () => {
     expect(updateBuilder.update).toHaveBeenCalledWith(Booking);
     expect(updateBuilder.set).toHaveBeenCalledWith({ paymentid: "pi_saved" });
     expect(updateBuilder.where).toHaveBeenCalledWith("id = :id", { id: "booking-1" });
+    expect(updateBuilder.andWhere).toHaveBeenCalledWith(
+      "(paymentid IS NULL OR paymentid = :failedPaymentId OR paymentid = :stripePaymentId)",
+      { id: "booking-1", stripePaymentId: "pi_saved", failedPaymentId: "FAILED: " }
+    );
     expect(warnSpy).toHaveBeenCalledWith(JSON.stringify({
       event: "BOOKING_TOTAL_CENTS_INVALID",
       bookingId: "booking-1",
