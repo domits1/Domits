@@ -1,8 +1,8 @@
 # feat: show the Truvi result to the host #3371
 
-Pull request: #<number>
+Pull request: #4209
 Issue: #3371
-Reviewed commit: the staged diff on 6a3a3d5cd
+Reviewed commit: d6debe36d
 Result: no blocking findings
 
 ## Findings
