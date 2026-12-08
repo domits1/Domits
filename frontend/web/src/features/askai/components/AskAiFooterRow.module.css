@@ -65,3 +65,12 @@
   color: #4a4a4a;
   font-size: clamp(0.8rem, 0.75rem + 0.2vw, 0.9rem);
 }
+
+.toastAnchor {
+  position: fixed;
+  top: 120px;
+  left: 0;
+  right: 0;
+  height: 0;
+  transform: translateZ(0);
+}
