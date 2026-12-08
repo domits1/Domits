@@ -6,6 +6,7 @@ import { calculateRefundAmountCents } from "../util/refundCalculator.js";
 import Forbidden from "../util/exception/Forbidden.js";
 import Unauthorized from "../util/exception/Unauthorized.js";
 import NotFoundException from "../util/exception/NotFoundException.js";
+import ConflictException from "../util/exception/ConflictException.js";
 import PublicSiteBookingRequestService from "../business/publicSiteBookingRequestService.js";
 import { PublicBookingRequestError } from "../util/exception/PublicBookingRequestError.js";
 import { randomUUID } from "node:crypto";
@@ -317,32 +318,56 @@ class ReservationController {
   }
 
   async acceptInquiry(bookingId, authToken) {
-    const result = await this.bookingService.acceptInquiry(bookingId, authToken);
+    const preparedAcceptance = await this.bookingService.prepareInquiryAcceptance(bookingId, authToken);
+    let paymentData;
     try {
-      const paymentData = await this.paymentSerivce.create(
-        result.hostId,
-        result.bookingId,
-        result.propertyId,
-        result.dates
+      paymentData = await this.paymentSerivce.create(
+        preparedAcceptance.hostId,
+        preparedAcceptance.bookingId,
+        preparedAcceptance.propertyId,
+        preparedAcceptance.dates,
+        {
+          existingPaymentId: preparedAcceptance.paymentId,
+          commission: preparedAcceptance.commission || null,
+        }
       );
+    } catch (paymentError) {
+      if (paymentError instanceof ConflictException || paymentError?.statusCode === 409) {
+        return {
+          statusCode: 409,
+          headers: responseHeaderJSON,
+          response: { bookingId, status: "Inquiry", message: paymentError.message },
+        };
+      }
+      console.error("Stripe payment intent creation failed before inquiry acceptance:", {
+        code: paymentError?.code || paymentError?.type || paymentError?.name || "PAYMENT_INTENT_CREATE_FAILED",
+      });
+      return {
+        statusCode: 502,
+        headers: responseHeaderJSON,
+        response: {
+          bookingId,
+          status: "Inquiry",
+          paymentSetupFailed: true,
+          message: "Stripe could not prepare payment. The inquiry was not accepted; please check the connected Stripe account and retry.",
+        },
+      };
+    }
+
+    try {
+      const result = await this.bookingService.completeInquiryAcceptance(preparedAcceptance);
       return {
         statusCode: 200,
         headers: responseHeaderJSON,
         response: { ...result, stripeClientSecret: paymentData.stripeClientSecret },
       };
-    } catch (stripeError) {
-      console.error("Stripe payment intent creation failed after accept:", stripeError);
-      return {
-        statusCode: 502,
-        headers: responseHeaderJSON,
-        response: {
-          bookingId: result.bookingId,
-          status: result.status,
-          paymentSetupFailed: true,
-          declinedCount: result.declinedCount || 0,
-          message: "The booking was accepted, but Stripe could not prepare payment. Check your connected Stripe account. The guest can retry payment setup.",
-        },
-      };
+    } catch (error) {
+      try {
+        await this.paymentSerivce.cancel(paymentData.stripePaymentId, bookingId);
+      } catch (cleanupError) {
+        console.error("Failed to clean up payment after inquiry acceptance failed:", cleanupError);
+      }
+      throw error;
     }
   }
 
@@ -498,7 +523,9 @@ class ReservationController {
       };
     }
 
-    const refund = await this.createStripeRefund(booking.paymentid, refundAmountCents);
+    const refund = await this.createStripeRefund(booking.paymentid, refundAmountCents, {
+      reverseTransfer: booking.booking_source === "STANDALONE_SITE",
+    });
     let refundStatus = resolveStripeRefundStatus(refund?.status);
     if (
       refundStatus === REFUND_STATUS.REFUNDED &&
@@ -668,7 +695,7 @@ class ReservationController {
     };
   }
 
-  async createStripeRefund(paymentIntentId, amountCents) {
+  async createStripeRefund(paymentIntentId, amountCents, { reverseTransfer = false } = {}) {
     const stripeInstance = await this.getStripeInstance();
     if (!stripeInstance) throw new Error("Stripe is not configured.");
 
@@ -687,16 +714,19 @@ class ReservationController {
       );
     }
 
-    return await stripeInstance.refunds.create(
-      {
-        payment_intent: paymentIntentId,
-        amount: amountCents,
-        reason: STRIPE_REFUND_REASON,
-      },
-      {
-        idempotencyKey: `refund-${paymentIntentId}-${amountCents}`,
-      }
-    );
+    const refundParameters = {
+      payment_intent: paymentIntentId,
+      amount: amountCents,
+      reason: STRIPE_REFUND_REASON,
+    };
+    if (reverseTransfer) {
+      refundParameters.reverse_transfer = true;
+      refundParameters.refund_application_fee = true;
+    }
+
+    return await stripeInstance.refunds.create(refundParameters, {
+      idempotencyKey: `refund-${paymentIntentId}-${amountCents}`,
+    });
   }
 
   // GET
