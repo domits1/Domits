@@ -41,6 +41,7 @@ function PlatformCard({ platform, state, onToggle, turnOffEnabled = false }) {
         </span>
       </div>
       {note && <p className={noteClassName}>{note}</p>}
+      {platform.note && <p className="chdist-card__meta">{platform.note}</p>}
     </div>
   );
 }
@@ -49,6 +50,7 @@ PlatformCard.propTypes = {
   platform: PropTypes.shape({
     otaCode: PropTypes.string.isRequired,
     name: PropTypes.string.isRequired,
+    note: PropTypes.string,
   }).isRequired,
   state: PropTypes.shape({
     label: PropTypes.string.isRequired,

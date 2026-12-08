@@ -256,6 +256,48 @@ describe("SiteMinderReservationImporter", () => {
     expect(bookings.rows.size).toBe(0);
   });
 
+  test.each([["Pending"], [""], [null]])(
+    "refuses a reservation with the status %p before it reads or saves anything, so one odd message never blocks the run",
+    async (status) => {
+      await importer.importReservation(reservation());
+      const before = { created: bookings.calls.create.length, updated: bookings.calls.update.length, links: links.rows.length };
+
+      const result = await importer.importReservation(reservation({ status, messageId: "msg-2" }));
+
+      expect(result).toEqual({ failure: RESERVATION_ERROR.INVALID_STATUS });
+      expect(bookings.calls.create).toHaveLength(before.created);
+      expect(bookings.calls.update).toHaveLength(before.updated);
+      expect(bookings.calls.cancel).toHaveLength(0);
+      expect(links.rows).toHaveLength(before.links);
+    }
+  );
+
+  test("sends no availability change when a change keeps the same villa and dates", async () => {
+    await importer.importReservation(reservation());
+
+    await importer.importReservation(
+      reservation({ status: "Modify", messageId: "msg-2", guest: { firstName: "Ana", lastName: "Costa", email: null, phone: null } })
+    );
+
+    expect(bookings.calls.update).toEqual([
+      expect.objectContaining({ bookingId: bookingIdOf("SM-1:VILLA-A:1"), guestName: "Ana Costa", channexChanges: [] }),
+    ]);
+  });
+
+  test("closes the nights again when a change brings back a cancelled booking with the same dates", async () => {
+    await importer.importReservation(reservation());
+    await importer.importReservation(reservation({ status: "Cancel", messageId: "msg-2" }));
+
+    await importer.importReservation(reservation({ status: "Modify", messageId: "msg-3" }));
+
+    expect(bookings.calls.update).toHaveLength(1);
+    expect(bookings.calls.update[0].channexChanges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ domitsPropertyId: "property-a", dateFrom: "2027-03-12", dateTo: "2027-03-14" }),
+      ])
+    );
+  });
+
   test("refuses a reservation without valid stay dates", async () => {
     const result = await importer.importReservation(reservation({ rooms: [room({ departure: "2027-03-12" })] }));
 

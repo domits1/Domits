@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { validateCreateDocument } from "../validation/documentValidator.js";
+import { validateListDocumentsQuery } from "../validation/documentQueryValidator.js";
 import { confirmUploadedFile } from "./uploadConfirmation.js";
 import { StorageRepository } from "../../data/storageRepository.js";
 import { DocumentRepository } from "../../data/documentRepository.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
+import { toListedDocuments } from "../../util/mapping/listedDocument.js";
 import {
   DOCUMENT_CREATED_ACTION,
   OWNER_ENTITY_TYPE,
@@ -36,6 +38,12 @@ export class DocumentService {
     this.documentRepository = documentRepository;
     this.clock = clock;
     this.newId = newId;
+  }
+
+  async listDocuments(hostId, query) {
+    const { category, entity } = validateListDocumentsQuery(query);
+    const found = await this.documentRepository.findDocuments({ hostId, category, entity });
+    return { documents: toListedDocuments(found) };
   }
 
   async createDocument(hostId, body) {

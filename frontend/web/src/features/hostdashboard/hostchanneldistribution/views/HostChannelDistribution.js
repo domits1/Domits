@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import useFetchUser from "../../../../hooks/useFetchUser";
 import { useChannexDistribution } from "../hooks/useChannexDistribution";
-import { useLatestSyncEvidence } from "../hooks/useLatestSyncEvidence";
+import { useSyncHistory } from "../hooks/useSyncHistory";
 import { MAPPED_PROPERTIES_STATE, useMappedProperties } from "../hooks/useMappedProperties";
 import {
   MOCK_CONNECT_FLOW_ENABLED,
@@ -12,6 +12,7 @@ import { MOCK_HOST_DISTRIBUTION_ENABLED } from "../services/hostDistributionApi"
 import PlatformCardsSection from "../components/PlatformCardsSection";
 import ChannexStatusCard from "../components/ChannexStatusCard";
 import LastSyncCard from "../components/LastSyncCard";
+import SyncHistoryCard from "../components/SyncHistoryCard";
 import ComingSoonCard from "../components/ComingSoonCard";
 import ConnectChannexModal from "../components/ConnectChannexModal";
 import DisconnectChannexModal from "../components/DisconnectChannexModal";
@@ -20,7 +21,6 @@ import "../styles/HostChannelDistribution.css";
 
 const COMING_SOON_CARDS = [
   { title: "Room & rate mapping", description: "Map your Domits rooms and rates to each channel's rooms and rates." },
-  { title: "Sync health", description: "See sync history and errors across all your channels." },
 ];
 
 const FORBIDDEN_STATUS = 403;
@@ -62,7 +62,7 @@ function HostChannelDistribution() {
   const selectedPropertyId = hasPickedProperty ? pickedPropertyId : (propertyOptions[0]?.value ?? "");
   const selectedPropertyName = propertyOptions.find((option) => option.value === selectedPropertyId)?.label ?? "";
   // Real data, requested only once a property is selected.
-  const { item: latestSyncItem, loadState: latestSyncLoadState } = useLatestSyncEvidence({
+  const { rows: syncHistoryRows, latest: latestSyncItem, loadState: syncHistoryLoadState } = useSyncHistory({
     domitsPropertyId: selectedPropertyId,
   });
   const isLoadingProperties = propertiesLoadState === MAPPED_PROPERTIES_STATE.LOADING;
@@ -186,7 +186,18 @@ function HostChannelDistribution() {
             </label>
           )}
           {showLastSync && (
-            <LastSyncCard propertyName={selectedPropertyName} loadState={latestSyncLoadState} item={latestSyncItem} />
+            <>
+              <LastSyncCard
+                propertyName={selectedPropertyName}
+                loadState={syncHistoryLoadState}
+                item={latestSyncItem}
+              />
+              <SyncHistoryCard
+                propertyName={selectedPropertyName}
+                loadState={syncHistoryLoadState}
+                rows={syncHistoryRows}
+              />
+            </>
           )}
         </div>
       )}

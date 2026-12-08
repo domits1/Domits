@@ -47,7 +47,7 @@ describe("requestPublicSiteBooking", () => {
     globalThis.localStorage.setItem("CognitoIdentityServiceProvider.abc.user.accessToken", "host-token");
     mockFetchResponse({ body: BOOKING_RESPONSE });
 
-    await requestPublicSiteBooking(BOOKING_REQUEST);
+    await requestPublicSiteBooking({ ...BOOKING_REQUEST, houseRulesFingerprint: "56e4197d" });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
     const [url, options] = global.fetch.mock.calls[0];
@@ -70,6 +70,7 @@ describe("requestPublicSiteBooking", () => {
       guest: { ...BOOKING_REQUEST.guest, phone: "+31 6 1234 5678" },
       message: "We arrive late.",
       acceptsHouseRules: true,
+      houseRulesFingerprint: "56e4197d",
     });
 
     expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
@@ -77,6 +78,7 @@ describe("requestPublicSiteBooking", () => {
       guest: { name: "Guest Name", email: "guest@example.com", phone: "+31 6 1234 5678" },
       message: "We arrive late.",
       acceptsHouseRules: true,
+      houseRulesFingerprint: "56e4197d",
       session: { sessionId: "visitor-1", source: "standalone_site" },
     });
   });

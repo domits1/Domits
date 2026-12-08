@@ -71,8 +71,6 @@ const HostRevenues = () => {
 
         if (!isMountedRef.current) return;
 
-        // fetchAll returns null when the request failed. Showing zeros would
-        // look like a real month with no revenue, so surface the error instead.
         if (kpiAll == null) throw new Error("Monthly figures unavailable");
 
         const nextRevenue = Number(kpiAll.revenue?.totalRevenue ?? 0);

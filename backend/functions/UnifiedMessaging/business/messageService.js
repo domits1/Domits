@@ -3,6 +3,7 @@ import ThreadRepository, { isDomitsBookingThreadUniqueError } from "../data/thre
 import BookingRepository from "../data/bookingRepository.js";
 import InboxChannelPreferenceRepository from "../data/inboxChannelPreferenceRepository.js";
 import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
+import GuestMessageNotifier from "./guestMessageNotifier.js";
 import IntegrationAccountRepository from "../.shared/integrations/repositories/integrationAccountRepository.js";
 import { createDefaultProviderAdapters, resolveProviderAdapter } from "./providerAdapterRegistry.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
@@ -120,6 +121,7 @@ class MessageService {
     integrationAccounts = new IntegrationAccountRepository(),
     attachmentSigner = { signMessage, signMessages },
     inboxChannelPreferences = new InboxChannelPreferenceRepository(),
+    guestMessageNotifier = new GuestMessageNotifier(),
   } = {}) {
     this.messageRepository = new MessageRepository();
     this.threadRepository = new ThreadRepository();
@@ -129,6 +131,7 @@ class MessageService {
     this.integrationAccounts = integrationAccounts;
     this.attachmentSigner = attachmentSigner;
     this.inboxChannelPreferences = inboxChannelPreferences;
+    this.guestMessageNotifier = guestMessageNotifier;
   }
 
   async resolveDomitsBookingThread(payload, senderId, recipientId) {
@@ -500,6 +503,16 @@ class MessageService {
       direction: "OUTBOUND",
       eventAt: Date.now(),
     });
+
+    if (idsEqual(resolvedPayload.hostId, recipientId)) {
+      await this.guestMessageNotifier.notify({
+        messageId: message.id,
+        threadId: resolvedThreadId,
+        hostId: recipientId,
+        propertyId: resolvedPayload.propertyId ?? null,
+        createdAt: message.createdAt,
+      });
+    }
 
     return {
       statusCode: errorCode ? 502 : 201,

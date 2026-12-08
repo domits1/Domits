@@ -16,6 +16,13 @@ const uploadEvent = ({ headers = { Authorization: "access-token-1" }, query = {}
 const SAVED = Object.freeze({ document: { id: "document-1" }, version: { id: "version-1" }, links: [] });
 const CREATE_BODY = Object.freeze({ key: "documents/token-user-1/a.pdf", file_name: "a.pdf", category: "insurance" });
 const INVALID_JSON = { message: "Request body must be valid JSON." };
+const LISTED = Object.freeze({ documents: [{ id: "document-1", links: [] }] });
+
+const listEvent = ({ headers = { Authorization: "access-token-1" }, query = {} } = {}) => ({
+  httpMethod: "GET",
+  headers,
+  queryStringParameters: { action: "list", ...query },
+});
 
 const createEvent = ({ headers = { Authorization: "access-token-1" }, body = JSON.stringify(CREATE_BODY) } = {}) => ({
   httpMethod: "POST",
@@ -24,10 +31,13 @@ const createEvent = ({ headers = { Authorization: "access-token-1" }, body = JSO
   body,
 });
 
-const controllerFor = ({ role = "Host", getUser, createUploadUrl, createDocument } = {}) => {
+const controllerFor = ({ role = "Host", getUser, createUploadUrl, createDocument, listDocuments } = {}) => {
   const authManager = { getUser: getUser ?? jest.fn().mockResolvedValue({ userId: TOKEN_USER, role }) };
   const uploadService = { createUploadUrl: createUploadUrl ?? jest.fn().mockResolvedValue(UPLOAD) };
-  const documentService = { createDocument: createDocument ?? jest.fn().mockResolvedValue(SAVED) };
+  const documentService = {
+    createDocument: createDocument ?? jest.fn().mockResolvedValue(SAVED),
+    listDocuments: listDocuments ?? jest.fn().mockResolvedValue(LISTED),
+  };
   const controller = new Controller({ authManager, uploadService, documentService });
   return { controller, authManager, uploadService, documentService };
 };
@@ -230,6 +240,70 @@ describe("POST create", () => {
     const { controller } = controllerFor({ createDocument: jest.fn().mockRejectedValue(failure) });
 
     const response = await controller.createDocument(createEvent());
+
+    expect(response.statusCode).toBe(500);
+    expect(bodyOf(response)).toEqual(GENERIC_ERROR);
+    expect(log).toHaveBeenCalledWith(failure);
+  });
+});
+
+describe("GET list", () => {
+  test.each(["Host", "Admin"])("lists a %s's own documents", async (role) => {
+    const { controller, documentService } = controllerFor({ role });
+
+    const response = await controller.listDocuments(listEvent({ query: { category: "insurance" } }));
+
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toEqual(LISTED);
+    expect(documentService.listDocuments).toHaveBeenCalledWith(TOKEN_USER, { action: "list", category: "insurance" });
+  });
+
+  it("takes the host from the token and hands the query as sent to the service", async () => {
+    const { controller, documentService } = controllerFor();
+    const query = { hostId: "other-host" };
+
+    await controller.listDocuments(listEvent({ query }));
+
+    expect(documentService.listDocuments).toHaveBeenCalledWith(TOKEN_USER, { action: "list", hostId: "other-host" });
+  });
+
+  it("answers 401 and reads nothing when the token is refused", async () => {
+    const getUser = jest.fn().mockRejectedValue(new UnauthorizedException("No authorization token provided."));
+    const { controller, documentService } = controllerFor({ getUser });
+
+    const response = await controller.listDocuments(listEvent({ headers: {} }));
+
+    expect(response.statusCode).toBe(401);
+    expect(bodyOf(response)).toEqual({ message: "No authorization token provided." });
+    expect(documentService.listDocuments).not.toHaveBeenCalled();
+  });
+
+  test.each(["Guest", "host", null])("answers 403 to the group %p and reads nothing", async (role) => {
+    const { controller, documentService } = controllerFor({ role });
+
+    const response = await controller.listDocuments(listEvent());
+
+    expect(response.statusCode).toBe(403);
+    expect(bodyOf(response)).toEqual({ message: "You must be a Host or Admin to manage documents." });
+    expect(documentService.listDocuments).not.toHaveBeenCalled();
+  });
+
+  it("passes a refused query on with its reason", async () => {
+    const refusal = new BadRequestException("Unknown query parameters: hostId.");
+    const { controller } = controllerFor({ listDocuments: jest.fn().mockRejectedValue(refusal) });
+
+    const response = await controller.listDocuments(listEvent({ query: { hostId: "other-host" } }));
+
+    expect(response.statusCode).toBe(400);
+    expect(bodyOf(response)).toEqual({ message: "Unknown query parameters: hostId." });
+  });
+
+  it("logs an unexpected failure and answers only the generic message", async () => {
+    const failure = new Error("connection terminated unexpectedly");
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    const { controller } = controllerFor({ listDocuments: jest.fn().mockRejectedValue(failure) });
+
+    const response = await controller.listDocuments(listEvent());
 
     expect(response.statusCode).toBe(500);
     expect(bodyOf(response)).toEqual(GENERIC_ERROR);

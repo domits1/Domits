@@ -49,4 +49,19 @@ describe("HostReservations status badge", () => {
     await screen.findByText("Guest 1");
     expect(screen.getAllByText("Cancelled")).toHaveLength(2);
   });
+
+  test("names a booking that is waiting for payment Reserved, in the badge and the tab", async () => {
+    getReservationsFromToken.mockResolvedValue(buildReservationsResponse(["Awaiting Payment"]));
+
+    render(
+      <MemoryRouter>
+        <HostReservations />
+      </MemoryRouter>
+    );
+
+    await screen.findByText("Guest 0");
+    expect(screen.getByText("Reserved")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reserved (1)" })).toBeInTheDocument();
+    expect(screen.queryByText(/awaiting payment/i)).toBeNull();
+  });
 });
