@@ -211,6 +211,15 @@ const notifyAccepted = (result) => {
   toast.success(`Request accepted.${describeDeclinedOverlaps(declinedCount)}${emailedSentence}`);
 };
 
+const GENERIC_UPDATE_FAILURE = "Failed to update request status.";
+
+const describeUpdateFailure = (error) => {
+  const status = Number(error?.status);
+  const serverMessage = typeof error?.response?.message === "string" ? error.response.message.trim() : "";
+  const isClientError = status >= 400 && status < 500;
+  return isClientError && serverMessage ? serverMessage : GENERIC_UPDATE_FAILURE;
+};
+
 const ModalText = ({ overlappingCount }) => {
   if (overlappingCount > 0) {
     const verb = overlappingCount === 1 ? "is" : "are";
@@ -480,7 +489,7 @@ const HostReservations = () => {
         });
         toast.warning(updateError.message);
       } else {
-        toast.error("Failed to update request status.");
+        toast.error(describeUpdateFailure(updateError));
       }
     } finally {
       setInquiryLoading((currentState) => ({

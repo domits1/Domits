@@ -180,3 +180,40 @@ describe("HostReservations accepting a website booking", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 });
+
+const refusal = (status, response) =>
+  Object.assign(new Error(response?.message || `Failed to update inquiry status: ${status}`), { status, response });
+
+describe("HostReservations when accepting is refused", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test.each([
+    [
+      "a 409 with the server's message",
+      refusal(409, {
+        message:
+          "Connect your Stripe account under Finance and finish the payout setup before you accept. The guest pays you directly.",
+        code: "HOST_PAYOUTS_NOT_READY",
+      }),
+      "Connect your Stripe account under Finance and finish the payout setup before you accept. The guest pays you directly.",
+    ],
+    [
+      "a 400 with the server's message",
+      refusal(400, { message: "Dates are no longer available for this booking." }),
+      "Dates are no longer available for this booking.",
+    ],
+    ["a 500", refusal(500, { message: "Internal details" }), "Failed to update request status."],
+    ["a 404 without a server message", refusal(404, null), "Failed to update request status."],
+  ])("shows the right message and keeps the request (%s)", async (_, error, message) => {
+    updateInquiryStatus.mockRejectedValue(error);
+
+    await acceptTheRequest();
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+    const row = screen.getByText("Request Guest").closest("tr");
+    expect(within(row).getByText("Request")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Accept" })).toBeEnabled();
+  });
+});
