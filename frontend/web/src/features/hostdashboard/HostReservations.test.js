@@ -83,6 +83,12 @@ const websiteBooking = (overrides) => ({
   ...overrides,
 });
 
+const renderWebsiteBookingRow = async (overrides) => {
+  getReservationsFromToken.mockResolvedValue(propertyWith([websiteBooking(overrides)]));
+  renderReservations();
+  return (await screen.findByText(overrides.guestname)).closest("tr");
+};
+
 describe("HostReservations commission", () => {
   test("shows the stored commission and total of a website booking, and Set on accept before it is accepted", async () => {
     getReservationsFromToken.mockResolvedValue(
@@ -123,20 +129,12 @@ describe("HostReservations commission", () => {
   });
 
   test("shows no commission for a website booking whose payment link expired, as nothing was charged", async () => {
-    getReservationsFromToken.mockResolvedValue(
-      propertyWith([
-        websiteBooking({
-          id: "site-failed",
-          status: "Failed",
-          guestname: "Expired Guest",
-          commission_amount_cents: "11025",
-        }),
-      ])
-    );
-
-    renderReservations();
-
-    const row = (await screen.findByText("Expired Guest")).closest("tr");
+    const row = await renderWebsiteBookingRow({
+      id: "site-failed",
+      status: "Failed",
+      guestname: "Expired Guest",
+      commission_amount_cents: "11025",
+    });
     expect(within(row).getByText("–")).toBeInTheDocument();
     expect(within(row).queryByText("€110.25")).toBeNull();
   });
@@ -156,13 +154,11 @@ const acceptTheRequest = async () => {
 
 describe("HostReservations commission of a website booking accepted before the commission was stored", () => {
   test("keeps today's commission display instead of Set on accept", async () => {
-    getReservationsFromToken.mockResolvedValue(
-      propertyWith([websiteBooking({ id: "old-flow", status: "Awaiting Payment", guestname: "Old Flow Guest" })])
-    );
-
-    renderReservations();
-
-    const row = (await screen.findByText("Old Flow Guest")).closest("tr");
+    const row = await renderWebsiteBookingRow({
+      id: "old-flow",
+      status: "Awaiting Payment",
+      guestname: "Old Flow Guest",
+    });
     expect(within(row).getByText("€20.00")).toBeInTheDocument();
     expect(within(row).queryByText("Set on accept")).toBeNull();
   });
@@ -170,13 +166,7 @@ describe("HostReservations commission of a website booking accepted before the c
 
 describe("HostReservations commission of a declined website request", () => {
   test("shows no commission for a request that was declined", async () => {
-    getReservationsFromToken.mockResolvedValue(
-      propertyWith([websiteBooking({ id: "declined", status: "Declined", guestname: "Declined Guest" })])
-    );
-
-    renderReservations();
-
-    const row = (await screen.findByText("Declined Guest")).closest("tr");
+    const row = await renderWebsiteBookingRow({ id: "declined", status: "Declined", guestname: "Declined Guest" });
     expect(within(row).getByText("–")).toBeInTheDocument();
     expect(within(row).queryByText("€20.00")).toBeNull();
   });
