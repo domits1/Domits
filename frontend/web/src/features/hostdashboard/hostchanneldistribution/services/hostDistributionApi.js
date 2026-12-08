@@ -53,6 +53,8 @@ const MOCK_REQUEST_DELAY_MS = 300;
 //     channexChannelId,
 //     label: "LIVE" | "SYNCING" | "DISCONNECTING" | "DISCONNECTED" | "NEEDS_ATTENTION" | "UNKNOWN",
 //            // UNKNOWN: Channex did not answer
+//     attentionReason: "DISCONNECTED_OUTSIDE_DOMITS" | "DISCONNECT_FAILED" | null,
+//            // set only with label NEEDS_ATTENTION, null otherwise
 //   }],
 // }
 // getHostListings  -> { listings: [listing] }
@@ -91,6 +93,7 @@ const channel = (otaCode, label, extra = {}) => ({
   label,
   channexChannelId: `mock-channel-${otaCode}`,
   upcomingBookingCount: 0,
+  attentionReason: null,
   ...extra,
 });
 
@@ -121,7 +124,11 @@ const createFixtures = () => [
     channels: [
       channel("BookingCom", "DISCONNECTING", { channexChannelId: "mock-channel-mixed-BookingCom" }),
       channel("Airbnb", "DISCONNECTED", { channexChannelId: "mock-channel-mixed-Airbnb" }),
-      channel("Vrbo", "NEEDS_ATTENTION", { channexChannelId: "mock-channel-mixed-Vrbo", upcomingBookingCount: 3 }),
+      channel("Vrbo", "NEEDS_ATTENTION", {
+        channexChannelId: "mock-channel-mixed-Vrbo",
+        upcomingBookingCount: 3,
+        attentionReason: "DISCONNECTED_OUTSIDE_DOMITS",
+      }),
     ],
   },
   {
@@ -201,7 +208,7 @@ const mockGetHostListings = async () => {
 // time the host refreshes, so Refresh visibly does something in a preview.
 const finishPendingChannel = (candidate) => {
   if (candidate.label === "SYNCING") return { ...candidate, label: "LIVE" };
-  if (candidate.label === "DISCONNECTING") return { ...candidate, label: "DISCONNECTED" };
+  if (candidate.label === "DISCONNECTING") return { ...candidate, label: "DISCONNECTED", attentionReason: null };
   return candidate;
 };
 
@@ -313,7 +320,10 @@ const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
   const target = found.channels.find((candidate) => candidate.channexChannelId === channexChannelId);
   if (!target) throw mockError(endpoint, 404, "Channel not found.", "DISTRIBUTION_CHANNEL_NOT_FOUND");
 
-  if (target.label !== "DISCONNECTED") target.label = "DISCONNECTING";
+  if (target.label !== "DISCONNECTED") {
+    target.label = "DISCONNECTING";
+    target.attentionReason = null;
+  }
   return { channel: { channexChannelId, otaCode: target.otaCode, label: target.label } };
 };
 
