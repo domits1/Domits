@@ -13,7 +13,8 @@ The Booking entity is selected by multiple Lambdas. Apply the schema to both `te
 3. Run each ALTER statement individually in the order shown. Do not wrap the statements in a transaction.
 4. Wait for schema jobs to finish and verify all six nullable columns exist in both schemas with the expected types.
 5. Run the smoke reads in the SQL file against both schemas.
-6. Only then deploy the updated Booking entity and Lambda code.
+6. Apply the two covering-index statements in `backend/ORM/migrations/20261208_direct_booking_commission_paid_index.sql` as separate DDL operations. Wait for the `sys.jobs` entries to complete before deploying.
+7. Only then deploy the updated Booking entity and Lambda code.
 
 The JavaScript migration mirrors the DDL for the repository migration runner. The SQL file is the operator runbook for Aurora DSQL.
 
@@ -28,3 +29,10 @@ The JavaScript migration mirrors the DDL for the repository migration runner. Th
 ## Rollback
 
 Deploy code that no longer reads or writes these fields before dropping them. Then run each statement in `backend/ORM/migrations/20261208_direct_booking_commission_rollback.sql` separately, without a transaction. The nullable columns are safe to leave unused, which is preferable to dropping them while any deployed Lambda still maps them.
+
+
+## Annual paid-volume query index
+
+The commission query filters by host, booking source, Paid status, and a UTC `paid_at` range while aggregating the commissionable accommodation amount. Apply the covering indexes in `backend/ORM/migrations/20261208_direct_booking_commission_paid_index.sql` to both schemas. Index creation is asynchronous in Aurora DSQL; wait for its `sys.jobs` entry to complete and verify the index is visible before deploying the runtime Lambda.
+
+Do not run the index DDL before the six columns in the base migration exist.
