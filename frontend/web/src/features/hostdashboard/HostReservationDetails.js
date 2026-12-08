@@ -43,6 +43,7 @@ import { fetchPropertySummaries } from "../guestdashboard/services/propertySumma
 import { OTA_DISPLAY_NAMES } from "../../utils/otaDisplayName.js";
 import { isChannexBooking, resolveChannexBookingTotal } from "./utils/reservationCalculations.js";
 import { bookingCurrencyCode, bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
+import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
 
 const STATUS_CLASS = {
   PAID: styles.statusPaid,
@@ -1720,7 +1721,9 @@ const HostReservationDetails = () => {
       });
 
       if (action === "accept-inquiry") {
-        if (declinedCount > 0) {
+        if (result?.paymentLink) {
+          notifyAccepted(result);
+        } else if (declinedCount > 0) {
           toast.success(
             formatTemplate(t.requestActions.acceptedWithOverlap, {
               count: declinedCount,
@@ -1740,7 +1743,7 @@ const HostReservationDetails = () => {
         );
         toast.warning(updateError.message);
       } else {
-        toast.error(t.requestActions.updateFailed);
+        toast.error(describeUpdateFailure(updateError, t.requestActions.updateFailed));
       }
     } finally {
       setIsUpdatingInquiry(false);

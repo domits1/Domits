@@ -40,9 +40,9 @@ const readServerMessage = (body) => {
   return typeof message === "string" ? message.trim() : "";
 };
 
-export const describeUpdateFailure = (error) => {
+export const describeUpdateFailure = (error, fallback = GENERIC_UPDATE_FAILURE) => {
   const status = Number(error?.status);
   const serverMessage = readServerMessage(error?.response);
   const isClientError = status >= 400 && status < 500;
-  return isClientError && serverMessage ? serverMessage : GENERIC_UPDATE_FAILURE;
+  return isClientError && serverMessage ? serverMessage : fallback;
 };
