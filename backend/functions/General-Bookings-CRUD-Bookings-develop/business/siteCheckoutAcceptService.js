@@ -13,7 +13,7 @@ export const REQUEST_WITHOUT_COMMISSIONABLE_AMOUNT_MESSAGE =
   "This request was sent before website payments started. Decline it and ask the guest to send a new request.";
 
 const acceptNotSaved = () =>
-  Object.assign(new Error("We could not save the accept, and nothing was charged. Reload the request and try again."), {
+  Object.assign(new Error("The accept is not confirmed; nothing was charged. Reload the request to see its status."), {
     statusCode: 500,
   });
 

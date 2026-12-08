@@ -251,7 +251,7 @@ describe("accepting a website booking request", () => {
 
     await expect(world.service.accept(siteRequest())).rejects.toMatchObject({
       statusCode: 500,
-      message: "We could not save the accept, and nothing was charged. Reload the request and try again.",
+      message: "The accept is not confirmed; nothing was charged. Reload the request to see its status.",
     });
     expect(world.sessions.get("cs_test_1").status).toBe("expired");
     expect(world.rows[0].status).toBe("Inquiry");
