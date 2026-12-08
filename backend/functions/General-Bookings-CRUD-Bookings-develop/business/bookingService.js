@@ -378,6 +378,9 @@ class BookingService {
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may mark this booking as checked out.");
     if (booking.status !== BOOKING_STATUS_PAID) throw new BadRequestException("Only a paid booking can be marked as checked out.");
     if (booking.checked_out_at) throw new BadRequestException("Booking has already been checked out.");
+    if (!(Date.now() >= Number(booking.arrivaldate))) {
+      throw new BadRequestException("A booking can only be checked out from its arrival date.");
+    }
 
     const property = await this.propertyRepository.getPropertyById(booking.property_id);
 

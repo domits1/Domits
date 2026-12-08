@@ -1659,7 +1659,10 @@ const HostReservationDetails = () => {
     t,
   });
   const showRequestActions = reservation.status === "INQUIRY";
-  const showCheckOutAction = reservation.status === "PAID" && !reservation.checked_out_at;
+  const showCheckOutAction =
+    reservation.status === "PAID" &&
+    !reservation.checked_out_at &&
+    Date.now() >= new Date(reservation.arrivaldate).getTime();
 
   const handleViewInCalendar = () => {
     if (!hasReservationData) {

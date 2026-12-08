@@ -60,4 +60,23 @@ describe("HostReservationDetails status", () => {
     expect(screen.getAllByText("Closed").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /check out/i })).toBeNull();
   });
+
+  test.each([
+    ["offers check out from the arrival date", "2026-01-10", true],
+    ["does not offer check out before the arrival date", "2099-01-10", false],
+  ])("%s", async (_name, arrivaldate, offered) => {
+    renderDetailsFor({
+      id: "booking-3",
+      status: "Paid",
+      property_id: "property-1",
+      title: "Test Apartment",
+      city: "Amsterdam",
+      country: "Netherlands",
+      arrivaldate,
+      departuredate: "2099-01-12",
+    });
+
+    await screen.findAllByText("Test Apartment");
+    expect(Boolean(screen.queryByRole("button", { name: "Check out guest" }))).toBe(offered);
+  });
 });
