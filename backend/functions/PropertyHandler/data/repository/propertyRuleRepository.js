@@ -5,8 +5,12 @@ import { Property_Rule } from "database/models/Property_Rule";
 const RULE_VALUE_TYPE_OVERRIDES = Object.freeze({
   "CancellationPolicy:Firm": "text",
   "CancellationPolicy:Flexible": "text",
+  "CancellationPolicy:Limited": "text",
   "CancellationPolicy:Moderate": "text",
+  "CancellationPolicy:Non-refundable": "text",
+  "CancellationPolicy:Semi-strict": "text",
   "CancellationPolicy:Strict": "text",
+  "CancellationPolicy:Super-strict": "text",
   CheckInFrom: "time",
   CheckInTill: "time",
   CheckOutFrom: "time",
@@ -20,6 +24,8 @@ const RULE_VALUE_TYPE_OVERRIDES = Object.freeze({
 const isMissingColumnError = (error) =>
   String(error?.code || error?.driverError?.code || "") === "42703" ||
   /column .* does not exist/i.test(error?.message || "");
+
+const isCancellationPolicyRule = (ruleName) => String(ruleName || "").startsWith("CancellationPolicy:");
 
 export class PropertyRuleRepository {
   constructor(dynamoDbClient, systemManager) {
@@ -161,7 +167,7 @@ export class PropertyRuleRepository {
         "getRawMany"
       );
 
-      return new Map(
+      const ruleDefinitionMap = new Map(
         rows.map((row) => [
           String(row.rule),
           {
@@ -170,6 +176,12 @@ export class PropertyRuleRepository {
           },
         ])
       );
+      normalizedRuleNames
+        .filter((ruleName) => !ruleDefinitionMap.has(ruleName) && isCancellationPolicyRule(ruleName))
+        .forEach((ruleName) => {
+          ruleDefinitionMap.set(ruleName, { rule: ruleName, value_type: "text" });
+        });
+      return ruleDefinitionMap;
     }
 
     const rows = await Promise.all(normalizedRuleNames.map(async (ruleName) => await this.getRuleById(ruleName)));
@@ -185,6 +197,10 @@ export class PropertyRuleRepository {
         (query) => query.where("rules.rule = :id", { id }),
         "getRawOne"
       );
+
+      if (!row && isCancellationPolicyRule(id)) {
+        return { rule: id, value_type: "text" };
+      }
 
       return row
         ? {
