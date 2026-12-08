@@ -37,7 +37,7 @@ class PaymentService {
           bookingId,
           paymentIntentId,
           null,
-          { expectedPaymentId: existingPaymentId }
+          { expectedPaymentId: existingPaymentId, commission }
         );
         if (!paymentIdClaimed) {
           throw new ConflictException("The existing payment is no longer assigned to this booking. Refresh and retry the payment.");

@@ -50,7 +50,10 @@ describe("StripeRepository Direct Booking commission", () => {
       hostid: "host-1",
       booking_source: "STANDALONE_SITE",
       commissionable_accommodation_cents: "100000",
-      commission_rate: null,
+      commission_rate: 0.049,
+      commission_amount_cents: "4900",
+      commission_annual_revenue_cents: "25100000",
+      commission_year: 2026,
     };
     const query = createQueryBuilder(24_900_000);
     const bookingRepository = {

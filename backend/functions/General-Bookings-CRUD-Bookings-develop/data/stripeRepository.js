@@ -55,28 +55,6 @@ class StripeRepository {
   async calculateBookingCommission(database, booking) {
     if (booking.booking_source !== STANDALONE_SITE_BOOKING_SOURCE) return null;
     const commissionableAccommodationCents = Number(booking.commissionable_accommodation_cents);
-    const storedRate = Number(booking.commission_rate);
-    const storedAmount = Number(booking.commission_amount_cents);
-    const storedAnnualRevenue = Number(booking.commission_annual_revenue_cents);
-    const storedYear = Number(booking.commission_year);
-    if (
-      Number.isFinite(storedRate) &&
-      Number.isSafeInteger(storedAmount) &&
-      Number.isSafeInteger(storedAnnualRevenue) &&
-      Number.isSafeInteger(storedYear)
-    ) {
-      const rateBasisPoints = Math.round(storedRate * 10_000);
-      if ([490, 450, 390].includes(rateBasisPoints) && Number.isSafeInteger(commissionableAccommodationCents) && commissionableAccommodationCents > 0) {
-        return {
-          rate: storedRate,
-          rateBasisPoints,
-          commissionAmountCents: storedAmount,
-          annualRevenueCents: storedAnnualRevenue,
-          year: storedYear,
-          commissionableAccommodationCents,
-        };
-      }
-    }
     if (!Number.isSafeInteger(commissionableAccommodationCents) || commissionableAccommodationCents <= 0) {
       throw new Error("Direct Booking Website booking has an invalid commissionable accommodation amount.");
     }
