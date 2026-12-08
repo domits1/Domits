@@ -146,7 +146,7 @@ describe("Inquiry payment setup recovery", () => {
       "booking-1",
       "pi_existing",
       null,
-      { expectedPaymentId: "pi_existing" }
+      { expectedPaymentId: "pi_existing", commission: null }
     );
     expect(stripeRepository.addPaymentToTable).toHaveBeenCalledWith({
       stripePaymentId: "pi_existing",
@@ -211,6 +211,53 @@ describe("Inquiry payment setup recovery", () => {
       12500,
       { expectedPaymentId: "pi_old_fee", commission }
     );
+  });
+
+  test("refreshes the saved commission snapshot when reusing an existing matching PaymentIntent", async () => {
+    const commission = {
+      rate: 0.045,
+      rateBasisPoints: 450,
+      commissionAmountCents: 4500,
+      annualRevenueCents: 25_000_000,
+      year: 2026,
+      commissionableAccommodationCents: 100_000,
+    };
+    const stripeRepository = {
+      getPaymentIntentByPaymentId: jest.fn().mockResolvedValue({
+        id: "pi_existing_direct",
+        client_secret: "secret_existing_direct",
+        amount: 12500,
+        application_fee_amount: 4500,
+        status: "requires_payment_method",
+      }),
+      getPaymentIntentAmount: jest.fn().mockResolvedValue(12500),
+      cancelPaymentIntent: jest.fn(),
+      addPaymentToTable: jest.fn().mockResolvedValue(undefined),
+      getStripeAccountId: jest.fn(),
+      createPaymentIntent: jest.fn(),
+      updatePaymentId: jest.fn().mockResolvedValue(true),
+    };
+    const service = new PaymentService({ stripeRepository });
+
+    await expect(service.create("host-1", "booking-1", "property-1", {
+      arrivalDate: 1790899200000,
+      departureDate: 1791072000000,
+    }, {
+      existingPaymentId: "pi_existing_direct",
+      commission,
+    })).resolves.toMatchObject({
+      stripePaymentId: "pi_existing_direct",
+      stripeClientSecret: "secret_existing_direct",
+    });
+
+    expect(stripeRepository.updatePaymentId).toHaveBeenCalledWith(
+      "booking-1",
+      "pi_existing_direct",
+      null,
+      { expectedPaymentId: "pi_existing_direct", commission }
+    );
+    expect(stripeRepository.createPaymentIntent).not.toHaveBeenCalled();
+    expect(stripeRepository.cancelPaymentIntent).not.toHaveBeenCalled();
   });
 
   test("cancels and replaces an existing PaymentIntent when the booking amount changes", async () => {
