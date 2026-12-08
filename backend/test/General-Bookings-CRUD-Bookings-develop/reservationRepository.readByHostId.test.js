@@ -65,6 +65,15 @@ describe("ReservationRepository.readByHostId", () => {
     });
   });
 
+  it("reads only bookings made for this host, also on a listing that changed hands", async () => {
+    mockGetPropertiesFromHostId.mockResolvedValue([listing(1)]);
+    const builders = useBookings([]);
+
+    await new ReservationRepository().readByHostId("host-1");
+
+    expect(builders[0].andWhere).toHaveBeenCalledWith("booking.hostid = :hostId", { hostId: "host-1" });
+  });
+
   it("puts each booking under its own listing and keeps the response shape of the reservations page", async () => {
     mockGetPropertiesFromHostId.mockResolvedValue([listing(1), listing(2), listing(13)]);
     const joinedRule = { property_id: "property-13", rule: "SmokingAllowed", value: true };

@@ -314,6 +314,7 @@ class ReservationRepository {
             "property_rule.property_id = booking.property_id"
           )
           .where("booking.property_id IN (:...propertyIds)", { propertyIds })
+          .andWhere("booking.hostid = :hostId", { hostId: host_Id })
           .getMany()
       : [];
 
