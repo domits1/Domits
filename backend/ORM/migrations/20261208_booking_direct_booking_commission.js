@@ -5,7 +5,14 @@ const COLUMNS = [
 ];
 
 export class BookingDirectBookingCommission20261208 {
+  transaction = false;
+
   async up(queryRunner) {
+    if (queryRunner.isTransactionActive) {
+      throw new Error(
+        "Aurora DSQL needs one DDL statement per transaction: run this migration in autocommit, with migrationsTransactionMode each or none."
+      );
+    }
     for (const schema of ["test", "main"]) {
       for (const column of COLUMNS) {
         await queryRunner.query(`ALTER TABLE ${schema}.booking ADD COLUMN IF NOT EXISTS ${column};`);

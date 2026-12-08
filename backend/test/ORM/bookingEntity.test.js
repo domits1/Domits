@@ -174,6 +174,24 @@ describe("booking column migrations", () => {
 });
 
 describe("the direct booking commission columns", () => {
+  it("lists the types of all three columns after the change, so a column added earlier with another type shows", () => {
+    const statements = loadMigrationSql("20261208_booking_direct_booking_commission.sql").trim().split(";").filter((part) => part.trim());
+
+    expect(statements.at(-1)).toContain("numeric_scale");
+    expect(statements.at(-1)).toContain("is_nullable");
+  });
+
+  it("runs each change in its own transaction, as Aurora DSQL needs", async () => {
+    const migration = new BookingDirectBookingCommission20261208();
+    const queries = [];
+
+    expect(migration.transaction).toBe(false);
+    await expect(migration.up({ isTransactionActive: true, query: async (sql) => queries.push(sql) })).rejects.toThrow(
+      "autocommit"
+    );
+    expect(queries).toEqual([]);
+  });
+
   it("are never dropped, because they hold the fee of every website payment and may predate this migration", async () => {
     const queries = [];
 
