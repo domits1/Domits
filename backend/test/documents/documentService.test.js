@@ -15,6 +15,7 @@ const bodyWith = (fields = {}) => ({
   key: KEY,
   file_name: "Lease 2026.pdf",
   category: "agreements_contracts",
+  expiration_date: 1800000000000,
   ...fields,
 });
 
@@ -370,5 +371,67 @@ describe("DocumentService.listDocuments", () => {
       BadRequestException
     );
     expect(documentRepository.findDocuments).not.toHaveBeenCalled();
+  });
+});
+
+describe("DocumentService.getViewUrl", () => {
+  const VIEW_URL = "https://signed.example/view";
+  const OPEN_DOCUMENT = Object.freeze({ id: DOCUMENT_ID, host_id: HOST, current_version_id: VERSION_ID });
+  const CURRENT_VERSION = Object.freeze({ id: VERSION_ID, storage_key: KEY, file_name: "Lease 2026.pdf" });
+
+  const viewServiceFor = ({ found = { document: OPEN_DOCUMENT, version: CURRENT_VERSION } } = {}) => {
+    const storageRepository = { createViewUrl: jest.fn().mockResolvedValue(VIEW_URL) };
+    const documentRepository = { findDocumentWithCurrentVersion: jest.fn().mockResolvedValue(found) };
+    const service = new DocumentService({ storageRepository, documentRepository });
+    return { service, storageRepository, documentRepository };
+  };
+
+  const viewQuery = (fields = {}) => ({ action: "view-url", id: DOCUMENT_ID, ...fields });
+
+  it("signs the stored key of the current version, named after its file, inline by default", async () => {
+    const { service, storageRepository, documentRepository } = viewServiceFor();
+
+    await expect(service.getViewUrl(HOST, viewQuery())).resolves.toEqual({ url: VIEW_URL });
+    expect(documentRepository.findDocumentWithCurrentVersion).toHaveBeenCalledWith({
+      hostId: HOST,
+      documentId: DOCUMENT_ID,
+    });
+    expect(storageRepository.createViewUrl).toHaveBeenCalledWith(KEY, "Lease 2026.pdf", "inline");
+  });
+
+  test.each(["inline", "attachment"])("signs with the %s disposition that was asked", async (disposition) => {
+    const { service, storageRepository } = viewServiceFor();
+
+    await service.getViewUrl(HOST, viewQuery({ disposition }));
+
+    expect(storageRepository.createViewUrl).toHaveBeenCalledWith(KEY, "Lease 2026.pdf", disposition);
+  });
+
+  it("answers 404 and signs nothing when the caller has no such open document", async () => {
+    const { service, storageRepository } = viewServiceFor({ found: { document: null, version: null } });
+
+    await expect(service.getViewUrl(HOST, viewQuery())).rejects.toMatchObject({
+      statusCode: 404,
+      message: "The document was not found.",
+    });
+    expect(storageRepository.createViewUrl).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 and signs nothing when the document has no current version", async () => {
+    const { service, storageRepository } = viewServiceFor({ found: { document: OPEN_DOCUMENT, version: null } });
+
+    await expect(service.getViewUrl(HOST, viewQuery())).rejects.toMatchObject({
+      statusCode: 404,
+      message: "This document has no file to open.",
+    });
+    expect(storageRepository.createViewUrl).not.toHaveBeenCalled();
+  });
+
+  it("refuses a bad query before reading anything", async () => {
+    const { service, documentRepository, storageRepository } = viewServiceFor();
+
+    await expect(service.getViewUrl(HOST, viewQuery({ id: "DOCUMENT" }))).rejects.toBeInstanceOf(BadRequestException);
+    expect(documentRepository.findDocumentWithCurrentVersion).not.toHaveBeenCalled();
+    expect(storageRepository.createViewUrl).not.toHaveBeenCalled();
   });
 });
