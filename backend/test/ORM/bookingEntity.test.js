@@ -127,7 +127,7 @@ describe("Booking entity", () => {
     expect(transformer.from(null)).toBeNull();
   });
 
-  it("keeps Direct Booking commission columns out of default reads and inserts until runtime activation", async () => {
+  it("activates Direct Booking commission columns in default reads and inserts after migration", async () => {
     const dataSource = await loadDataSource();
     const metadata = await loadBookingMetadata();
     const commissionColumns = [
