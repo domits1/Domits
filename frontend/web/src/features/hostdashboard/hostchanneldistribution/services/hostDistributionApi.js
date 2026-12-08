@@ -208,7 +208,7 @@ const mockGetHostListings = async () => {
 // time the host refreshes, so Refresh visibly does something in a preview.
 const finishPendingChannel = (candidate) => {
   if (candidate.label === "SYNCING") return { ...candidate, label: "LIVE" };
-  if (candidate.label === "DISCONNECTING") return { ...candidate, label: "DISCONNECTED" };
+  if (candidate.label === "DISCONNECTING") return { ...candidate, label: "DISCONNECTED", attentionReason: null };
   return candidate;
 };
 
@@ -320,7 +320,10 @@ const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
   const target = found.channels.find((candidate) => candidate.channexChannelId === channexChannelId);
   if (!target) throw mockError(endpoint, 404, "Channel not found.", "DISTRIBUTION_CHANNEL_NOT_FOUND");
 
-  if (target.label !== "DISCONNECTED") target.label = "DISCONNECTING";
+  if (target.label !== "DISCONNECTED") {
+    target.label = "DISCONNECTING";
+    target.attentionReason = null;
+  }
   return { channel: { channexChannelId, otaCode: target.otaCode, label: target.label } };
 };
 

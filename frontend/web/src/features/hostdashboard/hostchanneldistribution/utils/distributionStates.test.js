@@ -127,7 +127,7 @@ describe("describePlatformCard", () => {
       ["Vrbo", "Vrbo"],
     ])("a %s channel switched off outside Domits says so and names %s", (otaCode, name) => {
       expect(attention(otaCode, "DISCONNECTED_OUTSIDE_DOMITS").note).toBe(
-        `You switched this off on ${name}. Close your dates on ${name} yourself.`
+        `This was switched off outside Domits. Close your dates on ${name} yourself.`
       );
     });
 

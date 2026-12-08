@@ -72,7 +72,7 @@ const describeGenericAttentionNote = (platformName) => `Something needs your att
 const ATTENTION_NOTES = new Map([
   [
     "DISCONNECTED_OUTSIDE_DOMITS",
-    (platformName) => `You switched this off on ${platformName}. Close your dates on ${platformName} yourself.`,
+    (platformName) => `This was switched off outside Domits. Close your dates on ${platformName} yourself.`,
   ],
   ["DISCONNECT_FAILED", () => "Turning this off didn't work. Try again, or contact support if it keeps failing."],
 ]);
