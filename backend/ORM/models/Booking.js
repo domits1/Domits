@@ -89,6 +89,8 @@ export const Booking = new EntitySchema({
       type: "bigint",
       name: "paid_at",
       nullable: true,
+      select: false,
+      insert: false,
       transformer: {
         from: (value) => value === null || value === undefined ? null : Number(value),
         to: (value) => value,
@@ -98,6 +100,8 @@ export const Booking = new EntitySchema({
       type: "bigint",
       name: "commissionable_accommodation_cents",
       nullable: true,
+      select: false,
+      insert: false,
       transformer: {
         from: (value) => value === null || value === undefined ? null : String(value),
         to: (value) => value,
@@ -109,11 +113,15 @@ export const Booking = new EntitySchema({
       precision: 5,
       scale: 4,
       nullable: true,
+      select: false,
+      insert: false,
     },
     commission_amount_cents: {
       type: "bigint",
       name: "commission_amount_cents",
       nullable: true,
+      select: false,
+      insert: false,
       transformer: {
         from: (value) => value === null || value === undefined ? null : String(value),
         to: (value) => value,
@@ -123,6 +131,8 @@ export const Booking = new EntitySchema({
       type: "bigint",
       name: "commission_annual_revenue_cents",
       nullable: true,
+      select: false,
+      insert: false,
       transformer: {
         from: (value) => value === null || value === undefined ? null : String(value),
         to: (value) => value,
@@ -132,6 +142,8 @@ export const Booking = new EntitySchema({
       type: "integer",
       name: "commission_year",
       nullable: true,
+      select: false,
+      insert: false,
     },
     cancellation_policy: {
       type: "varchar",

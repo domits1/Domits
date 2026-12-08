@@ -8,7 +8,15 @@ export const DIRECT_BOOKING_COMMISSION_TIERS = Object.freeze([
 ]);
 
 const normalizeCents = (value, fieldName) => {
-  const cents = Number(value);
+  let cents;
+  if (typeof value === "number") {
+    cents = value;
+  } else if (typeof value === "string" && /^\d+$/.test(value)) {
+    cents = Number(value);
+  } else {
+    throw new TypeError(`${fieldName} must be a non-negative safe integer number of cents.`);
+  }
+
   if (!Number.isSafeInteger(cents) || cents < 0) {
     throw new TypeError(`${fieldName} must be a non-negative safe integer number of cents.`);
   }

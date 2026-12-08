@@ -18,14 +18,25 @@ describe("Direct Booking annual commission tiers", () => {
     });
   });
 
-  test("calculates commission in integer cents using basis points", () => {
+  test.each([
+    [90, 4],
+    [500, 25],
+    [10_200, 500],
+  ])("rounds %i accommodation cents to %i commission cents", (accommodationCents, expectedCents) => {
     expect(calculateDirectBookingCommission({
       annualRevenueBeforeBookingCents: 0,
-      commissionableAccommodationCents: 10_200,
+      commissionableAccommodationCents: accommodationCents,
     })).toMatchObject({
       rateBasisPoints: 490,
-      commissionAmountCents: 500,
+      commissionAmountCents: expectedCents,
     });
+  });
+
+  test("accepts digit strings from BIGINT values", () => {
+    expect(calculateDirectBookingCommission({
+      annualRevenueBeforeBookingCents: "0",
+      commissionableAccommodationCents: "10200",
+    }).commissionAmountCents).toBe(500);
   });
 
   test("uses inclusive tier ceilings at every cent boundary", () => {
@@ -47,6 +58,13 @@ describe("Direct Booking annual commission tiers", () => {
     }).rateBasisPoints).toBe(390);
   });
 
+  test("keeps the third tier inclusive through €4,999,999.99", () => {
+    expect(calculateDirectBookingCommission({
+      annualRevenueBeforeBookingCents: 0,
+      commissionableAccommodationCents: 499_999_999,
+    }).rateBasisPoints).toBe(390);
+  });
+
   test("requires a configured Enterprise rate at five million euros", () => {
     expect(() => calculateDirectBookingCommission({
       annualRevenueBeforeBookingCents: 499_999_999,
@@ -61,7 +79,12 @@ describe("Direct Booking annual commission tiers", () => {
     [-1, 100],
     [0.5, 100],
     [Number.MAX_SAFE_INTEGER, 1],
-  ])("rejects invalid annual revenue values %i", (before, booking) => {
+    [null, 100],
+    ["", 100],
+    [" ", 100],
+    [true, 100],
+    ["1.5", 100],
+  ])("rejects invalid annual revenue values %p", (before, booking) => {
     expect(() => calculateDirectBookingCommission({
       annualRevenueBeforeBookingCents: before,
       commissionableAccommodationCents: booking,
