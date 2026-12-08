@@ -439,6 +439,7 @@ class ReservationRepository {
         "booking.site_id",
         "booking.guest_email",
         "booking.public_booking_ref",
+        "booking.checked_out_at",
       ])
       .where("booking.id = :id", { id: id })
       .getOne();

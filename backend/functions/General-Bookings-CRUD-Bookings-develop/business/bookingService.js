@@ -47,7 +47,7 @@ const isCancelledBookingStatus = (status) =>
 
 const MIN_CHECK_IN_OUT_GAP_MS = 60 * 60 * 1000;
 const CLOSED_BOOKING_MESSAGE = "This stay is closed and can no longer be changed.";
-const assertBookingNotClosed = (booking) => {
+export const assertBookingNotClosed = (booking) => {
   if (booking.checked_out_at) throw new BadRequestException(CLOSED_BOOKING_MESSAGE);
 };
 
@@ -382,7 +382,8 @@ class BookingService {
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may mark this booking as checked out.");
     if (booking.status !== BOOKING_STATUS_PAID) throw new BadRequestException("Only a paid booking can be marked as checked out.");
     if (booking.checked_out_at) throw new BadRequestException("Booking has already been checked out.");
-    if (!(Date.now() >= Number(booking.arrivaldate))) {
+    const arrivalMs = Number(booking.arrivaldate);
+    if (!Number.isFinite(arrivalMs) || Date.now() < arrivalMs) {
       throw new BadRequestException("A booking can only be checked out from its arrival date.");
     }
 

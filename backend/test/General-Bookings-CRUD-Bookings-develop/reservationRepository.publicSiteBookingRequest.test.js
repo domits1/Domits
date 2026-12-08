@@ -78,6 +78,15 @@ describe("ReservationRepository public site booking request", () => {
     );
   });
 
+  test("getBookingById selects checked_out_at, so a closed stay is refused", async () => {
+    const selectBuilder = createBuilder({ getOneResult: ROW });
+    Database.getInstance.mockResolvedValue(buildClient({ insertBuilder: createBuilder(), selectBuilder }));
+
+    await new ReservationRepository().getBookingById("booking-1");
+
+    expect(selectBuilder.select).toHaveBeenCalledWith(expect.arrayContaining(["booking.checked_out_at"]));
+  });
+
   test("getByPublicBookingRef looks the booking up by reference", async () => {
     const selectBuilder = createBuilder({ getOneResult: ROW });
     Database.getInstance.mockResolvedValue(buildClient({ insertBuilder: createBuilder(), selectBuilder }));
