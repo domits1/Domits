@@ -35,13 +35,10 @@ const CancellationPolicySection = ({ rules, policy }) => {
 
 CancellationPolicySection.propTypes = {
   rules: PropTypes.arrayOf(
-    PropTypes.oneOfType([
-      PropTypes.string,
-      PropTypes.shape({
-        rule: PropTypes.string,
-        value: PropTypes.bool,
-      }),
-    ])
+    PropTypes.shape({
+      rule: PropTypes.string,
+      value: PropTypes.oneOfType([PropTypes.bool, PropTypes.string]),
+    })
   ),
   policy: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
 };
