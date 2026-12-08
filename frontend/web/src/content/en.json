@@ -2300,5 +2300,37 @@
     "moreLinks": "+{count} more",
     "uploadedOn": "Uploaded {date}",
     "version": "v{number}"
+  },
+  "guestScreening": {
+    "title": "Guest screening",
+    "reasonLabel": "Reason from Truvi",
+    "statuses": {
+      "PASSED": {
+        "label": "Screening passed",
+        "text": "Truvi checked and approved this guest."
+      },
+      "FLAGGED": {
+        "label": "Screening flagged",
+        "text": "Truvi found something to look at. That does not have to mean something is wrong.",
+        "nextStep": "Message the guest to check their details. The booking is not cancelled automatically."
+      },
+      "FAILED": {
+        "label": "Screening failed",
+        "text": "Truvi did not approve this guest.",
+        "nextStep": "Message the guest first, then decide what you want to do. The booking is not cancelled automatically."
+      },
+      "PENDING": {
+        "label": "Screening pending",
+        "text": "Truvi has not checked this guest yet. You do not have to do anything."
+      },
+      "UNAVAILABLE": {
+        "label": "Screening unavailable",
+        "text": "There is no result because of a technical problem. This says nothing about the guest."
+      },
+      "NOT_SCREENED": {
+        "label": "Not screened",
+        "text": "This guest could not be checked because some details are missing. This says nothing about the guest."
+      }
+    }
   }
 }
