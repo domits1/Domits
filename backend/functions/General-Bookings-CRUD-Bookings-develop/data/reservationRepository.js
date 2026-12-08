@@ -517,6 +517,20 @@ class ReservationRepository {
     };
   }
 
+  async declineInquiryIfOpen(id) {
+    const client = await Database.getInstance();
+    const result = await client
+      .getRepository(Booking)
+      .createQueryBuilder()
+      .update(Booking)
+      .set({ status: "Declined" })
+      .where("id = :id", { id })
+      .andWhere("status = :inquiry", { inquiry: "Inquiry" })
+      .execute();
+
+    return Number(result?.affected || 0) === 1;
+  }
+
   async markBookingCheckedOut(id) {
     const client = await Database.getInstance();
     const result = await client

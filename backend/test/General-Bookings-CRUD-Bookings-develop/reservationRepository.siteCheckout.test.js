@@ -159,4 +159,15 @@ describe("ReservationRepository website checkout writes", () => {
 
     expect(update.set).toHaveBeenCalledWith({ status: "Awaiting Payment", ...accepted });
   });
+
+  test("declines a request only while it is still a request", async () => {
+    const update = updateBuilder(0);
+    Database.getInstance.mockResolvedValue({
+      getRepository: jest.fn(() => ({ createQueryBuilder: jest.fn(() => update) })),
+    });
+
+    await expect(new ReservationRepository().declineInquiryIfOpen("booking-1")).resolves.toBe(false);
+    expect(update.set).toHaveBeenCalledWith({ status: "Declined" });
+    expect(update.andWhere).toHaveBeenCalledWith("status = :inquiry", { inquiry: "Inquiry" });
+  });
 });

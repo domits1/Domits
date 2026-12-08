@@ -385,7 +385,12 @@ class BookingService {
     const booking = bookingResult.response;
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may decline this inquiry.");
     if (booking.status !== "Inquiry") throw new BadRequestException("Booking is not in Inquiry status.");
-    await this.reservationRepository.updateBookingStatus(bookingId, "Declined");
+    const declined = await this.reservationRepository.declineInquiryIfOpen(bookingId);
+    if (!declined) {
+      throw new BadRequestException(
+        "This request is no longer open: it was accepted or changed in the meantime. Reload to see its status."
+      );
+    }
     return { bookingId, status: "Declined" };
   }
 
