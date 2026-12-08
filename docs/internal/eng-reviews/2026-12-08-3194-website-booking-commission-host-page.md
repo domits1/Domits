@@ -2,7 +2,7 @@
 
 Pull request: #4203
 Issue: #3194
-Reviewed commits: e049aa6e5, 67725356d and 2563bd95b, and after the review of 8 December ec548b645 and 4ac36076f, each before it was made
+Reviewed commits: e049aa6e5, 67725356d and 2563bd95b, and after the reviews of 8 December ec548b645, 4ac36076f, 39b4b9728 and 9c4db5f09, each before it was made
 Result: no blocking findings
 
 ```
@@ -11,6 +11,7 @@ Commission column, per reservation row
   ├─ website booking (booking_source STANDALONE_SITE)
   │    ├─ commission_amount_cents stored ───────────▶ that amount
   │    ├─ still a request ──────────────────────────▶ "Set on accept"
+  │    ├─ declined, none stored ────────────────────▶ a dash
   │    └─ accepted in the old flow, none stored ────▶ 10% of rate x nights, as today
   └─ marketplace booking ────────────────────────────▶ 10% of rate x nights, unchanged
 
@@ -19,7 +20,7 @@ Total column: channel total, else the stored total_price of a website booking, e
 Accept answer
   ├─ commission in the answer ──▶ set on the row right away, no reload
   ├─ paymentLink.emailed true ──▶ "Request accepted. The payment link was emailed to the guest."
-  ├─ paymentLink.emailed false, with a url ─▶ warning that stays open, with the link to send by hand
+  ├─ paymentLink.emailed false, with a url ─▶ warning that stays open, with the link to send by hand and a close button
   ├─ no paymentLink (or no url) ────────────▶ "Request accepted." as today
   ├─ 4xx with a message (plain text or { message }) ─▶ that message, the request stays as it was
   └─ 5xx or no message ─────────▶ "Failed to update request status." as today (502 paymentSetupFailed keeps its own path)
@@ -35,6 +36,9 @@ Accept answer
 | P2 (8/10) | HostReservations.js | Review of 8 December: with the backend flag off, a website booking accepted in the old flow showed "Set on accept". | Fixed in 4ac36076f: "Set on accept" only for a request; an accepted booking without a stored commission keeps today's display. |
 | P2 (8/10) | HostReservations.js | Review of 8 December: after accepting, the row kept "Set on accept" until a reload. | Fixed in 4ac36076f: the commission from the accept answer (commission.amountCents) is set on the row. The backend answer carries it. |
 | P3 (6/10) | HostReservations.js | Review of 8 December: a second tab or a lost answer leaves Accept enabled on a booking that is no longer a request. | Accepted: the server refuses a second accept and the host now sees its reason. |
+| P2 (8/10) | HostReservations.js | Second review: a declined website request showed 10% of rate x nights. | Fixed in 39b4b9728: a declined request without a stored commission shows a dash. |
+| P2 (8/10) | HostReservations.js | Second review: the app closes toasts on click and drag and has no close button, so selecting the payment link closed the warning. | Fixed in 9c4db5f09: this warning sets closeOnClick and draggable to false and shows a close button. |
+| P4 (5/10) | HostReservations.refusal.test.js | Second review: the refusal tests do not cover the existing 502 payment setup path. | Accepted: that path is unchanged by this pull request. |
 
 ## Not in scope
 
