@@ -137,6 +137,14 @@
       },
       "rightsReserved": {
         "title": "Rights reserved"
+      },
+      "askAi": {
+        "heading": "Ask AI about Domits",
+        "ariaLabel": "Ask {name} about Domits (opens in a new tab)",
+        "pasteHint": "Gemini and DeepSeek: the question is copied, just paste it (Ctrl+V / Cmd+V).",
+        "toastCopiedToo": "Question copied too, in case it isn't filled in.",
+        "toastPaste": "Question copied. Paste it in {name}.",
+        "toastCopyFailed": "Couldn't copy the question."
       }
     }
   },

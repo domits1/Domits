@@ -138,6 +138,14 @@
       },
       "rightsReserved": {
         "title": "Alle rechten voorbehouden"
+      },
+      "askAi": {
+        "heading": "Stel uw vraag over Domits aan AI",
+        "ariaLabel": "Vraag {name} over Domits (opent in een nieuw tabblad)",
+        "pasteHint": "Gemini en DeepSeek: de vraag is gekopieerd, u hoeft deze alleen te plakken (Ctrl+V / Cmd+V).",
+        "toastCopiedToo": "Vraag ook gekopieerd, voor het geval deze niet is ingevuld.",
+        "toastPaste": "Vraag gekopieerd. U kunt deze plakken in {name}.",
+        "toastCopyFailed": "De vraag kon niet worden gekopieerd."
       }
     }
   },
