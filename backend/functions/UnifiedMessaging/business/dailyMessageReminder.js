@@ -9,6 +9,7 @@ import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const HOSTS_AT_A_TIME = 5;
+const STOP_WHEN_LEFT_MS = 5000;
 
 const isSwitchedOn = () => process.env.DAILY_MESSAGE_REMINDER_ENABLED === "true";
 
@@ -54,8 +55,8 @@ export default class DailyMessageReminder {
     this.emails = emails;
   }
 
-  async run() {
-    const summary = { hosts: 0, emailed: 0, failed: 0 };
+  async run({ timeLeft = () => Infinity } = {}) {
+    const summary = { hosts: 0, emailed: 0, failed: 0, notReached: 0 };
     if (!this.isEnabled()) return summary;
 
     const until = this.now();
@@ -65,6 +66,10 @@ export default class DailyMessageReminder {
     summary.hosts = hosts.length;
 
     for (let start = 0; start < hosts.length; start += HOSTS_AT_A_TIME) {
+      if (timeLeft() < STOP_WHEN_LEFT_MS) {
+        summary.notReached = hosts.length - start;
+        break;
+      }
       const batch = hosts.slice(start, start + HOSTS_AT_A_TIME);
       const results = await Promise.allSettled(
         batch.map(([hostId, conversations]) => this.remindHost(hostId, conversations))

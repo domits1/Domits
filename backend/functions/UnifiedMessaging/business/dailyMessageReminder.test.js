@@ -40,7 +40,7 @@ describe("DailyMessageReminder", () => {
   test("does nothing while the switch is off", async () => {
     const { reminder, messages, emails } = createReminder({ isEnabled: () => false });
 
-    await expect(reminder.run()).resolves.toEqual({ hosts: 0, emailed: 0, failed: 0 });
+    await expect(reminder.run()).resolves.toEqual({ hosts: 0, emailed: 0, failed: 0, notReached: 0 });
 
     expect(messages.findUnreadGuestConversations).not.toHaveBeenCalled();
     expect(emails.send).not.toHaveBeenCalled();
@@ -83,7 +83,7 @@ describe("DailyMessageReminder", () => {
       ]),
     });
 
-    await expect(reminder.run()).resolves.toEqual({ hosts: 2, emailed: 2, failed: 0 });
+    await expect(reminder.run()).resolves.toEqual({ hosts: 2, emailed: 2, failed: 0, notReached: 0 });
 
     expect(emails.send).toHaveBeenCalledTimes(2);
     const hostOne = emails.send.mock.calls.find(([email]) => email.toEmail === "host-1@example.com")[0];
@@ -102,7 +102,7 @@ describe("DailyMessageReminder", () => {
       settings: { findForHost: async () => ({ matrixRow: off, channelRow: null }) },
     });
 
-    await expect(reminder.run()).resolves.toEqual({ hosts: 1, emailed: 0, failed: 0 });
+    await expect(reminder.run()).resolves.toEqual({ hosts: 1, emailed: 0, failed: 0, notReached: 0 });
 
     expect(emails.getHostEmail).not.toHaveBeenCalled();
   });
@@ -144,7 +144,7 @@ describe("DailyMessageReminder", () => {
       channels: { listForHost: async () => [{ platform: "WHATSAPP", enabled: false }] },
     });
 
-    await expect(reminder.run()).resolves.toEqual({ hosts: 1, emailed: 0, failed: 0 });
+    await expect(reminder.run()).resolves.toEqual({ hosts: 1, emailed: 0, failed: 0, notReached: 0 });
 
     expect(emails.send).not.toHaveBeenCalled();
   });
@@ -158,7 +158,7 @@ describe("DailyMessageReminder", () => {
       },
     });
 
-    await expect(reminder.run()).resolves.toEqual({ hosts: 2, emailed: 1, failed: 1 });
+    await expect(reminder.run()).resolves.toEqual({ hosts: 2, emailed: 1, failed: 1, notReached: 0 });
 
     expect(emails.send).toHaveBeenCalledTimes(1);
     expect(JSON.parse(logged.mock.calls[0][0])).toEqual({
@@ -186,9 +186,19 @@ describe("DailyMessageReminder", () => {
       },
     });
 
-    await expect(reminder.run()).resolves.toEqual({ hosts: 12, emailed: 12, failed: 0 });
+    await expect(reminder.run()).resolves.toEqual({ hosts: 12, emailed: 12, failed: 0, notReached: 0 });
 
     expect(most).toBeLessThanOrEqual(5);
     expect(most).toBeGreaterThan(1);
+  });
+
+  test("stops before the Lambda runs out of time, so a retry cannot email a host twice", async () => {
+    const rows = Array.from({ length: 12 }, (_, index) => conversation(`host-${index}`, `thread-${index}`, 1));
+    const timeLeft = jest.fn().mockReturnValueOnce(60000).mockReturnValueOnce(60000).mockReturnValue(4000);
+    const { reminder, emails } = createReminder({ messages: withConversations(rows) });
+
+    await expect(reminder.run({ timeLeft })).resolves.toEqual({ hosts: 12, emailed: 10, failed: 0, notReached: 2 });
+
+    expect(emails.send).toHaveBeenCalledTimes(10);
   });
 });

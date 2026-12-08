@@ -213,10 +213,11 @@ const findRouteHandler = (httpMethod, path) =>
   routeDefinitions.find((route) => route.matches(httpMethod, path))
     ?.handle || null;
 
-export const handler = async (event) => {
+export const handler = async (event, context) => {
   if (event?.source === "domits.unified-messaging" && event?.action === "SEND_DAILY_MESSAGE_REMINDERS") {
     try {
-      return createLambdaResponse({ statusCode: 200, response: await dailyMessageReminder.run() });
+      const timeLeft = () => context?.getRemainingTimeInMillis?.() ?? Infinity;
+      return createLambdaResponse({ statusCode: 200, response: await dailyMessageReminder.run({ timeLeft }) });
     } catch (error) {
       console.error(
         JSON.stringify({ event: "DAILY_MESSAGE_REMINDER_FAILED", code: error?.code || error?.name || "UNKNOWN" })

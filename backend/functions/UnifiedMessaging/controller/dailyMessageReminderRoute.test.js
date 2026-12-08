@@ -20,7 +20,7 @@ describe("daily message reminder schedule", () => {
     const response = await handler(SCHEDULE_EVENT);
 
     expect(response.statusCode).toBe(200);
-    expect(JSON.parse(response.body)).toEqual({ hosts: 0, emailed: 0, failed: 0 });
+    expect(JSON.parse(response.body)).toEqual({ hosts: 0, emailed: 0, failed: 0, notReached: 0 });
   });
 
   test("cannot be started through the public API", async () => {
