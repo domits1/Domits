@@ -4113,6 +4113,22 @@ export class PropertyController {
                 };
             }
 
+            if (body.action !== undefined) {
+                if (body.action !== "billing_portal") {
+                    return {
+                        statusCode: 400,
+                        headers: responseHeaders,
+                        body: JSON.stringify("Unsupported website plan action.")
+                    };
+                }
+                const portal = await this.directBookingWebsiteRatePlanService.openBillingPortal(user.Username);
+                return {
+                    statusCode: 200,
+                    headers: responseHeaders,
+                    body: JSON.stringify(portal),
+                };
+            }
+
             const result = await this.directBookingWebsiteRatePlanService.changePlan({
                 accountId: user.Username,
                 targetPlan: body.plan,

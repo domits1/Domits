@@ -18,6 +18,7 @@ import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/ch
 import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 import { PriceLabsBookingNotifier } from "./priceLabsBookingNotifier.js";
 import { TaskAutomationNotifier } from "./taskAutomationNotifier.js";
+import { GuestScreeningService } from "./guestScreeningService.js";
 import { parseBookingDateToMs } from "../util/bookingDateParser.js";
 
 const requireStr = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
@@ -61,6 +62,7 @@ class BookingService {
     externalCalendarService = new ExternalCalendarService(),
     priceLabsBookingNotifier = new PriceLabsBookingNotifier(),
     taskAutomationNotifier = new TaskAutomationNotifier(),
+    guestScreeningService = new GuestScreeningService(),
     sendEmailFn = sendEmail,
     getHostEmailByIdFn = getHostEmailById,
   } = {}) {
@@ -73,6 +75,7 @@ class BookingService {
     this.externalCalendarService = externalCalendarService;
     this.priceLabsBookingNotifier = priceLabsBookingNotifier;
     this.taskAutomationNotifier = taskAutomationNotifier;
+    this.guestScreeningService = guestScreeningService;
     this.sendEmail = sendEmailFn;
     this.getHostEmailById = getHostEmailByIdFn;
   }
@@ -252,7 +255,8 @@ class BookingService {
         if (event.event?.property_Id) {
           return await this.reservationRepository.readByHostIdSingleProperty(authToken.sub, event.event.property_Id);
         }
-        return await this.reservationRepository.readByHostId(authToken.sub);
+        const reservations = await this.reservationRepository.readByHostId(authToken.sub);
+        return await this.guestScreeningService.addToReservations(reservations);
       }
       case "departureDate": {
         return await this.reservationRepository.readByDepartureDate(event.event.departureDate, event.event.property_Id);

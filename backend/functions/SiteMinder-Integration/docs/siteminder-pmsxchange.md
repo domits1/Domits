@@ -19,8 +19,10 @@ Docs: https://developer.siteminder.com/pmsxchange-api
 | Asking for, confirming and failing reservations | `util/reservationsMessage.js`, `business/siteMinderReservationsReader.js` | both | `OTA_ReadRQ`, `OTA_NotifReportRQ` |
 | Saving reservations as Domits bookings | `util/reservationBookings.js`, `business/siteMinderReservationImporter.js` | SiteMinder -> Domits | shared booking import |
 | One reservations run: read, save, confirm or fail | `business/siteMinderReservationSync.js` | both | `OTA_ReadRQ`, `OTA_NotifReportRQ` |
+| One availability run: the changed villas from `siteminder_ari_outbox` | `business/siteMinderAvailabilityWorker.js`, `util/villaAvailability.js`, `data/siteMinderOutboxQueueRepository.js`, `data/villaAvailabilityRepository.js` | Domits -> SiteMinder | `OTA_HotelAvailNotifRQ` |
+| Lambda handler, each task with its own kill switch (`read-reservations`, `push-availability`) | `index.js` | both | - |
 
-Not built yet: the Lambda handler and schedule, and the host screen.
+Not built yet: the EventBridge schedules themselves (set up by hand, see `siteminder-reservations-schedule.md` and `siteminder-availability-schedule.md`) and the host screen.
 
 ## Receiving reservations
 
@@ -62,7 +64,7 @@ Each call has its own `EchoToken`. A refused or failed call throws `SiteMinderSo
 
 ## Saving reservations
 
-`SiteMinderReservationSync.run()` does steps 1 to 4 above. `reservationSync` in `createSiteMinderServices` builds it. Nothing calls it on a schedule yet.
+`SiteMinderReservationSync.run()` does steps 1 to 4 above. `reservationSync` in `createSiteMinderServices` builds it. The Lambda handler runs it for the task `read-reservations`, behind the kill switch `SITEMINDER_RESERVATIONS_ENABLED`. How to schedule it is in `siteminder-reservations-schedule.md`.
 
 Every room of a reservation becomes one Domits booking, because one SiteMinder room type is one Domits property (see Mapping). The bookings are written by the shared `ChannexExternalBookingImportRepository` with `SITEMINDER_BOOKING_PROFILE`: host name `SiteMinder`, booking type `siteminder`, guest id `SITEMINDER_GUEST:<room key>` and payment id `SITEMINDER:<room key>`.
 
@@ -94,6 +96,7 @@ Everything is checked before anything is written. A reservation Domits can never
 | The hotel is not linked to a Domits host through SiteMinder | 3 | 392 | Hotel is not linked to a Domits host |
 | A room type is not linked, its link is turned off, or its Domits property no longer exists | 3 | 402 | Room type is not linked to a Domits property |
 | No rooms, a room without a room type, or no valid stay (departure must be after arrival) | 3 | 321 | Reservation has no rooms or no valid stay dates |
+| A `ResStatus` other than `Book`, `Modify` or `Cancel`, or none at all. Checked first, before anything is read or saved. The error report echoes the status SiteMinder sent, or leaves `ResStatus` out when it was empty | 3 | 321 | Reservation has no valid status |
 
 Type 3 is the OTA type "Biz rule", and the codes come from SiteMinder's [error codes](https://developer.siteminder.com/pmsxchange-api/additional-resources/reference-tables/error-codes). Check them in the certification.
 
@@ -103,8 +106,8 @@ Once a message of a reservation has to wait, the later messages of the same rese
 
 Not built yet:
 
-- The schedule (every 2 to 5 minutes) and the Lambda handler.
-- Step 5: sending the new availability to SiteMinder after a reservation.
+- Turning on the schedule (every 3 minutes): done by hand with `siteminder-reservations-schedule.md`.
+- Turning on step 5, sending the new availability after a reservation (every minute): done by hand with `siteminder-availability-schedule.md`.
 - What to do when the nights are already taken in Domits (an overbooking). The booking is saved like a Channex import; how to warn the host is still a product decision.
 - The frontend shows `bookingtype = siteminder` like any other booking. `isChannexBooking` only knows `channex`.
 
@@ -132,7 +135,7 @@ The mapping uses the shared `channel_integration_*` tables that Channex also use
 
 One SiteMinder room type is one Domits property. In SiteMinder a host sells villas, apartments and holiday homes as room types inside one property (the API calls it a hotel), each with a number of units. In Domits one property is one rentable unit. So a villa park with two villas is one SiteMinder hotel with two room types, linked to two Domits properties, and a reservation for both villas becomes two Domits bookings. Decided with Stefan on 9 November 2026; refusing multi-room reservations is not an option, and SiteMinder tests them in its certification.
 
-Availability for a linked room type must be sent as 1 or 0 per date, taken from the calendar of its Domits property, so SiteMinder never sells one villa twice, even when the room type says more units. The part that builds availability from the calendar is not built yet.
+Availability for a linked room type must be sent as 1 or 0 per date, taken from the calendar of its Domits property, so SiteMinder never sells one villa twice, even when the room type says more units. `util/villaAvailability.js` does this with the same rules as the Channex payload.
 
 `SiteMinderMappingService.syncRoomType({ userId, domitsPropertyId, hotelCode, roomTypeCode })`:
 
@@ -170,6 +173,7 @@ Rates go out as `AmountBeforeTax`: the Domits base rate is the net nightly accom
 | `SITEMINDER_CURRENCY` | `EUR` | Currency of every rate |
 | `SITEMINDER_BASE_URL` | pre-production | `https://tpi-pmsx.preprod.siteminderlabs.com` until go-live. Must start with `https://`, because the Basic and WS-Security credentials go with every request; anything else makes `createSiteMinderServices` throw before the secret is read |
 | `SITEMINDER_SECRET_NAME` | `domits/siteminder/pmsxchange` | Secrets Manager secret (eu-north-1) with `{"username": "...", "password": "..."}` |
+| `SITEMINDER_RESERVATIONS_ENABLED` | off | Only `true` lets the handler read and save reservations. Anything else skips the run without reading the secret |
 
 One PMS-level login covers all hotels. It never goes into code, logs or errors.
 

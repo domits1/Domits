@@ -80,16 +80,23 @@ export default class ChannexChannelDisconnectService {
     if (!listed.success) return tryAgainLater(listing.propertyId, listed.errorCode);
 
     const channel = listed.channels.find((item) => item.channexChannelId === channexChannelId);
-    if (!channel) {
+    // Read by channel and this host's own listing, so a row of another listing can never be touched.
+    const existing = await this.channels.findByChannelAndListing(channexChannelId, listing.propertyId);
+    if (!channel && !existing) {
       return bad(404, {
         error: "This channel is not connected to this listing. Refresh the page to see the current channels.",
         errorCode: "DISTRIBUTION_CHANNEL_NOT_FOUND",
       });
     }
-
-    const existing = await this.channels.findByChannelAndListing(channexChannelId, listing.propertyId);
-    if (existing?.status === DISCONNECTING) return channelAnswer(202, channel, DISCONNECTING);
-    if (channel.isActive === false) return channelAnswer(200, channel, DISCONNECTED);
+    // A channel gone from Channex keeps its card from the row; the answer names it from the row too.
+    const shown = channel ?? existing;
+    if (existing?.status === DISCONNECTING) return channelAnswer(202, shown, DISCONNECTING);
+    // Already off in Channex itself (switched off there, or deleted): nothing to switch off. Closing the row stops the
+    // card asking for attention.
+    if (!channel || channel.isActive === false) {
+      if (existing) await this.channels.acknowledgeDisconnected(existing.id, this.now());
+      return channelAnswer(200, shown, DISCONNECTED);
+    }
 
     try {
       await this.channels.startDisconnect({

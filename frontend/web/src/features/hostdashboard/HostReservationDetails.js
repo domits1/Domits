@@ -67,6 +67,7 @@ const RECEIPT_STATUS_LABELS = {
   PAID: "Confirmed",
   CLOSED: "Closed",
   AWAITING_PAYMENT: "Awaiting payment",
+  AWAITING_PAYMENT: "Reserved",
   FAILED: "Failed",
   DECLINED: "Declined",
   CANCELLED: "Cancelled",

@@ -96,7 +96,7 @@ const mapReservations = (data) => {
 const labelMap = {
   INQUIRY: "Request",
   PAID: "Paid",
-  AWAITING_PAYMENT: "Awaiting payment",
+  AWAITING_PAYMENT: "Reserved",
   FAILED: "Failed",
   DECLINED: "Declined",
   CANCELLED: "Cancelled",
@@ -515,7 +515,7 @@ const HostReservations = () => {
               tab="AWAITING_PAYMENT"
               activeTab={activeTab}
               onSelect={setActiveTab}
-              label={`Awaiting payment (${count("AWAITING_PAYMENT")})`}
+              label={`Reserved (${count("AWAITING_PAYMENT")})`}
             />
             <TabButton
               tab="INQUIRY"

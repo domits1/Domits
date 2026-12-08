@@ -43,9 +43,26 @@ describe("HostReservationDetails status", () => {
     expect(screen.queryByText("Payment status unavailable")).toBeNull();
   });
 
-  test("shows Closed and no check-out action for a paid stay the host checked out", async () => {
+  test("names the reservation Reserved while the payment itself still reads Awaiting payment", async () => {
     renderDetailsFor({
       id: "booking-2",
+      status: "Awaiting Payment",
+      property_id: "property-1",
+      title: "Test Apartment",
+      city: "Amsterdam",
+      country: "Netherlands",
+      arrivaldate: "2026-12-10",
+      departuredate: "2026-12-12",
+    });
+
+    await screen.findAllByText("Test Apartment");
+    expect(screen.getAllByText("Reserved").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Awaiting payment").length).toBeGreaterThan(0);
+  });
+
+  test("shows Closed and no check-out action for a paid stay the host checked out", async () => {
+    renderDetailsFor({
+      id: "booking-3",
       status: "Paid",
       checked_out_at: 1792281600000,
       property_id: "property-1",
@@ -66,7 +83,7 @@ describe("HostReservationDetails status", () => {
     ["does not offer check out before the arrival date", "2099-01-10", false],
   ])("%s", async (_name, arrivaldate, offered) => {
     renderDetailsFor({
-      id: "booking-3",
+      id: "booking-4",
       status: "Paid",
       property_id: "property-1",
       title: "Test Apartment",
