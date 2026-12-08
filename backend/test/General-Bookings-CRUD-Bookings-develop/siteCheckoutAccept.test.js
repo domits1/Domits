@@ -191,38 +191,31 @@ describe("accepting a website booking request", () => {
     expect(world.emails).toEqual([{ to: "guest@example.test", url: world.sessions.get(stored).url }]);
   });
 
-  test("expires its session when the dates were taken by another accept", async () => {
+  test.each([
+    [
+      "the dates were taken by another accept",
+      "CONFLICT_EXISTING_BOOKING",
+      "Dates are no longer available for this booking.",
+    ],
+    [
+      "the host changed the dates in another tab",
+      "STAY_CHANGED",
+      "The dates of this request changed while you accepted it. Open the request again and accept.",
+    ],
+  ])("refuses and expires its session when %s", async (_, reason, message) => {
     const world = buildWorld();
     world.reservationRepository.acceptInquiryWithOverlapDecline.mockResolvedValueOnce({
       accepted: false,
       declinedCount: 0,
-      reason: "CONFLICT_EXISTING_BOOKING",
+      reason,
     });
 
-    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({
-      statusCode: 400,
-      message: "Dates are no longer available for this booking.",
-    });
-    expect(world.sessions.get("cs_test_1").status).toBe("expired");
-    expect(world.emails).toHaveLength(0);
-  });
-
-  test("refuses and expires its session when the host changed the dates in another tab", async () => {
-    const world = buildWorld();
-    world.reservationRepository.acceptInquiryWithOverlapDecline.mockResolvedValueOnce({
-      accepted: false,
-      declinedCount: 0,
-      reason: "STAY_CHANGED",
-    });
-
-    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({
-      statusCode: 400,
-      message: "The dates of this request changed while you accepted it. Open the request again and accept.",
-    });
+    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({ statusCode: 400, message });
     expect(world.reservationRepository.acceptInquiryWithOverlapDecline).toHaveBeenCalledWith(
       expect.objectContaining({ refuseChangedStay: true })
     );
     expect(world.sessions.get("cs_test_1").status).toBe("expired");
+    expect(world.emails).toHaveLength(0);
   });
 
   test("expires its session when saving the accept fails", async () => {
