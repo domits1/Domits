@@ -450,9 +450,7 @@ class BookingService {
 
     const isUnpaidDirectBooking =
       bookingBefore.booking_source === "STANDALONE_SITE" &&
-      [BOOKING_STATUS_INQUIRY.toLowerCase(), BOOKING_STATUS_AWAITING_PAYMENT.toLowerCase()].includes(
-        normalizeStatus(bookingBefore.status)
-      );
+      !["paid", "cancelled", "canceled", "declined"].includes(normalizeStatus(bookingBefore.status));
     const datesChanged =
       Number(bookingBefore.arrivaldate) !== arrivalDateMs ||
       Number(bookingBefore.departuredate) !== departureDateMs;

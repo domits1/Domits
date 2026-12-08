@@ -260,16 +260,19 @@ describe("Inquiry payment setup recovery", () => {
     expect(stripeRepository.createPaymentIntent).not.toHaveBeenCalled();
   });
 
-  test("returns a failed payment setup response without undoing inquiry acceptance", async () => {
+  test("keeps the inquiry unaccepted when Stripe cannot prepare payment", async () => {
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+    const preparedAcceptance = {
+      bookingId: "booking-1",
+      hostId: "host-1",
+      propertyId: "property-1",
+      dates: { arrivalDate: 1790899200000, departureDate: 1791072000000 },
+      paymentId: null,
+      commission: null,
+    };
     const bookingService = {
-      acceptInquiry: jest.fn().mockResolvedValue({
-        bookingId: "booking-1",
-        status: "Awaiting Payment",
-        hostId: "host-1",
-        propertyId: "property-1",
-        dates: { arrivalDate: 1790899200000, departureDate: 1791072000000 },
-      }),
+      prepareInquiryAcceptance: jest.fn().mockResolvedValue(preparedAcceptance),
+      completeInquiryAcceptance: jest.fn(),
     };
     const paymentService = {
       create: jest.fn().mockRejectedValue(new Error("Stripe destination is unavailable.")),
@@ -281,11 +284,12 @@ describe("Inquiry payment setup recovery", () => {
     expect(response.statusCode).toBe(502);
     expect(response.response).toMatchObject({
       bookingId: "booking-1",
-      status: "Awaiting Payment",
+      status: "Inquiry",
       paymentSetupFailed: true,
     });
-    expect(response.response.message).toContain("guest can retry");
-    expect(bookingService.acceptInquiry).toHaveBeenCalledTimes(1);
+    expect(response.response.message).toContain("inquiry was not accepted");
+    expect(bookingService.prepareInquiryAcceptance).toHaveBeenCalledTimes(1);
+    expect(bookingService.completeInquiryAcceptance).not.toHaveBeenCalled();
     consoleError.mockRestore();
   });
 
@@ -385,6 +389,29 @@ describe("Inquiry payment setup recovery", () => {
     );
     expect(stripeRepository.cancelPaymentIntent).not.toHaveBeenCalled();
     expect(stripeRepository.clearPaymentId).not.toHaveBeenCalled();
+  });
+
+  test("cancels a PaymentIntent when the conditional booking claim throws", async () => {
+    const stripeRepository = {
+      getStripeAccountId: jest.fn().mockResolvedValue("acct_live"),
+      createPaymentIntent: jest.fn().mockResolvedValue({
+        stripePaymentId: "pi_ambiguous_claim",
+        stripeClientSecret: "secret_ambiguous_claim",
+        breakdown: { customerPays: 12500 },
+      }),
+      updatePaymentId: jest.fn().mockRejectedValue(new Error("database write outcome unknown")),
+      addPaymentToTable: jest.fn(),
+      cancelPaymentIntent: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new PaymentService({ stripeRepository });
+
+    await expect(service.create("host-1", "booking-1", "property-1", {
+      arrivalDate: 1790899200000,
+      departureDate: 1791072000000,
+    })).rejects.toThrow("database write outcome unknown");
+
+    expect(stripeRepository.cancelPaymentIntent).toHaveBeenCalledWith("pi_ambiguous_claim");
+    expect(stripeRepository.addPaymentToTable).not.toHaveBeenCalled();
   });
 
 });

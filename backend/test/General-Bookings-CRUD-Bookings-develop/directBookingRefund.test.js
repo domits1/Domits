@@ -18,20 +18,20 @@ describe("Direct Booking destination-charge refunds", () => {
     return { controller, stripe };
   };
 
-  test("reverses the connected-account transfer and application fee for Direct Booking Website refunds", async () => {
+  test.each([5000, 10000])("reverses the transfer and application fee for a Direct Booking Website refund of %i cents", async (amountCents) => {
     const { controller, stripe } = buildController();
 
-    await controller.createStripeRefund("pi_refund", 5000, { reverseTransfer: true });
+    await controller.createStripeRefund("pi_refund", amountCents, { reverseTransfer: true });
 
     expect(stripe.refunds.create).toHaveBeenCalledWith(
       {
         payment_intent: "pi_refund",
-        amount: 5000,
+        amount: amountCents,
         reason: "requested_by_customer",
         reverse_transfer: true,
         refund_application_fee: true,
       },
-      { idempotencyKey: "refund-pi_refund-5000" }
+      { idempotencyKey: `refund-pi_refund-${amountCents}` }
     );
   });
 

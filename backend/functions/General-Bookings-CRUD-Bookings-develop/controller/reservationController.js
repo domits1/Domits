@@ -368,6 +368,9 @@ class ReservationController {
       } catch (cleanupError) {
         console.error("Failed to clean up payment after inquiry acceptance failed:", cleanupError);
       }
+      if (error?.code === "40001") {
+        throw new ConflictException("Another booking acceptance changed availability. Refresh and retry.");
+      }
       throw error;
     }
   }

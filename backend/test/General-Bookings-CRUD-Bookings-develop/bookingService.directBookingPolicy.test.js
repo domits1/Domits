@@ -58,7 +58,7 @@ describe("Direct Booking inquiry policy", () => {
     expect(stripeRepository.getDirectBookingCommission).toHaveBeenCalledWith("booking-1", "host-1");
   });
 
-  test.each(["Inquiry", "Awaiting Payment"])("blocks date changes for an unpaid Direct Booking Website reservation in %s", async (status) => {
+  test.each(["Inquiry", "Awaiting Payment", "Failed"])("blocks date changes for an unpaid Direct Booking Website reservation in %s", async (status) => {
     const reservationRepository = {
       getBookingById: jest.fn().mockResolvedValue({
         response: {
