@@ -579,14 +579,11 @@ class ReservationRepository {
         "booking.hostid",
         "booking.arrivaldate",
         "booking.departuredate",
-        "booking.status",
-        "booking.booking_source",
         "booking.paymentid",
         "booking.total_price_minor",
         "booking.guest_email",
         "booking.guestname",
         "booking.public_booking_ref",
-        "booking.site_id",
       ])
       .where("booking.status = :status", { status: "Awaiting Payment" })
       .andWhere("booking.booking_source = :source", { source: "STANDALONE_SITE" })

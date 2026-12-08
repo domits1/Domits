@@ -4,6 +4,16 @@ import getHostContactById from "./getHostContactById.js";
 
 const defaultLambdaClient = new LambdaClient({ region: "eu-north-1" });
 const FALLBACK_PROPERTY_NAME = "the property";
+const SIGN_OFF = "Kind regards,\nDomits";
+
+const readPayload = (response) =>
+  response?.Payload ? JSON.parse(new TextDecoder("utf-8").decode(response.Payload)) : null;
+
+const assertSent = (response) => {
+  if (response?.FunctionError || Number(readPayload(response)?.statusCode) >= 400) {
+    throw new Error("The email could not be sent.");
+  }
+};
 
 const isoDate = (ms) => new Date(Number(ms)).toISOString().slice(0, 10);
 const euros = (minor) => `EUR ${(Number(minor) / 100).toFixed(2)}`;
@@ -25,8 +35,7 @@ We received your payment. Your stay at "${propertyName}" is now booked.
 
 ${stayDetails(booking, propertyName)}
 
-Kind regards,
-Domits`,
+${SIGN_OFF}`,
     },
   ];
   if (hostEmail) {
@@ -39,8 +48,7 @@ ${booking.guestname} paid the booking request from your website. The stay is now
 
 ${stayDetails(booking, propertyName)}
 
-Kind regards,
-Domits`,
+${SIGN_OFF}`,
     });
   }
   return emails;
@@ -55,8 +63,7 @@ The payment link for your stay at "${propertyName}" was not used in time, so the
 
 ${stayDetails(booking, propertyName)}
 
-Kind regards,
-Domits`,
+${SIGN_OFF}`,
 });
 
 export default class SiteCheckoutNotifier {
@@ -100,8 +107,10 @@ export default class SiteCheckoutNotifier {
 
   async send(emails) {
     for (const email of emails) {
-      await this.lambdaClient.send(
-        new InvokeCommand({ FunctionName: "EmailNotificationService", Payload: JSON.stringify({ body: email }) })
+      assertSent(
+        await this.lambdaClient.send(
+          new InvokeCommand({ FunctionName: "EmailNotificationService", Payload: JSON.stringify({ body: email }) })
+        )
       );
     }
   }
