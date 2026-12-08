@@ -66,6 +66,11 @@ const buildBookingStore = (rows) => {
   return store;
 };
 
+const notOpenError = () =>
+  Object.assign(new Error('Only Checkout Sessions with a status in ["open"] can be expired.'), {
+    type: "StripeInvalidRequestError",
+  });
+
 const buildStripe = (sessions) => {
   const stripe = { sessions: new Map(sessions.map((session) => [session.id, { ...session }])) };
   stripe.repository = {
@@ -77,9 +82,7 @@ const buildStripe = (sessions) => {
     expireSession: jest.fn(async (sessionId) => {
       const session = stripe.sessions.get(sessionId);
       if (session.status !== "open") {
-        throw Object.assign(new Error('Only Checkout Sessions with a status in ["open"] can be expired.'), {
-          type: "StripeInvalidRequestError",
-        });
+        throw notOpenError();
       }
       session.status = "expired";
       return { ...session };
@@ -218,9 +221,7 @@ describe("website checkout reconcile run", () => {
         payment_status: "paid",
         payment_intent: "pi_1",
       });
-      throw Object.assign(new Error('Only Checkout Sessions with a status in ["open"] can be expired.'), {
-        type: "StripeInvalidRequestError",
-      });
+      throw notOpenError();
     });
 
     const summary = await buildService(store, stripe).run();

@@ -5,6 +5,15 @@ import getHostContactById from "./getHostContactById.js";
 const defaultLambdaClient = new LambdaClient({ region: "eu-north-1" });
 const FALLBACK_PROPERTY_NAME = "the property";
 
+const readPayload = (response) =>
+  response?.Payload ? JSON.parse(new TextDecoder("utf-8").decode(response.Payload)) : null;
+
+const assertSent = (response) => {
+  if (response?.FunctionError || Number(readPayload(response)?.statusCode) >= 400) {
+    throw new Error("The email could not be sent.");
+  }
+};
+
 const isoDate = (ms) => new Date(Number(ms)).toISOString().slice(0, 10);
 const euros = (minor) => `EUR ${(Number(minor) / 100).toFixed(2)}`;
 
@@ -100,8 +109,10 @@ export default class SiteCheckoutNotifier {
 
   async send(emails) {
     for (const email of emails) {
-      await this.lambdaClient.send(
-        new InvokeCommand({ FunctionName: "EmailNotificationService", Payload: JSON.stringify({ body: email }) })
+      assertSent(
+        await this.lambdaClient.send(
+          new InvokeCommand({ FunctionName: "EmailNotificationService", Payload: JSON.stringify({ body: email }) })
+        )
       );
     }
   }

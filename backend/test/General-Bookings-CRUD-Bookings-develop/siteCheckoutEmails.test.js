@@ -78,4 +78,17 @@ describe("website checkout emails", () => {
     expect(email.subject).toBe("Your stay at the property is booked");
     jest.restoreAllMocks();
   });
+
+  test.each([
+    ["answers status 500", { Payload: new TextEncoder().encode(JSON.stringify({ statusCode: 500 })) }],
+    ["reports a function error", { FunctionError: "Unhandled" }],
+  ])("fails when EmailNotificationService %s", async (_, response) => {
+    const notifier = new SiteCheckoutNotifier({
+      lambdaClient: { send: jest.fn(async () => response) },
+      propertyRepository: { getPropertyById: jest.fn(async () => ({ title: "Al Monumento" })) },
+      hostContact: jest.fn(async () => ({ email: null })),
+    });
+
+    await expect(notifier.expired(booking)).rejects.toThrow("The email could not be sent.");
+  });
 });

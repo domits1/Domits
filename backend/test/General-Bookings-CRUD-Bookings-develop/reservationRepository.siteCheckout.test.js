@@ -112,4 +112,27 @@ describe("ReservationRepository website checkout writes", () => {
     expect(result).toBe(false);
     expect(ariChangeFanout.enqueueAriChange).not.toHaveBeenCalled();
   });
+
+  test("rolls the payment back when the paid event can not be written", async () => {
+    const insert = insertBuilder();
+    insert.execute.mockRejectedValue(new Error("write failed"));
+    transactionWith({
+      createQueryBuilder: jest.fn().mockReturnValueOnce(updateBuilder(1)).mockReturnValueOnce(insert),
+    });
+
+    await expect(new ReservationRepository().markSiteCheckoutPaid(PAID)).rejects.toThrow("write failed");
+  });
+
+  test("rolls the failure back when the channel change can not be written", async () => {
+    transactionWith({ createQueryBuilder: jest.fn(() => updateBuilder(1)) });
+    const ariChangeFanout = { enqueueAriChange: jest.fn(async () => Promise.reject(new Error("outbox down"))) };
+
+    await expect(
+      new ReservationRepository({ ariChangeFanout }).failSiteCheckout({
+        bookingId: "booking-1",
+        sessionId: "cs_test_1",
+        channexChange: CHANGE,
+      })
+    ).rejects.toThrow("outbox down");
+  });
 });
