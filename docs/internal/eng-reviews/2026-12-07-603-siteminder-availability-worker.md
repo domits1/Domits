@@ -1,9 +1,9 @@
 # feat: send changed villa availability to SiteMinder #603
 
-Pull request: not opened yet (branch `feature/603-siteminder-availability-worker`, opened once #4191 is merged)
+Pull request: branch `feature/603-siteminder-availability-worker`, opened after #4191 was merged
 Issue: #603
 Reviewed commits: de10c04d8 (worker), 6419093cf (Lambda task), and the fixes for the points of Enes on #4124 and #4191. The outbox queue and the nights of a villa are #4191.
-Result: no blocking findings while the schedule is off. Two points must be solved before it is turned on (the P1 findings). Each commit was reviewed as a staged diff before it was made.
+Result: no blocking findings while the schedule is off. Two points must be solved before it is turned on (the P1 findings). Each commit was reviewed as a staged diff before it was made, and the whole branch again after it was brought onto acceptance (5398af2d8).
 
 Step 4, the last one, of sending Domits availability to SiteMinder. Steps 1 to 3 are #4059, #4094 and #4121. The plan is in `backend/functions/SiteMinder-Integration/docs/siteminder-availability-sync-design.md`.
 
