@@ -68,7 +68,7 @@ const setup = ({ rowsByVilla = { "villa-1": [row("row-1")] }, links, push = asyn
   const worker = new SiteMinderAvailabilityWorker({
     queue, villas, inventory, locks, accounts, props, roomTypes, logger, now: () => clock.now, random: () => 0,
   });
-  return { accounts, clock, inventory, locks, logger, order, props, queue, villas, worker };
+  return { accounts, clock, inventory, locks, logger, order, props, queue, roomTypeRows, villas, worker };
 };
 
 describe("SiteMinderAvailabilityWorker", () => {
@@ -159,6 +159,32 @@ describe("SiteMinderAvailabilityWorker", () => {
     await worker.run();
 
     expect(queue.markSkipped).toHaveBeenCalledWith(["row-1"], { now: NOW, reason: "NOT_LINKED" });
+  });
+
+  test("gives the rows back when the villa was linked just before they were claimed, so its full sync is not lost", async () => {
+    const link = { domitsPropertyId: "villa-1", externalPropertyId: "HOTEL-1", externalRoomTypeId: "ROOM", status: "ACTIVE" };
+    const { inventory, queue, roomTypeRows, worker } = setup({ links: [] });
+    queue.claim.mockImplementation(async () => (roomTypeRows.push(link), [row("row-1")]));
+
+    const summary = await worker.run();
+
+    expect(queue.retryLater).toHaveBeenCalledWith(["row-1"], { now: NOW, reason: "LINK_CHANGED", nextAttemptAt: NOW });
+    expect(queue.markSkipped).not.toHaveBeenCalled();
+    expect(inventory.pushAvailability).not.toHaveBeenCalled();
+    expect(summary).toMatchObject({ busy: 1, needsAttention: 0 });
+  });
+
+  test("sends to the new room type when the villa was linked to another one just before its rows were claimed", async () => {
+    const { inventory, queue, roomTypeRows, worker } = setup();
+    queue.claim.mockImplementation(async () => {
+      roomTypeRows[0] = { ...roomTypeRows[0], externalRoomTypeId: "ROOM-NEW" };
+      return [row("row-1")];
+    });
+
+    await worker.run();
+
+    const { items } = inventory.pushAvailability.mock.calls[0][0];
+    expect(new Set(items.map(({ roomTypeCode }) => roomTypeCode))).toEqual(new Set(["ROOM-NEW"]));
   });
 
   test("refuses a villa with two room types, because selling both would sell the villa twice", async () => {
