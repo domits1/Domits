@@ -2,7 +2,7 @@
 
 Pull request: #4202
 Issue: #3642
-Reviewed commits: 25489364d and 48204584a, each before it was made
+Reviewed commits: 25489364d and 48204584a, and after the review of 8 December cacd2a4be and b6ba3e4e1, each before it was made
 Result: no blocking findings
 
 ```
@@ -13,7 +13,7 @@ LambdaRepository.getPropertiesFromHostId
   property_pricing, property_location, property_rule WHERE property_id IN (...)
   ▼
 ReservationRepository.readByHostId
-  booking (+ its rules) WHERE property_id IN (...)     one query
+  booking (+ its rules) WHERE property_id IN (...) AND hostid = host     one query
   grouped per listing ─▶ [{ id, title, rate, city, country, rules, res: { response } }]
 ```
 
@@ -22,9 +22,13 @@ ReservationRepository.readByHostId
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
 | P4 (6/10) | lambdaRepository.test.js | The test for an inactive listing checks that the listing query has no status filter; a mocked query builder cannot run the filter itself. | Accepted: it is the strongest check a mocked database allows, and the query is two lines long. |
+| P2 (7/10) | reservationRepository.js | Review of 8 December: the booking query filtered only on the listing, so a listing that changed hands would show the earlier host's bookings with guest details. | Fixed in cacd2a4be: the query also filters on `booking.hostid`, as `readByHostIdSingleProperty` already did. Marketplace, website and Channex bookings all store the listing's host there. |
+| P3 (6/10) | both test files | Review of 8 December: the tests only covered reads that succeed. | Fixed in b6ba3e4e1: a failing pricing read and a failing booking read make the whole read fail, never a partial list. |
+| P3 (6/10) | lambdaRepository.js | Review of 8 December: a listing without a pricing row has `rate: null`, and the page then shows 0 as its total and commission. | Accepted: every listing gets a pricing row when it is created, and before this change such a listing made the whole page fail. |
 
 ## Not in scope
 
 - The public `property/bookingEngine/byHostId` endpoint keeps `ACTIVE` and `LIMIT 12`: the booking engine uses it. The calendar fallback and the iCal sync form still read it and see at most 12 listings; that needs its own change.
-- `readByHostIdSingleProperty` (the calendar) still reads per listing.
+- The host calendar reads its booked dates through `readByHostId` (`useCalendarBookings`), so it now sees every listing too. `readByHostIdSingleProperty` (one listing at a time) still runs one query.
+- The page shows "No reservations yet" after a failed load once the error toast is gone; that is older page behaviour, outside this backend change.
 - Co-hosts see the reservations of listings whose `hostid` is their own, as before.
