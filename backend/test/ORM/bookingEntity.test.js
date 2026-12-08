@@ -128,7 +128,8 @@ describe("Booking entity", () => {
   });
 
   it("keeps Direct Booking commission columns out of default reads and inserts until runtime activation", async () => {
-    const dataSource = await loadDataSource();
+    const dataSource = new DataSource({ type: "postgres", entities: [Booking] });
+    await dataSource.buildMetadatas();
     const metadata = await loadBookingMetadata();
     const commissionColumns = [
       "paid_at",
