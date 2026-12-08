@@ -180,7 +180,6 @@ describe("describePlatformCard", () => {
     expect(state.tone).toBe("pending");
   });
 
-  // A switch-off outside Domits arrives as NEEDS_ATTENTION, so a DISCONNECTED card is one Domits turned off itself.
   test.each(["BookingCom", "Airbnb", "Vrbo"])("a disconnected %s card has no note", (otaCode) => {
     const state = describePlatformCard(listing({ channels: [channel(otaCode, "DISCONNECTED")] }), otaCode);
 

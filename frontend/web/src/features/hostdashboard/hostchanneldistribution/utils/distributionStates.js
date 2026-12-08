@@ -68,7 +68,6 @@ export function describeMissingItems(missingCodes = []) {
 
 const describeGenericAttentionNote = (platformName) => `Something needs your attention on ${platformName}.`;
 
-// A Map, not an object: a reason such as "constructor", or an array that coerces to a key, must not match.
 const ATTENTION_NOTES = new Map([
   [
     "DISCONNECTED_OUTSIDE_DOMITS",
