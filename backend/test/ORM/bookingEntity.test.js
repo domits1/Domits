@@ -37,6 +37,9 @@ const CATALOG_COLUMNS = [
   "refund_requested_amount",
   "guest_phone",
   "house_rules_accepted_at",
+  "commissionable_accommodation_cents",
+  "commission_rate",
+  "commission_amount_cents",
 ];
 
 const CATALOG_NOT_NULL_COLUMNS = [
@@ -121,7 +124,7 @@ describe("Booking entity", () => {
     expect(transformer.from(null)).toBeNull();
   });
 
-  it.each(["total_price_minor", "refund_requested_amount"])(
+  it.each(["total_price_minor", "refund_requested_amount", "commissionable_accommodation_cents", "commission_amount_cents"])(
     "does not declare a database default for nullable money field %s",
     async (columnName) => {
       const metadata = await loadBookingMetadata();
@@ -133,7 +136,7 @@ describe("Booking entity", () => {
 
   it.todo("declares no column defaults that the booking table does not have (total_price, refunded_amount, bookingtype)");
 
-  it.each(["total_price_minor", "refund_requested_amount"])(
+  it.each(["total_price_minor", "refund_requested_amount", "commissionable_accommodation_cents", "commission_amount_cents"])(
     "maps %s as a nullable BIGINT and preserves its integer string",
     async (columnName) => {
       const metadata = await loadBookingMetadata();
@@ -156,6 +159,9 @@ describe("booking column migrations", () => {
     ["20261124_booking_money_fields.sql", "refund_requested_amount BIGINT"],
     ["20261201_booking_request_guest_details.sql", "guest_phone VARCHAR(32)"],
     ["20261201_booking_request_guest_details.sql", "house_rules_accepted_at BIGINT"],
+    ["20261208_booking_direct_booking_commission.sql", "commissionable_accommodation_cents BIGINT"],
+    ["20261208_booking_direct_booking_commission.sql", "commission_rate NUMERIC(5, 4)"],
+    ["20261208_booking_direct_booking_commission.sql", "commission_amount_cents BIGINT"],
   ])("%s adds %s to both booking schemas", (fileName, columnDefinition) => {
     const sql = loadMigrationSql(fileName);
     ["test", "main"].forEach((schema) => {

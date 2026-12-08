@@ -140,6 +140,7 @@ class PublicSiteBookingRequestService {
 
       const site = await this.loadPublishedSite(normalizedSiteId);
       const { total, liveQuote } = await this.confirmLivePrice({ site, stay, sessionId, requestId });
+      const accommodationCents = Number(liveQuote?.priceBreakdown?.nightlyBaseTotal);
       await this.assertHouseRulesUnchanged(stay, liveQuote);
       await this.assertDatesStillAvailable(stay);
 
@@ -154,6 +155,7 @@ class PublicSiteBookingRequestService {
         hostContact,
         cancellationPolicy,
         total,
+        accommodationCents,
         hostNote,
         acceptsHouseRules: houseRulesAccepted,
         idempotencyKey: normalizedIdempotencyKey,
@@ -383,6 +385,7 @@ class PublicSiteBookingRequestService {
     hostContact,
     cancellationPolicy,
     total,
+    accommodationCents,
     hostNote,
     acceptsHouseRules,
     idempotencyKey,
@@ -405,6 +408,8 @@ class PublicSiteBookingRequestService {
       hostname: hostContact.name || HOSTNAME_FALLBACK,
       total_price: total / 100,
       total_price_minor: String(total),
+      commissionable_accommodation_cents:
+        Number.isSafeInteger(accommodationCents) && accommodationCents >= 0 ? String(accommodationCents) : null,
       cancellation_policy: cancellationPolicy,
       bookingtype: BOOKING_TYPE_INQUIRY,
       booking_source: BOOKING_SOURCE_STANDALONE_SITE,
@@ -425,6 +430,7 @@ class PublicSiteBookingRequestService {
     hostContact,
     cancellationPolicy,
     total,
+    accommodationCents,
     hostNote,
     acceptsHouseRules,
     idempotencyKey,
@@ -441,6 +447,7 @@ class PublicSiteBookingRequestService {
             hostContact,
             cancellationPolicy,
             total,
+            accommodationCents,
             hostNote,
             acceptsHouseRules,
             idempotencyKey,
