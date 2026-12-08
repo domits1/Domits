@@ -43,6 +43,7 @@ import { fetchPropertySummaries } from "../guestdashboard/services/propertySumma
 import { OTA_DISPLAY_NAMES } from "../../utils/otaDisplayName.js";
 import { isChannexBooking, resolveChannexBookingTotal } from "./utils/reservationCalculations.js";
 import { bookingCurrencyCode, bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
+import GuestScreeningCard from "./hostreservations/components/GuestScreeningCard";
 
 const STATUS_CLASS = {
   PAID: styles.statusPaid,
@@ -1893,6 +1894,7 @@ const HostReservationDetails = () => {
             t={t}
             onMessageGuest={handleMessageGuest}
           />
+          <GuestScreeningCard screening={reservation.guestScreening} />
           <PaymentCard reservation={reservation} viewModel={viewModel} t={t} />
         </div>
 
