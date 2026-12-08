@@ -149,6 +149,20 @@ describe("HostReservations commission of a website booking accepted before the c
   });
 });
 
+describe("HostReservations commission of a declined website request", () => {
+  test("shows no commission for a request that was declined", async () => {
+    getReservationsFromToken.mockResolvedValue(
+      propertyWith([websiteBooking({ id: "declined", status: "Declined", guestname: "Declined Guest" })])
+    );
+
+    renderReservations();
+
+    const row = (await screen.findByText("Declined Guest")).closest("tr");
+    expect(within(row).getByText("–")).toBeInTheDocument();
+    expect(within(row).queryByText("€20.00")).toBeNull();
+  });
+});
+
 describe("HostReservations accepting a website booking", () => {
   beforeEach(() => {
     jest.clearAllMocks();

@@ -181,19 +181,22 @@ TabButton.propTypes = {
   label: PropTypes.string.isRequired,
 };
 
+const NO_COMMISSION = "–";
+
 const describeMarketplaceCommission = (total) => `€${(total * 0.1).toFixed(2)}`;
 
 const describeWebsiteCommission = (booking) => {
   const commission = resolveWebsiteBookingCommission(booking);
   if (commission !== null) return `${bookingCurrencyPrefix(booking)}${commission.toFixed(2)}`;
   if (booking.status === "INQUIRY") return "Set on accept";
+  if (booking.status === "DECLINED") return NO_COMMISSION;
   return describeMarketplaceCommission(
     calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate)
   );
 };
 
 const describeCommission = (booking, total) => {
-  if (isChannexBooking(booking)) return "–";
+  if (isChannexBooking(booking)) return NO_COMMISSION;
   if (isWebsiteBooking(booking)) return describeWebsiteCommission(booking);
   return describeMarketplaceCommission(total);
 };
