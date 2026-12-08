@@ -313,7 +313,7 @@ class StripeRepository {
   }
 
   async cancelPaymentIntent(paymentId) {
-    const stripe = await stripePromise;
+    const stripe = await this.stripeProvider();
     return stripe.paymentIntents.cancel(paymentId);
   }
 

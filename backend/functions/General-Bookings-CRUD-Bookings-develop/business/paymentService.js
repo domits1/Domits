@@ -37,7 +37,7 @@ class PaymentService {
           { expectedPaymentId: existingPaymentId }
         );
         if (!paymentIdClaimed) {
-          throw new Error("The existing payment is no longer assigned to this booking.");
+          throw new ConflictException("The existing payment is no longer assigned to this booking. Refresh and retry the payment.");
         }
 
         const paymentData = {
