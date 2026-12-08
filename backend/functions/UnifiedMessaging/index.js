@@ -5,6 +5,7 @@ import WhatsAppWebhookController from "./controller/whatsappWebhookController.js
 import ChannexWebhookController from "./controller/channexWebhookController.js";
 import AutomatedMessageController from "./controller/automatedMessageController.js";
 import InboxChannelPreferenceController from "./controller/inboxChannelPreferenceController.js";
+import DailyMessageReminder from "./business/dailyMessageReminder.js";
 
 const messageController = new MessageController();
 const integrationController = new IntegrationController();
@@ -12,6 +13,7 @@ const whatsAppWebhookController = new WhatsAppWebhookController();
 const channexWebhookController = new ChannexWebhookController();
 const automatedMessageController = new AutomatedMessageController();
 const inboxChannelPreferenceController = new InboxChannelPreferenceController();
+const dailyMessageReminder = new DailyMessageReminder();
 const notFound = { statusCode: 404, response: "Not Found" };
 const internalError = { statusCode: 500, response: "Internal Server Error" };
 const corsHeaders = {
@@ -212,6 +214,17 @@ const findRouteHandler = (httpMethod, path) =>
     ?.handle || null;
 
 export const handler = async (event) => {
+  if (event?.source === "domits.unified-messaging" && event?.action === "SEND_DAILY_MESSAGE_REMINDERS") {
+    try {
+      return createLambdaResponse({ statusCode: 200, response: await dailyMessageReminder.run() });
+    } catch (error) {
+      console.error(
+        JSON.stringify({ event: "DAILY_MESSAGE_REMINDER_FAILED", code: error?.code || error?.name || "UNKNOWN" })
+      );
+      return createLambdaResponse(internalError);
+    }
+  }
+
   if (
     event?.source === "domits.automated-messaging" &&
     event?.action === "SEND_AUTOMATED_DOMITS_MESSAGE"
