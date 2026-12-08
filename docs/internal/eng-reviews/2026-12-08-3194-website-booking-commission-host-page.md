@@ -1,8 +1,8 @@
 # #3194 feat(reservations): show the website booking commission and the payment link outcome on the host page
 
-Pull request: added after the pull request is opened
+Pull request: #4203
 Issue: #3194
-Reviewed commits: e049aa6e5, 67725356d and 2563bd95b, each before it was made
+Reviewed commits: e049aa6e5, 67725356d and 2563bd95b, and after the review of 8 December ec548b645 and 4ac36076f, each before it was made
 Result: no blocking findings
 
 ```
@@ -10,16 +10,18 @@ Commission column, per reservation row
   ├─ channel booking (bookingtype channex) ─────────▶ a dash
   ├─ website booking (booking_source STANDALONE_SITE)
   │    ├─ commission_amount_cents stored ───────────▶ that amount
-  │    └─ not stored yet (request) ─────────────────▶ "Set on accept"
+  │    ├─ still a request ──────────────────────────▶ "Set on accept"
+  │    └─ accepted in the old flow, none stored ────▶ 10% of rate x nights, as today
   └─ marketplace booking ────────────────────────────▶ 10% of rate x nights, unchanged
 
 Total column: channel total, else the stored total_price of a website booking, else rate x nights.
 
 Accept answer
+  ├─ commission in the answer ──▶ set on the row right away, no reload
   ├─ paymentLink.emailed true ──▶ "Request accepted. The payment link was emailed to the guest."
   ├─ paymentLink.emailed false, with a url ─▶ warning that stays open, with the link to send by hand
   ├─ no paymentLink (or no url) ────────────▶ "Request accepted." as today
-  ├─ 4xx with a message ────────▶ that message, the request stays as it was
+  ├─ 4xx with a message (plain text or { message }) ─▶ that message, the request stays as it was
   └─ 5xx or no message ─────────▶ "Failed to update request status." as today (502 paymentSetupFailed keeps its own path)
 ```
 
@@ -29,6 +31,10 @@ Accept answer
 |---|---|---|---|
 | P3 (7/10) | HostReservations.test.js | The answer without a payment link, as for a marketplace booking, had no test of its own. | Fixed in 67725356d: a test pins "Request accepted." |
 | P4 (3/10) | HostReservations.js | A website booking without total_price falls back to rate x nights. | Accepted: the site booking request always stores total_price. |
+| P1 (9/10) | HostReservations.js | Review of 8 December: the bookings PATCH handler sends a refusal as plain text, so the host still saw the generic message. | Fixed in ec548b645: plain text and { message } are both read; tested through the real request for accept and decline. |
+| P2 (8/10) | HostReservations.js | Review of 8 December: with the backend flag off, a website booking accepted in the old flow showed "Set on accept". | Fixed in 4ac36076f: "Set on accept" only for a request; an accepted booking without a stored commission keeps today's display. |
+| P2 (8/10) | HostReservations.js | Review of 8 December: after accepting, the row kept "Set on accept" until a reload. | Fixed in 4ac36076f: the commission from the accept answer (commission.amountCents) is set on the row. The backend answer carries it. |
+| P3 (6/10) | HostReservations.js | Review of 8 December: a second tab or a lost answer leaves Accept enabled on a booking that is no longer a request. | Accepted: the server refuses a second accept and the host now sees its reason. |
 
 ## Not in scope
 
@@ -41,3 +47,9 @@ Accept answer
 
 - The backend part (commission columns, the accept answer with paymentLink, and the 409 with code HOST_PAYOUTS_NOT_READY when the host cannot receive payouts) is behind `DIRECT_BOOKING_SITE_CHECKOUT_ENABLED` on the bookings Lambda. With the flag off, accept answers as today and the page shows today's messages.
 - This change reaches www only with the release from main.
+
+## Checks
+
+- Web `npm test` and backend `npm test` before every commit. The 5 red backend suites are red on acceptance locally too.
+- `websiteEditorPageSiteProperties.test.jsx` failed in one full run and in 1 of 5 runs on its own ("explains a save refused for another host's listing"); it passed in the other runs. It does not import anything this pull request changes.
+
