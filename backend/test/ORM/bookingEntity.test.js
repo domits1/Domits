@@ -158,7 +158,7 @@ describe("Booking entity", () => {
     };
     const defaultInsert = dataSource.createQueryBuilder()
       .insert()
-      .into(Booking, Object.keys(values))
+      .into(Booking)
       .values(values)
       .getQuery();
 
