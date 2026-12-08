@@ -1,6 +1,7 @@
 import { RuleMapping } from "../../util/mapping/rule.js";
 import Database from "database";
 import { Property_Rule } from "database/models/Property_Rule";
+import { isCancellationPolicyRuleName } from "../../util/constant/cancellationPolicies.js";
 
 const RULE_VALUE_TYPE_OVERRIDES = Object.freeze({
   "CancellationPolicy:Firm": "text",
@@ -24,8 +25,6 @@ const RULE_VALUE_TYPE_OVERRIDES = Object.freeze({
 const isMissingColumnError = (error) =>
   String(error?.code || error?.driverError?.code || "") === "42703" ||
   /column .* does not exist/i.test(error?.message || "");
-
-const isCancellationPolicyRule = (ruleName) => String(ruleName || "").startsWith("CancellationPolicy:");
 
 export class PropertyRuleRepository {
   constructor(dynamoDbClient, systemManager) {
@@ -177,7 +176,7 @@ export class PropertyRuleRepository {
         ])
       );
       normalizedRuleNames
-        .filter((ruleName) => !ruleDefinitionMap.has(ruleName) && isCancellationPolicyRule(ruleName))
+        .filter((ruleName) => !ruleDefinitionMap.has(ruleName) && isCancellationPolicyRuleName(ruleName))
         .forEach((ruleName) => {
           ruleDefinitionMap.set(ruleName, { rule: ruleName, value_type: "text" });
         });
@@ -198,7 +197,7 @@ export class PropertyRuleRepository {
         "getRawOne"
       );
 
-      if (!row && isCancellationPolicyRule(id)) {
+      if (!row && isCancellationPolicyRuleName(id)) {
         return { rule: id, value_type: "text" };
       }
 

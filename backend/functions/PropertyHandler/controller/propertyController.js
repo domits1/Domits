@@ -55,6 +55,7 @@ import {
 import { toHostWebsiteDomainView, toPublicWebsiteDomainView } from "../util/websiteDomainView.js";
 import { toPublicWebsiteSiteView } from "../util/websiteSiteView.js";
 import { toPublicWebsitePropertySnapshotView } from "../util/websitePropertySnapshotView.js";
+import { toCancellationPolicyRuleName } from "../util/constant/cancellationPolicies.js";
 import {
     WebsitePublicHostService,
     buildEmptyPublicWebsiteHost,
@@ -1002,8 +1003,8 @@ export class PropertyController {
         if (cancellationPolicy === undefined) {
             return null;
         }
-        if (typeof cancellationPolicy !== "string" || !cancellationPolicy.trim()) {
-            return "Cancellation policy must be a non-empty string.";
+        if (typeof cancellationPolicy !== "string" || !toCancellationPolicyRuleName(cancellationPolicy)) {
+            return "Cancellation policy must be one of: flexible, moderate, limited, firm, semi-strict, strict, super-strict, non-refundable.";
         }
         return null;
     }
