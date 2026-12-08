@@ -137,7 +137,7 @@ CREATE UNIQUE INDEX ASYNC booking_public_booking_ref_unique ON main.booking (pub
 CREATE UNIQUE INDEX ASYNC booking_idempotency_key_unique ON main.booking (idempotency_key);
 CREATE INDEX ASYNC IF NOT EXISTS booking_owner_financial_created_idx ON main.booking (hostid, property_id, createdat, id);
 CREATE INDEX ASYNC IF NOT EXISTS booking_owner_financial_stay_idx ON main.booking (hostid, property_id, arrivaldate) INCLUDE (departuredate);
-CREATE INDEX ASYNC IF NOT EXISTS booking_direct_paid_revenue_idx ON main.booking (hostid, paid_at) INCLUDE (booking_source, status, commissionable_accommodation_cents);
+CREATE INDEX ASYNC IF NOT EXISTS booking_direct_paid_revenue_idx ON main.booking (hostid, booking_source, status, paid_at) INCLUDE (commissionable_accommodation_cents);
 
 -- -----------------------------------------------------
 -- Table main.faq
@@ -762,7 +762,7 @@ CREATE UNIQUE INDEX ASYNC booking_public_booking_ref_unique_test ON test.booking
 CREATE UNIQUE INDEX ASYNC booking_idempotency_key_unique_test ON test.booking (idempotency_key);
 CREATE INDEX ASYNC IF NOT EXISTS booking_owner_financial_created_idx_test ON test.booking (hostid, property_id, createdat, id);
 CREATE INDEX ASYNC IF NOT EXISTS booking_owner_financial_stay_idx_test ON test.booking (hostid, property_id, arrivaldate) INCLUDE (departuredate);
-CREATE INDEX ASYNC IF NOT EXISTS booking_direct_paid_revenue_idx_test ON test.booking (hostid, paid_at) INCLUDE (booking_source, status, commissionable_accommodation_cents);
+CREATE INDEX ASYNC IF NOT EXISTS booking_direct_paid_revenue_idx_test ON test.booking (hostid, booking_source, status, paid_at) INCLUDE (commissionable_accommodation_cents);
 
 CREATE TABLE IF NOT EXISTS test.property_custom_rules (
   id VARCHAR(255) NOT NULL,

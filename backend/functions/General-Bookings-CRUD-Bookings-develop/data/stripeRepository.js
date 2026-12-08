@@ -1,6 +1,5 @@
 import Stripe from "stripe";
 import { createHash, randomUUID } from "node:crypto";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import NotFoundException from "../util/exception/NotFoundException.js";
 import SystemManagerRepository from "./systemManagerRepository.js";
 import CalculateTotalRate from "../util/calcuateTotalRate.js";
@@ -33,8 +32,6 @@ const stripePromise = useFakeStripe
   : systemManagerRepository
     .getSystemManagerParameter(STRIPE_SECRET_PARAMETER)
     .then((secret) => new Stripe(secret));
-
-const client = new DynamoDBClient({ region: "eu-north-1" });
 
 class StripeRepository {
   constructor({ databaseProvider = () => Database.getInstance(), stripeProvider = () => stripePromise, clock = () => new Date() } = {}) {
@@ -237,7 +234,7 @@ class StripeRepository {
   }
 
   async addPaymentToTable(paymentData) {
-    const client = await Database.getInstance();
+    const client = await this.databaseProvider();
     await client
       .createQueryBuilder()
       .insert()
@@ -259,7 +256,7 @@ class StripeRepository {
   }
 
   async getPaymentByPaymentId(stripePaymentId) {
-    const client = await Database.getInstance();
+    const client = await this.databaseProvider();
     const query = await client
       .getRepository(Payment)
       .createQueryBuilder("payment")
@@ -374,7 +371,7 @@ class StripeRepository {
   }
 
   async clearPaymentId(bookingId, paymentId) {
-    const client = await Database.getInstance();
+    const client = await this.databaseProvider();
     return client
       .createQueryBuilder()
       .update(Booking)

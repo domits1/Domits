@@ -254,10 +254,10 @@ describe("schema.psql booking blocks", () => {
   it("declares the paid Direct Booking revenue indexes for both schemas", () => {
     const sql = loadSchemaSql();
     expect(sql).toContain(
-      "CREATE INDEX ASYNC IF NOT EXISTS booking_direct_paid_revenue_idx ON main.booking (hostid, paid_at) INCLUDE (booking_source, status, commissionable_accommodation_cents);"
+      "CREATE INDEX ASYNC IF NOT EXISTS booking_direct_paid_revenue_idx ON main.booking (hostid, booking_source, status, paid_at) INCLUDE (commissionable_accommodation_cents);"
     );
     expect(sql).toContain(
-      "CREATE INDEX ASYNC IF NOT EXISTS booking_direct_paid_revenue_idx_test ON test.booking (hostid, paid_at) INCLUDE (booking_source, status, commissionable_accommodation_cents);"
+      "CREATE INDEX ASYNC IF NOT EXISTS booking_direct_paid_revenue_idx_test ON test.booking (hostid, booking_source, status, paid_at) INCLUDE (commissionable_accommodation_cents);"
     );
   });
 
