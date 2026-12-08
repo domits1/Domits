@@ -229,9 +229,27 @@ describe("accepting a website booking request", () => {
     const world = buildWorld();
     world.reservationRepository.acceptInquiryWithOverlapDecline.mockRejectedValueOnce(new Error("database down"));
 
-    await expect(world.service.accept(siteRequest())).rejects.toThrow("database down");
+    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({
+      statusCode: 500,
+      message: "We could not save the accept, and nothing was charged. Reload the request and try again.",
+    });
     expect(world.sessions.get("cs_test_1").status).toBe("expired");
     expect(world.rows[0].status).toBe("Inquiry");
+  });
+
+  test("goes on as accepted when the save reported an error but the booking holds its session", async () => {
+    const world = buildWorld();
+    const save = world.reservationRepository.acceptInquiryWithOverlapDecline.getMockImplementation();
+    world.reservationRepository.acceptInquiryWithOverlapDecline.mockImplementationOnce(async (args) => {
+      await save(args);
+      throw new Error("connection reset after commit");
+    });
+
+    const result = await world.service.accept(siteRequest());
+
+    expect(result).toMatchObject({ status: "Awaiting Payment", paymentLink: { emailed: true } });
+    expect(world.sessions.get("cs_test_1").status).toBe("open");
+    expect(world.emails).toHaveLength(1);
   });
 
   test("still accepts and hands the host the link when the email fails", async () => {

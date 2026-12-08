@@ -12,6 +12,11 @@ export const HOST_PAYOUTS_NOT_READY_MESSAGE =
 export const REQUEST_WITHOUT_COMMISSIONABLE_AMOUNT_MESSAGE =
   "This request was sent before website payments started. Decline it and ask the guest to send a new request.";
 
+const acceptNotSaved = () =>
+  Object.assign(new Error("We could not save the accept, and nothing was charged. Reload the request and try again."), {
+    statusCode: 500,
+  });
+
 const REFUSAL_MESSAGES = {
   [CONFLICT_EXISTING_BOOKING]: "Dates are no longer available for this booking.",
   [STAY_CHANGED]: "The dates of this request changed while you accepted it. Open the request again and accept.",
@@ -64,8 +69,15 @@ export default class SiteCheckoutAcceptService {
         },
       });
     } catch (error) {
-      await this.releaseSession(booking.id, session.id);
-      throw error;
+      const stored = await this.releaseSession(booking.id, session.id);
+      if (!stored) {
+        console.error("Website checkout: the accept could not be saved.", {
+          bookingId: booking.id,
+          message: error?.message,
+        });
+        throw acceptNotSaved();
+      }
+      result = { accepted: true, declinedCount: 0 };
     }
     if (!result.accepted) {
       await this.releaseSession(booking.id, session.id);
@@ -152,7 +164,7 @@ export default class SiteCheckoutAcceptService {
   async releaseSession(bookingId, sessionId) {
     try {
       const current = await this.reservationRepository.getBookingById(bookingId);
-      if (current?.response?.paymentid === sessionId) return;
+      if (current?.response?.paymentid === sessionId) return true;
       await this.siteCheckoutRepository.expireSession(sessionId);
     } catch (error) {
       console.error("Website checkout: an unused Stripe session could not be expired.", {
@@ -161,6 +173,7 @@ export default class SiteCheckoutAcceptService {
         message: error?.message,
       });
     }
+    return false;
   }
 
   async emailLink(booking, paymentLink) {
