@@ -23,6 +23,7 @@ const siteRequest = (overrides = {}) => ({
   ...overrides,
 });
 
+const SITE_NOT_PUBLISHED = "Your website has no published address yet. Publish it before you accept its requests.";
 const READY_ACCOUNT = { charges_enabled: true, payouts_enabled: true, capabilities: { transfers: "active" } };
 
 const buildWorld = ({ plan = "essentials", account = READY_ACCOUNT } = {}) => {
@@ -270,6 +271,17 @@ describe("accepting a website booking request", () => {
     await expect(world.service.accept(siteRequest())).rejects.toMatchObject({ statusCode: 409, message });
     expect(world.siteCheckoutRepository.createSession).not.toHaveBeenCalled();
     expect(world.rows[0].status).toBe("Inquiry");
+  });
+
+  test("tells the host to publish the website when it has no address the guest can return to", async () => {
+    const world = buildWorld();
+    world.siteCheckoutRepository.findSiteUrl.mockResolvedValueOnce(null);
+
+    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({
+      statusCode: 409,
+      message: SITE_NOT_PUBLISHED,
+    });
+    expect(world.siteCheckoutRepository.createSession).not.toHaveBeenCalled();
   });
 
   test("still accepts and hands the host the link when the email fails", async () => {

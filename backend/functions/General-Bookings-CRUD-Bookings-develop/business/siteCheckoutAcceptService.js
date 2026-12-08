@@ -69,7 +69,11 @@ export default class SiteCheckoutAcceptService {
       departureMs: booking.departuredate,
     });
     const siteUrl = await this.siteCheckoutRepository.findSiteUrl(booking.site_id);
-    if (!siteUrl) throw stripeUnavailable();
+    if (!siteUrl) {
+      throw new ConflictException(
+        "Your website has no published address yet. Publish it before you accept its requests."
+      );
+    }
     const commission = await this.commissionService.forHost(booking.hostid, booking.commissionable_accommodation_cents);
     const expiresAt = Math.floor(this.clock() / 60000) * 60 + SESSION_LIFETIME_SECONDS;
     const session = await this.createSession(booking, { accountId, siteUrl, commission, totalCents, expiresAt });
