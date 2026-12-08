@@ -23,6 +23,10 @@ const siteRequest = (overrides = {}) => ({
   ...overrides,
 });
 
+const PAYOUTS_NOT_READY = "Connect your Stripe account under Finance";
+const OLD_REQUEST = "ask the guest to send a new request";
+const CLOSED = "Selected dates are not available.";
+const BOOKED = "Selected dates are unavailable due to an external booking.";
 const SITE_NOT_PUBLISHED = "Your website has no published address yet. Publish it before you accept its requests.";
 const READY_ACCOUNT = { charges_enabled: true, payouts_enabled: true, capabilities: { transfers: "active" } };
 
@@ -80,6 +84,10 @@ const buildWorld = ({ plan = "essentials", account = READY_ACCOUNT } = {}) => {
   return world;
 };
 
+const withAccount = (changes) => ({ account: { ...READY_ACCOUNT, ...changes } });
+const refusedBy = (owner, method, message) => ({
+  arrange: (world) => world[owner][method].mockRejectedValueOnce(new ConflictException(message)),
+});
 const lastSessionParams = (world) => world.siteCheckoutRepository.createSession.mock.calls.at(-1)[0];
 
 describe("accepting a website booking request", () => {
@@ -152,32 +160,45 @@ describe("accepting a website booking request", () => {
   });
 
   test.each([
-    ["has no connected Stripe account", null],
-    ["can not take payments yet", { ...READY_ACCOUNT, charges_enabled: false }],
-    ["can not receive payouts yet", { ...READY_ACCOUNT, payouts_enabled: false }],
-    ["can not receive transfers yet", { ...READY_ACCOUNT, capabilities: { transfers: "pending" } }],
-  ])("refuses with 409 and creates nothing when the host %s", async (_, account) => {
-    const world = buildWorld({ account });
+    ["the host has no connected Stripe account", { account: null }, PAYOUTS_NOT_READY],
+    ["the host can not take payments yet", withAccount({ charges_enabled: false }), PAYOUTS_NOT_READY],
+    ["the host can not receive payouts yet", withAccount({ payouts_enabled: false }), PAYOUTS_NOT_READY],
+    [
+      "the host can not receive transfers yet",
+      withAccount({ capabilities: { transfers: "pending" } }),
+      PAYOUTS_NOT_READY,
+    ],
+    [
+      "the request was sent before website payments",
+      { request: { commissionable_accommodation_cents: null } },
+      OLD_REQUEST,
+    ],
+    [
+      "the host closed the nights after the request",
+      refusedBy("propertyRepository", "assertBookingDatesAvailable", CLOSED),
+      CLOSED,
+    ],
+    [
+      "an external calendar booked the nights",
+      refusedBy("externalCalendarService", "ensureNoExternalConflict", BOOKED),
+      BOOKED,
+    ],
+    [
+      "the website has no address yet",
+      { arrange: (world) => world.siteCheckoutRepository.findSiteUrl.mockResolvedValueOnce(null) },
+      SITE_NOT_PUBLISHED,
+    ],
+  ])("refuses with 409 and creates nothing when %s", async (_, { account, request, arrange }, message) => {
+    const world = buildWorld(account === undefined ? {} : { account });
+    arrange?.(world);
 
-    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({
+    await expect(world.service.accept(siteRequest(request))).rejects.toMatchObject({
       statusCode: 409,
-      message: expect.stringContaining("Connect your Stripe account under Finance"),
+      message: expect.stringContaining(message),
     });
     expect(world.siteCheckoutRepository.createSession).not.toHaveBeenCalled();
     expect(world.reservationRepository.acceptInquiryWithOverlapDecline).not.toHaveBeenCalled();
     expect(world.rows[0].status).toBe("Inquiry");
-  });
-
-  test("refuses a request sent before website payments, without a commissionable amount", async () => {
-    const world = buildWorld();
-
-    await expect(world.service.accept(siteRequest({ commissionable_accommodation_cents: null }))).rejects.toMatchObject(
-      {
-        statusCode: 409,
-        message: expect.stringContaining("ask the guest to send a new request"),
-      }
-    );
-    expect(world.siteCheckoutRepository.createSession).not.toHaveBeenCalled();
   });
 
   test("gives two accepts at the same moment their own session, keeps the stored one open and expires the other", async () => {
@@ -249,39 +270,6 @@ describe("accepting a website booking request", () => {
     expect(result).toMatchObject({ status: "Awaiting Payment", paymentLink: { emailed: true } });
     expect(world.sessions.get("cs_test_1").status).toBe("open");
     expect(world.emails).toHaveLength(1);
-  });
-
-  test.each([
-    [
-      "the host closed the nights",
-      "propertyRepository",
-      "assertBookingDatesAvailable",
-      "Selected dates are not available.",
-    ],
-    [
-      "an external calendar booked them",
-      "externalCalendarService",
-      "ensureNoExternalConflict",
-      "Selected dates are unavailable due to an external booking.",
-    ],
-  ])("refuses with 409 and creates nothing when %s after the request", async (_, owner, method, message) => {
-    const world = buildWorld();
-    world[owner][method].mockRejectedValueOnce(new ConflictException(message));
-
-    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({ statusCode: 409, message });
-    expect(world.siteCheckoutRepository.createSession).not.toHaveBeenCalled();
-    expect(world.rows[0].status).toBe("Inquiry");
-  });
-
-  test("tells the host to publish the website when it has no address the guest can return to", async () => {
-    const world = buildWorld();
-    world.siteCheckoutRepository.findSiteUrl.mockResolvedValueOnce(null);
-
-    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({
-      statusCode: 409,
-      message: SITE_NOT_PUBLISHED,
-    });
-    expect(world.siteCheckoutRepository.createSession).not.toHaveBeenCalled();
   });
 
   test("still accepts and hands the host the link when the email fails", async () => {
