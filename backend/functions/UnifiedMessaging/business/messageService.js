@@ -2,7 +2,8 @@ import MessageRepository from "../data/messageRepository.js";
 import ThreadRepository, { isDomitsBookingThreadUniqueError } from "../data/threadRepository.js";
 import BookingRepository from "../data/bookingRepository.js";
 import InboxChannelPreferenceRepository from "../data/inboxChannelPreferenceRepository.js";
-import { isAlwaysShown } from "./inboxChannelPreferenceService.js";
+import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
+import GuestMessageNotifier from "./guestMessageNotifier.js";
 import IntegrationAccountRepository from "../.shared/integrations/repositories/integrationAccountRepository.js";
 import { createDefaultProviderAdapters, resolveProviderAdapter } from "./providerAdapterRegistry.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
@@ -120,6 +121,7 @@ class MessageService {
     integrationAccounts = new IntegrationAccountRepository(),
     attachmentSigner = { signMessage, signMessages },
     inboxChannelPreferences = new InboxChannelPreferenceRepository(),
+    guestMessageNotifier = new GuestMessageNotifier(),
   } = {}) {
     this.messageRepository = new MessageRepository();
     this.threadRepository = new ThreadRepository();
@@ -129,6 +131,7 @@ class MessageService {
     this.integrationAccounts = integrationAccounts;
     this.attachmentSigner = attachmentSigner;
     this.inboxChannelPreferences = inboxChannelPreferences;
+    this.guestMessageNotifier = guestMessageNotifier;
   }
 
   async resolveDomitsBookingThread(payload, senderId, recipientId) {
@@ -501,6 +504,16 @@ class MessageService {
       eventAt: Date.now(),
     });
 
+    if (idsEqual(resolvedPayload.hostId, recipientId)) {
+      await this.guestMessageNotifier.notify({
+        messageId: message.id,
+        threadId: resolvedThreadId,
+        hostId: recipientId,
+        propertyId: resolvedPayload.propertyId ?? null,
+        createdAt: message.createdAt,
+      });
+    }
+
     return {
       statusCode: errorCode ? 502 : 201,
       response: await this.attachmentSigner.signMessage({
@@ -718,15 +731,17 @@ class MessageService {
     }
 
     const hiddenPlatforms = await this.findHiddenPlatforms(authenticatedUser);
+    const bookingDetails = await this.findChannexBookingDetails(visible, authenticatedUser.userId);
     const shown = visible.filter(
-      (t) => !(hiddenPlatforms.has(t.platform) && idsEqual(t.hostId, authenticatedUser.userId))
+      (t) =>
+        !idsEqual(t.hostId, authenticatedUser.userId) ||
+        !isThreadHidden(t.platform, bookingDetails[t.bookingId]?.bookingSource, hiddenPlatforms)
     );
 
     const unreadCounts = await this.messageRepository.getUnreadCountsForThreads(
       shown.map((t) => t.id),
       authenticatedUser.userId
     );
-    const bookingDetails = await this.findChannexBookingDetails(shown, authenticatedUser.userId);
 
     return {
       statusCode: 200,
@@ -741,10 +756,7 @@ class MessageService {
   async findHiddenPlatforms(authenticatedUser) {
     if (!authenticatedUser.isHost) return new Set();
     try {
-      const saved = await this.inboxChannelPreferences.listForHost(authenticatedUser.userId);
-      return new Set(
-        saved.filter((row) => row.enabled === false && !isAlwaysShown(row.platform)).map((row) => row.platform)
-      );
+      return findHiddenPlatforms(await this.inboxChannelPreferences.listForHost(authenticatedUser.userId));
     } catch (error) {
       console.warn("Inbox channel preferences unavailable, showing every channel", {
         code: error?.code || error?.name || "UNKNOWN",

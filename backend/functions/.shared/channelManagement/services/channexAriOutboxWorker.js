@@ -12,6 +12,9 @@ import { markChannexAccountReconnectRequired } from "../utils/channexReconnectRe
 const SERIALIZATION_FAILURE = "40001";
 // Channex counts its call limit per minute.
 const CALL_LIMIT_WINDOW_MS = 60_000;
+// Switch-offs (D5) start rows only in the first 15 s of a run: the outbox keeps most of the minute, and a
+// last row of up to 4 Channex calls of 8 s still ends before the Lambda's 60 s.
+const DISCONNECTS_BUDGET_MS = 15_000;
 // The Channex rate-limit buckets (availability, restrictions) a set of change types hits.
 const bucketsOf = (changeTypes) => [...new Set(changeTypes.map(callTypeOf))].sort();
 const lockName = (domitsPropertyId) => `channex_ari:${domitsPropertyId}`;
@@ -19,8 +22,23 @@ const lockName = (domitsPropertyId) => `channex_ari:${domitsPropertyId}`;
 const toIsoDate = (value) => String(value).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
 
 export default class ChannexAriOutboxWorker {
-  constructor({ outbox, props, accounts, sync, schemaGuard, syncCalendarChange, now = Date.now, random = Math.random, log = console }) {
+  constructor({
+    outbox,
+    props,
+    accounts,
+    sync,
+    schemaGuard,
+    syncCalendarChange,
+    channels = null,
+    disconnects = null,
+    now = Date.now,
+    random = Math.random,
+    log = console,
+  }) {
     this.outbox = outbox;
+    // Design note D5: the channel rows (for the hold) and the switch-off step.
+    this.channels = channels;
+    this.disconnects = disconnects;
     this.props = props;
     this.accounts = accounts;
     this.sync = sync;
@@ -41,7 +59,16 @@ export default class ChannexAriOutboxWorker {
     return null;
   }
 
+  // While one of the listing's channels is DISCONNECTING its rows wait (D5): a change sent now would reopen the
+  // dates before that OTA is taken off. The switch-off queues a full sync when it ends, which sends them.
+  async isHeldForSwitchOff(domitsPropertyId) {
+    if (!this.channels) return false;
+    const rows = await this.channels.listByDomitsPropertyId(domitsPropertyId);
+    return rows.some((row) => row.status === "DISCONNECTING");
+  }
+
   async processProperty(domitsPropertyId, { runStartedAt }) {
+    if (await this.isHeldForSwitchOff(domitsPropertyId)) return "HELD";
     const account = await this.findChannexAccount(domitsPropertyId);
     if (!account) {
       const rows = await this.outbox.claim(domitsPropertyId, { now: this.now(), runStartedAt });
@@ -295,6 +322,17 @@ export default class ChannexAriOutboxWorker {
     }
   }
 
+  // Switch-offs first (D5): each step waits at most a minute, and a failing one must not stop the outbox.
+  async runDisconnects(deadline) {
+    if (!this.disconnects) return null;
+    try {
+      return await this.disconnects.run({ deadline });
+    } catch (error) {
+      this.log.error("Channex ARI outbox: channel disconnects failed", { error: error?.message });
+      return { failed: true };
+    }
+  }
+
   async run({ timeBudgetMs = 45_000 } = {}) {
     await this.schemaGuard.assertReady();
     const runStartedAt = this.now();
@@ -306,8 +344,9 @@ export default class ChannexAriOutboxWorker {
       if (error?.code !== SERIALIZATION_FAILURE) throw error;
     }
 
+    const disconnects = await this.runDisconnects(runStartedAt + Math.min(DISCONNECTS_BUDGET_MS, timeBudgetMs));
     const ready = await this.outbox.findReadyProperties({ now: runStartedAt });
-    const summary = { properties: ready.length, outcomes: {}, errors: 0, stoppedEarly: false, cleaned: 0 };
+    const summary = { properties: ready.length, outcomes: {}, errors: 0, stoppedEarly: false, cleaned: 0, disconnects };
 
     for (const { domitsPropertyId } of ready) {
       // The Lambda stops at 60 seconds; a property started late would be cut off mid-send.

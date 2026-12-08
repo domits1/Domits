@@ -14,8 +14,11 @@ jest.mock("../services/messagingPreferencesService", () => ({
 
 const channels = (overrides = {}) => [
   { platform: "DOMITS", enabled: true, locked: true },
-  { platform: "CHANNEX", enabled: overrides.CHANNEX ?? true, locked: false },
-  { platform: "WHATSAPP", enabled: overrides.WHATSAPP ?? true, locked: false },
+  ...["CHANNEX", "BOOKING_COM", "AIRBNB", "VRBO", "EXPEDIA", "WHATSAPP"].map((platform) => ({
+    platform,
+    enabled: overrides[platform] ?? true,
+    locked: false,
+  })),
 ];
 
 const switchFor = (name) => screen.getByRole("switch", { name: `Show ${name} in the inbox` });
@@ -46,41 +49,33 @@ describe("MessagingPreferencesPage", () => {
     expect(screen.queryByRole("switch", { name: "Show Domits in the inbox" })).not.toBeInTheDocument();
   });
 
-  test.each([true, false])("shows Airbnb, Vrbo and Expedia with the Booking.com state when it is %s", async (enabled) => {
-    getMessagingPreferences.mockResolvedValue({ channels: channels({ CHANNEX: enabled }) });
+  test.each([
+    ["Booking.com", "BOOKING_COM"],
+    ["Airbnb", "AIRBNB"],
+    ["Vrbo", "VRBO"],
+    ["Expedia", "EXPEDIA"],
+    ["WhatsApp", "WHATSAPP"],
+  ])("switches off %s and leaves the other channels on", async (name, platform) => {
+    updateMessagingPreference.mockResolvedValue({ channels: channels({ [platform]: false }) });
     render(<MessagingPreferencesPage />);
-    await screen.findByText("Booking.com");
+    await screen.findByText(name);
+    expect(switchFor(name)).toBeChecked();
 
-    expect(screen.getByText(/This switch also covers Airbnb, Vrbo and Expedia for now/)).toBeInTheDocument();
-    expect(screen.getAllByText(/Follows the Booking.com switch for now/)).toHaveLength(3);
-    ["Airbnb", "Vrbo", "Expedia"].forEach((name) => {
-      expect(switchFor(name)).toBeDisabled();
-      expect(switchFor(name).checked).toBe(enabled);
-    });
+    fireEvent.click(switchFor(name));
+
+    await waitFor(() => expect(updateMessagingPreference).toHaveBeenCalledWith(platform, false));
+    await waitFor(() => expect(switchFor(name)).not.toBeChecked());
+    expect(screen.getAllByRole("switch", { checked: true })).toHaveLength(4);
   });
 
-  test("shows the saved WhatsApp choice and saves a change", async () => {
-    updateMessagingPreference.mockResolvedValue({ channels: channels({ WHATSAPP: false }) });
+  test("shows a channel that was switched off before", async () => {
+    getMessagingPreferences.mockResolvedValue({ channels: channels({ AIRBNB: false }) });
     render(<MessagingPreferencesPage />);
-    await screen.findByText("WhatsApp");
-    expect(switchFor("WhatsApp")).toBeChecked();
+    await screen.findByText("Airbnb");
 
-    fireEvent.click(switchFor("WhatsApp"));
-
-    await waitFor(() => expect(updateMessagingPreference).toHaveBeenCalledWith("WHATSAPP", false));
-    await waitFor(() => expect(switchFor("WhatsApp")).not.toBeChecked());
+    expect(switchFor("Airbnb")).not.toBeChecked();
+    expect(switchFor("Airbnb")).toBeEnabled();
     expect(bookingSwitch()).toBeChecked();
-  });
-
-  test("saves the switched channel and shows the saved result", async () => {
-    updateMessagingPreference.mockResolvedValue({ channels: channels({ CHANNEX: false }) });
-    render(<MessagingPreferencesPage />);
-    await screen.findByText("Booking.com");
-
-    fireEvent.click(bookingSwitch());
-
-    await waitFor(() => expect(updateMessagingPreference).toHaveBeenCalledWith("CHANNEX", false));
-    await waitFor(() => expect(bookingSwitch()).not.toBeChecked());
   });
 
   test("keeps the old state and says what to do when saving fails", async () => {

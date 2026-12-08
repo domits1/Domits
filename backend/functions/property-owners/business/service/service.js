@@ -5,6 +5,7 @@ import { ARCHIVED_OWNER_STATUS } from "../../util/ownerConstants.js";
 import { assertOwnerId, validateCreateOwner, validatePatchOwner } from "../validation/ownerValidator.js";
 import { validateSetShares } from "../validation/shareValidator.js";
 import { validateFinancialDataQuery } from "../validation/financialDataValidator.js";
+import { assessOwnerStatementSourceReadiness } from "./ownerStatementSourceReadiness.js";
 
 const OWNER_NOT_FOUND_MESSAGE = "Owner not found.";
 const PROPERTY_NOT_FOUND_MESSAGE = "Property not found.";
@@ -14,13 +15,16 @@ const OWNERSHIP_CHANGED_TODAY_MESSAGE =
 const HELD_SHARES_MESSAGE = "This owner still holds ownership shares. Set new shares for these properties first.";
 const DAY_MS = 86400000;
 
-const isChannexBooking = (booking) => String(booking.bookingtype || "").toLowerCase() === "channex";
-const hasStoredBookingPrice = (booking) => booking.total_price !== null && booking.total_price !== undefined;
+const bookingTypeOf = (booking) => String(booking.bookingtype || "").trim().toLowerCase();
+const isChannexBooking = (booking) => bookingTypeOf(booking) === "channex";
+const isEurFallbackBooking = (booking) =>
+  bookingTypeOf(booking) === "direct" || bookingTypeOf(booking) === "inquiry";
 const resolveBookingCurrency = (booking) => {
-  if (typeof booking.currency === "string" && booking.currency.trim() !== "") {
-    return booking.currency;
+  const storedCurrency = typeof booking.currency === "string" ? booking.currency.trim().toUpperCase() : "";
+  if (storedCurrency) {
+    return storedCurrency;
   }
-  return isChannexBooking(booking) && !hasStoredBookingPrice(booking) ? null : "EUR";
+  return isEurFallbackBooking(booking) ? "EUR" : null;
 };
 
 const toShare = ({ owner_id, ownership_basis_points, effective_from, effective_to }) => ({
@@ -160,6 +164,49 @@ export class Service {
       .filter((booking) => booking.total_price_minor === null || booking.total_price_minor === undefined)
       .map((booking) => booking.id);
 
+    const mappedBookingCandidates = bookingCandidates.map((booking) => ({
+      bookingId: booking.id,
+      propertyId: booking.property_id,
+      bookingType: booking.bookingtype,
+      bookingSource: booking.booking_source,
+      status: booking.status,
+      createdAtMs: Number(booking.createdat),
+      arrivalDateMs: booking.arrivaldate,
+      departureDateMs: booking.departuredate,
+      checkedOutAtMs: booking.checked_out_at,
+      cancelledAtMs: booking.cancelled_at,
+      rawTotalPrice: booking.total_price,
+      rawTotalPriceMinor: booking.total_price_minor,
+      currency: resolveBookingCurrency(booking),
+      paymentReference: booking.paymentid || null,
+      rawRefundRequestedAmount: booking.refund_requested_amount,
+      rawRefundedAmount: booking.refunded_amount,
+      stripeRefundId: booking.stripe_refund_id,
+      refundStatus: booking.refund_status,
+    }));
+    const mappedInvoiceSnapshots = invoiceSnapshots.map((invoice) => ({
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoice_number,
+      bookingId: invoice.booking_id,
+      propertyId: invoice.property_id,
+      arrivalDateMs: invoice.arrival_date,
+      departureDateMs: invoice.departure_date,
+      currency: invoice.currency || null,
+      ratePerNightMinor: invoice.rate_per_night_minor,
+      grossAmount: invoice.gross_amount,
+      grossAmountMinor: invoice.gross_amount_minor,
+      commissionAmount: invoice.commission_amount,
+      commissionAmountMinor: invoice.commission_amount_minor,
+      netAmount: invoice.net_amount,
+      netAmountMinor: invoice.net_amount_minor,
+      status: invoice.status,
+      createdAtMs: invoice.created_at,
+    }));
+    const sourceReadiness = assessOwnerStatementSourceReadiness({
+      bookingCandidates: mappedBookingCandidates,
+      invoiceSnapshots: mappedInvoiceSnapshots,
+    });
+
     return {
       owner: {
         id: owner.id,
@@ -185,44 +232,8 @@ export class Service {
         effectiveFromMs: assignment.effective_from,
         effectiveToMs: assignment.effective_to,
       })),
-      bookingCandidates: bookingCandidates.map((booking) => ({
-        bookingId: booking.id,
-        propertyId: booking.property_id,
-        bookingType: booking.bookingtype,
-        bookingSource: booking.booking_source,
-        status: booking.status,
-        createdAtMs: Number(booking.createdat),
-        arrivalDateMs: booking.arrivaldate,
-        departureDateMs: booking.departuredate,
-        checkedOutAtMs: booking.checked_out_at,
-        cancelledAtMs: booking.cancelled_at,
-        rawTotalPrice: booking.total_price,
-        rawTotalPriceMinor: booking.total_price_minor,
-        currency: resolveBookingCurrency(booking),
-        paymentReference: booking.paymentid || null,
-        rawRefundRequestedAmount: booking.refund_requested_amount,
-        rawRefundedAmount: booking.refunded_amount,
-        stripeRefundId: booking.stripe_refund_id,
-        refundStatus: booking.refund_status,
-      })),
-      invoiceSnapshots: invoiceSnapshots.map((invoice) => ({
-        invoiceId: invoice.id,
-        invoiceNumber: invoice.invoice_number,
-        bookingId: invoice.booking_id,
-        propertyId: invoice.property_id,
-        arrivalDateMs: invoice.arrival_date,
-        departureDateMs: invoice.departure_date,
-        currency: invoice.currency || null,
-        ratePerNightMinor: invoice.rate_per_night_minor,
-        grossAmount: invoice.gross_amount,
-        grossAmountMinor: invoice.gross_amount_minor,
-        commissionAmount: invoice.commission_amount,
-        commissionAmountMinor: invoice.commission_amount_minor,
-        netAmount: invoice.net_amount,
-        netAmountMinor: invoice.net_amount_minor,
-        status: invoice.status,
-        createdAtMs: invoice.created_at,
-      })),
+      bookingCandidates: mappedBookingCandidates,
+      invoiceSnapshots: mappedInvoiceSnapshots,
       pagination: {
         limit,
         offset,
@@ -234,6 +245,7 @@ export class Service {
         missingCurrencyBookingIds,
         missingChannexCurrencyBookingIds,
         missingMinorUnitAmountBookingIds,
+        sourceReadiness,
         limitations: [
           "The accounting-period attribution policy has not been selected. Booking candidates are not final period revenue.",
           "Stripe charge, balance-transaction and payout records are not fetched; only booking payment references and stored refund fields are returned.",

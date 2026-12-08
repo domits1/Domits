@@ -95,6 +95,48 @@ describe("DocumentCard", () => {
     expect(card.getByText("Unknown owner · Unknown property")).toBeTruthy();
   });
 
+  describe("with blank names", () => {
+    const lookupsWith = ({ owner = { first_name: "Anna", last_name: "de Vries" }, propertyTitle = "Villa Kalimaya" }) =>
+      buildNameLookups({
+        owners: [{ id: ANNA, ...owner }],
+        propertyOptions: [{ value: VILLA, title: propertyTitle, label: "" }],
+      });
+
+    const expectNoDanglingSeparator = (card) => {
+      expect(card.queryByText(/(^\s*·)|(·\s*$)/)).toBeNull();
+    };
+
+    test.each([
+      ["empty", ""],
+      ["only whitespace", "   "],
+    ])("shows Unknown property for a property title that is %s", (_label, propertyTitle) => {
+      const card = renderCard(documentWith(), { lookups: lookupsWith({ propertyTitle }) });
+
+      expect(card.getByText("Anna de Vries · Unknown property")).toBeTruthy();
+      expectNoDanglingSeparator(card);
+    });
+
+    test.each([
+      ["empty", { first_name: "", last_name: "" }],
+      ["missing", { first_name: null, last_name: null }],
+      ["only whitespace", { first_name: "  ", last_name: "" }],
+    ])("shows Unknown owner for an owner whose first and last name are %s", (_label, owner) => {
+      const card = renderCard(documentWith(), { lookups: lookupsWith({ owner }) });
+
+      expect(card.getByText("Unknown owner · Villa Kalimaya")).toBeTruthy();
+      expectNoDanglingSeparator(card);
+    });
+
+    test("shows Unknown property alone when the only link has a blank title", () => {
+      const card = renderCard(documentWith({ links: [propertyLink(VILLA)] }), {
+        lookups: lookupsWith({ propertyTitle: " " }),
+      });
+
+      expect(card.getByText("Unknown property")).toBeTruthy();
+      expectNoDanglingSeparator(card);
+    });
+  });
+
   test("shows an unknown category as such", () => {
     const card = renderCard(documentWith({ category: "brochures" }));
 
