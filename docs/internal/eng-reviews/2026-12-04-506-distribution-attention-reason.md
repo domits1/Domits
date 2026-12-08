@@ -20,11 +20,14 @@ This work builds on the disconnect contract (#4118, `feature/506-distribution-di
 - **Generic sentence is the fallback.** The backend field is live, but a missing, null, unknown or malformed reason (an older response, a new reason this build does not know) still keeps the generic sentence.
 - **The reason is read only for NEEDS_ATTENTION.** The contract sets it only with that label, so a reason on any other label is ignored.
 - **The mock channel helper defaults `attentionReason` to `null`.** The contract test requires every mock channel to carry the same keys, and the contract says the field is null otherwise.
+- **The outside switch-off text says only what is known.** Review (Enes, Karim): "You switched this off on [site]" claims more than the backend knows, which is that the channel is inactive in Channex. The note is now "This was switched off outside Domits. Close your dates on [site] yourself." The generic and failed-turn-off sentences are unchanged.
+- **The mock clears the reason when a channel leaves NEEDS_ATTENTION.** The contract sets `attentionReason` only with NEEDS_ATTENTION. Disconnecting the Harbour Studio Vrbo channel in the mock used to end as DISCONNECTED with the reason still set; it is now null, and a test covers it.
+- **No comments above the reason lookup.** Team rule: no comments in code. The reason for `Map` is the first decision in this list.
 
 ## Not in scope
 
 - **Confirm text for NEEDS_ATTENTION + DISCONNECTED_OUTSIDE_DOMITS.** Context: the card's switch is on, so turning it off opens the normal "Turn off" confirm, whose text says the listing "will be closed for new bookings"; the Airbnb version also requires the snooze checkbox. The channel is already off in Channex, and the backend answers a repeat disconnect with 200 DISCONNECTED, so nothing breaks; the text is misleading. Options weighed: a different switch state or a "Reconnect" action, or skipping the confirm for this state. Choice: neither here, because both change flow behaviour and need a decision from the backend side. Consequence accepted: the host sees misleading confirm text until that is decided.
-- **The DISCONNECTED note is removed.** Backend review (Enes) confirmed `channel.attentionReason` is live: a channel switched off in Channex now arrives as NEEDS_ATTENTION + DISCONNECTED_OUTSIDE_DOMITS, whose note already says "You switched this off on [site]. Close your dates on [site] yourself." DISCONNECTED therefore only means Domits turned it off itself, so that card has no note (`note: null`) and the old "If you switched this off outside Domits" sentence would be wrong there.
+- **The DISCONNECTED note is removed.** Backend review (Enes) confirmed `channel.attentionReason` is live: a channel switched off in Channex now arrives as NEEDS_ATTENTION + DISCONNECTED_OUTSIDE_DOMITS, whose note says "This was switched off outside Domits. Close your dates on [site] yourself." DISCONNECTED therefore only means Domits turned it off itself, so that card has no note (`note: null`) and the old "If you switched this off outside Domits" sentence would be wrong there.
 
 ## What already exists
 
@@ -36,7 +39,7 @@ This work builds on the disconnect contract (#4118, `feature/506-distribution-di
 |---|---|---|---|
 | `attentionReason` missing or null | `distributionStates.test.js` ("falls back to the generic sentence") | Generic sentence | "Something needs your attention on [site]." |
 | Unknown, prototype-key, array or object reason | same test, `"constructor"`, `["DISCONNECT_FAILED"]`, `{}` | Generic sentence | Same |
-| Reason on a label other than NEEDS_ATTENTION | "a reason on a label other than NEEDS_ATTENTION is ignored" | Ignored | No note |
+| Reason on a label other than NEEDS_ATTENTION | "a reason on a label other than NEEDS_ATTENTION is ignored" | Ignored | The label's own note (Disconnecting and Unknown keep theirs, the others have none); the reason is ignored |
 
 No critical gaps.
 
