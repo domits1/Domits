@@ -1,0 +1,115 @@
+jest.mock("database", () => ({
+  __esModule: true,
+  default: { getInstance: jest.fn() },
+}));
+
+const Database = require("database").default;
+const ReservationRepository =
+  require("../../functions/General-Bookings-CRUD-Bookings-develop/data/reservationRepository.js").default;
+
+const chain = (methods, terminal) => {
+  const builder = {};
+  methods.forEach((method) => {
+    builder[method] = jest.fn(() => builder);
+  });
+  Object.assign(builder, terminal);
+  return builder;
+};
+
+const updateBuilder = (affected) =>
+  chain(["update", "set", "where", "andWhere"], { execute: jest.fn(async () => ({ affected })) });
+const insertBuilder = () => chain(["insert", "into", "values", "orIgnore"], { execute: jest.fn(async () => ({})) });
+
+const transactionWith = (manager) => {
+  const transaction = jest.fn(async (work) => work(manager));
+  Database.getInstance.mockResolvedValue({ transaction });
+  return transaction;
+};
+
+const PAID = { bookingId: "booking-1", sessionId: "cs_test_1", paymentIntentId: "pi_1" };
+const CHANGE = { domitsPropertyId: "property-1", dateFrom: "2027-05-10", dateTo: "2027-05-16" };
+
+describe("ReservationRepository website checkout writes", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  test("lists only website bookings waiting for a Checkout session, oldest first, up to the limit", async () => {
+    const select = chain(["select", "where", "andWhere", "orderBy"], {
+      take: jest.fn(),
+      getMany: jest.fn(async () => []),
+    });
+    select.take.mockReturnValue(select);
+    Database.getInstance.mockResolvedValue({
+      getRepository: jest.fn(() => ({ createQueryBuilder: jest.fn(() => select) })),
+    });
+
+    await new ReservationRepository().listOpenSiteCheckouts(25);
+
+    expect(select.where).toHaveBeenCalledWith("booking.status = :status", { status: "Awaiting Payment" });
+    expect(select.andWhere).toHaveBeenCalledWith("booking.booking_source = :source", { source: "STANDALONE_SITE" });
+    expect(select.andWhere).toHaveBeenCalledWith("booking.paymentid LIKE :sessionPrefix", { sessionPrefix: "cs\\_%" });
+    expect(select.orderBy).toHaveBeenCalledWith("booking.createdat", "ASC");
+    expect(select.take).toHaveBeenCalledWith(25);
+  });
+
+  test("marks Paid only while the booking still waits for this session, and then writes the paid event", async () => {
+    const update = updateBuilder(1);
+    const insert = insertBuilder();
+    transactionWith({ createQueryBuilder: jest.fn().mockReturnValueOnce(update).mockReturnValueOnce(insert) });
+
+    const result = await new ReservationRepository().markSiteCheckoutPaid(PAID);
+
+    expect(result).toBe(true);
+    expect(update.set).toHaveBeenCalledWith({ status: "Paid", paymentid: "pi_1" });
+    expect(update.where).toHaveBeenCalledWith("id = :id", { id: "booking-1" });
+    expect(update.andWhere).toHaveBeenCalledWith("status = :awaiting", { awaiting: "Awaiting Payment" });
+    expect(update.andWhere).toHaveBeenCalledWith("paymentid = :sessionId", { sessionId: "cs_test_1" });
+    expect(insert.values).toHaveBeenCalledWith(
+      expect.objectContaining({ bookingId: "booking-1", eventType: "BOOKING_PAID" })
+    );
+    expect(insert.orIgnore).toHaveBeenCalled();
+  });
+
+  test("writes nothing more when another run already marked the booking", async () => {
+    const update = updateBuilder(0);
+    const createQueryBuilder = jest.fn().mockReturnValueOnce(update);
+    transactionWith({ createQueryBuilder });
+
+    const result = await new ReservationRepository().markSiteCheckoutPaid(PAID);
+
+    expect(result).toBe(false);
+    expect(createQueryBuilder).toHaveBeenCalledTimes(1);
+  });
+
+  test("marks Failed only while the booking still waits for this session, and then opens the nights again", async () => {
+    const update = updateBuilder(1);
+    const manager = { createQueryBuilder: jest.fn(() => update) };
+    transactionWith(manager);
+    const ariChangeFanout = { enqueueAriChange: jest.fn(async () => undefined) };
+
+    const result = await new ReservationRepository({ ariChangeFanout }).failSiteCheckout({
+      bookingId: "booking-1",
+      sessionId: "cs_test_1",
+      channexChange: CHANGE,
+    });
+
+    expect(result).toBe(true);
+    expect(update.set).toHaveBeenCalledWith({ status: "Failed" });
+    expect(update.andWhere).toHaveBeenCalledWith("status = :awaiting", { awaiting: "Awaiting Payment" });
+    expect(update.andWhere).toHaveBeenCalledWith("paymentid = :sessionId", { sessionId: "cs_test_1" });
+    expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(manager, CHANGE);
+  });
+
+  test("opens no nights when the booking was already paid or failed by another run", async () => {
+    transactionWith({ createQueryBuilder: jest.fn(() => updateBuilder(0)) });
+    const ariChangeFanout = { enqueueAriChange: jest.fn(async () => undefined) };
+
+    const result = await new ReservationRepository({ ariChangeFanout }).failSiteCheckout({
+      bookingId: "booking-1",
+      sessionId: "cs_test_1",
+      channexChange: CHANGE,
+    });
+
+    expect(result).toBe(false);
+    expect(ariChangeFanout.enqueueAriChange).not.toHaveBeenCalled();
+  });
+});

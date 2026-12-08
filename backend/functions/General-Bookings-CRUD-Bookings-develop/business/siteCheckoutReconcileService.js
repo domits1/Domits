@@ -1,0 +1,93 @@
+import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/channexBookingChange.js";
+import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
+import { isSiteCheckoutEnabled } from "../util/siteCheckout.js";
+
+const RECONCILE_BATCH_SIZE = 50;
+
+const isPaid = (session) => session?.status === "complete" && session?.payment_status === "paid";
+const isExpired = (session) => session?.status === "expired";
+
+const paymentIntentIdOf = (session) =>
+  typeof session?.payment_intent === "string" ? session.payment_intent : session?.payment_intent?.id || null;
+
+const belongsTo = (session, booking) =>
+  session?.metadata?.bookingId === booking.id &&
+  Number(session?.amount_total) === Number(booking.total_price_minor) &&
+  String(session?.currency || "").toLowerCase() === "eur";
+
+export default class SiteCheckoutReconcileService {
+  constructor({ reservationRepository, siteCheckoutRepository, clock = Date.now, batchSize = RECONCILE_BATCH_SIZE }) {
+    this.reservationRepository = reservationRepository;
+    this.siteCheckoutRepository = siteCheckoutRepository;
+    this.clock = clock;
+    this.batchSize = batchSize;
+  }
+
+  async run() {
+    const summary = { enabled: isSiteCheckoutEnabled(), checked: 0, paid: 0, expired: 0, skipped: 0, errors: 0 };
+    if (!summary.enabled) return summary;
+
+    const bookings = await this.reservationRepository.listOpenSiteCheckouts(this.batchSize);
+    for (const booking of bookings) {
+      summary.checked += 1;
+      try {
+        summary[await this.reconcile(booking)] += 1;
+      } catch (error) {
+        summary.errors += 1;
+        console.error("Website checkout: a booking could not be reconciled.", {
+          bookingId: booking.id,
+          message: error?.message,
+        });
+      }
+    }
+    return summary;
+  }
+
+  async reconcile(booking) {
+    const session = await this.currentSession(booking);
+    if (isPaid(session)) return this.markPaid(booking, session);
+    if (isExpired(session)) return this.markExpired(booking);
+    return "skipped";
+  }
+
+  async currentSession(booking) {
+    const session = await this.siteCheckoutRepository.retrieveSession(booking.paymentid);
+    const timeIsUp = session?.status === "open" && Number(session.expires_at) * 1000 <= this.clock();
+    if (!timeIsUp) return session;
+    try {
+      return await this.siteCheckoutRepository.expireSession(session.id);
+    } catch (error) {
+      return this.siteCheckoutRepository.retrieveSession(booking.paymentid);
+    }
+  }
+
+  async markPaid(booking, session) {
+    const paymentIntentId = paymentIntentIdOf(session);
+    if (!paymentIntentId || !belongsTo(session, booking)) {
+      console.error("Website checkout: the Stripe session does not match its booking.", {
+        bookingId: booking.id,
+        sessionId: session?.id,
+      });
+      return "skipped";
+    }
+    const newlyPaid = await this.reservationRepository.markSiteCheckoutPaid({
+      bookingId: booking.id,
+      sessionId: booking.paymentid,
+      paymentIntentId,
+    });
+    return newlyPaid ? "paid" : "skipped";
+  }
+
+  async markExpired(booking) {
+    const channexChange = bookingAvailabilityChange(booking.property_id, ARI_CHANGE_SOURCE.BOOKING, {
+      arrivalMs: Number(booking.arrivaldate),
+      departureMs: Number(booking.departuredate),
+    });
+    const failed = await this.reservationRepository.failSiteCheckout({
+      bookingId: booking.id,
+      sessionId: booking.paymentid,
+      channexChange,
+    });
+    return failed ? "expired" : "skipped";
+  }
+}

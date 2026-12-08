@@ -568,6 +568,92 @@ class ReservationRepository {
     });
   }
 
+  async listOpenSiteCheckouts(limit) {
+    const client = await Database.getInstance();
+    return client
+      .getRepository(Booking)
+      .createQueryBuilder("booking")
+      .select([
+        "booking.id",
+        "booking.property_id",
+        "booking.hostid",
+        "booking.arrivaldate",
+        "booking.departuredate",
+        "booking.status",
+        "booking.booking_source",
+        "booking.paymentid",
+        "booking.total_price_minor",
+        "booking.guest_email",
+        "booking.guestname",
+        "booking.public_booking_ref",
+        "booking.site_id",
+      ])
+      .where("booking.status = :status", { status: "Awaiting Payment" })
+      .andWhere("booking.booking_source = :source", { source: "STANDALONE_SITE" })
+      .andWhere("booking.paymentid LIKE :sessionPrefix", { sessionPrefix: "cs\\_%" })
+      .orderBy("booking.createdat", "ASC")
+      .take(limit)
+      .getMany();
+  }
+
+  async markSiteCheckoutPaid({ bookingId, sessionId, paymentIntentId }) {
+    const client = await Database.getInstance();
+    return withDsqlRetry(() =>
+      client.transaction(async (manager) => {
+        const result = await manager
+          .createQueryBuilder()
+          .update(Booking)
+          .set({ status: "Paid", paymentid: paymentIntentId })
+          .where("id = :id", { id: bookingId })
+          .andWhere("status = :awaiting", { awaiting: "Awaiting Payment" })
+          .andWhere("paymentid = :sessionId", { sessionId })
+          .execute();
+        if (Number(result?.affected || 0) !== 1) return false;
+
+        const transitionedAt = Date.now();
+        await manager
+          .createQueryBuilder()
+          .insert()
+          .into(BookingAutomationOutbox)
+          .values({
+            id: randomUUID(),
+            bookingId,
+            eventType: "BOOKING_PAID",
+            eventVersion: 1,
+            occurredAt: transitionedAt,
+            status: "PENDING",
+            attemptCount: 0,
+            failureReason: null,
+            createdAt: transitionedAt,
+            updatedAt: transitionedAt,
+            processedAt: null,
+          })
+          .orIgnore()
+          .execute();
+        return true;
+      })
+    );
+  }
+
+  async failSiteCheckout({ bookingId, sessionId, channexChange }) {
+    const client = await Database.getInstance();
+    return withDsqlRetry(() =>
+      client.transaction(async (manager) => {
+        const result = await manager
+          .createQueryBuilder()
+          .update(Booking)
+          .set({ status: "Failed" })
+          .where("id = :id", { id: bookingId })
+          .andWhere("status = :awaiting", { awaiting: "Awaiting Payment" })
+          .andWhere("paymentid = :sessionId", { sessionId })
+          .execute();
+        if (Number(result?.affected || 0) !== 1) return false;
+        if (channexChange) await this.ariChangeFanout.enqueueAriChange(manager, channexChange);
+        return true;
+      })
+    );
+  }
+
   // Aurora DSQL uses optimistic concurrency: nothing blocks. FOR UPDATE puts the target and its
   // overlapping Inquiry siblings in this transaction's conflict set, so when two overlapping
   // inquiries are accepted at once, the second commit fails with SQLSTATE 40001 (OC000) and rolls

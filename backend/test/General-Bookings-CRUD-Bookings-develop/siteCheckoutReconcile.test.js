@@ -1,0 +1,246 @@
+import SiteCheckoutReconcileService from "../../functions/General-Bookings-CRUD-Bookings-develop/business/siteCheckoutReconcileService.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = Date.UTC(2026, 11, 8, 12);
+const FLAG = "DIRECT_BOOKING_SITE_CHECKOUT_ENABLED";
+
+const siteBooking = (overrides = {}) => ({
+  id: "booking-1",
+  property_id: "property-1",
+  hostid: "host-1",
+  arrivaldate: Date.UTC(2027, 4, 10),
+  departuredate: Date.UTC(2027, 4, 17),
+  status: "Awaiting Payment",
+  booking_source: "STANDALONE_SITE",
+  paymentid: "cs_test_1",
+  total_price_minor: "245000",
+  guest_email: "guest@example.test",
+  guestname: "Guest One",
+  public_booking_ref: "DBW-ABCDEFGHJK",
+  ...overrides,
+});
+
+const checkoutSession = (overrides = {}) => ({
+  id: "cs_test_1",
+  status: "open",
+  payment_status: "unpaid",
+  amount_total: 245000,
+  currency: "eur",
+  payment_intent: null,
+  expires_at: Math.floor((NOW + DAY_MS) / 1000),
+  metadata: { bookingId: "booking-1" },
+  ...overrides,
+});
+
+const buildBookingStore = (rows) => {
+  const store = { rows: rows.map((row) => ({ ...row })), outbox: [], channex: [] };
+  const findOpen = (bookingId, sessionId) =>
+    store.rows.find((row) => row.id === bookingId && row.status === "Awaiting Payment" && row.paymentid === sessionId);
+  store.repository = {
+    listOpenSiteCheckouts: jest.fn(async (limit) =>
+      store.rows
+        .filter(
+          (row) =>
+            row.status === "Awaiting Payment" &&
+            row.booking_source === "STANDALONE_SITE" &&
+            String(row.paymentid).startsWith("cs_")
+        )
+        .slice(0, limit)
+        .map((row) => ({ ...row }))
+    ),
+    markSiteCheckoutPaid: jest.fn(async ({ bookingId, sessionId, paymentIntentId }) => {
+      const row = findOpen(bookingId, sessionId);
+      if (!row) return false;
+      Object.assign(row, { status: "Paid", paymentid: paymentIntentId });
+      store.outbox.push({ bookingId, eventType: "BOOKING_PAID" });
+      return true;
+    }),
+    failSiteCheckout: jest.fn(async ({ bookingId, sessionId, channexChange }) => {
+      const row = findOpen(bookingId, sessionId);
+      if (!row) return false;
+      row.status = "Failed";
+      if (channexChange) store.channex.push(channexChange);
+      return true;
+    }),
+  };
+  return store;
+};
+
+const buildStripe = (sessions) => {
+  const stripe = { sessions: new Map(sessions.map((session) => [session.id, { ...session }])) };
+  stripe.repository = {
+    retrieveSession: jest.fn(async (sessionId) => {
+      const session = stripe.sessions.get(sessionId);
+      if (!session) throw Object.assign(new Error("No such checkout.session"), { code: "resource_missing" });
+      return { ...session };
+    }),
+    expireSession: jest.fn(async (sessionId) => {
+      const session = stripe.sessions.get(sessionId);
+      if (session.status !== "open") {
+        throw Object.assign(new Error('Only Checkout Sessions with a status in ["open"] can be expired.'), {
+          type: "StripeInvalidRequestError",
+        });
+      }
+      session.status = "expired";
+      return { ...session };
+    }),
+  };
+  return stripe;
+};
+
+const buildService = (store, stripe) =>
+  new SiteCheckoutReconcileService({
+    reservationRepository: store.repository,
+    siteCheckoutRepository: stripe.repository,
+    clock: () => NOW,
+  });
+
+describe("website checkout reconcile run", () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv, [FLAG]: "true" };
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+    jest.restoreAllMocks();
+  });
+
+  test("does nothing while the flag is off", async () => {
+    delete process.env[FLAG];
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([
+      checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1" }),
+    ]);
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toEqual({ enabled: false, checked: 0, paid: 0, expired: 0, skipped: 0, errors: 0 });
+    expect(store.repository.listOpenSiteCheckouts).not.toHaveBeenCalled();
+    expect(store.rows[0].status).toBe("Awaiting Payment");
+  });
+
+  test("marks a paid session Paid once and keeps the PaymentIntent id for refunds", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([
+      checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1" }),
+    ]);
+
+    const first = await buildService(store, stripe).run();
+    const second = await buildService(store, stripe).run();
+
+    expect(first).toMatchObject({ enabled: true, checked: 1, paid: 1 });
+    expect(second).toMatchObject({ checked: 0, paid: 0 });
+    expect(store.rows[0]).toMatchObject({ status: "Paid", paymentid: "pi_1" });
+    expect(store.outbox).toHaveLength(1);
+  });
+
+  test("handles a payment seen by two runs at the same moment only once", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([
+      checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1" }),
+    ]);
+    const [listed] = await store.repository.listOpenSiteCheckouts(10);
+    const service = buildService(store, stripe);
+
+    const outcomes = await Promise.all([service.reconcile(listed), service.reconcile(listed)]);
+
+    expect(outcomes.sort()).toEqual(["paid", "skipped"]);
+    expect(store.outbox).toHaveLength(1);
+  });
+
+  test.each([
+    ["another booking", { metadata: { bookingId: "booking-2" } }],
+    ["another amount", { amount_total: 100 }],
+    ["another currency", { currency: "usd" }],
+  ])("does not mark Paid when the session belongs to %s, and logs it", async (_, change) => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([
+      checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1", ...change }),
+    ]);
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toMatchObject({ paid: 0, skipped: 1 });
+    expect(store.rows[0].status).toBe("Awaiting Payment");
+    expect(console.error).toHaveBeenCalledWith(
+      "Website checkout: the Stripe session does not match its booking.",
+      expect.objectContaining({ bookingId: "booking-1" })
+    );
+  });
+
+  test("marks an expired session Failed and opens the nights again on the channels", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([checkoutSession({ status: "expired" })]);
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toMatchObject({ expired: 1 });
+    expect(store.rows[0].status).toBe("Failed");
+    expect(store.channex).toEqual([
+      expect.objectContaining({ domitsPropertyId: "property-1", dateFrom: "2027-05-10", dateTo: "2027-05-16" }),
+    ]);
+    expect(stripe.repository.expireSession).not.toHaveBeenCalled();
+  });
+
+  test("expires an open session at Stripe first when its time is up, then frees the nights", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([checkoutSession({ expires_at: Math.floor((NOW - 1000) / 1000) })]);
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(stripe.repository.expireSession).toHaveBeenCalledWith("cs_test_1");
+    expect(summary).toMatchObject({ expired: 1 });
+    expect(store.rows[0].status).toBe("Failed");
+  });
+
+  test("marks Paid, never Failed, when the guest pays just as the time runs out", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([checkoutSession({ expires_at: Math.floor((NOW - 1000) / 1000) })]);
+    stripe.repository.expireSession.mockImplementationOnce(async (sessionId) => {
+      Object.assign(stripe.sessions.get(sessionId), {
+        status: "complete",
+        payment_status: "paid",
+        payment_intent: "pi_1",
+      });
+      throw Object.assign(new Error('Only Checkout Sessions with a status in ["open"] can be expired.'), {
+        type: "StripeInvalidRequestError",
+      });
+    });
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toMatchObject({ paid: 1, expired: 0 });
+    expect(store.rows[0]).toMatchObject({ status: "Paid", paymentid: "pi_1" });
+    expect(store.channex).toHaveLength(0);
+  });
+
+  test("leaves an open session alone while there is still time", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([checkoutSession()]);
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toMatchObject({ checked: 1, paid: 0, expired: 0, skipped: 1 });
+    expect(stripe.repository.expireSession).not.toHaveBeenCalled();
+    expect(store.rows[0].status).toBe("Awaiting Payment");
+  });
+
+  test("goes on with the next booking when Stripe fails for one, and logs it", async () => {
+    const store = buildBookingStore([siteBooking({ id: "booking-0", paymentid: "cs_missing" }), siteBooking()]);
+    const stripe = buildStripe([
+      checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1" }),
+    ]);
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toMatchObject({ checked: 2, paid: 1, errors: 1 });
+    expect(store.rows[1].status).toBe("Paid");
+    expect(console.error).toHaveBeenCalledWith(
+      "Website checkout: a booking could not be reconciled.",
+      expect.objectContaining({ bookingId: "booking-0" })
+    );
+  });
+});
