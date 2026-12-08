@@ -1,7 +1,7 @@
 import Database from "database";
 import { Stripe_Connected_Accounts } from "database/models/Stripe_Connected_Accounts";
-import { Standalone_Site_Domain } from "database/models/Standalone_Site_Domain";
 import StripeRepository from "./stripeRepository.js";
+import { qualifyTableName } from "./propertyRepository.js";
 
 class SiteCheckoutRepository {
   constructor({ getStripe = () => new StripeRepository().getClient() } = {}) {
@@ -21,15 +21,12 @@ class SiteCheckoutRepository {
 
   async findSiteUrl(siteId) {
     const client = await Database.getInstance();
-    const rows = await client
-      .getRepository(Standalone_Site_Domain)
-      .createQueryBuilder("domain")
-      .select(["domain.domain", "domain.status", "domain.domain_type"])
-      .where("domain.site_id = :siteId", { siteId })
-      .andWhere("domain.status IN (:...statuses)", { statuses: ["ACTIVE", "PENDING"] })
-      .orderBy("domain.is_primary", "DESC")
-      .addOrderBy("domain.created_at", "ASC")
-      .getMany();
+    const rows = await client.query(
+      `SELECT domain, status, domain_type FROM ${qualifyTableName(client, "standalone_site_domain")}
+       WHERE site_id = $1 AND status IN ('ACTIVE', 'PENDING')
+       ORDER BY is_primary DESC, created_at ASC`,
+      [siteId]
+    );
     const served = rows.find((row) => row.status === "ACTIVE") ?? rows.find((row) => row.domain_type === "FALLBACK");
     return served?.domain ? `https://${served.domain}` : null;
   }
