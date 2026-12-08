@@ -67,6 +67,26 @@ describe("Inquiry acceptance payment recovery", () => {
     });
   });
 
+  test("does not cancel a reused PaymentIntent when another acceptance wins", async () => {
+    const bookingService = {
+      prepareInquiryAcceptance: jest.fn().mockResolvedValue(preparedAcceptance),
+      completeInquiryAcceptance: jest.fn().mockRejectedValue(new ConflictException("This inquiry has already been processed.")),
+    };
+    const paymentService = {
+      create: jest.fn().mockResolvedValue({
+        stripePaymentId: "pi_leftover",
+        stripeClientSecret: "secret_leftover",
+      }),
+      cancel: jest.fn(),
+    };
+    const controller = new ReservationController({ bookingService, paymentService });
+
+    await expect(controller.acceptInquiry("booking-1", "Bearer host-token")).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    expect(paymentService.cancel).not.toHaveBeenCalled();
+  });
+
   test("cancels the prepared PaymentIntent when the acceptance transaction loses a race", async () => {
     const bookingService = {
       prepareInquiryAcceptance: jest.fn().mockResolvedValue(preparedAcceptance),

@@ -363,10 +363,12 @@ class ReservationController {
         response: { ...publicResult, stripeClientSecret: paymentData.stripeClientSecret },
       };
     } catch (error) {
-      try {
-        await this.paymentSerivce.cancel(paymentData.stripePaymentId, bookingId);
-      } catch (cleanupError) {
-        console.error("Failed to clean up payment after inquiry acceptance failed:", cleanupError);
+      if (paymentData.stripePaymentId !== preparedAcceptance.paymentId) {
+        try {
+          await this.paymentSerivce.cancel(paymentData.stripePaymentId, bookingId);
+        } catch (cleanupError) {
+          console.error("Failed to clean up payment after inquiry acceptance failed:", cleanupError);
+        }
       }
       if (error?.code === "40001") {
         throw new ConflictException("Another booking acceptance changed availability. Refresh and retry.");
