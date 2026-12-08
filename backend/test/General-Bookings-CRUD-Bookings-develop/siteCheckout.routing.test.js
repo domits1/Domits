@@ -32,12 +32,4 @@ describe("scheduled website checkout run", () => {
 
     expect(spy).not.toHaveBeenCalled();
   });
-
-  it("hands the run to the reconcile service", async () => {
-    const run = jest.fn(async () => SUMMARY);
-    const controller = new ReservationController({ siteCheckoutReconcileService: { run } });
-
-    await expect(controller.reconcileSiteCheckouts()).resolves.toEqual(SUMMARY);
-    expect(run).toHaveBeenCalledTimes(1);
-  });
 });

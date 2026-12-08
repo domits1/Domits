@@ -15,6 +15,17 @@ const booking = {
   public_booking_ref: "DBW-ABCDEFGHJK",
 };
 
+const buildNotifier = ({
+  send = jest.fn(async () => ({})),
+  title = async () => ({ title: "Al Monumento" }),
+  host = async () => ({ email: "host@example.test" }),
+} = {}) =>
+  new SiteCheckoutNotifier({
+    lambdaClient: { send },
+    propertyRepository: { getPropertyById: jest.fn(title) },
+    hostContact: jest.fn(host),
+  });
+
 describe("website checkout emails", () => {
   test("tells the guest and the host that the stay is paid, with reference, dates and total", () => {
     const [guest, host] = paymentReceivedEmails(booking, {
@@ -47,11 +58,7 @@ describe("website checkout emails", () => {
 
   test("sends each email through EmailNotificationService", async () => {
     const lambdaClient = { send: jest.fn(async () => ({})) };
-    const notifier = new SiteCheckoutNotifier({
-      lambdaClient,
-      propertyRepository: { getPropertyById: jest.fn(async () => ({ title: "Al Monumento" })) },
-      hostContact: jest.fn(async () => ({ email: "host@example.test" })),
-    });
+    const notifier = buildNotifier({ send: lambdaClient.send });
 
     await notifier.paid(booking);
 
@@ -63,10 +70,10 @@ describe("website checkout emails", () => {
 
   test("still emails the guest when the property or the host can not be read", async () => {
     const lambdaClient = { send: jest.fn(async () => ({})) };
-    const notifier = new SiteCheckoutNotifier({
-      lambdaClient,
-      propertyRepository: { getPropertyById: jest.fn(async () => Promise.reject(new Error("database down"))) },
-      hostContact: jest.fn(async () => Promise.reject(new Error("GetUserInfo failed"))),
+    const notifier = buildNotifier({
+      send: lambdaClient.send,
+      title: async () => Promise.reject(new Error("database down")),
+      host: async () => Promise.reject(new Error("GetUserInfo failed")),
     });
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
@@ -83,11 +90,7 @@ describe("website checkout emails", () => {
     ["answers status 500", { Payload: new TextEncoder().encode(JSON.stringify({ statusCode: 500 })) }],
     ["reports a function error", { FunctionError: "Unhandled" }],
   ])("fails when EmailNotificationService %s", async (_, response) => {
-    const notifier = new SiteCheckoutNotifier({
-      lambdaClient: { send: jest.fn(async () => response) },
-      propertyRepository: { getPropertyById: jest.fn(async () => ({ title: "Al Monumento" })) },
-      hostContact: jest.fn(async () => ({ email: null })),
-    });
+    const notifier = buildNotifier({ send: jest.fn(async () => response) });
 
     await expect(notifier.expired(booking)).rejects.toThrow("The email could not be sent.");
   });

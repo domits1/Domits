@@ -36,9 +36,7 @@ export default class SiteCheckoutReconcileService {
 
     const bookings = await this.reservationRepository.listOpenSiteCheckouts(this.batchSize);
     if (bookings.length >= this.batchSize) {
-      console.warn("Website checkout: the run was full; later bookings wait for the next run.", {
-        batchSize: this.batchSize,
-      });
+      console.warn("Website checkout: the run was full.", { batchSize: this.batchSize });
     }
     for (const booking of bookings) {
       summary.checked += 1;

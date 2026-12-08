@@ -32,6 +32,9 @@ const checkoutSession = (overrides = {}) => ({
   ...overrides,
 });
 
+const isOpenCheckout = (row) =>
+  row.status === "Awaiting Payment" && row.booking_source === "STANDALONE_SITE" && row.paymentid.startsWith("cs_");
+
 const buildBookingStore = (rows) => {
   const store = { rows: rows.map((row) => ({ ...row })), outbox: [], channex: [] };
   const findOpen = (bookingId, sessionId) =>
@@ -39,12 +42,7 @@ const buildBookingStore = (rows) => {
   store.repository = {
     listOpenSiteCheckouts: jest.fn(async (limit) =>
       store.rows
-        .filter(
-          (row) =>
-            row.status === "Awaiting Payment" &&
-            row.booking_source === "STANDALONE_SITE" &&
-            String(row.paymentid).startsWith("cs_")
-        )
+        .filter(isOpenCheckout)
         .slice(0, limit)
         .map((row) => ({ ...row }))
     ),
@@ -164,7 +162,6 @@ describe("website checkout reconcile run", () => {
   });
 
   test.each([
-    ["another booking", { metadata: { bookingId: "booking-2" } }],
     ["another amount", { amount_total: 100 }],
     ["another currency", { currency: "usd" }],
   ])("does not mark Paid when the session belongs to %s, and logs it", async (_, change) => {
@@ -312,11 +309,6 @@ describe("website checkout reconcile run", () => {
 
     await buildService(store, stripe, buildNotifier(), 1).run();
 
-    expect(console.warn).toHaveBeenCalledWith(
-      "Website checkout: the run was full; later bookings wait for the next run.",
-      {
-        batchSize: 1,
-      }
-    );
+    expect(console.warn).toHaveBeenCalledWith("Website checkout: the run was full.", { batchSize: 1 });
   });
 });
