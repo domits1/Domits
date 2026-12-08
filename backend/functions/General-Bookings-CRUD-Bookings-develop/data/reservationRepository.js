@@ -429,6 +429,11 @@ class ReservationRepository {
         "booking.bookingtype",
         "booking.total_price",
         "booking.total_price_minor",
+        "booking.commissionable_accommodation_cents",
+        "booking.commission_rate",
+        "booking.commission_amount_cents",
+        "booking.commission_annual_revenue_cents",
+        "booking.commission_year",
         "booking.currency",
         "booking.refund_requested_amount",
         "booking.refunded_amount",
@@ -537,7 +542,7 @@ class ReservationRepository {
       const updateResult = await manager
         .createQueryBuilder()
         .update(Booking)
-        .set({ status: "Paid" })
+        .set({ status: "Paid", paid_at: transitionedAt })
         .where("id = :id", { id })
         .andWhere("status != :paidStatus", { paidStatus: "Paid" })
         .execute();

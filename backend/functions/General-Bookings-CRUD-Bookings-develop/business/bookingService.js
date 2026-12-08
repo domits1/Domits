@@ -8,6 +8,7 @@ import Unauthorized from "../util/exception/Unauthorized.js";
 import TypeException from "../util/exception/TypeException.js";
 import NotFoundException from "../util/exception/NotFoundException.js";
 import { BadRequestException } from "../util/exception/badRequestException.js";
+import ConflictException from "../util/exception/ConflictException.js";
 import ReservationRepository, { CONFLICT_EXISTING_BOOKING } from "../data/reservationRepository.js";
 import StripeRepository from "../data/stripeRepository.js";
 import CognitoRepository from "../data/cognitoRepository.js";
@@ -299,39 +300,66 @@ class BookingService {
     }
   }
 
-  async acceptInquiry(bookingId, authToken) {
+  async prepareInquiryAcceptance(bookingId, authToken) {
     const user = await this.authManager.authenticateUser(authToken);
     const bookingResult = await this.reservationRepository.getBookingById(bookingId);
     if (!bookingResult?.response) throw new NotFoundException("Booking not found.");
     const booking = bookingResult.response;
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may accept this inquiry.");
-    if (booking.status !== BOOKING_STATUS_INQUIRY) throw new BadRequestException("Booking is not in Inquiry status.");
+    if (booking.status !== BOOKING_STATUS_INQUIRY) {
+      throw new ConflictException("This inquiry can no longer be accepted. Refresh the booking and try again.");
+    }
 
+    const commission =
+      booking.booking_source === "STANDALONE_SITE" &&
+      booking.commissionable_accommodation_cents !== null &&
+      booking.commissionable_accommodation_cents !== undefined
+        ? await this.stripeRepository.getDirectBookingCommission(bookingId, booking.hostid)
+        : null;
+
+    return {
+      bookingId,
+      hostId: booking.hostid,
+      propertyId: getPropertyId(booking),
+      dates: {
+        arrivalDate: booking.arrivaldate,
+        departureDate: booking.departuredate,
+      },
+      paymentId: isUnreadablePaymentId(booking.paymentid) ? null : booking.paymentid,
+      ...(commission ? { commission } : {}),
+    };
+  }
+
+  async completeInquiryAcceptance(preparedAcceptance) {
+    const { bookingId, hostId, propertyId, dates, commission } = preparedAcceptance;
     const result = await this.reservationRepository.acceptInquiryWithOverlapDecline({
       bookingId,
-      propertyId: booking.property_id,
-      arrivalDateMs: booking.arrivaldate,
-      departureDateMs: booking.departuredate,
+      propertyId,
+      arrivalDateMs: dates.arrivalDate,
+      departureDateMs: dates.departureDate,
     });
 
     if (!result.accepted) {
       if (result.reason === CONFLICT_EXISTING_BOOKING) {
-        throw new BadRequestException("Dates are no longer available for this booking.");
+        throw new ConflictException("Dates are no longer available for this booking.");
       }
-      throw new BadRequestException("Booking is not in Inquiry status.");
+      throw new ConflictException("This inquiry has already been processed. Refresh the booking.");
     }
 
     return {
       bookingId,
       status: BOOKING_STATUS_AWAITING_PAYMENT,
-      hostId: booking.hostid,
-      propertyId: booking.property_id,
+      hostId,
+      propertyId,
       declinedCount: result.declinedCount,
-      dates: {
-        arrivalDate: booking.arrivaldate,
-        departureDate: booking.departuredate,
-      },
+      dates,
+      ...(commission ? { commission } : {}),
     };
+  }
+
+  async acceptInquiry(bookingId, authToken) {
+    const preparedAcceptance = await this.prepareInquiryAcceptance(bookingId, authToken);
+    return await this.completeInquiryAcceptance(preparedAcceptance);
   }
 
   async getPaymentRetryDetails(bookingId, authToken) {
@@ -418,6 +446,20 @@ class BookingService {
     const departureDateMs = this.parseBookingDateToMs(departureDate, "departureDate");
     if (departureDateMs <= arrivalDateMs) {
       throw new BadRequestException("departureDate must be after arrivalDate.");
+    }
+
+    const isUnpaidDirectBooking =
+      bookingBefore.booking_source === "STANDALONE_SITE" &&
+      [BOOKING_STATUS_INQUIRY.toLowerCase(), BOOKING_STATUS_AWAITING_PAYMENT.toLowerCase()].includes(
+        normalizeStatus(bookingBefore.status)
+      );
+    const datesChanged =
+      Number(bookingBefore.arrivaldate) !== arrivalDateMs ||
+      Number(bookingBefore.departuredate) !== departureDateMs;
+    if (isUnpaidDirectBooking && datesChanged) {
+      throw new ConflictException(
+        "Dates on an unpaid Direct Booking Website reservation cannot be changed. Ask the guest to submit a new request."
+      );
     }
 
     const propertyId = getPropertyId(bookingBefore);

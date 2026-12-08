@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import StripeRepository from "../data/stripeRepository.js";
 import NotFoundException from "../util/exception/NotFoundException.js";
+import ConflictException from "../util/exception/ConflictException.js";
 
 const isReadablePaymentId = (paymentId) =>
   typeof paymentId === "string" && paymentId.trim() && !paymentId.trim().startsWith("FAILED");
@@ -88,7 +89,7 @@ class PaymentService {
         }
       );
       if (!paymentIdClaimed) {
-        throw new Error("Another payment attempt already owns this booking.");
+        throw new ConflictException("Another payment attempt already owns this booking. Refresh and retry the payment.");
       }
 
       await this.stripeRepository.addPaymentToTable(paymentData);
@@ -108,6 +109,14 @@ class PaymentService {
       stripePaymentId: paymentData.stripePaymentId,
       bookingId,
     };
+  }
+  async cancel(paymentId, bookingId) {
+    if (!paymentId || !bookingId) {
+      throw new NotFoundException("Missing paymentId or bookingId for payment cleanup.");
+    }
+
+    await this.stripeRepository.cancelPaymentIntent(paymentId);
+    await this.stripeRepository.clearPaymentId(bookingId, paymentId);
   }
 }
 

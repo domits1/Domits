@@ -139,7 +139,7 @@ class PublicSiteBookingRequestService {
       this.assertHouseRulesAccepted(stay, { houseRulesAccepted, houseRulesFingerprint });
 
       const site = await this.loadPublishedSite(normalizedSiteId);
-      const { total, liveQuote } = await this.confirmLivePrice({ site, stay, sessionId, requestId });
+      const { total, commissionableAccommodationCents, liveQuote } = await this.confirmLivePrice({ site, stay, sessionId, requestId });
       await this.assertHouseRulesUnchanged(stay, liveQuote);
       await this.assertDatesStillAvailable(stay);
 
@@ -154,6 +154,7 @@ class PublicSiteBookingRequestService {
         hostContact,
         cancellationPolicy,
         total,
+        commissionableAccommodationCents,
         hostNote,
         acceptsHouseRules: houseRulesAccepted,
         idempotencyKey: normalizedIdempotencyKey,
@@ -307,11 +308,22 @@ class PublicSiteBookingRequestService {
       throw publicBookingRequestErrorFromQuoteError({ code: CODES.BOOKING_SERVICE_UNAVAILABLE });
     }
 
-    const liveTotal = Number(requote.quote?.priceBreakdown?.total);
-    if (!Number.isSafeInteger(liveTotal) || liveTotal < 0 || liveTotal !== stay.quotedTotal) {
+    const priceBreakdown = requote.quote?.priceBreakdown || {};
+    const liveTotal = Number(priceBreakdown.total);
+    const commissionableAccommodationCents = Number(priceBreakdown.nightlyBaseTotal);
+    if (
+      !Number.isSafeInteger(liveTotal) ||
+      liveTotal <= 0 ||
+      !Number.isSafeInteger(commissionableAccommodationCents) ||
+      commissionableAccommodationCents <= 0 ||
+      commissionableAccommodationCents > liveTotal
+    ) {
+      throw new PublicBookingRequestError(CODES.BOOKING_SERVICE_UNAVAILABLE, MESSAGES.serviceUnavailable);
+    }
+    if (liveTotal !== stay.quotedTotal) {
       throw new PublicBookingRequestError(CODES.QUOTE_EXPIRED, MESSAGES.priceChanged);
     }
-    return { total: liveTotal, liveQuote: requote.quote };
+    return { total: liveTotal, commissionableAccommodationCents, liveQuote: requote.quote };
   }
 
   async assertHouseRulesUnchanged(stay, liveQuote) {
@@ -383,6 +395,7 @@ class PublicSiteBookingRequestService {
     hostContact,
     cancellationPolicy,
     total,
+    commissionableAccommodationCents,
     hostNote,
     acceptsHouseRules,
     idempotencyKey,
@@ -405,6 +418,7 @@ class PublicSiteBookingRequestService {
       hostname: hostContact.name || HOSTNAME_FALLBACK,
       total_price: total / 100,
       total_price_minor: String(total),
+      commissionable_accommodation_cents: String(commissionableAccommodationCents),
       cancellation_policy: cancellationPolicy,
       bookingtype: BOOKING_TYPE_INQUIRY,
       booking_source: BOOKING_SOURCE_STANDALONE_SITE,
@@ -425,6 +439,7 @@ class PublicSiteBookingRequestService {
     hostContact,
     cancellationPolicy,
     total,
+    commissionableAccommodationCents,
     hostNote,
     acceptsHouseRules,
     idempotencyKey,
@@ -441,6 +456,7 @@ class PublicSiteBookingRequestService {
             hostContact,
             cancellationPolicy,
             total,
+            commissionableAccommodationCents,
             hostNote,
             acceptsHouseRules,
             idempotencyKey,

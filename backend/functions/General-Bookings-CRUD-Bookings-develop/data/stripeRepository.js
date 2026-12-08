@@ -8,6 +8,7 @@ import { Payment } from "database/models/Payment";
 import Database from "database";
 import { Booking } from "database/models/Booking";
 import { Stripe_Connected_Accounts } from "database/models/Stripe_Connected_Accounts";
+import { calculateDirectBookingCommission, STANDALONE_SITE_BOOKING_SOURCE } from "../util/directBookingCommission.js";
 
 const systemManagerRepository = new SystemManagerRepository();
 const STRIPE_MODES = new Set(["live", "test"]);
@@ -36,69 +37,167 @@ const stripePromise = useFakeStripe
 const client = new DynamoDBClient({ region: "eu-north-1" });
 
 class StripeRepository {
-  getClient() {
-    return stripePromise;
+  constructor({ databaseProvider = () => Database.getInstance(), stripeProvider = () => stripePromise, clock = () => new Date() } = {}) {
+    this.databaseProvider = databaseProvider;
+    this.stripeProvider = stripeProvider;
+    this.clock = clock;
   }
 
-  async createPaymentIntent(account_id, propertyId, dates, bookingId, { attemptId = randomUUID() } = {}) {
-    try {
-      if (!account_id || !propertyId || !dates) {
-        console.error(`accountId ${account_id}, property_id ${propertyId}, or dates ${dates} are NaN.`);
-        throw new NotFoundException(
-          "account_id, propertyId, or dates is missing. This information is needed to create a PaymentIntent.",
-        );
+  getClient() {
+    return this.stripeProvider();
+  }
+
+  async getDirectBookingCommission(bookingId, hostId) {
+    const database = await this.databaseProvider();
+    const booking = await database.getRepository(Booking).findOneBy({ id: bookingId });
+    if (!booking) throw new NotFoundException("Booking not found.");
+    if (hostId && booking.hostid !== hostId) throw new NotFoundException("Booking host does not match the payment host.");
+    return await this.calculateBookingCommission(database, booking);
+  }
+
+  async calculateBookingCommission(database, booking) {
+    if (booking.booking_source !== STANDALONE_SITE_BOOKING_SOURCE) return null;
+    const commissionableAccommodationCents = Number(booking.commissionable_accommodation_cents);
+    if (!Number.isSafeInteger(commissionableAccommodationCents) || commissionableAccommodationCents <= 0) {
+      throw new Error("Direct Booking Website booking has an invalid commissionable accommodation amount.");
+    }
+
+    const year = this.clock().getUTCFullYear();
+    const yearStart = Date.UTC(year, 0, 1);
+    const nextYearStart = Date.UTC(year + 1, 0, 1);
+    const revenueResult = await database
+      .getRepository(Booking)
+      .createQueryBuilder("booking")
+      .select("COALESCE(SUM(booking.commissionable_accommodation_cents), 0)", "annual_revenue_cents")
+      .where("booking.hostid = :hostId", { hostId: booking.hostid })
+      .andWhere("booking.booking_source = :bookingSource", { bookingSource: STANDALONE_SITE_BOOKING_SOURCE })
+      .andWhere("booking.status = :status", { status: "Paid" })
+      .andWhere("booking.paid_at >= :yearStart", { yearStart })
+      .andWhere("booking.paid_at < :nextYearStart", { nextYearStart })
+      .andWhere("booking.id <> :bookingId", { bookingId: booking.id })
+      .andWhere("booking.commissionable_accommodation_cents IS NOT NULL")
+      .getRawOne();
+
+    const annualRevenueBeforeBookingCents = Number(revenueResult?.annual_revenue_cents ?? 0);
+    return {
+      ...calculateDirectBookingCommission({
+        annualRevenueBeforeBookingCents,
+        commissionableAccommodationCents,
+      }),
+      year,
+      commissionableAccommodationCents,
+    };
+  }
+
+  async createPaymentIntent(account_id, propertyId, dates, bookingId, { hostId, commission: commissionOverride = null, attemptId = randomUUID() } = {}) {
+    if (!account_id || !propertyId || !dates || !bookingId) {
+      throw new NotFoundException("account_id, propertyId, dates, or bookingId is missing.");
+    }
+
+    const stripe = await this.stripeProvider();
+    const database = await this.databaseProvider();
+    const booking = await database.getRepository(Booking).findOneBy({ id: bookingId });
+    if (!booking) throw new NotFoundException("Booking not found.");
+    if (hostId && booking.hostid !== hostId) {
+      throw new NotFoundException("Booking host does not match the payment host.");
+    }
+
+    let hostCents;
+    let platformCents;
+    let totalCents;
+    let commission = null;
+    const metadata = { propertyId, dates: JSON.stringify(dates), bookingId };
+
+    const hasCommissionableAccommodation =
+      booking.commissionable_accommodation_cents !== null &&
+      booking.commissionable_accommodation_cents !== undefined;
+    if (booking.booking_source === STANDALONE_SITE_BOOKING_SOURCE && hasCommissionableAccommodation) {
+      const commissionableAccommodationCents = Number(booking.commissionable_accommodation_cents);
+      const storedTotalCents = booking.total_price_minor !== null && booking.total_price_minor !== undefined
+        ? Number(booking.total_price_minor)
+        : Math.round(Number(booking.total_price) * 100);
+      if (
+        !Number.isSafeInteger(commissionableAccommodationCents) ||
+        commissionableAccommodationCents <= 0 ||
+        !Number.isSafeInteger(storedTotalCents) ||
+        storedTotalCents <= 0 ||
+        storedTotalCents < commissionableAccommodationCents
+      ) {
+        throw new Error("Direct Booking Website booking has an invalid persisted quote.");
       }
 
-      const stripe = await stripePromise;
-
-      const { hostCents, platformCents, totalCents } = await CalculateTotalRate(propertyId, dates);
-
-      const paymentIntentParameters = {
-        amount: Math.round(totalCents),
-        currency: "eur",
-        payment_method_types: ["card", "ideal", "klarna"],
-        transfer_data: {
-          destination: account_id,
-        },
-        application_fee_amount: Math.round(platformCents),
-        metadata: {
-          propertyId,
-          dates: JSON.stringify(dates),
-          bookingId,
-        },
-      };
-      const requestFingerprint = createHash("sha256")
-        .update(JSON.stringify(paymentIntentParameters))
-        .digest("hex");
-
-      const paymentIntent = await stripe.paymentIntents.create(paymentIntentParameters, {
-        idempotencyKey: "booking-payment-" + requestFingerprint + "-" + attemptId,
+      commission = commissionOverride || await this.calculateBookingCommission(database, booking);
+      if (
+        !commission ||
+        !Number.isSafeInteger(commission.commissionAmountCents) ||
+        commission.commissionAmountCents < 0 ||
+        commission.commissionAmountCents > storedTotalCents ||
+        !Number.isSafeInteger(commission.annualRevenueCents) ||
+        !Number.isInteger(commission.rateBasisPoints)
+      ) {
+        throw new Error("Direct Booking Website commission could not be verified.");
+      }
+      totalCents = storedTotalCents;
+      platformCents = commission.commissionAmountCents;
+      hostCents = totalCents - platformCents;
+      Object.assign(metadata, {
+        bookingSource: STANDALONE_SITE_BOOKING_SOURCE,
+        commissionRateBasisPoints: String(commission.rateBasisPoints),
+        commissionAmountCents: String(commission.commissionAmountCents),
+        commissionableAccommodationCents: String(commissionableAccommodationCents),
+        annualRevenueCents: String(commission.annualRevenueCents),
+        commissionYear: String(commission.year),
       });
-
-      return {
-        stripePaymentId: paymentIntent.id,
-        stripeClientSecret: paymentIntent.client_secret,
-        breakdown: {
-          customerPays: totalCents,
-          hostReceives: hostCents,
-          platformFeeGross: platformCents,
-        },
-      };
-    } catch (error) {
-      console.error("Error creating payment intent:", {
-        code: error?.code || error?.type || error?.name || "PAYMENT_INTENT_CREATE_FAILED",
-        message: error?.message,
-      });
-      throw error;
+    } else {
+      const breakdown = await CalculateTotalRate(propertyId, dates);
+      hostCents = breakdown.hostCents;
+      platformCents = breakdown.platformCents;
+      totalCents = breakdown.totalCents;
     }
-  }
 
+    if (
+      !Number.isSafeInteger(totalCents) ||
+      !Number.isSafeInteger(hostCents) ||
+      !Number.isSafeInteger(platformCents) ||
+      totalCents <= 0 ||
+      hostCents < 0 ||
+      platformCents < 0
+    ) {
+      throw new Error("Payment amounts must be non-negative integer cents.");
+    }
+
+    const paymentIntentParameters = {
+      amount: totalCents,
+      currency: "eur",
+      payment_method_types: ["card", "ideal", "klarna"],
+      transfer_data: { destination: account_id },
+      application_fee_amount: platformCents,
+      metadata,
+    };
+    const requestFingerprint = createHash("sha256")
+      .update(JSON.stringify(paymentIntentParameters))
+      .digest("hex");
+    const paymentIntent = await stripe.paymentIntents.create(paymentIntentParameters, {
+      idempotencyKey: "booking-payment-" + requestFingerprint + "-" + attemptId,
+    });
+
+    return {
+      stripePaymentId: paymentIntent.id,
+      stripeClientSecret: paymentIntent.client_secret,
+      breakdown: {
+        customerPays: totalCents,
+        hostReceives: hostCents,
+        platformFeeGross: platformCents,
+      },
+      ...(commission ? { commission } : {}),
+    };
+  }
   // --------
   // Query table "stripe-connected-accounts" and find their respective
   // stripe account_id, and give it back.
   // --------
   async getStripeAccountId(userId) {
-    const client = await Database.getInstance();
+    const client = await this.databaseProvider();
     const query = await client
       .getRepository(Stripe_Connected_Accounts)
       .createQueryBuilder("stripe_connectedaccounts")
@@ -151,7 +250,7 @@ class StripeRepository {
 
   async getPaymentIntentByPaymentId(paymentId) {
     try {
-      const stripe = await stripePromise;
+      const stripe = await this.stripeProvider();
       const paymentIntent = await stripe.paymentIntents.retrieve(paymentId);
       return paymentIntent ? paymentIntent : null;
     } catch (error) {
@@ -162,15 +261,18 @@ class StripeRepository {
 
   async getPaymentIntentAmount(propertyId, dates, bookingId) {
     if (bookingId) {
-      const database = await Database.getInstance();
+      const database = await this.databaseProvider();
       const booking = await database.getRepository(Booking).findOneBy({ id: bookingId });
       if (
-        booking?.booking_source === "STANDALONE_SITE" &&
+        booking?.booking_source === STANDALONE_SITE_BOOKING_SOURCE &&
         booking.commissionable_accommodation_cents !== null &&
         booking.commissionable_accommodation_cents !== undefined
       ) {
-        const totalCents = Math.round(Number(booking.total_price) * 100);
-        if (!Number.isSafeInteger(totalCents) || totalCents < 0) {
+        const totalCents =
+          booking.total_price_minor !== null && booking.total_price_minor !== undefined
+            ? Number(booking.total_price_minor)
+            : Math.round(Number(booking.total_price) * 100);
+        if (!Number.isSafeInteger(totalCents) || totalCents <= 0) {
           throw new Error("The current booking amount could not be verified.");
         }
         return totalCents;
@@ -178,7 +280,11 @@ class StripeRepository {
     }
 
     const { totalCents } = await CalculateTotalRate(propertyId, dates);
-    return Math.round(totalCents);
+    const roundedTotalCents = Math.round(totalCents);
+    if (!Number.isSafeInteger(roundedTotalCents) || roundedTotalCents < 0) {
+      throw new Error("The current booking amount could not be verified.");
+    }
+    return roundedTotalCents;
   }
 
   async cancelPaymentIntent(paymentId) {
@@ -186,9 +292,15 @@ class StripeRepository {
     return stripe.paymentIntents.cancel(paymentId);
   }
 
-  async updatePaymentId(bookingId, stripePaymentId, totalCents = null, { expectedPaymentId = null } = {}) {
+  async updatePaymentId(bookingId, stripePaymentId, totalCents = null, { expectedPaymentId = null, commission = null } = {}) {
     const client = await Database.getInstance();
     const updateObject = { paymentid: stripePaymentId };
+    if (commission) {
+      updateObject.commission_rate = commission.rate;
+      updateObject.commission_amount_cents = String(commission.commissionAmountCents);
+      updateObject.commission_annual_revenue_cents = String(commission.annualRevenueCents);
+      updateObject.commission_year = commission.year;
+    }
 
     if (totalCents !== null && totalCents !== undefined) {
       const parsedTotalCents =
@@ -229,9 +341,7 @@ class StripeRepository {
       .set(updateObject)
       .where("id = :id", { id: bookingId });
 
-    if (typeof updateQuery.andWhere === "function") {
-      updateQuery.andWhere("(" + allowedPaymentIds.join(" OR ") + ")", parameters);
-    }
+    updateQuery.andWhere("(" + allowedPaymentIds.join(" OR ") + ")", parameters);
 
     const result = await updateQuery.execute();
 
