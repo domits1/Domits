@@ -1,6 +1,6 @@
 # #2600 Accept a website request into a Stripe Checkout
 
-Branch: `site-checkout-accept`, on top of `direct-booking-commission` (#4208). Issue: #2600. Reviewed commits: 83c8d9a73, c430814da, the merge 044734865, a78786931, c54d2ffc2 and, after the review of 8 December, 1c9073076, 6b05f3202, 6d3b54855, 4c1fb4840, 92ae54f93, and after the second review 473819604 and b4a9689c9, each before it was made. 8e835ed7e was reviewed after it was made; the review found nothing. Result: no blocking findings.
+Branch: `site-checkout-accept`, on top of `direct-booking-commission` (#4208). Issue: #2600. Reviewed commits: 83c8d9a73, c430814da, the merge 044734865, a78786931, c54d2ffc2 and, after the review of 8 December, 1c9073076, 6b05f3202, 6d3b54855, 4c1fb4840, 92ae54f93, after the second review 473819604 and b4a9689c9, and after the third review and the review of the whole chain 44d71e026 and 1f1f6e792, each before it was made. 8e835ed7e was reviewed after it was made; the review found nothing. Result: no blocking findings.
 
 Scope is Request to Book on a direct booking website. Book Instantly (#4023) is not part of this round. Everything runs only when `DIRECT_BOOKING_SITE_CHECKOUT_ENABLED` is `true`; with the flag off, accept works as it does today.
 
@@ -44,12 +44,12 @@ The risks from the go-live request, each with the test that closes it, are liste
 | P3 (5/10) | host screens | Review of 8 December: a failed email or a refusal looks like a plain success or failure on acceptance. | #4203 shows the link and the refusal text. A crash between the save and the email loses the link; the session expires after 23 hours and the guest is told. |
 | P1 (8/10) | siteCheckoutAcceptService.js | Second review of 8 December: nights closed or booked in an external calendar after the request still got a payment link. | Fixed in 473819604 with the checks the request uses. Tested. |
 | P3 (6/10) | siteCheckoutAcceptService.js | Second review of 8 December: a site without an address got a 502 that blamed Stripe. | Fixed in b4a9689c9: a 409 that says to publish it. Tested. |
-| P3 (3/10) | reservationController.js | The payment callback has no token for marketplace payments either. | Existing behaviour, not changed here. |
+| P1 (9/10) | siteCheckoutRepository.js | Review of the whole chain: `Standalone_Site_Domain` is not in `ORM/util/database/Tables.js`, so every website accept would fail once the flag is on; the mocked tests could not see it. | Fixed in 1f1f6e792: raw SQL, as PropertyHandler reads this table. |
 
 ## Not in scope
 
 - Book Instantly (#4023).
-- Second review of 8 December, not blocking: a date edit after the accept (the edit has no status check for any booking); a lost answer or crash between the save and the email (the session expires after 23 hours and the guest is told); a DSQL conflict on a racing decline gives a 500 instead of the reload text (the accepted row stays safe); database errors pass their text through the shared PATCH handler, as everywhere in this API; after a recovered save the declined count is 0 until a reload; the race tests use mocks, as the DSQL integration test needs a live database.
+- Second review of 8 December, not blocking: a date edit after the accept (the edit has no status check for any booking); a lost answer or crash between the save and the email (the session expires after 23 hours and the guest is told); a DSQL conflict on a racing decline gives a 500 instead of the reload text (the accepted row stays safe); database errors pass their text through the shared PATCH handler, as everywhere in this API; after a recovered save the declined count is 0 until a reload; the race tests use mocks, as the DSQL integration test needs a live database. Third review and chain review, not blocking: a date edit just before or after the accept (the date edit has no status check for any booking and the stored total is charged; follow-up issue), a calendar closure in the seconds between the check and the save, an unpublished site as return address, and the payment callback without a token for marketplace payments.
 - A Stripe webhook for Checkout: the reconcile run asks Stripe every 5 minutes instead, so a payment shows as Paid within about 5 minutes.
 - The `Expired` status of #4196: website checkouts end as `Failed` until it exists. Whichever of the two merges second makes the #4196 run skip bookings whose payment id starts with `cs_`.
 - Requests sent before #4208 have no commissionable amount: accept refuses them and asks the host to decline and ask for a new request.
@@ -57,7 +57,7 @@ The risks from the go-live request, each with the test that closes it, are liste
 ## Go-live plan
 
 1. Run `backend/ORM/migrations/20261208_booking_direct_booking_commission.sql` on test and main in autocommit, one statement at a time. Its last query must show, for both schemas, the two cents columns as bigint and `commission_rate` as numeric 5 and 4, all nullable.
-2. Merge in this order: #4204, #4208, this PR, then #4203. #4202 can merge any time. The flag stays off, so the deploys change nothing.
+2. Merge in this order: #4204, #4208, this PR, then #4203. #4202 can merge any time. The flag stays off, so the deploys change nothing. Release #4203 to www with a main release before step 4: with the old page a failed email loses the link.
 3. Create an EventBridge rule with `rate(5 minutes)` on `General-Bookings-CRUD-Bookings-develop`, with the constant input `{"action":"reconcileSiteCheckouts"}`, and give EventBridge permission to invoke the function.
 4. Set `DIRECT_BOOKING_SITE_CHECKOUT_ENABLED=true` on `General-Bookings-CRUD-Bookings-develop`. To switch off, set it to anything else; open sessions then wait until the flag is on again.
 5. Before step 4, count the open website requests without a commissionable amount; those hosts get the decline message.
