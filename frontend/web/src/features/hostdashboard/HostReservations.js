@@ -15,7 +15,10 @@ import { fetchPropertySummaries } from "../guestdashboard/services/propertySumma
 import {
   calculateTotalPayment,
   isChannexBooking,
+  isWebsiteBooking,
   resolveChannexBookingTotal,
+  resolveWebsiteBookingCommission,
+  resolveWebsiteBookingTotal,
 } from "./utils/reservationCalculations.js";
 import { bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
 
@@ -176,6 +179,15 @@ TabButton.propTypes = {
   activeTab: PropTypes.string.isRequired,
   onSelect: PropTypes.func.isRequired,
   label: PropTypes.string.isRequired,
+};
+
+const describeCommission = (booking, total) => {
+  if (isChannexBooking(booking)) return "–";
+  if (isWebsiteBooking(booking)) {
+    const commission = resolveWebsiteBookingCommission(booking);
+    return commission === null ? "Set on accept" : `${bookingCurrencyPrefix(booking)}${commission.toFixed(2)}`;
+  }
+  return `€${(total * 0.1).toFixed(2)}`;
 };
 
 const ModalText = ({ overlappingCount }) => {
@@ -596,9 +608,9 @@ const HostReservations = () => {
                       paginatedItems.map((booking) => {
                         const total =
                           resolveChannexBookingTotal(booking) ??
+                          resolveWebsiteBookingTotal(booking) ??
                           calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate);
-                        // Domits takes no commission on a booking made on another channel.
-                        const commission = isChannexBooking(booking) ? "–" : `€${(total * 0.1).toFixed(2)}`;
+                        const commission = describeCommission(booking, total);
                         const isInquiryPending = inquiryLoading[booking.id] || false;
 
                         return (
