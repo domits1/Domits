@@ -24,10 +24,10 @@ const setup = () => {
     transaction: jest.fn(async (work) => work(manager)),
   };
   Database.getInstance.mockResolvedValue(client);
-  const channexAriOutboxWriter = { enqueueChannexAriChange: jest.fn().mockResolvedValue(true) };
-  const repository = new ChannexExternalBookingImportRepository({ channexAriOutboxWriter });
+  const ariChangeFanout = { enqueueAriChange: jest.fn().mockResolvedValue(true) };
+  const repository = new ChannexExternalBookingImportRepository({ ariChangeFanout });
   repository.getBookingById = jest.fn().mockResolvedValue({ id: "booking-1" });
-  return { repository, manager, client, channexAriOutboxWriter };
+  return { repository, manager, client, ariChangeFanout };
 };
 
 const booking = {
@@ -48,44 +48,44 @@ describe("ChannexExternalBookingImportRepository Channex outbox rows", () => {
   });
 
   test("an imported booking and its outbox row are saved in one transaction", async () => {
-    const { repository, manager, client, channexAriOutboxWriter } = setup();
+    const { repository, manager, client, ariChangeFanout } = setup();
 
     await repository.createExternalBooking({ ...booking, channexChanges: [change] });
 
     expect(client.transaction).toHaveBeenCalledTimes(1);
     expect(manager.query).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO"), expect.any(Array));
     expect(client.query).not.toHaveBeenCalled();
-    expect(channexAriOutboxWriter.enqueueChannexAriChange).toHaveBeenCalledWith(manager, change);
+    expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(manager, change);
   });
 
   test("without a change the insert runs as before, with no transaction and no row", async () => {
-    const { repository, client, channexAriOutboxWriter } = setup();
+    const { repository, client, ariChangeFanout } = setup();
 
     await repository.createExternalBooking(booking);
 
     expect(client.transaction).not.toHaveBeenCalled();
     expect(client.query).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO"), expect.any(Array));
-    expect(channexAriOutboxWriter.enqueueChannexAriChange).not.toHaveBeenCalled();
+    expect(ariChangeFanout.enqueueAriChange).not.toHaveBeenCalled();
   });
 
   test("an imported date change and its outbox row are saved in one transaction", async () => {
-    const { repository, manager, channexAriOutboxWriter } = setup();
+    const { repository, manager, ariChangeFanout } = setup();
 
     await repository.updateImportedBooking({ ...booking, channexChanges: [change] });
 
     expect(manager.query).toHaveBeenCalledWith(expect.stringContaining("UPDATE"), expect.any(Array));
-    expect(channexAriOutboxWriter.enqueueChannexAriChange).toHaveBeenCalledWith(manager, change);
+    expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(manager, change);
   });
 
   test("a date change writes one outbox row per stay in the same transaction", async () => {
-    const { repository, manager, client, channexAriOutboxWriter } = setup();
+    const { repository, manager, client, ariChangeFanout } = setup();
     const newStay = { ...change, dateFrom: "2026-11-20", dateTo: "2026-11-21" };
 
     await repository.updateImportedBooking({ ...booking, channexChanges: [change, newStay] });
 
     expect(client.transaction).toHaveBeenCalledTimes(1);
-    expect(channexAriOutboxWriter.enqueueChannexAriChange).toHaveBeenCalledWith(manager, change);
-    expect(channexAriOutboxWriter.enqueueChannexAriChange).toHaveBeenCalledWith(manager, newStay);
+    expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(manager, change);
+    expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(manager, newStay);
   });
 
   test("an imported cancellation keeps a time that is already stored", async () => {
@@ -203,11 +203,11 @@ describe("ChannexExternalBookingImportRepository Channex outbox rows", () => {
   });
 
   test("an imported cancellation and its outbox row are saved in one transaction", async () => {
-    const { repository, manager, channexAriOutboxWriter } = setup();
+    const { repository, manager, ariChangeFanout } = setup();
 
     await repository.cancelImportedBooking("booking-1", [change]);
 
     expect(manager.query).toHaveBeenCalledWith(expect.stringContaining("UPDATE"), expect.any(Array));
-    expect(channexAriOutboxWriter.enqueueChannexAriChange).toHaveBeenCalledWith(manager, change);
+    expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(manager, change);
   });
 });

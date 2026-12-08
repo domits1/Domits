@@ -3,6 +3,7 @@ import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/ch
 import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 import { SITEMINDER_CHANNEL } from "../util/siteMinderConfig.js";
 import { RESERVATION_ERROR, planReservationBookings } from "../util/reservationBookings.js";
+import { RESERVATION_STATUSES } from "../util/reservationsMessage.js";
 
 const ACTIVE = "ACTIVE";
 const CANCEL = "Cancel";
@@ -40,6 +41,9 @@ export class SiteMinderReservationImporter {
   }
 
   async importReservation(reservation) {
+    if (!RESERVATION_STATUSES.has(reservation.status)) {
+      return { failure: RESERVATION_ERROR.INVALID_STATUS };
+    }
     const account = await this.#siteMinderAccount(reservation.hotelCode);
     if (!account) {
       return { failure: RESERVATION_ERROR.HOTEL_NOT_LINKED };
@@ -114,13 +118,16 @@ export class SiteMinderReservationImporter {
     };
     const existing = await this.bookings.getBookingById(bookingId);
     if (existing) {
+      const nightsUnchanged =
+        existing.status !== BOOKING_CANCELLED &&
+        Number(existing.arrivalDateMs) === booking.arrivalDateMs &&
+        Number(existing.departureDateMs) === booking.departureDateMs;
       await this.bookings.updateImportedBooking({
         bookingId,
         ...stay,
-        channexChanges: [
-          nightsOfBooking(existing),
-          nightsChange(existing.propertyId, booking.arrivalDateMs, booking.departureDateMs),
-        ],
+        channexChanges: nightsUnchanged
+          ? []
+          : [nightsOfBooking(existing), nightsChange(existing.propertyId, booking.arrivalDateMs, booking.departureDateMs)],
       });
       return;
     }

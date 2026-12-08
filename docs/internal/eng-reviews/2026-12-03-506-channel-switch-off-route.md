@@ -50,4 +50,4 @@ outbox worker, every minute:
 
 - Detecting a channel switched off or removed outside Domits, and cards for channels gone from Channex: Fri 4 Dec (C).
 - Importing an OTA's existing bookings automatically when a channel first appears: Fri 4 Dec.
-- The alarm on `CHANNEX_CHANNEL_DISCONNECT_FAILED` and the real Channex shapes (deactivate when already inactive, the 404 for a deleted channel, the single-mapping route): Mon 7 Dec staging slot.
+- Done 7 Dec: the alarm on `CHANNEX_CHANNEL_DISCONNECT_FAILED`, and the real Channex shapes on staging (deactivate when already inactive, the 404 for a deleted channel); the single-mapping route was not needed. Results: `2026-12-07-506-channex-channel-codes.md`.

@@ -3,6 +3,9 @@ import { createSiteMinderServices } from "../../functions/SiteMinder-Integration
 import { SiteMinderReservationsReader } from "../../functions/SiteMinder-Integration/business/siteMinderReservationsReader.js";
 import { SiteMinderReservationSync } from "../../functions/SiteMinder-Integration/business/siteMinderReservationSync.js";
 import { SITEMINDER_BOOKING_PROFILE } from "../../functions/SiteMinder-Integration/util/reservationBookings.js";
+import { SiteMinderAvailabilityWorker } from "../../functions/SiteMinder-Integration/business/siteMinderAvailabilityWorker.js";
+import { SiteMinderOutboxQueueRepository } from "../../functions/SiteMinder-Integration/data/siteMinderOutboxQueueRepository.js";
+import { VillaAvailabilityRepository } from "../../functions/SiteMinder-Integration/data/villaAvailabilityRepository.js";
 
 jest.mock("database", () => ({
   __esModule: true,
@@ -31,5 +34,21 @@ describe("createSiteMinderServices", () => {
     expect(services.reservationSync.reader).toBe(services.reservations);
     expect(services.reservationSync.importer.bookings.profile).toBe(SITEMINDER_BOOKING_PROFILE);
     expect(services.reservationSync.importer.currency).toBe("USD");
+  });
+
+  test("gives an availability worker with everything it calls", async () => {
+    const secretRepository = { getCredentials: jest.fn(async () => ({ username: "user", password: "pass" })) };
+
+    const { availabilityWorker, inventory } = await createSiteMinderServices({ env: { SITEMINDER_PMS_CODE: "PMSXTEST" }, secretRepository });
+
+    expect(availabilityWorker).toBeInstanceOf(SiteMinderAvailabilityWorker);
+    expect(availabilityWorker.queue).toBeInstanceOf(SiteMinderOutboxQueueRepository);
+    expect(availabilityWorker.villas).toBeInstanceOf(VillaAvailabilityRepository);
+    expect(availabilityWorker.inventory).toBe(inventory);
+    expect(availabilityWorker.locks.tryAcquireLock).toEqual(expect.any(Function));
+    expect(availabilityWorker.locks.releaseLock).toEqual(expect.any(Function));
+    expect(availabilityWorker.props.listActiveByDomitsPropertyId).toEqual(expect.any(Function));
+    expect(availabilityWorker.accounts.getById).toEqual(expect.any(Function));
+    expect(availabilityWorker.roomTypes.listByAccountId).toEqual(expect.any(Function));
   });
 });

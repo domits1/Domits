@@ -255,6 +255,25 @@ class MessageRepository {
       .getOne();
   }
 
+  async hasOlderUnreadMessage({ messageId, threadId, recipientId, createdAt, since }) {
+    const client = await Database.getInstance();
+    const older = await client
+      .getRepository(UnifiedMessage)
+      .createQueryBuilder("message")
+      .select("message.id")
+      .where("message.threadId = :threadId", { threadId })
+      .andWhere("message.recipientId = :recipientId", { recipientId })
+      .andWhere("message.isRead = :isRead", { isRead: false })
+      .andWhere("message.createdAt >= :since", { since })
+      .andWhere("(message.createdAt < :createdAt OR (message.createdAt = :createdAt AND message.id < :messageId))", {
+        createdAt,
+        messageId,
+      })
+      .limit(1)
+      .getOne();
+    return Boolean(older);
+  }
+
   async getMessageById(messageId) {
     if (!messageId) return null;
     const client = await Database.getInstance();

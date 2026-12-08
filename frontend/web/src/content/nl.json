@@ -138,6 +138,14 @@
       },
       "rightsReserved": {
         "title": "Alle rechten voorbehouden"
+      },
+      "askAi": {
+        "heading": "Stel uw vraag over Domits aan AI",
+        "ariaLabel": "Vraag {name} over Domits (opent in een nieuw tabblad)",
+        "pasteHint": "Gemini en DeepSeek: de vraag is gekopieerd, u hoeft deze alleen te plakken (Ctrl+V / Cmd+V).",
+        "toastCopiedToo": "Vraag ook gekopieerd, voor het geval deze niet is ingevuld.",
+        "toastPaste": "Vraag gekopieerd. U kunt deze plakken in {name}.",
+        "toastCopyFailed": "De vraag kon niet worden gekopieerd."
       }
     }
   },
@@ -1389,8 +1397,8 @@
       "statusUnknown": "Status kon niet worden gecontroleerd",
       "channelsComingSoon": "Binnenkort beschikbaar",
       "enterprise": {
-        "breadcrumb": "Enterprise-onboarding",
-        "title": "Enterprise-onboarding",
+        "breadcrumb": "Manager- en Enterprise-onboarding",
+        "title": "Manager- en Enterprise-onboarding",
         "subtitle": "Volg de voortgang van je hele portefeuille, van bedrijfsinstellingen tot livegang.",
         "goLiveSection": {
           "title": "Live gaan",
@@ -1777,6 +1785,7 @@
           "CANCELLED": "Geannuleerd"
         },
         "perMonth": "per maand",
+        "perMonthExclVat": "per maand excl. btw",
         "free": "Gratis",
         "upgrade": "Upgraden naar Elite",
         "restoreElite": "Elite opnieuw activeren",
@@ -1796,6 +1805,11 @@
         "checkoutSuccess": "Je Elite-abonnement is actief.",
         "checkoutCancelled": "De betaling is geannuleerd. Je abonnement is niet gewijzigd.",
         "checkoutStillPending": "We hebben nog geen bevestiging ontvangen. De betaling wordt mogelijk nog verwerkt. Vernieuw deze pagina over een moment en start geen nieuwe checkout.",
+        "manageBilling": "Betalingen beheren",
+        "openingBilling": "Betalingen openen...",
+        "billingPortalError": "We konden het betaalbeheer niet openen. Probeer het opnieuw.",
+        "paymentFailed": "Je laatste betaling is mislukt. Werk je kaart bij onder Betalingen beheren om Elite te houden.",
+        "paymentFailedContactSupport": "Je laatste betaling is mislukt. Neem contact op met support om je kaart bij te werken en Elite te houden.",
         "cardTitle": "Direct Booking-website (maandelijks)",
         "cardSubtitle": "Start gratis",
         "cardNote": "Breid uit met een Elite-website",
@@ -2065,6 +2079,9 @@
     "empty": "Je hebt nog geen eigenaren.",
     "allArchived": "Al je eigenaren zijn gearchiveerd. Zet \"Gearchiveerde eigenaren tonen\" aan om ze te zien.",
     "showArchived": "Gearchiveerde eigenaren tonen",
+    "searchLabel": "Eigenaren zoeken",
+    "searchPlaceholder": "Naam, bedrijf, e-mail, telefoon of accommodatie",
+    "noSearchResults": "Geen eigenaren gevonden voor deze zoekopdracht.",
     "retry": "Opnieuw proberen",
     "errorSignedOut": "Je sessie is verlopen. Log opnieuw in.",
     "errorForbidden": "Alleen hosts kunnen eigenaren beheren.",
@@ -2231,7 +2248,8 @@
   "ownerManagementNavigation": {
     "label": "Eigenaarbeheer",
     "owners": "Eigenaren",
-    "statements": "Overzichten"
+    "statements": "Overzichten",
+    "documents": "Documenten"
   },
   "hostOwnerStatements": {
     "title": "Eigenaarsoverzichten",
@@ -2239,5 +2257,57 @@
     "emptyTitle": "Er zijn nog geen overzichten gegenereerd",
     "emptyDescription": "Zodra het genereren van overzichten beschikbaar is, zie je hier per eigenaar de verslagperiode, inkomsten, inhoudingen, netto-opbrengst en het openstaande saldo.",
     "payoutNote": "Een overzicht laat zien welk bedrag een eigenaar tegoed heeft. Het start geen bankoverschrijving en vervangt geen geregistreerde uitbetalingen."
+  },
+  "hostDocuments": {
+    "title": "Documenten",
+    "loading": "Documenten laden…",
+    "empty": "Je hebt nog geen documenten.",
+    "noResults": "Geen documenten gevonden met deze zoekopdracht en filters.",
+    "clearFilters": "Filters wissen",
+    "retry": "Opnieuw proberen",
+    "errorSignedOut": "Je sessie is verlopen. Log opnieuw in.",
+    "errorForbidden": "Alleen hosts kunnen documenten bekijken.",
+    "errorGeneric": "We konden je documenten niet laden. Probeer het opnieuw.",
+    "lookupWarning": "We konden je eigenaren of accommodaties niet laden, daarom tonen sommige documenten \"Onbekende eigenaar\" of \"Onbekende accommodatie\". Laad de pagina opnieuw om het nog eens te proberen.",
+    "searchLabel": "Documenten zoeken",
+    "searchPlaceholder": "Zoek op titel, bestandsnaam, eigenaar of accommodatie",
+    "filtersLabel": "Documenten filteren",
+    "categoryFilter": "Categorie",
+    "ownerFilter": "Eigenaar",
+    "propertyFilter": "Accommodatie",
+    "allCategories": "Alle categorieën",
+    "allOwners": "Alle eigenaren",
+    "allProperties": "Alle accommodaties",
+    "tabsLabel": "Documenten per status",
+    "tabs": {
+      "all": "Alle",
+      "active": "Actief",
+      "expiringSoon": "Verloopt binnenkort",
+      "expired": "Verlopen"
+    },
+    "statuses": {
+      "active": "Actief",
+      "expiringSoon": "Verloopt binnenkort",
+      "expired": "Verlopen"
+    },
+    "categories": {
+      "ownership_property": "Eigendom & accommodatie",
+      "agreements_contracts": "Overeenkomsten & contracten",
+      "financial_documents": "Financiële documenten",
+      "tax_legal": "Belasting & juridisch",
+      "insurance": "Verzekeringen",
+      "maintenance_inspections": "Onderhoud & inspecties",
+      "compliance_safety": "Naleving & veiligheid",
+      "identity_verification": "Identiteit & verificatie",
+      "property_information": "Accommodatie-informatie",
+      "other_documents": "Overige documenten",
+      "unknown": "Onbekende categorie"
+    },
+    "unknownOwner": "Onbekende eigenaar",
+    "unknownProperty": "Onbekende accommodatie",
+    "notLinked": "Niet gekoppeld",
+    "moreLinks": "+{count} meer",
+    "uploadedOn": "Geüpload op {date}",
+    "version": "v{number}"
   }
 }

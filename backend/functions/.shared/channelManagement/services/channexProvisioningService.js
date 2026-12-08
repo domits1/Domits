@@ -14,6 +14,7 @@ import ListingDistributionRepository from "../repositories/listingDistributionRe
 import { refuseUnlessHostListing } from "../utils/hostListingAccess.js";
 import { listingDistributionReadiness } from "../utils/listingDistributionReadiness.js";
 import { TIMEZONE_PROBLEM, resolveListingTimezone } from "../utils/listingTimezone.js";
+import { isLostInsertRace } from "../utils/lostInsertRace.js";
 import {
   buildChannexPropertyPayload,
   buildChannexRatePlanPayload,
@@ -76,10 +77,6 @@ const TIMEZONE_ERRORS = Object.freeze({
   },
 });
 
-// On Aurora DSQL the loser of two simultaneous inserts fails on the unique key (23505) or, because DSQL
-// checks conflicts only at commit, with a commit conflict (40001). Both mean another request won the row.
-const LOST_CLAIM_CODES = new Set(["23505", "40001"]);
-const isLostClaim = (error) => LOST_CLAIM_CODES.has(error?.code ?? error?.driverError?.code);
 
 export default class ChannexProvisioningService {
   constructor({
@@ -196,7 +193,7 @@ export default class ChannexProvisioningService {
       const won = await this.props.takeOverClaim({ claimId: claim.id, expectedUpdatedAt: claim.updatedAt, now });
       return won ? { ...claim, updatedAt: now } : null;
     } catch (error) {
-      if (isLostClaim(error)) return null;
+      if (isLostInsertRace(error)) return null;
       throw error;
     }
   }
@@ -227,7 +224,7 @@ export default class ChannexProvisioningService {
         updatedAt: now,
       });
     } catch (error) {
-      if (!isLostClaim(error)) throw error;
+      if (!isLostInsertRace(error)) throw error;
       const winner = await this.accounts.findByUserIdAndChannel(userId, CHANNEL);
       if (!winner) throw error;
       return winner;
@@ -245,7 +242,7 @@ export default class ChannexProvisioningService {
     try {
       await this.props.insertClaim(claim);
     } catch (error) {
-      if (isLostClaim(error)) return null;
+      if (isLostInsertRace(error)) return null;
       throw error;
     }
     return { ...claim, externalPropertyId: null, status: PROVISIONING };
