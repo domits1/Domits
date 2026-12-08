@@ -21,16 +21,17 @@ class SiteCheckoutRepository {
 
   async findSiteUrl(siteId) {
     const client = await Database.getInstance();
-    const row = await client
+    const rows = await client
       .getRepository(Standalone_Site_Domain)
       .createQueryBuilder("domain")
-      .select(["domain.domain"])
+      .select(["domain.domain", "domain.status", "domain.domain_type"])
       .where("domain.site_id = :siteId", { siteId })
-      .andWhere("domain.status = :status", { status: "ACTIVE" })
+      .andWhere("domain.status IN (:...statuses)", { statuses: ["ACTIVE", "PENDING"] })
       .orderBy("domain.is_primary", "DESC")
       .addOrderBy("domain.created_at", "ASC")
-      .getOne();
-    return row?.domain ? `https://${row.domain}` : null;
+      .getMany();
+    const served = rows.find((row) => row.status === "ACTIVE") ?? rows.find((row) => row.domain_type === "FALLBACK");
+    return served?.domain ? `https://${served.domain}` : null;
   }
 
   async retrieveAccount(accountId) {

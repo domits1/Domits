@@ -13,6 +13,7 @@ const readQuery = (row) => {
     builder[method] = jest.fn(() => builder);
   });
   builder.getOne = jest.fn(async () => row);
+  builder.getMany = jest.fn(async () => row ?? []);
   Database.getInstance.mockResolvedValue({
     getRepository: jest.fn(() => ({ createQueryBuilder: jest.fn(() => builder) })),
   });
@@ -34,17 +35,26 @@ describe("SiteCheckoutRepository", () => {
   });
 
   test("reads the site's active address, primary first", async () => {
-    const query = readQuery({ domain: "al-monumento.example.test" });
+    const query = readQuery([
+      { domain: "pending.example.test", status: "PENDING", domain_type: "CUSTOM" },
+      { domain: "al-monumento.example.test", status: "ACTIVE", domain_type: "CUSTOM" },
+    ]);
 
     await expect(new SiteCheckoutRepository().findSiteUrl("site-1")).resolves.toBe("https://al-monumento.example.test");
     expect(query.where).toHaveBeenCalledWith("domain.site_id = :siteId", { siteId: "site-1" });
-    expect(query.andWhere).toHaveBeenCalledWith("domain.status = :status", { status: "ACTIVE" });
+    expect(query.andWhere).toHaveBeenCalledWith("domain.status IN (:...statuses)", { statuses: ["ACTIVE", "PENDING"] });
     expect(query.orderBy).toHaveBeenCalledWith("domain.is_primary", "DESC");
     expect(query.addOrderBy).toHaveBeenCalledWith("domain.created_at", "ASC");
   });
 
-  test("answers null when the site has no active address", async () => {
-    readQuery(null);
+  test("uses the published fallback address that the website serves while it is still marked pending", async () => {
+    readQuery([{ domain: "al-monumento.domits.test", status: "PENDING", domain_type: "FALLBACK" }]);
+
+    await expect(new SiteCheckoutRepository().findSiteUrl("site-1")).resolves.toBe("https://al-monumento.domits.test");
+  });
+
+  test("answers null when the site has no address the website serves", async () => {
+    readQuery([{ domain: "pending.example.test", status: "PENDING", domain_type: "CUSTOM" }]);
 
     await expect(new SiteCheckoutRepository().findSiteUrl("site-1")).resolves.toBeNull();
   });
