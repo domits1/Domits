@@ -679,12 +679,18 @@ const buildBookedOnText = (bookedOn, isShellLoading, t) => {
 
 // Next to "Reservation cancelled" the date must be the cancel date. Cancellations from
 // before the cancel time was stored have none; the booking date there would be wrong (#3585).
-const resolvePaymentDate = (reservation) =>
-  reservation.status === "CANCELLED" ? reservation.cancelledAt : reservation.bookedOn;
+// An expired booking was never paid, so it has no payment date; the booking date there would be wrong.
+const resolvePaymentDate = (reservation) => {
+  if (reservation.status === "EXPIRED") return null;
+  return reservation.status === "CANCELLED" ? reservation.cancelledAt : reservation.bookedOn;
+};
 const resolvePaymentDateLabel = (reservation, t) =>
   reservation.status === "CANCELLED" ? t.labels.cancelledOn : t.labels.paymentDate;
 
 const buildPaymentDateText = (reservation, isShellLoading, t) => {
+  if (reservation.status === "EXPIRED") {
+    return t.labels.unavailable;
+  }
   if (reservation.status === "CANCELLED") {
     return formatShortDate(resolvePaymentDate(reservation));
   }
