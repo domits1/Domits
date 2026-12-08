@@ -90,12 +90,13 @@ const buildStripe = (sessions) => {
 
 const buildNotifier = () => ({ paid: jest.fn(async () => undefined), expired: jest.fn(async () => undefined) });
 
-const buildService = (store, stripe, notifier = buildNotifier()) =>
+const buildService = (store, stripe, notifier = buildNotifier(), batchSize = 50) =>
   new SiteCheckoutReconcileService({
     reservationRepository: store.repository,
     siteCheckoutRepository: stripe.repository,
     notifier,
     clock: () => NOW,
+    batchSize,
   });
 
 describe("website checkout reconcile run", () => {
@@ -131,13 +132,18 @@ describe("website checkout reconcile run", () => {
       checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1" }),
     ]);
 
-    const first = await buildService(store, stripe).run();
-    const second = await buildService(store, stripe).run();
+    const notifier = buildNotifier();
+
+    const first = await buildService(store, stripe, notifier).run();
+    const second = await buildService(store, stripe, notifier).run();
 
     expect(first).toMatchObject({ enabled: true, checked: 1, paid: 1 });
     expect(second).toMatchObject({ checked: 0, paid: 0 });
     expect(store.rows[0]).toMatchObject({ status: "Paid", paymentid: "pi_1" });
     expect(store.outbox).toHaveLength(1);
+    expect(notifier.paid).toHaveBeenCalledTimes(1);
+    expect(notifier.paid).toHaveBeenCalledWith(expect.objectContaining({ public_booking_ref: "DBW-ABCDEFGHJK" }));
+    expect(notifier.expired).not.toHaveBeenCalled();
   });
 
   test("handles a payment seen by two runs at the same moment only once", async () => {
@@ -177,10 +183,14 @@ describe("website checkout reconcile run", () => {
   test("marks an expired session Failed and opens the nights again on the channels", async () => {
     const store = buildBookingStore([siteBooking()]);
     const stripe = buildStripe([checkoutSession({ status: "expired" })]);
+    const notifier = buildNotifier();
 
-    const summary = await buildService(store, stripe).run();
+    const summary = await buildService(store, stripe, notifier).run();
+    await buildService(store, stripe, notifier).run();
 
     expect(summary).toMatchObject({ expired: 1 });
+    expect(notifier.expired).toHaveBeenCalledTimes(1);
+    expect(notifier.paid).not.toHaveBeenCalled();
     expect(store.rows[0].status).toBe("Failed");
     expect(store.channex).toEqual([
       expect.objectContaining({ domitsPropertyId: "property-1", dateFrom: "2027-05-10", dateTo: "2027-05-16" }),
@@ -247,35 +257,6 @@ describe("website checkout reconcile run", () => {
     );
   });
 
-  test("emails the guest and the host once when the payment arrives", async () => {
-    const store = buildBookingStore([siteBooking()]);
-    const stripe = buildStripe([
-      checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1" }),
-    ]);
-    const notifier = buildNotifier();
-
-    await buildService(store, stripe, notifier).run();
-    await buildService(store, stripe, notifier).run();
-
-    expect(notifier.paid).toHaveBeenCalledTimes(1);
-    expect(notifier.paid).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "booking-1", public_booking_ref: "DBW-ABCDEFGHJK" })
-    );
-    expect(notifier.expired).not.toHaveBeenCalled();
-  });
-
-  test("emails the guest once when the payment link expired", async () => {
-    const store = buildBookingStore([siteBooking()]);
-    const stripe = buildStripe([checkoutSession({ status: "expired" })]);
-    const notifier = buildNotifier();
-
-    await buildService(store, stripe, notifier).run();
-    await buildService(store, stripe, notifier).run();
-
-    expect(notifier.expired).toHaveBeenCalledTimes(1);
-    expect(notifier.paid).not.toHaveBeenCalled();
-  });
-
   test("keeps the booking Paid when the email fails, and logs it", async () => {
     const store = buildBookingStore([siteBooking()]);
     const stripe = buildStripe([
@@ -291,6 +272,50 @@ describe("website checkout reconcile run", () => {
     expect(console.error).toHaveBeenCalledWith(
       "Website checkout: an email could not be sent.",
       expect.objectContaining({ bookingId: "booking-1", email: "paid" })
+    );
+  });
+
+  test.each([
+    ["an expired session", { status: "expired" }],
+    ["an open session whose time is up", { expires_at: Math.floor((NOW - 1000) / 1000) }],
+  ])("leaves the booking alone when %s belongs to another booking", async (_, change) => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([checkoutSession({ ...change, metadata: { bookingId: "booking-2" } })]);
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toMatchObject({ skipped: 1, expired: 0 });
+    expect(store.rows[0].status).toBe("Awaiting Payment");
+    expect(store.channex).toHaveLength(0);
+    expect(stripe.repository.expireSession).not.toHaveBeenCalled();
+  });
+
+  test("counts an error and keeps the booking when Stripe refuses the expire for another reason", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([checkoutSession({ expires_at: Math.floor((NOW - 1000) / 1000) })]);
+    stripe.repository.expireSession.mockRejectedValueOnce(new Error("Stripe is down"));
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toMatchObject({ errors: 1, skipped: 0 });
+    expect(store.rows[0].status).toBe("Awaiting Payment");
+  });
+
+  test("warns when a run is full, so later bookings wait for the next run", async () => {
+    const store = buildBookingStore([siteBooking({ id: "booking-0", paymentid: "cs_0" }), siteBooking()]);
+    const stripe = buildStripe([
+      checkoutSession({ id: "cs_0", metadata: { bookingId: "booking-0" } }),
+      checkoutSession(),
+    ]);
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    await buildService(store, stripe, buildNotifier(), 1).run();
+
+    expect(console.warn).toHaveBeenCalledWith(
+      "Website checkout: the run was full; later bookings wait for the next run.",
+      {
+        batchSize: 1,
+      }
     );
   });
 });

@@ -35,6 +35,11 @@ export default class SiteCheckoutReconcileService {
     if (!summary.enabled) return summary;
 
     const bookings = await this.reservationRepository.listOpenSiteCheckouts(this.batchSize);
+    if (bookings.length >= this.batchSize) {
+      console.warn("Website checkout: the run was full; later bookings wait for the next run.", {
+        batchSize: this.batchSize,
+      });
+    }
     for (const booking of bookings) {
       summary.checked += 1;
       try {
@@ -51,32 +56,40 @@ export default class SiteCheckoutReconcileService {
   }
 
   async reconcile(booking) {
-    const session = await this.currentSession(booking);
+    const stored = await this.siteCheckoutRepository.retrieveSession(booking.paymentid);
+    if (stored?.metadata?.bookingId !== booking.id) return this.mismatch(booking, stored);
+    const session = await this.closeIfTimeIsUp(booking, stored);
     if (isPaid(session)) return this.markPaid(booking, session);
     if (isExpired(session)) return this.markExpired(booking);
     return "skipped";
   }
 
-  async currentSession(booking) {
-    const session = await this.siteCheckoutRepository.retrieveSession(booking.paymentid);
-    const timeIsUp = session?.status === "open" && Number(session.expires_at) * 1000 <= this.clock();
-    if (!timeIsUp) return session;
+  isOverdue(session) {
+    return session?.status === "open" && Number(session.expires_at) * 1000 <= this.clock();
+  }
+
+  async closeIfTimeIsUp(booking, session) {
+    if (!this.isOverdue(session)) return session;
     try {
       return await this.siteCheckoutRepository.expireSession(session.id);
     } catch (error) {
-      return this.siteCheckoutRepository.retrieveSession(booking.paymentid);
+      const reread = await this.siteCheckoutRepository.retrieveSession(booking.paymentid);
+      if (this.isOverdue(reread)) throw error;
+      return reread;
     }
+  }
+
+  mismatch(booking, session) {
+    console.error("Website checkout: the Stripe session does not match its booking.", {
+      bookingId: booking.id,
+      sessionId: session?.id,
+    });
+    return "skipped";
   }
 
   async markPaid(booking, session) {
     const paymentIntentId = paymentIntentIdOf(session);
-    if (!paymentIntentId || !belongsTo(session, booking)) {
-      console.error("Website checkout: the Stripe session does not match its booking.", {
-        bookingId: booking.id,
-        sessionId: session?.id,
-      });
-      return "skipped";
-    }
+    if (!paymentIntentId || !belongsTo(session, booking)) return this.mismatch(booking, session);
     const newlyPaid = await this.reservationRepository.markSiteCheckoutPaid({
       bookingId: booking.id,
       sessionId: booking.paymentid,
