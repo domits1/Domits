@@ -15,16 +15,18 @@ const STATUS_CLASS_NAMES = Object.freeze({
 
 const isTimestamp = (value) => Number.isSafeInteger(value) && value >= 0;
 
+const nameOrFallback = (name, fallback) => (typeof name === "string" && name.trim() !== "" ? name : fallback);
+
 export const linkSummaryText = (summary, t) => {
   if (!summary.isLinked) {
     return t.notLinked;
   }
   const names = [];
   if (summary.ownerId !== null) {
-    names.push(summary.ownerName ?? t.unknownOwner);
+    names.push(nameOrFallback(summary.ownerName, t.unknownOwner));
   }
   if (summary.propertyId !== null) {
-    names.push(summary.propertyTitle ?? t.unknownProperty);
+    names.push(nameOrFallback(summary.propertyTitle, t.unknownProperty));
   }
   const more = summary.moreCount > 0 ? [fillTemplate(t.moreLinks, { count: summary.moreCount })] : [];
   return [names.join(DETAIL_SEPARATOR), ...more].filter(Boolean).join(" ");
