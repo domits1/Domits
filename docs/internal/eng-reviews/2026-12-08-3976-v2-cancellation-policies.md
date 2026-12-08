@@ -1,9 +1,9 @@
 # feat(properties): finish the 8 cancellation policies from PR #3118 (#3976)
 
-Pull request: #
+Pull request: #4217
 Issue: #3976
 Reviewed commit: 6407bba15
-Result: 4 blocking, all fixed
+Result: 4 blocking, all fixed; 3 blocking in the PR review, all fixed, and the smaller PR review points fixed too
 
 ## Findings
 
@@ -19,6 +19,20 @@ The pre-flight on the real database (2026-12-08) showed that policies are stored
 | P1 (8/10) | 20261014_cancellation_policy_strict_to_limited.sql:89 | The last runbook check only counted `value = TRUE`, so it reported no problem for the six properties above | Fixed in 6407bba15: counts `value_new = 'true'` as well |
 | P2 (9/10) | PropertyHandler/data/repository/propertyRuleRepository.js:179, 200 | Any `CancellationPolicy:*` name was accepted as a rule | Fixed in b175eea0e: only the 8 policy rules |
 | P3 (9/10) | refund.test.js | The old branch's test expected the refund record from before `acceptance` changed it | Fixed in d2cbb4dec |
+
+The PR review found these:
+
+| Severity | Where | Finding | Decision |
+|---|---|---|---|
+| P1 | eliteAccommodationPage.test.jsx:113 | Still expected "Limited (Cancel up to 14 days before)" for `CancellationPolicy:Strict` | Fixed in 9447d3b92 |
+| P1 | hostPropertyUtils.js `mapPropertyRulesToState` | Loaded policy rules with `Boolean(value)`, so the text "false" counted as on; the editor then showed Flexible and the next Policies save switched the host back to Flexible | Fixed: reads the value like `normalizeBooleanLike`, with a test that loads "true" and "false" |
+| P1 | guestdashboard/ReservationDetails.jsx `resolveReservationCancellationPolicy` | A booking without a policy showed the property's current policy, whose refund terms the calculator does not apply to that booking | Fixed: a booking without a saved policy shows no policy; the two fallbacks added by the old branch and the older fallback to the property's rules are removed |
+| P3 | propertyService.js `updateCancellationPolicy` | Switches the others off from a list read earlier, without a transaction; two saves at the same moment can leave no active policy | Fixed: `propertyRuleRepository.setActiveCancellationPolicy` switches the chosen policy on and the other 7 off in one transaction |
+| P3 | runbook | Said every write repeats until 0, but blocks 1 to 3 always report the same counts | Fixed |
+| P3 | runbook block 11 | Does not catch a property with no active policy | Fixed: lists every property whose number of active policies is not 1 |
+| P3 | content json files | The new `cancellationPolicies` texts are not used yet | Fixed: the listing page's cancellation policy section uses the title and policy text in the visitor's language |
+| P3 | bookingengine/CancellationPolicySection.jsx | propTypes still list string rules that are no longer read | Fixed |
+| P3 | this record | Pull request number missing | Fixed |
 
 ## Not in scope
 
