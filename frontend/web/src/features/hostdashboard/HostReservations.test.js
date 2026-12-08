@@ -202,10 +202,18 @@ describe("HostReservations accepting a website booking", () => {
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith(
         `Request accepted, but the payment link could not be emailed. Send this link to the guest: ${PAYMENT_URL}`,
-        { autoClose: false, closeOnClick: false, draggable: false, closeButton: true }
+        expect.objectContaining({ autoClose: false, closeOnClick: false, draggable: false })
       )
     );
     expect(toast.success).not.toHaveBeenCalled();
+
+    const { closeButton } = toast.warning.mock.calls[0][1];
+    const closeToast = jest.fn();
+    render(closeButton({ closeToast }));
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(close).not.toHaveClass("Toastify__close-button");
+    fireEvent.click(close);
+    expect(closeToast).toHaveBeenCalledTimes(1);
   });
 });
 

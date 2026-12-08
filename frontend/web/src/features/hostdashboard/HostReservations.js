@@ -213,6 +213,16 @@ const describeDeclinedOverlaps = (declinedCount) => {
   return ` ${declinedCount} other overlapping request${suffix} automatically declined.`;
 };
 
+const PaymentLinkCloseButton = ({ closeToast }) => (
+  <button type="button" className={styles.toastCloseButton} onClick={closeToast}>
+    Close
+  </button>
+);
+
+PaymentLinkCloseButton.propTypes = {
+  closeToast: PropTypes.func.isRequired,
+};
+
 const notifyAccepted = (result) => {
   const declinedCount = Number(result?.declinedCount || 0);
   const paymentLink = result?.paymentLink;
@@ -220,7 +230,7 @@ const notifyAccepted = (result) => {
     toast.warning(
       "Request accepted, but the payment link could not be emailed. " +
         `Send this link to the guest: ${paymentLink.url}${describeDeclinedOverlaps(declinedCount)}`,
-      { autoClose: false, closeOnClick: false, draggable: false, closeButton: true }
+      { autoClose: false, closeOnClick: false, draggable: false, closeButton: PaymentLinkCloseButton }
     );
     return;
   }
