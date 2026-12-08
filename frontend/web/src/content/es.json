@@ -2072,7 +2072,7 @@
     "allArchived": "Todos tus propietarios están archivados. Activa «Mostrar propietarios archivados» para verlos.",
     "showArchived": "Mostrar propietarios archivados",
     "searchLabel": "Buscar propietarios",
-    "searchPlaceholder": "Nombre, empresa, correo o teléfono",
+    "searchPlaceholder": "Nombre, empresa, correo, teléfono o propiedad",
     "noSearchResults": "Ningún propietario coincide con tu búsqueda.",
     "retry": "Reintentar",
     "errorSignedOut": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
