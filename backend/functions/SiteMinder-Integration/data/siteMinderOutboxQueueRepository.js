@@ -5,7 +5,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_SENT_MS = 30 * DAY_MS;
 const KEEP_FAILED_MS = 90 * DAY_MS;
 // Aurora DSQL refuses a transaction that changes more than 3,000 rows.
-const CLEANUP_BATCH = 1000;
+const ROWS_PER_QUERY = 1000;
 
 // For UPDATE and DELETE, TypeORM's raw query returns [rows, rowCount] instead of the rows.
 const changedRows = ([rows]) => (Array.isArray(rows) ? rows : []);
@@ -32,9 +32,12 @@ export class SiteMinderOutboxQueueRepository {
     const answer = await client.query(
       `UPDATE ${table}
           SET status = $1, attemptcount = attemptcount + 1, updatedat = $2
+        WHERE id IN (SELECT id FROM ${table}
         WHERE domitspropertyid = $3 AND status = $4 AND (nextattemptat IS NULL OR nextattemptat <= $2)
+        ORDER BY createdat ASC
+        LIMIT $5) AND status = $4
         RETURNING id, datefrom, dateto, attemptcount`,
-      [STATUS.PROCESSING, now, domitsPropertyId, STATUS.PENDING]
+      [STATUS.PROCESSING, now, domitsPropertyId, STATUS.PENDING, ROWS_PER_QUERY]
     );
     return changedRows(answer).map((row) => ({
       id: row.id,
@@ -49,9 +52,11 @@ export class SiteMinderOutboxQueueRepository {
     const answer = await client.query(
       `UPDATE ${table}
           SET status = $1, updatedat = $2
+        WHERE id IN (SELECT id FROM ${table}
         WHERE status = $3 AND updatedat <= $4
+        LIMIT $5) AND status = $3
         RETURNING id`,
-      [STATUS.PENDING, now, STATUS.PROCESSING, now - staleMs]
+      [STATUS.PENDING, now, STATUS.PROCESSING, now - staleMs, ROWS_PER_QUERY]
     );
     return changedRows(answer).length;
   }
@@ -80,7 +85,7 @@ export class SiteMinderOutboxQueueRepository {
         WHERE (status = ANY($1) AND updatedat <= $2) OR (status = $3 AND updatedat <= $4)
         LIMIT $5)
         RETURNING id`,
-      [[STATUS.PROCESSED, STATUS.SKIPPED], now - KEEP_SENT_MS, STATUS.FAILED, now - KEEP_FAILED_MS, CLEANUP_BATCH]
+      [[STATUS.PROCESSED, STATUS.SKIPPED], now - KEEP_SENT_MS, STATUS.FAILED, now - KEEP_FAILED_MS, ROWS_PER_QUERY]
     );
     return changedRows(answer).length;
   }

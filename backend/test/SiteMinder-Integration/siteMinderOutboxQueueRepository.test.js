@@ -40,7 +40,7 @@ describe("SiteMinderOutboxQueueRepository", () => {
     expect(parameters).toEqual(["PENDING", NOW, 25]);
   });
 
-  test("claims every due row of one villa in one update and counts the try", async () => {
+  test("claims the due rows of one villa, the oldest thousand at most, and counts the try", async () => {
     mockQuery.mockResolvedValue([[{ id: "row-1", datefrom: 20270305, dateto: 20270308, attemptcount: "2" }], 1]);
 
     await expect(queue.claim("villa-1", { now: NOW })).resolves.toEqual([
@@ -50,22 +50,24 @@ describe("SiteMinderOutboxQueueRepository", () => {
     const { sql, parameters } = lastQuery();
     expect(sql).toBe(
       "UPDATE main.siteminder_ari_outbox SET status = $1, attemptcount = attemptcount + 1, updatedat = $2 " +
+        "WHERE id IN (SELECT id FROM main.siteminder_ari_outbox " +
         "WHERE domitspropertyid = $3 AND status = $4 AND (nextattemptat IS NULL OR nextattemptat <= $2) " +
-        "RETURNING id, datefrom, dateto, attemptcount"
+        "ORDER BY createdat ASC LIMIT $5) AND status = $4 RETURNING id, datefrom, dateto, attemptcount"
     );
-    expect(parameters).toEqual(["PROCESSING", NOW, "villa-1", "PENDING"]);
+    expect(parameters).toEqual(["PROCESSING", NOW, "villa-1", "PENDING", 1000]);
   });
 
-  test("gives the rows of a crashed run back after the stale limit", async () => {
+  test("gives the rows of a crashed run back after the stale limit, a thousand at a time", async () => {
     mockQuery.mockResolvedValue([[{ id: "row-1" }, { id: "row-2" }], 2]);
 
     await expect(queue.recoverStale({ now: NOW, staleMs: 300_000 })).resolves.toBe(2);
 
     const { sql, parameters } = lastQuery();
     expect(sql).toBe(
-      "UPDATE main.siteminder_ari_outbox SET status = $1, updatedat = $2 WHERE status = $3 AND updatedat <= $4 RETURNING id"
+      "UPDATE main.siteminder_ari_outbox SET status = $1, updatedat = $2 WHERE id IN (SELECT id FROM main.siteminder_ari_outbox " +
+        "WHERE status = $3 AND updatedat <= $4 LIMIT $5) AND status = $3 RETURNING id"
     );
-    expect(parameters).toEqual(["PENDING", NOW, "PROCESSING", NOW - 300_000]);
+    expect(parameters).toEqual(["PENDING", NOW, "PROCESSING", NOW - 300_000, 1000]);
   });
 
   test.each([
