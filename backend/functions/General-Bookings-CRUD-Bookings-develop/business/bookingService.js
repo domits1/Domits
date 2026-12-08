@@ -28,6 +28,7 @@ const BOOKING_STATUS_CANCELLED = "Cancelled";
 const BOOKING_STATUS_EXPIRED = "Expired";
 const PLACEHOLDER_PAYMENT_ID_PREFIX = "FAILED";
 const RESERVED_HOLD_MS = 24 * 60 * 60 * 1000;
+const EXPIRY_PAGE_SIZE = 100;
 const PAYMENT_STATUSES_THAT_KEEP_THE_BOOKING = new Set(["succeeded", "processing"]);
 
 const isUnreadablePaymentId = (paymentId) => {
@@ -229,21 +230,37 @@ class BookingService {
   }
 
   async expireOverdueBookings(now = Date.now()) {
-    const overdueBookings = await this.reservationRepository.findOverdueAwaitingPaymentBookings(now - RESERVED_HOLD_MS);
     const result = { expired: 0, skipped: 0, failed: 0 };
-    for (const booking of overdueBookings) {
-      try {
-        const expired = await this.expireBooking(booking);
-        result[expired ? "expired" : "skipped"] += 1;
-      } catch (error) {
-        result.failed += 1;
-        console.error("Expiring an unpaid booking failed; the next run tries again.", {
-          bookingId: booking.id,
-          code: error?.code || error?.type || error?.name || "BOOKING_EXPIRY_FAILED",
-        });
+    let after = null;
+    let page;
+    do {
+      page = await this.reservationRepository.findOverdueAwaitingPaymentBookings(now - RESERVED_HOLD_MS, {
+        limit: EXPIRY_PAGE_SIZE,
+        after,
+      });
+      for (const booking of page) {
+        await this.expireOverdueBooking(booking, result);
       }
-    }
+      const last = page.at(-1);
+      after = last ? { createdat: last.createdat, id: last.id } : null;
+    } while (page.length === EXPIRY_PAGE_SIZE);
     return result;
+  }
+
+  async expireOverdueBooking(booking, result) {
+    try {
+      const expired = await this.expireBooking(booking);
+      result[expired ? "expired" : "skipped"] += 1;
+      if (expired) {
+        await this.priceLabsBookingNotifier.notifyBookingChange(booking.hostid, "booking_cancelled");
+      }
+    } catch (error) {
+      result.failed += 1;
+      console.error("Expiring an unpaid booking failed; the next run tries again.", {
+        bookingId: booking.id,
+        code: error?.code || error?.type || error?.name || "BOOKING_EXPIRY_FAILED",
+      });
+    }
   }
 
   async expireBooking(booking) {

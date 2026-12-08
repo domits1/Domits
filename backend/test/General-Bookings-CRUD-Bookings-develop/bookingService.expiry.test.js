@@ -27,14 +27,16 @@ const buildService = ({ bookings = [overdueBooking()], paymentStatus = "requires
     getPaymentIntentByPaymentId: jest.fn().mockResolvedValue({ status: paymentStatus }),
     cancelPaymentIntent: jest.fn().mockResolvedValue({ status: "canceled" }),
   };
+  const priceLabsBookingNotifier = { notifyBookingChange: jest.fn().mockResolvedValue(undefined) };
   const service = new BookingService({
     reservationRepository,
     stripeRepository,
+    priceLabsBookingNotifier,
     cognitoRepository: {},
     propertyRepository: {},
     authManager: {},
   });
-  return { service, reservationRepository, stripeRepository };
+  return { service, reservationRepository, stripeRepository, priceLabsBookingNotifier };
 };
 
 describe("expiring bookings that were not paid in time", () => {
@@ -43,7 +45,45 @@ describe("expiring bookings that were not paid in time", () => {
 
     await service.expireOverdueBookings(NOW);
 
-    expect(reservationRepository.findOverdueAwaitingPaymentBookings).toHaveBeenCalledWith(NOW - DAY_MS);
+    expect(reservationRepository.findOverdueAwaitingPaymentBookings).toHaveBeenCalledWith(NOW - DAY_MS, {
+      limit: 100,
+      after: null,
+    });
+  });
+
+  test("reads the next page after a full one, so bookings that stay are not read again and again", async () => {
+    const fullPage = Array.from({ length: 100 }, (_, index) =>
+      overdueBooking({ id: `booking-${index}`, createdat: index })
+    );
+    const { service, reservationRepository } = buildService();
+    reservationRepository.findOverdueAwaitingPaymentBookings
+      .mockResolvedValueOnce(fullPage)
+      .mockResolvedValueOnce([overdueBooking({ id: "booking-100", createdat: 100 })]);
+
+    const result = await service.expireOverdueBookings(NOW);
+
+    expect(reservationRepository.findOverdueAwaitingPaymentBookings).toHaveBeenCalledTimes(2);
+    expect(reservationRepository.findOverdueAwaitingPaymentBookings).toHaveBeenLastCalledWith(NOW - DAY_MS, {
+      limit: 100,
+      after: { createdat: 99, id: "booking-99" },
+    });
+    expect(result.expired).toBe(101);
+  });
+
+  test("tells PriceLabs about an expired booking, so it sees the freed nights straight away", async () => {
+    const { service, priceLabsBookingNotifier } = buildService({ bookings: [overdueBooking({ hostid: "host-1" })] });
+
+    await service.expireOverdueBookings(NOW);
+
+    expect(priceLabsBookingNotifier.notifyBookingChange).toHaveBeenCalledWith("host-1", "booking_cancelled");
+  });
+
+  test("does not tell PriceLabs about a booking that was left", async () => {
+    const { service, priceLabsBookingNotifier } = buildService({ paymentStatus: "processing" });
+
+    await service.expireOverdueBookings(NOW);
+
+    expect(priceLabsBookingNotifier.notifyBookingChange).not.toHaveBeenCalled();
   });
 
   test("cancels the open payment, then expires the booking and frees its nights", async () => {
