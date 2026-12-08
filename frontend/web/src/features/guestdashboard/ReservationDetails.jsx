@@ -32,7 +32,6 @@ import {
 } from "./utils/guestDashboardUtils";
 import { normalizeImageUrl, placeholderImage } from "./utils/image";
 import { resolveAccommodationImageUrl, resolvePrimaryAccommodationImageUrl } from "../../utils/accommodationImage";
-import { getActiveCancellationPolicyId } from "../../utils/policyDisplayUtils.js";
 import { isValidDate, startOfDay } from "../../utils/dashboardShared";
 import { fetchPropertySummaries } from "./services/propertySummaryService";
 import AmenitiesSection from "./components/AmenitiesSection";
@@ -241,16 +240,9 @@ const resolveReservationCancellationPolicy = ({ booking, propertyDetails }) => {
     booking?.cancellationPolicy ||
     propertyDetails?.reservation?.cancellation_policy ||
     propertyDetails?.reservation?.cancellationPolicy ||
-    propertyDetails?.cancellationPolicy ||
-    propertyDetails?.property?.cancellationPolicy ||
     "";
 
-  if (snapshotPolicy) {
-    return resolveGuestCancellationPolicy(snapshotPolicy);
-  }
-
-  const fallbackPolicyId = getActiveCancellationPolicyId(propertyDetails?.rules || []);
-  return fallbackPolicyId ? resolveGuestCancellationPolicy(fallbackPolicyId) : null;
+  return snapshotPolicy ? resolveGuestCancellationPolicy(snapshotPolicy) : null;
 };
 
 function CancelBookingModal({ isOpen, isSubmitting, error, onClose, onConfirm }) {
