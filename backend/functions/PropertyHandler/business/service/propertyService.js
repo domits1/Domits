@@ -38,7 +38,10 @@ import { NotFoundException } from "../../util/exception/NotFoundException.js";
 import { Forbidden } from "../../util/exception/Forbidden.js";
 import { ConflictException } from "../../util/exception/ConflictException.js";
 import { TypeException } from "../../util/exception/TypeException.js";
-import { toCancellationPolicyRuleName } from "../../util/constant/cancellationPolicies.js";
+import {
+  CANCELLATION_POLICY_RULE_PREFIX,
+  toCancellationPolicyRuleName,
+} from "../../util/constant/cancellationPolicies.js";
 import { ServiceUnavailableException } from "../../util/exception/ServiceUnavailableException.js";
 import { ALLOWED_PROPERTY_TYPES } from "../../util/constant/propertyTypes.js";
 import { geocodeAddress } from "../../util/geocoding.js";
@@ -1115,13 +1118,11 @@ export class PropertyService {
       throw new TypeException("Unknown cancellation policy.");
     }
     const existingRules = await this.propertyRuleRepository.getRulesByPropertyId(propertyId);
-    const activeCancellationRules = (existingRules || []).filter(
-      (rule) => rule?.rule?.startsWith("CancellationPolicy:") && rule.rule !== ruleName
+    const otherCancellationRules = (existingRules || []).filter(
+      (rule) => rule?.rule?.startsWith(CANCELLATION_POLICY_RULE_PREFIX) && rule.rule !== ruleName
     );
-    for (const rule of activeCancellationRules) {
-      await this.#upsertPropertyRule(propertyId, rule.rule, false);
-    }
     await this.#upsertPropertyRule(propertyId, ruleName, true);
+    await Promise.all(otherCancellationRules.map((rule) => this.#upsertPropertyRule(propertyId, rule.rule, false)));
   }
 
   async getLateCheckin(propertyId) {

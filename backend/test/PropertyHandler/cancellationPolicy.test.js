@@ -58,6 +58,38 @@ describe("PropertyService updateCancellationPolicy", () => {
     return { service, calls };
   };
 
+  it("turns on the chosen policy before turning off the other ones", async () => {
+    const { service, calls } = buildService([
+      { rule: "CancellationPolicy:Flexible", value: true },
+      { rule: "CancellationPolicy:Firm", value: false },
+      { rule: "SmokingAllowed", value: false },
+    ]);
+
+    await service.updateCancellationPolicy("property-1", "semi-strict");
+
+    expect(calls).toEqual([
+      { propertyId: "property-1", rule: "CancellationPolicy:Semi-strict", value: true },
+      { propertyId: "property-1", rule: "CancellationPolicy:Flexible", value: false },
+      { propertyId: "property-1", rule: "CancellationPolicy:Firm", value: false },
+    ]);
+  });
+
+  it("does not turn off the chosen policy when it is already saved", async () => {
+    const { service, calls } = buildService([{ rule: "CancellationPolicy:Strict", value: true }]);
+
+    await service.updateCancellationPolicy("property-1", "strict");
+
+    expect(calls).toEqual([{ propertyId: "property-1", rule: "CancellationPolicy:Strict", value: true }]);
+  });
+
+  it("keeps the old policy on when saving the new one fails", async () => {
+    const { service } = buildService([{ rule: "CancellationPolicy:Flexible", value: true }]);
+    service.propertyRuleRepository.upsertRuleByPropertyId.mockRejectedValueOnce(new Error("write failed"));
+
+    await expect(service.updateCancellationPolicy("property-1", "firm")).rejects.toThrow("write failed");
+    expect(service.propertyRuleRepository.upsertRuleByPropertyId).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses an unknown policy with a 400 and writes nothing", async () => {
     const { service, calls } = buildService([{ rule: "CancellationPolicy:Flexible", value: true }]);
 
