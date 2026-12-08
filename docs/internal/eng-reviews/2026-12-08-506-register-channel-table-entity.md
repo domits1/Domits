@@ -1,6 +1,6 @@
 # fix(channex): register the channel table with the shared integrations database (#506)
 
-Pull request: [to fill in]
+Pull request: #4215
 Issue: #506
 Reviewed commit: staged diff on acceptance after #4197 (2 files)
 Result: no blocking findings
