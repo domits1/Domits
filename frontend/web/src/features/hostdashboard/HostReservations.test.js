@@ -135,6 +135,20 @@ const acceptTheRequest = async () => {
   fireEvent.click(screen.getByRole("button", { name: "Yes, accept" }));
 };
 
+describe("HostReservations commission of a website booking accepted before the commission was stored", () => {
+  test("keeps today's commission display instead of Set on accept", async () => {
+    getReservationsFromToken.mockResolvedValue(
+      propertyWith([websiteBooking({ id: "old-flow", status: "Awaiting Payment", guestname: "Old Flow Guest" })])
+    );
+
+    renderReservations();
+
+    const row = (await screen.findByText("Old Flow Guest")).closest("tr");
+    expect(within(row).getByText("€20.00")).toBeInTheDocument();
+    expect(within(row).queryByText("Set on accept")).toBeNull();
+  });
+});
+
 describe("HostReservations accepting a website booking", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -215,5 +229,27 @@ describe("HostReservations when accepting is refused", () => {
     const row = screen.getByText("Request Guest").closest("tr");
     expect(within(row).getByText("Request")).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Accept" })).toBeEnabled();
+  });
+});
+
+describe("HostReservations commission fixed on accept", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test("shows the commission from the accept answer without a reload", async () => {
+    updateInquiryStatus.mockResolvedValue({
+      bookingId: "site-request",
+      status: "Awaiting Payment",
+      declinedCount: 0,
+      paymentLink: { url: PAYMENT_URL, emailed: true },
+      commission: { rate: "0.0490", amountCents: 12005 },
+    });
+
+    await acceptTheRequest();
+
+    const row = screen.getByText("Request Guest").closest("tr");
+    await waitFor(() => expect(within(row).getByText("€120.05")).toBeInTheDocument());
+    expect(within(row).queryByText("Set on accept")).toBeNull();
   });
 });

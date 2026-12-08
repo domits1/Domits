@@ -181,13 +181,27 @@ TabButton.propTypes = {
   label: PropTypes.string.isRequired,
 };
 
+const describeMarketplaceCommission = (total) => `€${(total * 0.1).toFixed(2)}`;
+
+const describeWebsiteCommission = (booking) => {
+  const commission = resolveWebsiteBookingCommission(booking);
+  if (commission !== null) return `${bookingCurrencyPrefix(booking)}${commission.toFixed(2)}`;
+  if (booking.status === "INQUIRY") return "Set on accept";
+  return describeMarketplaceCommission(
+    calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate)
+  );
+};
+
 const describeCommission = (booking, total) => {
   if (isChannexBooking(booking)) return "–";
-  if (isWebsiteBooking(booking)) {
-    const commission = resolveWebsiteBookingCommission(booking);
-    return commission === null ? "Set on accept" : `${bookingCurrencyPrefix(booking)}${commission.toFixed(2)}`;
-  }
-  return `€${(total * 0.1).toFixed(2)}`;
+  if (isWebsiteBooking(booking)) return describeWebsiteCommission(booking);
+  return describeMarketplaceCommission(total);
+};
+
+const commissionFixedOnAccept = (result) => {
+  const amountCents = Number(result?.commission?.amountCents);
+  if (!Number.isSafeInteger(amountCents) || amountCents < 0) return {};
+  return { commission_amount_cents: amountCents, commission_rate: result.commission.rate ?? null };
 };
 
 const describeDeclinedOverlaps = (declinedCount) => {
@@ -463,7 +477,7 @@ const HostReservations = () => {
 
         return currentBookings.map((booking) => {
           if (booking.id === bookingId) {
-            return { ...booking, status: nextStatus };
+            return { ...booking, status: nextStatus, ...commissionFixedOnAccept(result) };
           }
 
           if (action === "accept-inquiry" && declinedCount > 0 && isOverlappingInquiry(booking, targetBooking)) {
