@@ -120,6 +120,24 @@ describe("SiteMinderAvailabilityWorker", () => {
     await expect(worker.run()).resolves.toMatchObject({ busy: 1, needsAttention: 0 });
   });
 
+  test("tries again to mark the rows as sent after a lost DSQL race, so the same nights are not sent twice", async () => {
+    const { inventory, queue, worker } = setup();
+    queue.markProcessed.mockRejectedValueOnce(conflict());
+
+    await expect(worker.run()).resolves.toMatchObject({ sent: 1, needsAttention: 0 });
+    expect(queue.markProcessed).toHaveBeenCalledTimes(2);
+    expect(inventory.pushAvailability).toHaveBeenCalledTimes(1);
+  });
+
+  test("raises no alarm when it keeps losing that race, because SiteMinder already has the nights", async () => {
+    const { locks, queue, worker } = setup();
+    queue.markProcessed.mockRejectedValue(conflict());
+
+    await expect(worker.run()).resolves.toMatchObject({ busy: 1, retryLater: 0, needsAttention: 0 });
+    expect(queue.retryLater).not.toHaveBeenCalled();
+    expect(locks.releaseLock).toHaveBeenCalled();
+  });
+
   test("skips the rows of a villa that is no longer linked to SiteMinder", async () => {
     const { inventory, queue, worker } = setup({ links: [] });
 

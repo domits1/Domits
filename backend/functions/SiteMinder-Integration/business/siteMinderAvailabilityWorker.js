@@ -1,5 +1,5 @@
 import { nextRetryDelayMs } from "../.shared/channelManagement/utils/channexAriOutboxPlanning.js";
-import { isDsqlConflict } from "../.shared/dsqlRetry.js";
+import { isDsqlConflict, withDsqlRetry } from "../.shared/dsqlRetry.js";
 import { SITEMINDER_CHANNEL } from "../util/siteMinderConfig.js";
 import { datesOfRows, toAvailabilityItems, villaNights } from "../util/villaAvailability.js";
 import { describeAvailabilityFailure } from "./availabilityFailure.js";
@@ -139,9 +139,10 @@ export class SiteMinderAvailabilityWorker {
         hotelCode: roomType.externalPropertyId,
         items: toAvailabilityItems(roomType.externalRoomTypeId, nights),
       });
-      await this.queue.markProcessed(idsOf(rows), { now: this.now() });
+      await withDsqlRetry(() => this.queue.markProcessed(idsOf(rows), { now: this.now() }));
       return { outcome: "sent" };
     } catch (error) {
+      if (isDsqlConflict(error)) throw error;
       return this.#recordFailure(villaId, rows, error);
     }
   }
