@@ -138,6 +138,14 @@
       },
       "rightsReserved": {
         "title": "Todos los derechos reservados"
+      },
+      "askAi": {
+        "heading": "Pregunta a una IA sobre Domits",
+        "ariaLabel": "Pregunta a {name} sobre Domits (se abre en una pestaña nueva)",
+        "pasteHint": "Gemini y DeepSeek: la pregunta está copiada, solo pégala (Ctrl+V / Cmd+V).",
+        "toastCopiedToo": "Pregunta copiada también, por si no se rellena.",
+        "toastPaste": "Pregunta copiada. Pégala en {name}.",
+        "toastCopyFailed": "No se pudo copiar la pregunta."
       }
     }
   },
@@ -2072,7 +2080,7 @@
     "allArchived": "Todos tus propietarios están archivados. Activa «Mostrar propietarios archivados» para verlos.",
     "showArchived": "Mostrar propietarios archivados",
     "searchLabel": "Buscar propietarios",
-    "searchPlaceholder": "Nombre, empresa, correo o teléfono",
+    "searchPlaceholder": "Nombre, empresa, correo, teléfono o propiedad",
     "noSearchResults": "Ningún propietario coincide con tu búsqueda.",
     "retry": "Reintentar",
     "errorSignedOut": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
@@ -2301,5 +2309,37 @@
     "moreLinks": "+{count} más",
     "uploadedOn": "Subido el {date}",
     "version": "v{number}"
+  },
+  "guestScreening": {
+    "title": "Verificación del huésped",
+    "reasonLabel": "Motivo de Truvi",
+    "statuses": {
+      "PASSED": {
+        "label": "Verificación superada",
+        "text": "Truvi ha verificado y aprobado a este huésped."
+      },
+      "FLAGGED": {
+        "label": "Verificación con aviso",
+        "text": "Truvi ha encontrado algo que conviene revisar. Eso no significa necesariamente que haya un problema.",
+        "nextStep": "Escribe al huésped para comprobar sus datos. La reserva no se cancela automáticamente."
+      },
+      "FAILED": {
+        "label": "Verificación no superada",
+        "text": "Truvi no ha aprobado a este huésped.",
+        "nextStep": "Escribe primero al huésped y decide después qué quieres hacer. La reserva no se cancela automáticamente."
+      },
+      "PENDING": {
+        "label": "Verificación pendiente",
+        "text": "Truvi aún no ha verificado a este huésped. No tienes que hacer nada."
+      },
+      "UNAVAILABLE": {
+        "label": "Verificación no disponible",
+        "text": "No hay resultado por un problema técnico. Esto no dice nada sobre el huésped."
+      },
+      "NOT_SCREENED": {
+        "label": "Sin verificar",
+        "text": "No se ha podido verificar a este huésped porque faltan datos. Esto no dice nada sobre el huésped."
+      }
+    }
   }
 }

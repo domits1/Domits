@@ -57,17 +57,22 @@ describe("SiteMinderOutboxQueueRepository", () => {
     expect(parameters).toEqual(["PROCESSING", NOW, "villa-1", "PENDING", 1000]);
   });
 
-  test("gives the rows of a crashed run back after the stale limit, a thousand at a time", async () => {
-    mockQuery.mockResolvedValue([[{ id: "row-1" }, { id: "row-2" }], 2]);
+  test("gives the rows of a crashed run back after the stale limit, a thousand at a time, and lets rows that keep crashing wait", async () => {
+    mockQuery.mockResolvedValue([[{ domitspropertyid: "villa-1", attemptcount: "5" }, { domitspropertyid: "villa-2", attemptcount: 1 }], 2]);
 
-    await expect(queue.recoverStale({ now: NOW, staleMs: 300_000 })).resolves.toBe(2);
+    await expect(queue.recoverStale({ now: NOW, staleMs: 300_000, slowDownAfter: 5, slowDownMs: 3_600_000 })).resolves.toEqual([
+      { domitsPropertyId: "villa-1", attemptCount: 5 },
+      { domitsPropertyId: "villa-2", attemptCount: 1 },
+    ]);
 
     const { sql, parameters } = lastQuery();
     expect(sql).toBe(
-      "UPDATE main.siteminder_ari_outbox SET status = $1, updatedat = $2 WHERE id IN (SELECT id FROM main.siteminder_ari_outbox " +
-        "WHERE status = $3 AND updatedat <= $4 LIMIT $5) AND status = $3 RETURNING id"
+      "UPDATE main.siteminder_ari_outbox SET status = $1, updatedat = $2, " +
+        "nextattemptat = CASE WHEN attemptcount >= $6 THEN $7::bigint ELSE nextattemptat END " +
+        "WHERE id IN (SELECT id FROM main.siteminder_ari_outbox WHERE status = $3 AND updatedat <= $4 LIMIT $5) AND status = $3 " +
+        "RETURNING domitspropertyid, attemptcount"
     );
-    expect(parameters).toEqual(["PENDING", NOW, "PROCESSING", NOW - 300_000, 1000]);
+    expect(parameters).toEqual(["PENDING", NOW, "PROCESSING", NOW - 300_000, 1000, 5, NOW + 3_600_000]);
   });
 
   test.each([

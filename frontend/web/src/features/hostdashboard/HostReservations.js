@@ -21,6 +21,8 @@ import {
   resolveWebsiteBookingTotal,
 } from "./utils/reservationCalculations.js";
 import { bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
+import GuestScreeningBadge from "./hostreservations/components/GuestScreeningBadge";
+import screeningStyles from "./hostreservations/styles/GuestScreening.module.scss";
 import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
 
 const normalizeStatus = (status) => {
@@ -100,11 +102,14 @@ const mapReservations = (data) => {
 const labelMap = {
   INQUIRY: "Request",
   PAID: "Paid",
-  AWAITING_PAYMENT: "Awaiting payment",
+  AWAITING_PAYMENT: "Reserved",
   FAILED: "Failed",
   DECLINED: "Declined",
   CANCELLED: "Cancelled",
+  CLOSED: "Closed",
 };
+
+const toDisplayStatus = (booking) => (booking.status === "PAID" && booking.checked_out_at ? "CLOSED" : booking.status);
 
 const formatDate = (date) => (date ? new Date(date).toLocaleDateString() : "-");
 
@@ -535,7 +540,7 @@ const HostReservations = () => {
               tab="AWAITING_PAYMENT"
               activeTab={activeTab}
               onSelect={setActiveTab}
-              label={`Awaiting payment (${count("AWAITING_PAYMENT")})`}
+              label={`Reserved (${count("AWAITING_PAYMENT")})`}
             />
             <TabButton
               tab="INQUIRY"
@@ -650,13 +655,18 @@ const HostReservations = () => {
                             <td data-label="Location">
                               {booking.city}, {booking.country}
                             </td>
-                            <td data-label="Guest Name">{booking.guestname}</td>
+                            <td data-label="Guest Name">
+                              <div className={screeningStyles.guestCell}>
+                                <span>{booking.guestname}</span>
+                                <GuestScreeningBadge screening={booking.guestScreening} />
+                              </div>
+                            </td>
                             <td data-label="Dates">
                               {formatDate(booking.arrivaldate)} - {formatDate(booking.departuredate)}
                             </td>
                             <td data-label="Status">
-                              <span className={`${styles.status} ${styles[mapStatusToClass(booking.status)]}`}>
-                                {labelMap[booking.status]}
+                              <span className={`${styles.status} ${styles[mapStatusToClass(toDisplayStatus(booking))]}`}>
+                                {labelMap[toDisplayStatus(booking)]}
                               </span>
                             </td>
                             <td data-label="Total">

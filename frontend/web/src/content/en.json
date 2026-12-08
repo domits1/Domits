@@ -137,6 +137,14 @@
       },
       "rightsReserved": {
         "title": "Rights reserved"
+      },
+      "askAi": {
+        "heading": "Ask AI about Domits",
+        "ariaLabel": "Ask {name} about Domits (opens in a new tab)",
+        "pasteHint": "Gemini and DeepSeek: the question is copied, just paste it (Ctrl+V / Cmd+V).",
+        "toastCopiedToo": "Question copied too, in case it isn't filled in.",
+        "toastPaste": "Question copied. Paste it in {name}.",
+        "toastCopyFailed": "Couldn't copy the question."
       }
     }
   },
@@ -2071,7 +2079,7 @@
     "allArchived": "All your owners are archived. Turn on \"Show archived owners\" to see them.",
     "showArchived": "Show archived owners",
     "searchLabel": "Search owners",
-    "searchPlaceholder": "Name, company, email or phone",
+    "searchPlaceholder": "Name, company, email, phone or property",
     "noSearchResults": "No owners match your search.",
     "retry": "Retry",
     "errorSignedOut": "Your session has ended. Please sign in again.",
@@ -2300,5 +2308,37 @@
     "moreLinks": "+{count} more",
     "uploadedOn": "Uploaded {date}",
     "version": "v{number}"
+  },
+  "guestScreening": {
+    "title": "Guest screening",
+    "reasonLabel": "Reason from Truvi",
+    "statuses": {
+      "PASSED": {
+        "label": "Screening passed",
+        "text": "Truvi checked and approved this guest."
+      },
+      "FLAGGED": {
+        "label": "Screening flagged",
+        "text": "Truvi found something to look at. That does not have to mean something is wrong.",
+        "nextStep": "Message the guest to check their details. The booking is not cancelled automatically."
+      },
+      "FAILED": {
+        "label": "Screening failed",
+        "text": "Truvi did not approve this guest.",
+        "nextStep": "Message the guest first, then decide what you want to do. The booking is not cancelled automatically."
+      },
+      "PENDING": {
+        "label": "Screening pending",
+        "text": "Truvi has not checked this guest yet. You do not have to do anything."
+      },
+      "UNAVAILABLE": {
+        "label": "Screening unavailable",
+        "text": "There is no result because of a technical problem. This says nothing about the guest."
+      },
+      "NOT_SCREENED": {
+        "label": "Not screened",
+        "text": "This guest could not be checked because some details are missing. This says nothing about the guest."
+      }
+    }
   }
 }

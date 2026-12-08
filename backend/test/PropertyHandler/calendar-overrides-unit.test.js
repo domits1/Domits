@@ -273,8 +273,37 @@ describe("Property calendar override authorization", () => {
       [
         expect.objectContaining({ changeTypes: ["rates"], dateFrom: "2026-06-10", dateTo: "2026-06-10" }),
         expect.objectContaining({ changeTypes: ["restrictions"], dateFrom: "2026-06-10", dateTo: "2026-06-10" }),
+        expect.objectContaining({ changeTypes: ["stopSell"], dateFrom: "2026-06-10", dateTo: "2026-06-10" }),
       ]
     );
+  });
+
+  it("names only the nights where stop sell changed, not the nights with another restriction", async () => {
+    const controller = buildCalendarController({
+      previousOverrides: [
+        { date: 20260610, stopSell: false, minStay: 1 },
+        { date: 20260611, stopSell: true, minStay: 1 },
+        { date: 20260612, stopSell: true, minStay: 1 },
+      ],
+    });
+
+    await controller.updatePropertyCalendarOverrides({
+      headers: { Authorization: "token" },
+      body: JSON.stringify({
+        propertyId: "property-1",
+        overrides: [
+          { date: 20260610, stopSell: false, minStay: 3 },
+          { date: 20260611, stopSell: true, minStay: 3 },
+          { date: 20260612, minStay: 3 },
+        ],
+      }),
+    });
+
+    const changes = controller.propertyService.updatePropertyCalendarOverrides.mock.calls[0][3];
+    expect(changes.map(({ changeTypes, dateFrom, dateTo }) => [...changeTypes, dateFrom, dateTo])).toEqual([
+      ["restrictions", "2026-06-10", "2026-06-12"],
+      ["stopSell", "2026-06-12", "2026-06-12"],
+    ]);
   });
 
   // Design D9: a row never covers a date its change type did not change.

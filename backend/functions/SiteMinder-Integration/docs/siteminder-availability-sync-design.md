@@ -1,6 +1,6 @@
 # Design: send Domits availability to SiteMinder (#603, step 5)
 
-Status: agreed with Enes on 23 November 2026. Step 1 is built (the shared night availability and `ARI_CHANGE_SOURCE`, #4059). Step 2 is built (the `siteminder_ari_outbox` table and its writer, #4094). Step 3 is built (`AriChangeFanout` at the three write sites). Step 4 is not built yet.
+Status: agreed with Enes on 23 November 2026. Step 1 is built (the shared night availability and `ARI_CHANGE_SOURCE`, #4059). Step 2 is built (the `siteminder_ari_outbox` table and its writer, #4094). Step 3 is built (`AriChangeFanout` at the three write sites, #4121). Step 4 is built (the worker, #4201), and so are the full sync of a newly linked villa and the stop sell of a host; turning it on is in `siteminder-availability-schedule.md`.
 
 ## Problem
 
@@ -74,11 +74,11 @@ In a second commit `CHANNEX_ARI_OUTBOX_SOURCE` becomes `ARI_CHANGE_SOURCE` in `u
 
 Indexes: `(status, domitspropertyid, createdat)` to claim, `(status, updatedat)` for stale and old rows.
 
-`SiteMinderAriOutboxWriter.enqueueAriChange(manager, change)` writes one row inside the caller's transaction, only when `SITEMINDER_AVAILABILITY_ENABLED` is `true`, the change has the `availability` type, ends today or later, and the property is linked to an `ACTIVE` SiteMinder room type. Otherwise it writes nothing and touches no table, like the Channex writer does for unmapped listings.
+`SiteMinderAriOutboxWriter.enqueueAriChange(manager, change)` writes one row inside the caller's transaction, only when `SITEMINDER_AVAILABILITY_ENABLED` is `true`, the change has the `availability` or `stopSell` type, ends today or later, and the property is linked to an `ACTIVE` SiteMinder room type. Otherwise it writes nothing and touches no table, like the Channex writer does for unmapped listings.
 
 ## Step 3: the fan-out at the write sites
 
-`AriChangeFanout` in `.shared/channelManagement/services/` has a neutral `enqueueAriChange(manager, change)`. The write sites call it instead of `enqueueChannexAriChange`, and their test mocks are renamed in the same pull request. It calls the Channex writer first, then the SiteMinder writer, in the same transaction. If either throws, the transaction rolls back, so a booking is never saved without its rows.
+`AriChangeFanout` in `.shared/channelManagement/services/` has a neutral `enqueueAriChange(manager, change)`. The write sites call it instead of `enqueueChannexAriChange`, and their test mocks are renamed in the same pull request. It calls the Channex writer first, then the SiteMinder writer, in the same transaction. It keeps the `stopSell` type from the Channex writer, which already gets a stop sell as a restriction. If either throws, the transaction rolls back, so a booking is never saved without its rows.
 
 Write sites that swap `new ChannexAriOutboxWriter()` for `new AriChangeFanout()`:
 
@@ -98,7 +98,12 @@ A new task `push-availability` in the SiteMinder-Integration Lambda, behind its 
 2. Claim the `PENDING` rows of up to N properties with one conditional `UPDATE` (DSQL optimistic concurrency: two runs never both win a row).
 3. Per property: merge the date ranges of its rows, read the availability windows, calendar overrides and active bookings for that range, and compute every night with the shared function and `sellableUnitCount` 1 (one villa is one unit).
 4. Find the SiteMinder hotel and room type of the villa, merge nights with the same value into ranges, and send them with `SiteMinderInventoryService.pushAvailability` (`BookingLimit` 1 or 0). The service already refuses a hotel or room type that is not mapped.
-5. Mark the rows `PROCESSED`. A retryable SOAP error (`SiteMinderSoapError.retryable`) puts them back to `PENDING` with a later `nextattemptat`; after 5 tries, or for a non-retryable error or a mapping error, they become `FAILED` with a fixed code.
+5. Mark the rows `PROCESSED`. A refusal by SiteMinder (an OTA error) or a mapping error makes them `FAILED` with a fixed code. Anything temporary puts them back to `PENDING` with a later `nextattemptat`.
+
+Two things differ from the plan of 23 November:
+
+- **A temporary problem is never given up.** The plan was `FAILED` after 5 tries, which is after 15 minutes. An hour of SiteMinder downtime or a wrong password would then lose changes for good and leave booked nights on sale. Now the wait grows to an hour, and from the fifth try the run fails so someone sees it.
+- **A lock per villa.** The conditional claim alone does not stop two runs from sending different rows of one villa, and the one that read the villa first could land last. The lock is the one the Channex worker uses (`integration_sync_state`), under its own name.
 
 Because the worker always reads the current state and never the state at the time of the change, sending the same range twice is harmless, and two changes for the same nights become one call.
 
@@ -108,11 +113,12 @@ Because the worker always reads the current state and never the state at the tim
 | ---- | ----------------- | -------- | ------- |
 | write | the SiteMinder writer fails | the whole transaction rolls back, the booking is not saved | yes, the caller gets the error |
 | write | the villa is not linked to SiteMinder | no row | no |
-| worker | SiteMinder times out or answers 5xx | back to `PENDING`, tried again later | no, unless it keeps failing |
-| worker | SiteMinder refuses the message (SOAP fault) | `FAILED` with a fixed code, the run fails | yes, CloudWatch alarm |
+| worker | SiteMinder times out or answers 5xx | back to `PENDING`, tried again later, never given up | from the fifth try, CloudWatch alarm |
+| worker | the login is wrong (SOAP fault) | back to `PENDING`, tried again later, the run stops | yes, CloudWatch alarm |
+| worker | SiteMinder refuses the message (OTA error) | `FAILED` with a fixed code, the run fails | yes, CloudWatch alarm |
 | worker | the mapping changed after the row was written | `FAILED` with `SITEMINDER_UNKNOWN_CODES` or `SITEMINDER_HOTEL_NOT_MAPPED` | yes, CloudWatch |
 | worker | the run crashes after the claim | the stale rows go back to `PENDING` on a later run | no |
-| worker | two runs at the same time | the conditional claim lets only one win each row | no |
+| worker | two runs at the same time | the lock lets only one of them have a villa | no |
 
 ## Pull requests
 
@@ -125,8 +131,7 @@ Each stays under 1000 lines. The schedule stays off until the certification.
 
 ## Not in scope
 
-- Rates and restrictions to SiteMinder: the same outbox and worker with the `rates` and `restrictions` types, after availability works. `SiteMinderInventoryService` can already send both.
-- A full sync when a villa is linked to SiteMinder (like the Channex `GO_LIVE`): needed before go-live, its own small pull request after step 4. It also covers the availability windows, which are only written when a listing is created.
+- Rates and restrictions to SiteMinder: the same outbox and worker with the `rates` and `restrictions` types, after availability works. `SiteMinderInventoryService` can already send both. Stop sell is already sent, as a closed night.
 - More than one unit per room type: Domits has one unit per villa.
 
 ## Answers from Enes (23 November 2026)

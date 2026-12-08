@@ -138,6 +138,14 @@
       },
       "rightsReserved": {
         "title": "Alle rechten voorbehouden"
+      },
+      "askAi": {
+        "heading": "Stel uw vraag over Domits aan AI",
+        "ariaLabel": "Vraag {name} over Domits (opent in een nieuw tabblad)",
+        "pasteHint": "Gemini en DeepSeek: de vraag is gekopieerd, u hoeft deze alleen te plakken (Ctrl+V / Cmd+V).",
+        "toastCopiedToo": "Vraag ook gekopieerd, voor het geval deze niet is ingevuld.",
+        "toastPaste": "Vraag gekopieerd. U kunt deze plakken in {name}.",
+        "toastCopyFailed": "De vraag kon niet worden gekopieerd."
       }
     }
   },
@@ -2072,7 +2080,7 @@
     "allArchived": "Al je eigenaren zijn gearchiveerd. Zet \"Gearchiveerde eigenaren tonen\" aan om ze te zien.",
     "showArchived": "Gearchiveerde eigenaren tonen",
     "searchLabel": "Eigenaren zoeken",
-    "searchPlaceholder": "Naam, bedrijf, e-mail of telefoon",
+    "searchPlaceholder": "Naam, bedrijf, e-mail, telefoon of accommodatie",
     "noSearchResults": "Geen eigenaren gevonden voor deze zoekopdracht.",
     "retry": "Opnieuw proberen",
     "errorSignedOut": "Je sessie is verlopen. Log opnieuw in.",
@@ -2301,5 +2309,37 @@
     "moreLinks": "+{count} meer",
     "uploadedOn": "Geüpload op {date}",
     "version": "v{number}"
+  },
+  "guestScreening": {
+    "title": "Gastscreening",
+    "reasonLabel": "Reden van Truvi",
+    "statuses": {
+      "PASSED": {
+        "label": "Screening goedgekeurd",
+        "text": "Truvi heeft deze gast gecontroleerd en goedgekeurd."
+      },
+      "FLAGGED": {
+        "label": "Screening: let op",
+        "text": "Truvi heeft iets gevonden om naar te kijken. Dat hoeft niet te betekenen dat er iets mis is.",
+        "nextStep": "Stuur de gast een bericht om de gegevens te controleren. De boeking wordt niet automatisch geannuleerd."
+      },
+      "FAILED": {
+        "label": "Screening afgekeurd",
+        "text": "Truvi heeft deze gast niet goedgekeurd.",
+        "nextStep": "Stuur de gast eerst een bericht en beslis daarna wat je wilt doen. De boeking wordt niet automatisch geannuleerd."
+      },
+      "PENDING": {
+        "label": "Screening bezig",
+        "text": "Truvi heeft deze gast nog niet gecontroleerd. Je hoeft niets te doen."
+      },
+      "UNAVAILABLE": {
+        "label": "Screening niet beschikbaar",
+        "text": "Er is geen resultaat door een technisch probleem. Dit zegt niets over de gast."
+      },
+      "NOT_SCREENED": {
+        "label": "Niet gescreend",
+        "text": "Deze gast kon niet worden gecontroleerd omdat er gegevens ontbreken. Dit zegt niets over de gast."
+      }
+    }
   }
 }

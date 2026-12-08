@@ -187,6 +187,7 @@ Before you start, this must be done:
 5. Check the new rows in `guest_risk_assessment`.
 6. Create the EventBridge rule with the target input from this document, disabled.
 7. Enable the rule and watch the CloudWatch logs of the first runs.
+8. Set `GUEST_SCREENING_VISIBLE=true` on the `General-Bookings-CRUD-Bookings-develop` Lambda, so hosts get the result with their reservations. Do this after step 7: while the schedule is off, every paid upcoming booking would stay `PENDING` for the host.
 
 ## Switching From Sandbox To Production
 
@@ -217,6 +218,7 @@ Use `backend/functions/Truvi-Integration/events/truvi-screen-pending-bookings.ev
 
 1. Disable the EventBridge rule.
 2. Set `TRUVI_SCREENING_ENABLED=false`.
+3. If it stays off, set `GUEST_SCREENING_VISIBLE=false` on the `General-Bookings-CRUD-Bookings-develop` Lambda. Otherwise new bookings stay `PENDING` for the host.
 
 Saved results stay in `guest_risk_assessment`. Deleting a row makes the next run pick the booking up again, but Truvi then returns the first verification of that booking (same `echoToken`), so the guest is not screened again.
 

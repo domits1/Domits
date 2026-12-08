@@ -18,6 +18,7 @@ import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/ch
 import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 import { PriceLabsBookingNotifier } from "./priceLabsBookingNotifier.js";
 import { TaskAutomationNotifier } from "./taskAutomationNotifier.js";
+import { GuestScreeningService } from "./guestScreeningService.js";
 import { parseBookingDateToMs } from "../util/bookingDateParser.js";
 
 const requireStr = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
@@ -45,6 +46,10 @@ const isCancelledBookingStatus = (status) =>
   normalizeStatus(status) === "cancelled" || normalizeStatus(status) === "canceled";
 
 const MIN_CHECK_IN_OUT_GAP_MS = 60 * 60 * 1000;
+const CLOSED_BOOKING_MESSAGE = "This stay is closed and can no longer be changed.";
+export const assertBookingNotClosed = (booking) => {
+  if (booking.checked_out_at) throw new BadRequestException(CLOSED_BOOKING_MESSAGE);
+};
 
 class BookingService {
   constructor({
@@ -57,6 +62,7 @@ class BookingService {
     externalCalendarService = new ExternalCalendarService(),
     priceLabsBookingNotifier = new PriceLabsBookingNotifier(),
     taskAutomationNotifier = new TaskAutomationNotifier(),
+    guestScreeningService = new GuestScreeningService(),
     sendEmailFn = sendEmail,
     getHostEmailByIdFn = getHostEmailById,
   } = {}) {
@@ -69,6 +75,7 @@ class BookingService {
     this.externalCalendarService = externalCalendarService;
     this.priceLabsBookingNotifier = priceLabsBookingNotifier;
     this.taskAutomationNotifier = taskAutomationNotifier;
+    this.guestScreeningService = guestScreeningService;
     this.sendEmail = sendEmailFn;
     this.getHostEmailById = getHostEmailByIdFn;
   }
@@ -248,7 +255,8 @@ class BookingService {
         if (event.event?.property_Id) {
           return await this.reservationRepository.readByHostIdSingleProperty(authToken.sub, event.event.property_Id);
         }
-        return await this.reservationRepository.readByHostId(authToken.sub);
+        const reservations = await this.reservationRepository.readByHostId(authToken.sub);
+        return await this.guestScreeningService.addToReservations(reservations);
       }
       case "departureDate": {
         return await this.reservationRepository.readByDepartureDate(event.event.departureDate, event.event.property_Id);
@@ -374,6 +382,10 @@ class BookingService {
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may mark this booking as checked out.");
     if (booking.status !== BOOKING_STATUS_PAID) throw new BadRequestException("Only a paid booking can be marked as checked out.");
     if (booking.checked_out_at) throw new BadRequestException("Booking has already been checked out.");
+    const arrivalMs = Number(booking.arrivaldate);
+    if (!Number.isFinite(arrivalMs) || Date.now() < arrivalMs) {
+      throw new BadRequestException("A booking can only be checked out from its arrival date.");
+    }
 
     const property = await this.propertyRepository.getPropertyById(booking.property_id);
 
@@ -409,6 +421,7 @@ class BookingService {
     if (bookingBefore.hostid !== user.sub) {
       throw new Forbidden("Only the host may modify this booking.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     const arrivalDateMs = this.parseBookingDateToMs(arrivalDate, "arrivalDate");
     const departureDateMs = this.parseBookingDateToMs(departureDate, "departureDate");
@@ -490,6 +503,7 @@ class BookingService {
     if (bookingBefore.guestid !== user.sub) {
       throw new Forbidden("Only the guest of this booking may update the special request.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     return await this.reservationRepository.updateBookingSpecialRequest(normalizedBookingId, specialRequest);
   }
@@ -513,6 +527,7 @@ class BookingService {
     if (!isHost && !isGuest) {
       throw new Forbidden("Only the host or guest of this booking may cancel this booking.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     const alreadyCancelled = isCancelledBookingStatus(bookingBefore.status);
     if (!alreadyCancelled) {
