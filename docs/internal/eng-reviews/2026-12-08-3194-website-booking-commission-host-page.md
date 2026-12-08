@@ -2,7 +2,7 @@
 
 Pull request: #4203
 Issue: #3194
-Reviewed commits: e049aa6e5, 67725356d and 2563bd95b, and after the reviews of 8 December ec548b645, 4ac36076f, 39b4b9728 and 9c4db5f09, each before it was made
+Reviewed commits: e049aa6e5, 67725356d and 2563bd95b, and after the reviews of 8 December ec548b645, 4ac36076f, 39b4b9728, 9c4db5f09 and, after the third review, 052c7e338, each before it was made
 Result: no blocking findings
 
 ```
@@ -39,6 +39,8 @@ Accept answer
 | P2 (8/10) | HostReservations.js | Second review: a declined website request showed 10% of rate x nights. | Fixed in 39b4b9728: a declined request without a stored commission shows a dash. |
 | P2 (8/10) | HostReservations.js | Second review: the app closes toasts on click and drag and has no close button, so selecting the payment link closed the warning. | Fixed in 9c4db5f09: this warning sets closeOnClick and draggable to false and shows a close button. |
 | P4 (5/10) | HostReservations.refusal.test.js | Second review: the refusal tests do not cover the existing 502 payment setup path. | Accepted: that path is unchanged by this pull request. |
+| P1 (9/10) | HostReservations.js | Third review: the app stylesheet hides `.Toastify__close-button` (`toast-notifications.scss`), so the default close button of the warning was invisible and the warning could not be closed. | Fixed in 052c7e338: the warning has its own Close button with a module class; a test renders it and checks it closes the warning. |
+| P3 (6/10) | HostReservations.js | Third review: a second tab keeps Accept after the server says the booking is no longer a request. | Accepted, as in the first review: the server refuses it and the host sees the reason. |
 
 ## Not in scope
 
