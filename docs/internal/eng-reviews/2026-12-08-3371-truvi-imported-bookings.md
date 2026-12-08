@@ -1,6 +1,6 @@
 # fix: keep imported bookings from blocking the Truvi run #3371
 
-Pull request: #<number>
+Pull request: #4216
 Issue: #3371
 Reviewed commits: bb049659d and 70f099fc4, each reviewed as a staged diff before it was made
 Result: no blocking findings
