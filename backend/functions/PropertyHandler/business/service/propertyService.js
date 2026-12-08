@@ -1103,9 +1103,13 @@ export class PropertyService {
     const rules = await this.propertyRuleRepository.getRulesByPropertyId(propertyId);
     if (!rules || rules.length === 0) return null;
 
-    const policyRule = rules?.find((r) => r?.rule?.startsWith("CancellationPolicy:"));
+    const policyRule = rules.find(
+      (r) =>
+        r?.rule?.startsWith(CANCELLATION_POLICY_RULE_PREFIX) &&
+        (r.value === true || String(r.value).trim().toLowerCase() === "true")
+    );
     if (policyRule) {
-      return { policy_type: policyRule.rule.replace("CancellationPolicy:", ""), property_id: propertyId };
+      return { policy_type: policyRule.rule.replace(CANCELLATION_POLICY_RULE_PREFIX, ""), property_id: propertyId };
     }
     return null;
   }

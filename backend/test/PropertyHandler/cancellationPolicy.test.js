@@ -110,6 +110,44 @@ describe("PropertyService updateCancellationPolicy", () => {
   });
 });
 
+describe("PropertyService getCancellationPolicy", () => {
+  const buildService = (rules) => {
+    const service = new PropertyService();
+    service.propertyRuleRepository = { getRulesByPropertyId: jest.fn(async () => rules) };
+    return service;
+  };
+
+  it("returns the policy that is switched on, not the first policy row", async () => {
+    const service = buildService([
+      { rule: "CancellationPolicy:Flexible", value: false },
+      { rule: "CancellationPolicy:Firm", value: true },
+    ]);
+
+    await expect(service.getCancellationPolicy("property-1")).resolves.toEqual({
+      policy_type: "Firm",
+      property_id: "property-1",
+    });
+  });
+
+  it("reads a policy stored as text", async () => {
+    const service = buildService([
+      { rule: "CancellationPolicy:Flexible", value: "" },
+      { rule: "CancellationPolicy:Super-strict", value: "true" },
+    ]);
+
+    await expect(service.getCancellationPolicy("property-1")).resolves.toEqual({
+      policy_type: "Super-strict",
+      property_id: "property-1",
+    });
+  });
+
+  it("returns null when no policy is switched on", async () => {
+    const service = buildService([{ rule: "CancellationPolicy:Flexible", value: false }]);
+
+    await expect(service.getCancellationPolicy("property-1")).resolves.toBeNull();
+  });
+});
+
 describe("PropertyRuleRepository cancellation policy rule definitions", () => {
   const buildClient = (rulesRows = []) => {
     const builder = {
