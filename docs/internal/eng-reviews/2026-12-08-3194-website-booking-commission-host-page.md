@@ -2,7 +2,7 @@
 
 Pull request: #4203
 Issue: #3194
-Reviewed commits: e049aa6e5, 67725356d and 2563bd95b, and after the reviews of 8 December ec548b645, 4ac36076f, 39b4b9728, 9c4db5f09 and, after the third review, 052c7e338, each before it was made
+Reviewed commits: e049aa6e5, 67725356d and 2563bd95b, and after the reviews of 8 December ec548b645, 4ac36076f, 39b4b9728, 9c4db5f09 and, after the third review, 052c7e338, and after the review of the whole chain 740e0c26a, 5adf242c3 and e80de14e7, each before it was made
 Result: no blocking findings
 
 ```
@@ -41,18 +41,21 @@ Accept answer
 | P4 (5/10) | HostReservations.refusal.test.js | Second review: the refusal tests do not cover the existing 502 payment setup path. | Accepted: that path is unchanged by this pull request. |
 | P1 (9/10) | HostReservations.js | Third review: the app stylesheet hides `.Toastify__close-button` (`toast-notifications.scss`), so the default close button of the warning was invisible and the warning could not be closed. | Fixed in 052c7e338: the warning has its own Close button with a module class; a test renders it and checks it closes the warning. |
 | P3 (6/10) | HostReservations.js | Third review: a second tab keeps Accept after the server says the booking is no longer a request. | Accepted, as in the first review: the server refuses it and the host sees the reason. |
+| P2 (8/10) | HostReservationDetails.js | Chain review: the reservation details page has its own Accept, which ignored the payment link and showed every refusal as the generic text, so a failed email lost the link there. | Fixed in 5adf242c3: the toasts moved to `utils/requestOutcomeToasts.jsx` in the refactor 740e0c26a and both pages use them. Tested on the details page. |
+| P3 (6/10) | HostReservations.js | Chain review: a website booking whose payment link expired still showed its stored commission. | Fixed in e80de14e7: a dash, as nothing was charged. Tested. |
+| P3 (5/10) | HostReservations.js | Chain review: a 500 or 502 text from the website accept shows as the generic failure. | Accepted: 5xx bodies can hold raw server text, so only 4xx texts are shown. |
 
 ## Not in scope
 
 - An estimate of the commission before accepting: the rate is fixed on the server when the host accepts, so the page says "Set on accept".
 - A copy button or a resend action for the payment link.
 - Translations: the reservations page is English only.
-- The reservation details page: it shows no commission today.
+- The reservation details page shows no commission today.
 
 ## How it fits
 
-- The backend part (commission columns, the accept answer with paymentLink, and the 409 with code HOST_PAYOUTS_NOT_READY when the host cannot receive payouts) is behind `DIRECT_BOOKING_SITE_CHECKOUT_ENABLED` on the bookings Lambda. With the flag off, accept answers as today and the page shows today's messages.
-- This change reaches www only with the release from main.
+- The backend part (commission columns, the accept answer with paymentLink, and the 409 with a plain text reason when the host cannot receive payouts) is behind `DIRECT_BOOKING_SITE_CHECKOUT_ENABLED` on the bookings Lambda. With the flag off, accept answers as today and the page shows today's messages.
+- This change reaches www only with the release from main. Release it before the backend flag goes on: with the flag on and the old page, a failed email loses the link and refusals show the generic text.
 
 ## Checks
 
