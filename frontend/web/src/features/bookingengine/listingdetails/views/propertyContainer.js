@@ -22,6 +22,16 @@ import {
   PolicySection,
 } from "../../../../utils/policyDisplayUtils";
 import "../../components/ListingPolicySections.css";
+import { LanguageContext } from "../../../../context/LanguageContext.js";
+import en from "../../../../content/en.json";
+import nl from "../../../../content/nl.json";
+import de from "../../../../content/de.json";
+import es from "../../../../content/es.json";
+
+const contentByLanguage = { en, nl, de, es };
+
+const toPolicyTextKey = (policyId = "") =>
+  String(policyId).replaceAll(/_([a-z])/g, (_match, letter) => letter.toUpperCase());
 
 const PropertyContainer = ({
   property = {
@@ -93,6 +103,8 @@ const PropertyContainer = ({
     () => (activeCancellationPolicyId ? parseCancellationPolicyString(activeCancellationPolicyId) : fallbackCancellationPolicy),
     [activeCancellationPolicyId, fallbackCancellationPolicy]
   );
+  const { language } = React.useContext(LanguageContext);
+  const policyTexts = (contentByLanguage[language] ?? contentByLanguage.en).listingDetails.cancellationPolicies;
 
   const checkInItems = [];
   if (checkInOut?.checkInFrom) {
@@ -214,10 +226,10 @@ const PropertyContainer = ({
           )}
           {cancellationPolicy && (
             <PolicySection
-              title="Cancellation Policy"
+              title={policyTexts.title}
               items={[
                 {
-                  summary: cancellationPolicy.summary,
+                  summary: policyTexts[toPolicyTextKey(cancellationPolicy.id)] || cancellationPolicy.summary,
                   badge: cancellationPolicy.type
                     ? {
                         label: cancellationPolicy.type,
