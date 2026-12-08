@@ -88,4 +88,17 @@ describe("accepting a request through the bookings route", () => {
     expect(response).toMatchObject({ statusCode: 200, response: SITE_RESULT });
     expect(paymentService.create).not.toHaveBeenCalled();
   });
+
+  test.each([
+    ["confirmPayment", { paymentConfirmed: false, newlyPaid: false, notificationContext: null }],
+    ["failPayment", { paymentConfirmed: false, paymentFailed: false, notificationContext: null }],
+  ])("leaves a website checkout alone when %s gets its session id, so only Stripe decides", async (method, ignored) => {
+    const reservationRepository = {
+      getBookingByPaymentId: jest.fn(async () => ({ ...SITE_BOOKING, status: "Awaiting Payment" })),
+    };
+    const service = new BookingService({ reservationRepository, siteCheckoutAcceptService: {} });
+
+    await expect(service[method]("cs_test_1")).resolves.toEqual(ignored);
+    expect(reservationRepository.getBookingByPaymentId).not.toHaveBeenCalled();
+  });
 });

@@ -3,7 +3,7 @@ import SiteCheckoutAcceptService from "./siteCheckoutAcceptService.js";
 import SiteCheckoutNotifier from "./siteCheckoutEmails.js";
 import DirectBookingCommissionService from "./directBookingCommissionService.js";
 import SiteCheckoutRepository from "../data/siteCheckoutRepository.js";
-import { isSiteCheckoutEnabled, STANDALONE_SITE_BOOKING_SOURCE } from "../util/siteCheckout.js";
+import { isSiteCheckoutEnabled, isSiteCheckoutSessionId, STANDALONE_SITE_BOOKING_SOURCE } from "../util/siteCheckout.js";
 import IdentifierModel from "./model/identifierModel.js";
 import GetParamsModel from "./model/getParamsModel.js";
 import AuthManager from "../auth/authManager.js";
@@ -189,6 +189,9 @@ class BookingService {
   }
 
   async confirmPayment(paymentid) {
+    if (isSiteCheckoutSessionId(paymentid)) {
+      return { paymentConfirmed: false, newlyPaid: false, notificationContext: null };
+    }
     const booking = await this.reservationRepository.getBookingByPaymentId(paymentid);
     if (!booking) {
       return { paymentConfirmed: false, newlyPaid: false, notificationContext: null };
@@ -211,6 +214,9 @@ class BookingService {
   }
 
   async failPayment(paymentid) {
+    if (isSiteCheckoutSessionId(paymentid)) {
+      return { paymentConfirmed: false, paymentFailed: false, notificationContext: null };
+    }
     const booking = await this.reservationRepository.getBookingByPaymentId(paymentid);
     if (!booking) {
       return { paymentConfirmed: false, paymentFailed: false, notificationContext: null };
