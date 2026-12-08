@@ -1,3 +1,34 @@
+DELETE FROM main.property_rule
+WHERE property_id = '0c80b5e8-0030-468d-adcf-53cca9ee1ce8'
+  AND rule LIKE 'CancellationPolicy:%'
+  AND NOT EXISTS (
+    SELECT 1 FROM main.property WHERE id = '0c80b5e8-0030-468d-adcf-53cca9ee1ce8'
+  );
+
+UPDATE main.property_rule
+SET value_new = 'true'
+WHERE rule = 'CancellationPolicy:Flexible'
+  AND property_id IN (
+    '04b1129b-48ce-47a4-a57d-c84cc785e388',
+    '55c69d6c-c0de-474f-a21e-76ae324be398',
+    '6eb10283-5821-44f1-9bce-5b865d69abd5',
+    '7cf7a0dd-3c45-4d7e-924c-bb1cdc67fbbf',
+    '8e5300ff-398b-49eb-9658-6ce26cf3ced6',
+    'a2cd5a0d-0233-496f-bdb4-f59df4a122ff'
+  );
+
+UPDATE main.property_rule
+SET value = FALSE, value_new = 'false'
+WHERE rule IN ('CancellationPolicy:Moderate', 'CancellationPolicy:Firm', 'CancellationPolicy:Strict')
+  AND property_id IN (
+    '04b1129b-48ce-47a4-a57d-c84cc785e388',
+    '55c69d6c-c0de-474f-a21e-76ae324be398',
+    '6eb10283-5821-44f1-9bce-5b865d69abd5',
+    '7cf7a0dd-3c45-4d7e-924c-bb1cdc67fbbf',
+    '8e5300ff-398b-49eb-9658-6ce26cf3ced6',
+    'a2cd5a0d-0233-496f-bdb4-f59df4a122ff'
+  );
+
 SELECT COUNT(*) AS limited_rows_already_present
 FROM main.property_rule
 WHERE rule = 'CancellationPolicy:Limited';
@@ -55,6 +86,6 @@ SELECT
 SELECT property_id, COUNT(*) AS active_policies
 FROM main.property_rule
 WHERE rule LIKE 'CancellationPolicy:%'
-  AND value = TRUE
+  AND (value = TRUE OR value_new = 'true')
 GROUP BY property_id
 HAVING COUNT(*) > 1;
