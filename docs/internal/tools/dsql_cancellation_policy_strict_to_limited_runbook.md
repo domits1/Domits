@@ -21,7 +21,7 @@ From the moment the #832 code is live, a host can choose the new 90-day Strict, 
 ## Aurora DSQL rules that shape this runbook
 
 - A transaction may modify at most 3,000 rows. Every write statement in the file is capped at `LIMIT 1000` and runs on its own in autocommit, so no statement can hit the limit whatever the row counts are. There is no `BEGIN` anywhere in the file.
-- Each write statement is safe to run again: it only touches rows still in the old state. Run it repeatedly until it reports `0` rows, then move on.
+- Blocks 6 to 9 are safe to run again: they only touch rows still in the old state. Run each repeatedly until it reports `0` rows, then move on. Blocks 1 to 3 run once; running them again does no harm, but they report the same counts each time.
 - No DDL, so no catalog version bump and no `40001` / `OC001` retries for warm Lambdas.
 - `property_rule` has the primary key `(property_id, rule)`, so the rule is moved by inserting the `Limited` row and then deleting the `Strict` row, not by updating the key. Between the two statements a property briefly has both rows with the same value; `getCancellationPolicyByPropertyId` reads either one as a valid policy.
 
@@ -39,7 +39,7 @@ Blocks 1 to 3 are the one-off cleanup approved for #3976 after the pre-flight on
 8. **`main.booking`.** Repeat until it reports `UPDATE 0`.
 9. **`test.booking`.** Repeat until it reports `UPDATE 0`. `test` has no `property_rule` table, so there is no `test` variant of blocks 6 and 7.
 10. **Verification.** Expect `strict_property_rules_left = 0`, `limited_property_rules` equal to `strict_property_rules` from block 5, and both `strict_bookings_left_*` at `0`.
-11. **One active policy per property.** Expect no rows. A policy is active when `value = TRUE` (older rows) or `value_new = 'true'` (rows saved by the host editor). A row means a property has two active cancellation policies; the guest-facing read then picks one at random. Fix those properties by hand before merging.
+11. **One active policy per property.** Expect no rows. A policy is active when `value = TRUE` (older rows) or `value_new = 'true'` (rows saved by the host editor). A row with `active_policies` above 1 means the guest-facing read picks one at random; a row with `0` means the property has policy rows but none switched on, so its bookings get no policy. Fix those properties by hand before merging.
 
 ## Rollback
 

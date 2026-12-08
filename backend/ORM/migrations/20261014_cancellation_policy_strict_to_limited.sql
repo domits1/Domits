@@ -83,9 +83,10 @@ SELECT
   (SELECT COUNT(*) FROM main.booking WHERE LOWER(cancellation_policy) = 'strict') AS strict_bookings_left_main,
   (SELECT COUNT(*) FROM test.booking WHERE LOWER(cancellation_policy) = 'strict') AS strict_bookings_left_test;
 
-SELECT property_id, COUNT(*) AS active_policies
+SELECT
+  property_id,
+  SUM(CASE WHEN value = TRUE OR value_new = 'true' THEN 1 ELSE 0 END) AS active_policies
 FROM main.property_rule
 WHERE rule LIKE 'CancellationPolicy:%'
-  AND (value = TRUE OR value_new = 'true')
 GROUP BY property_id
-HAVING COUNT(*) > 1;
+HAVING SUM(CASE WHEN value = TRUE OR value_new = 'true' THEN 1 ELSE 0 END) <> 1;
