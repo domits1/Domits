@@ -128,7 +128,8 @@ describe("Booking entity", () => {
   });
 
   it("activates Direct Booking commission columns in default reads and inserts after migration", async () => {
-    const dataSource = await loadDataSource();
+    const dataSource = new DataSource({ type: "postgres", entities: [Booking] });
+    await dataSource.buildMetadatas();
     const metadata = await loadBookingMetadata();
     const commissionColumns = [
       "paid_at",
