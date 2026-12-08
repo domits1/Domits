@@ -33,6 +33,6 @@ Deploy code that no longer reads or writes these fields before dropping them. Th
 
 ## Annual paid-volume query index
 
-The commission query filters by host, booking source, Paid status, and a UTC `paid_at` range while aggregating the commissionable accommodation amount. Apply the covering indexes in `backend/ORM/migrations/20261208_direct_booking_commission_paid_index.sql` to both schemas. Index creation is asynchronous in Aurora DSQL; wait for its `sys.jobs` entry to complete and verify the index is visible before deploying the runtime Lambda.
+The commission query filters by host, booking source, Paid status, and a UTC `paid_at` range while aggregating the commissionable accommodation amount. Apply the covering indexes in `backend/ORM/migrations/20261208_direct_booking_commission_paid_index.sql` to both schemas. Index creation is asynchronous in Aurora DSQL; wait for its `sys.jobs` entry to complete, then verify `pg_index.indisvalid` is true for both new indexes before deploying the runtime Lambda.
 
 Do not run the index DDL before the six columns in the base migration exist.
