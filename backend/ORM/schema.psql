@@ -121,6 +121,12 @@ CREATE TABLE IF NOT EXISTS main.booking (
   cancelled_at BIGINT,
   currency VARCHAR(3),
   total_price_minor BIGINT,
+  paid_at BIGINT,
+  commissionable_accommodation_cents BIGINT,
+  commission_rate NUMERIC(5, 4),
+  commission_amount_cents BIGINT,
+  commission_annual_revenue_cents BIGINT,
+  commission_year INTEGER,
   refund_requested_amount BIGINT,
   guest_phone VARCHAR(32),
   house_rules_accepted_at BIGINT,
@@ -742,6 +748,12 @@ ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS special_request TEXT;
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS cancelled_at BIGINT;
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS currency VARCHAR(3);
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS total_price_minor BIGINT;
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS paid_at BIGINT;
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS commissionable_accommodation_cents BIGINT;
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5, 4);
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS commission_amount_cents BIGINT;
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS commission_annual_revenue_cents BIGINT;
+ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS commission_year INTEGER;
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS refund_requested_amount BIGINT;
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS guest_phone VARCHAR(32);
 ALTER TABLE test.booking ADD COLUMN IF NOT EXISTS house_rules_accepted_at BIGINT;

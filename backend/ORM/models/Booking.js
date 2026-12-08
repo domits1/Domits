@@ -85,6 +85,54 @@ export const Booking = new EntitySchema({
         to: (value) => value,
       },
     },
+    paid_at: {
+      type: "bigint",
+      name: "paid_at",
+      nullable: true,
+      transformer: {
+        from: (value) => value === null || value === undefined ? null : Number(value),
+        to: (value) => value,
+      },
+    },
+    commissionable_accommodation_cents: {
+      type: "bigint",
+      name: "commissionable_accommodation_cents",
+      nullable: true,
+      transformer: {
+        from: (value) => value === null || value === undefined ? null : String(value),
+        to: (value) => value,
+      },
+    },
+    commission_rate: {
+      type: "numeric",
+      name: "commission_rate",
+      precision: 5,
+      scale: 4,
+      nullable: true,
+    },
+    commission_amount_cents: {
+      type: "bigint",
+      name: "commission_amount_cents",
+      nullable: true,
+      transformer: {
+        from: (value) => value === null || value === undefined ? null : String(value),
+        to: (value) => value,
+      },
+    },
+    commission_annual_revenue_cents: {
+      type: "bigint",
+      name: "commission_annual_revenue_cents",
+      nullable: true,
+      transformer: {
+        from: (value) => value === null || value === undefined ? null : String(value),
+        to: (value) => value,
+      },
+    },
+    commission_year: {
+      type: "integer",
+      name: "commission_year",
+      nullable: true,
+    },
     cancellation_policy: {
       type: "varchar",
       name: "cancellation_policy",

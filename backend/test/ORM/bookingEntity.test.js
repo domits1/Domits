@@ -37,6 +37,12 @@ const CATALOG_COLUMNS = [
   "refund_requested_amount",
   "guest_phone",
   "house_rules_accepted_at",
+  "paid_at",
+  "commissionable_accommodation_cents",
+  "commission_rate",
+  "commission_amount_cents",
+  "commission_annual_revenue_cents",
+  "commission_year",
 ];
 
 const CATALOG_NOT_NULL_COLUMNS = [
@@ -133,6 +139,30 @@ describe("Booking entity", () => {
 
   it.todo("declares no column defaults that the booking table does not have (total_price, refunded_amount, bookingtype)");
 
+  it("maps Direct Booking commission fields and paid_at with safe database types", async () => {
+    const metadata = await loadBookingMetadata();
+    const paidAt = metadata.findColumnWithDatabaseName("paid_at");
+    expect(paidAt.type).toBe("bigint");
+    expect(paidAt.isNullable).toBe(true);
+    expect(paidAt.transformer.from("1796729066000")).toBe(1796729066000);
+    expect(paidAt.transformer.from(null)).toBeNull();
+
+    ["commissionable_accommodation_cents", "commission_amount_cents", "commission_annual_revenue_cents"].forEach((name) => {
+      const column = metadata.findColumnWithDatabaseName(name);
+      expect(column.type).toBe("bigint");
+      expect(column.isNullable).toBe(true);
+      expect(column.transformer.from("12345")).toBe("12345");
+      expect(column.transformer.from(null)).toBeNull();
+    });
+
+    const rate = metadata.findColumnWithDatabaseName("commission_rate");
+    expect(rate.type).toBe("numeric");
+    expect(rate.precision).toBe(5);
+    expect(rate.scale).toBe(4);
+    expect(rate.isNullable).toBe(true);
+    expect(metadata.findColumnWithDatabaseName("commission_year").type).toBe("integer");
+  });
+
   it.each(["total_price_minor", "refund_requested_amount"])(
     "maps %s as a nullable BIGINT and preserves its integer string",
     async (columnName) => {
@@ -154,6 +184,12 @@ describe("booking column migrations", () => {
     ["20261113_booking_currency.sql", "currency VARCHAR(3)"],
     ["20261124_booking_money_fields.sql", "total_price_minor BIGINT"],
     ["20261124_booking_money_fields.sql", "refund_requested_amount BIGINT"],
+    ["20261208_direct_booking_commission.sql", "paid_at BIGINT"],
+    ["20261208_direct_booking_commission.sql", "commissionable_accommodation_cents BIGINT"],
+    ["20261208_direct_booking_commission.sql", "commission_rate NUMERIC(5, 4)"],
+    ["20261208_direct_booking_commission.sql", "commission_amount_cents BIGINT"],
+    ["20261208_direct_booking_commission.sql", "commission_annual_revenue_cents BIGINT"],
+    ["20261208_direct_booking_commission.sql", "commission_year INTEGER"],
     ["20261201_booking_request_guest_details.sql", "guest_phone VARCHAR(32)"],
     ["20261201_booking_request_guest_details.sql", "house_rules_accepted_at BIGINT"],
   ])("%s adds %s to both booking schemas", (fileName, columnDefinition) => {
