@@ -962,4 +962,22 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
       await expectError(service.createBookingRequest({ ...REQUEST, guest }), "invalid_guest_contact");
     });
   });
+
+  it("fails closed when the live quote omits the accommodation-only amount", async () => {
+    const quoteWithoutAccommodation = {
+      ...FRESH_QUOTE,
+      priceBreakdown: { ...PRICE_BREAKDOWN, nightlyBaseTotal: undefined },
+    };
+    const { service } = buildService({
+      quoteRevalidationClient: {
+        requoteSite: jest.fn().mockResolvedValue({ ok: true, quote: quoteWithoutAccommodation }),
+      },
+    });
+
+    await expect(service.createBookingRequest(REQUEST)).rejects.toMatchObject({
+      code: "booking_service_unavailable",
+      statusCode: 503,
+    });
+  });
+
 });
