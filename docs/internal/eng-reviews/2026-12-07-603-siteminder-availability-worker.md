@@ -58,6 +58,25 @@ Step 4, the last one, of sending Domits availability to SiteMinder. Steps 1 to 3
 
 Broken on purpose, each applied, red, then restored: the queue (5), the nights (7), the worker (15) and the Lambda task (4). One of the worker's survived at first, a Channex mapping taken for a SiteMinder one; every villa in the tests now has both.
 
+## Why the code is like this
+
+The code has no comments (asked by Rakib and Enes on #4191), so the reasons are here.
+
+| Where | Why |
+|---|---|
+| `siteMinderAvailabilityWorker.js`, the order | The rows say which nights changed, never to what. The villa is read after the claim, so a change made in between has a row of its own. The lock keeps an older answer from landing after a newer one. |
+| `START_VILLAS_FOR_MS`, 40 seconds | The last villa may still take one SiteMinder call of 10 seconds, so a run ends within its minute. |
+| `STALE_MS`, 5 minutes | Longer than a run can take, so rows and locks of a run that is still alive are never taken over. |
+| `STUCK_WAIT_MS`, 1 hour | A villa that crashes its run cannot do so all day. |
+| `availabilityFailure.js`, the type numbers | OTA error types: 4 authentication, 5 authentication timeout, 6 authorization, 12 processing exception, 13 application error. Only a refusal of the message itself is final, because giving up on anything else would leave a booked night on sale. |
+| `siteMinderOutboxQueueRepository.js` `ROWS_PER_QUERY` | Aurora DSQL refuses a transaction that changes more than 3,000 rows. |
+| the same file, `changedRows` | For `UPDATE` and `DELETE`, TypeORM's raw query returns `[rows, rowCount]` instead of the rows. |
+| the same file, `#record` | It only changes rows that are still `PROCESSING`, so a run that was declared stale never overwrites what a later run did. |
+| `villaAvailability.js` `UNITS_PER_VILLA` | One villa is one unit: it is either for sale or it is not. |
+| the same file, `villaNights` | The same rules as the Channex payload, so a villa is never open on one channel and closed on the other. |
+| `villaAvailabilityRepository.js` `read` | It expects the dates sorted, because it uses the first and the last one. |
+| `index.js` `problemOf` | It gives the reason to fail the run, so the CloudWatch alarm sees it. |
+
 ## What already exists
 
 - `SiteMinderInventoryService.pushAvailability` sends and checks the mapping.

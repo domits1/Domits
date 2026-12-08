@@ -1,13 +1,9 @@
 import { SiteMinderSoapError } from "../data/siteMinderSoapClient.js";
 import { SiteMinderMappingError } from "./siteMinderMappingService.js";
 
-// OTA error types: 4 authentication, 5 authentication timeout, 6 authorization.
 const LOGIN_TYPES = new Set(["SoapFault", 4, 5, 6]);
-// OTA error types: 12 processing exception, 13 application error.
 const SERVER_TYPES = new Set([12, 13]);
 
-// What a failed send means for its rows. Only a refusal of this message is final. Everything else can
-// work later, and giving up on it would leave a booked night on sale at SiteMinder.
 export const describeAvailabilityFailure = (error) => {
   if (error instanceof SiteMinderMappingError) {
     return { isFinal: true, reason: error.code };

@@ -5,9 +5,7 @@ import { datesOfRows, toAvailabilityItems, villaNights } from "../util/villaAvai
 import { describeAvailabilityFailure } from "./availabilityFailure.js";
 
 const VILLAS_PER_RUN = 25;
-// The last villa may still take one SiteMinder call of 10 seconds, so a run ends within its minute.
 const START_VILLAS_FOR_MS = 40_000;
-// Longer than a run can take, so rows and locks of a run that is still alive are never taken over.
 const STALE_MS = 5 * 60 * 1000;
 const QUIET_TRIES = 5;
 const STUCK_WAIT_MS = 60 * 60 * 1000;
@@ -16,18 +14,6 @@ const isActive = (row) => String(row?.status ?? "").toUpperCase() === "ACTIVE";
 const lockName = (villaId) => `siteminder_ari:${villaId}`;
 const idsOf = (rows) => rows.map(({ id }) => id);
 
-// Sends the availability of changed villas to SiteMinder:
-//
-//   rows due ──▶ room type of the villa ──none──▶ SKIPPED
-//                      │
-//                 lock the villa ──taken──▶ next run
-//                      │
-//                 claim the rows, then read the villa ──▶ SiteMinder ──▶ PROCESSED
-//                                                            ├─ refused ──▶ FAILED
-//                                                            └─ anything else ──▶ PENDING, tried again later
-//
-// The rows say which nights changed, never to what: the villa is read after the claim, so a change made
-// in between has a row of its own. The lock keeps an older answer from landing after a newer one.
 export class SiteMinderAvailabilityWorker {
   constructor({ queue, villas, inventory, locks, accounts, props, roomTypes, now = Date.now, random = Math.random, logger = console }) {
     Object.assign(this, { queue, villas, inventory, locks, accounts, props, roomTypes, now, random, logger });

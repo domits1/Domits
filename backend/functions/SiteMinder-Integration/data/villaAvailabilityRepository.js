@@ -9,7 +9,6 @@ import {
   isoDateToUtcStartMs,
 } from "../.shared/channelManagement/utils/channexAriDateUtils.js";
 
-// Everything that decides whether a villa can be sold on these nights. The dates are sorted.
 export class VillaAvailabilityRepository {
   constructor({
     readWindows = getPropertyAvailabilityWindows,

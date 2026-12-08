@@ -13,7 +13,6 @@ const reservationsProblem = ({ retryLater, skipped }) => {
   return problems.length > 0 ? `SiteMinder reservations ${problems.join(" and ")}` : null;
 };
 
-// Each task has its own switch. problemOf gives the reason to fail the run, so the CloudWatch alarm sees it.
 const TASKS = new Map([
   [
     RESERVATIONS_TASK,

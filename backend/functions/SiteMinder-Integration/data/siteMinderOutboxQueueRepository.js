@@ -4,14 +4,10 @@ import { SITEMINDER_ARI_OUTBOX_STATUS as STATUS } from "../.shared/channelManage
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_SENT_MS = 30 * DAY_MS;
 const KEEP_FAILED_MS = 90 * DAY_MS;
-// Aurora DSQL refuses a transaction that changes more than 3,000 rows.
 const ROWS_PER_QUERY = 1000;
 
-// For UPDATE and DELETE, TypeORM's raw query returns [rows, rowCount] instead of the rows.
 const changedRows = ([rows]) => (Array.isArray(rows) ? rows : []);
 
-// The worker's side of siteminder_ari_outbox. The rows themselves are written by the
-// SiteMinderAriOutboxWriter, in the transaction of the booking or calendar change.
 export class SiteMinderOutboxQueueRepository {
   async listDueProperties({ now, limit }) {
     const { client, table } = await this.#table();
@@ -47,7 +43,6 @@ export class SiteMinderOutboxQueueRepository {
     }));
   }
 
-  // Rows that were tried often wait longer, so a villa that crashes every run cannot do so all day.
   async recoverStale({ now, staleMs, slowDownAfter, slowDownMs }) {
     const { client, table } = await this.#table();
     const answer = await client.query(
@@ -92,8 +87,6 @@ export class SiteMinderOutboxQueueRepository {
     return changedRows(answer).length;
   }
 
-  // Only rows that are still PROCESSING: a run that was declared stale must not overwrite
-  // what a later run did with its rows.
   async #record(ids, { status, now, reason = null, nextAttemptAt = null, processedAt = null }) {
     if (ids.length === 0) return 0;
     const { client, table } = await this.#table();
