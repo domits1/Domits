@@ -16,9 +16,16 @@ const belongsTo = (session, booking) =>
   String(session?.currency || "").toLowerCase() === "eur";
 
 export default class SiteCheckoutReconcileService {
-  constructor({ reservationRepository, siteCheckoutRepository, clock = Date.now, batchSize = RECONCILE_BATCH_SIZE }) {
+  constructor({
+    reservationRepository,
+    siteCheckoutRepository,
+    notifier,
+    clock = Date.now,
+    batchSize = RECONCILE_BATCH_SIZE,
+  }) {
     this.reservationRepository = reservationRepository;
     this.siteCheckoutRepository = siteCheckoutRepository;
+    this.notifier = notifier;
     this.clock = clock;
     this.batchSize = batchSize;
   }
@@ -75,7 +82,9 @@ export default class SiteCheckoutReconcileService {
       sessionId: booking.paymentid,
       paymentIntentId,
     });
-    return newlyPaid ? "paid" : "skipped";
+    if (!newlyPaid) return "skipped";
+    await this.notify("paid", booking);
+    return "paid";
   }
 
   async markExpired(booking) {
@@ -88,6 +97,20 @@ export default class SiteCheckoutReconcileService {
       sessionId: booking.paymentid,
       channexChange,
     });
-    return failed ? "expired" : "skipped";
+    if (!failed) return "skipped";
+    await this.notify("expired", booking);
+    return "expired";
+  }
+
+  async notify(email, booking) {
+    try {
+      await this.notifier[email](booking);
+    } catch (error) {
+      console.error("Website checkout: an email could not be sent.", {
+        bookingId: booking.id,
+        email,
+        message: error?.message,
+      });
+    }
   }
 }

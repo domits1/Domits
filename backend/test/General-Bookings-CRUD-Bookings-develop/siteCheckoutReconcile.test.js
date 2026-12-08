@@ -88,10 +88,13 @@ const buildStripe = (sessions) => {
   return stripe;
 };
 
-const buildService = (store, stripe) =>
+const buildNotifier = () => ({ paid: jest.fn(async () => undefined), expired: jest.fn(async () => undefined) });
+
+const buildService = (store, stripe, notifier = buildNotifier()) =>
   new SiteCheckoutReconcileService({
     reservationRepository: store.repository,
     siteCheckoutRepository: stripe.repository,
+    notifier,
     clock: () => NOW,
   });
 
@@ -241,6 +244,53 @@ describe("website checkout reconcile run", () => {
     expect(console.error).toHaveBeenCalledWith(
       "Website checkout: a booking could not be reconciled.",
       expect.objectContaining({ bookingId: "booking-0" })
+    );
+  });
+
+  test("emails the guest and the host once when the payment arrives", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([
+      checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1" }),
+    ]);
+    const notifier = buildNotifier();
+
+    await buildService(store, stripe, notifier).run();
+    await buildService(store, stripe, notifier).run();
+
+    expect(notifier.paid).toHaveBeenCalledTimes(1);
+    expect(notifier.paid).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "booking-1", public_booking_ref: "DBW-ABCDEFGHJK" })
+    );
+    expect(notifier.expired).not.toHaveBeenCalled();
+  });
+
+  test("emails the guest once when the payment link expired", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([checkoutSession({ status: "expired" })]);
+    const notifier = buildNotifier();
+
+    await buildService(store, stripe, notifier).run();
+    await buildService(store, stripe, notifier).run();
+
+    expect(notifier.expired).toHaveBeenCalledTimes(1);
+    expect(notifier.paid).not.toHaveBeenCalled();
+  });
+
+  test("keeps the booking Paid when the email fails, and logs it", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([
+      checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1" }),
+    ]);
+    const notifier = buildNotifier();
+    notifier.paid.mockRejectedValueOnce(new Error("SES is down"));
+
+    const summary = await buildService(store, stripe, notifier).run();
+
+    expect(summary).toMatchObject({ paid: 1, errors: 0 });
+    expect(store.rows[0].status).toBe("Paid");
+    expect(console.error).toHaveBeenCalledWith(
+      "Website checkout: an email could not be sent.",
+      expect.objectContaining({ bookingId: "booking-1", email: "paid" })
     );
   });
 });
