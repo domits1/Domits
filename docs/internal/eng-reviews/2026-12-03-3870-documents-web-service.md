@@ -1,6 +1,6 @@
 # feat(documents-web): documents service, display status and client filters
 
-Pull request: to be filled in
+Pull request: 4149
 Issue: #3870, split PR a1 of the web client (the list route it calls is D2b, recorded in [2026-12-03-3870-documents-list.md](./2026-12-03-3870-documents-list.md))
 Reviewed: working tree on `3870-documents-web`, against acceptance `dccee1e2d`, untracked files included
 Result: 0 blocking; 4 P4 accepted
