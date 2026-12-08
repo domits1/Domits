@@ -121,6 +121,25 @@ describe("HostReservations commission", () => {
     expect(within(marketplaceRow).getByText("€20.00")).toBeInTheDocument();
     expect(within(marketplaceRow).getByText("€200")).toBeInTheDocument();
   });
+
+  test("shows no commission for a website booking whose payment link expired, as nothing was charged", async () => {
+    getReservationsFromToken.mockResolvedValue(
+      propertyWith([
+        websiteBooking({
+          id: "site-failed",
+          status: "Failed",
+          guestname: "Expired Guest",
+          commission_amount_cents: "11025",
+        }),
+      ])
+    );
+
+    renderReservations();
+
+    const row = (await screen.findByText("Expired Guest")).closest("tr");
+    expect(within(row).getByText("–")).toBeInTheDocument();
+    expect(within(row).queryByText("€110.25")).toBeNull();
+  });
 });
 
 const PAYMENT_URL = "https://checkout.stripe.com/c/pay/cs_test_link";

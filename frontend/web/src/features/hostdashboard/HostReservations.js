@@ -187,6 +187,7 @@ const NO_COMMISSION = "–";
 const describeMarketplaceCommission = (total) => `€${(total * 0.1).toFixed(2)}`;
 
 const describeWebsiteCommission = (booking) => {
+  if (booking.status === "FAILED") return NO_COMMISSION;
   const commission = resolveWebsiteBookingCommission(booking);
   if (commission !== null) return `${bookingCurrencyPrefix(booking)}${commission.toFixed(2)}`;
   if (booking.status === "INQUIRY") return "Set on accept";
