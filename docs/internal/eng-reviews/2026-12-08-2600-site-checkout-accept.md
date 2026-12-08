@@ -58,7 +58,7 @@ reconcile run (#4204), every 5 minutes
 
 ## Go-live plan
 
-1. Run `backend/ORM/migrations/20261208_booking_direct_booking_commission.sql` on test and main, and check that the last two queries list all three columns.
+1. Run `backend/ORM/migrations/20261208_booking_direct_booking_commission.sql` on test and main in autocommit, one statement at a time. Its last query must show, for both schemas, the two cents columns as bigint and `commission_rate` as numeric 5 and 4, all nullable.
 2. Merge in this order: #4204, #4208, this PR, then #4203. #4202 can merge any time. The flag stays off, so the deploys change nothing.
 3. Create an EventBridge rule with `rate(5 minutes)` on `General-Bookings-CRUD-Bookings-develop`, with the constant input `{"action":"reconcileSiteCheckouts"}`, and give EventBridge permission to invoke the function.
 4. Set `DIRECT_BOOKING_SITE_CHECKOUT_ENABLED=true` on `General-Bookings-CRUD-Bookings-develop`. To switch off, set it to anything else; open sessions then wait until the flag is on again.
