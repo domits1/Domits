@@ -220,7 +220,7 @@ const notifyAccepted = (result) => {
     toast.warning(
       "Request accepted, but the payment link could not be emailed. " +
         `Send this link to the guest: ${paymentLink.url}${describeDeclinedOverlaps(declinedCount)}`,
-      { autoClose: false }
+      { autoClose: false, closeOnClick: false, draggable: false, closeButton: true }
     );
     return;
   }

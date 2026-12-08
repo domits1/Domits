@@ -189,7 +189,7 @@ describe("HostReservations accepting a website booking", () => {
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
-  test("keeps a warning open with the link when the payment link could not be emailed", async () => {
+  test("keeps a warning open with a selectable link and a close button when the payment link could not be emailed", async () => {
     updateInquiryStatus.mockResolvedValue({
       bookingId: "site-request",
       status: "Awaiting Payment",
@@ -202,7 +202,7 @@ describe("HostReservations accepting a website booking", () => {
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith(
         `Request accepted, but the payment link could not be emailed. Send this link to the guest: ${PAYMENT_URL}`,
-        { autoClose: false }
+        { autoClose: false, closeOnClick: false, draggable: false, closeButton: true }
       )
     );
     expect(toast.success).not.toHaveBeenCalled();
