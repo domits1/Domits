@@ -251,6 +251,16 @@ describe("schema.psql booking blocks", () => {
     expect(sorted(testColumns)).toEqual(sorted(entityColumns));
   });
 
+  it("declares the paid Direct Booking revenue indexes for both schemas", () => {
+    const sql = loadSchemaSql();
+    expect(sql).toContain(
+      "CREATE INDEX ASYNC IF NOT EXISTS booking_direct_paid_revenue_idx ON main.booking (hostid, paid_at) INCLUDE (booking_source, status, commissionable_accommodation_cents);"
+    );
+    expect(sql).toContain(
+      "CREATE INDEX ASYNC IF NOT EXISTS booking_direct_paid_revenue_idx_test ON test.booking (hostid, paid_at) INCLUDE (booking_source, status, commissionable_accommodation_cents);"
+    );
+  });
+
   it("declares the unique indexes on public_booking_ref and idempotency_key for both schemas", () => {
     const sql = loadSchemaSql();
     expect(sql).toMatch(/CREATE UNIQUE INDEX ASYNC booking_public_booking_ref_unique ON main\.booking \(public_booking_ref\);/);
