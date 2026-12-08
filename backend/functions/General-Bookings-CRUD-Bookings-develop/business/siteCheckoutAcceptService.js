@@ -92,7 +92,11 @@ export default class SiteCheckoutAcceptService {
       });
       throw stripeUnavailable();
     }
-    if (account?.charges_enabled !== true || account?.payouts_enabled !== true) {
+    const canReceivePayouts =
+      account?.charges_enabled === true &&
+      account?.payouts_enabled === true &&
+      account?.capabilities?.transfers === "active";
+    if (!canReceivePayouts) {
       throw new ConflictException(HOST_PAYOUTS_NOT_READY_MESSAGE);
     }
     return accountId;

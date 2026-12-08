@@ -22,7 +22,9 @@ const siteRequest = (overrides = {}) => ({
   ...overrides,
 });
 
-const buildWorld = ({ plan = "essentials", account = { charges_enabled: true, payouts_enabled: true } } = {}) => {
+const READY_ACCOUNT = { charges_enabled: true, payouts_enabled: true, capabilities: { transfers: "active" } };
+
+const buildWorld = ({ plan = "essentials", account = READY_ACCOUNT } = {}) => {
   const world = { rows: [siteRequest()], sessions: new Map(), idempotency: new Map(), emails: [], sequence: 0 };
   world.reservationRepository = {
     getBookingById: jest.fn(async (id) => ({ response: { ...world.rows.find((row) => row.id === id) } })),
@@ -145,8 +147,9 @@ describe("accepting a website booking request", () => {
 
   test.each([
     ["has no connected Stripe account", null],
-    ["can not take payments yet", { charges_enabled: false, payouts_enabled: true }],
-    ["can not receive payouts yet", { charges_enabled: true, payouts_enabled: false }],
+    ["can not take payments yet", { ...READY_ACCOUNT, charges_enabled: false }],
+    ["can not receive payouts yet", { ...READY_ACCOUNT, payouts_enabled: false }],
+    ["can not receive transfers yet", { ...READY_ACCOUNT, capabilities: { transfers: "pending" } }],
   ])("refuses with 409 and creates nothing when the host %s", async (_, account) => {
     const world = buildWorld({ account });
 
