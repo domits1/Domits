@@ -1121,12 +1121,7 @@ export class PropertyService {
     if (!ruleName) {
       throw new TypeException("Unknown cancellation policy.");
     }
-    const existingRules = await this.propertyRuleRepository.getRulesByPropertyId(propertyId);
-    const otherCancellationRules = (existingRules || []).filter(
-      (rule) => rule?.rule?.startsWith(CANCELLATION_POLICY_RULE_PREFIX) && rule.rule !== ruleName
-    );
-    await this.#upsertPropertyRule(propertyId, ruleName, true);
-    await Promise.all(otherCancellationRules.map((rule) => this.#upsertPropertyRule(propertyId, rule.rule, false)));
+    await this.propertyRuleRepository.setActiveCancellationPolicy(propertyId, ruleName);
   }
 
   async getLateCheckin(propertyId) {

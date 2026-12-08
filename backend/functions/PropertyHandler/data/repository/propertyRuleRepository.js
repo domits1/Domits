@@ -1,7 +1,10 @@
 import { RuleMapping } from "../../util/mapping/rule.js";
 import Database from "database";
 import { Property_Rule } from "database/models/Property_Rule";
-import { isCancellationPolicyRuleName } from "../../util/constant/cancellationPolicies.js";
+import {
+  CANCELLATION_POLICY_RULE_NAMES,
+  isCancellationPolicyRuleName,
+} from "../../util/constant/cancellationPolicies.js";
 
 const RULE_VALUE_TYPE_OVERRIDES = Object.freeze({
   "CancellationPolicy:Firm": "text",
@@ -293,6 +296,18 @@ export class PropertyRuleRepository {
 
     await client.createQueryBuilder().insert().into(Property_Rule).values(valuesToInsert).execute();
     return await this.getRuleByPropertyIdAndRule(rule.property_id, rule.rule, transactionManager);
+  }
+
+  async setActiveCancellationPolicy(propertyId, ruleName) {
+    const client = await Database.getInstance();
+    await client.transaction(async (transactionManager) => {
+      await this.upsertRuleByPropertyId(propertyId, ruleName, true, transactionManager);
+      await Promise.all(
+        CANCELLATION_POLICY_RULE_NAMES.filter((otherRuleName) => otherRuleName !== ruleName).map((otherRuleName) =>
+          this.upsertRuleByPropertyId(propertyId, otherRuleName, false, transactionManager)
+        )
+      );
+    });
   }
 
   async upsertRuleByPropertyId(propertyId, ruleName, rawValue, transactionManager = null) {

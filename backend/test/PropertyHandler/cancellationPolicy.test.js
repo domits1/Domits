@@ -46,67 +46,87 @@ describe("PropertyController validateCancellationPolicyPayload", () => {
 });
 
 describe("PropertyService updateCancellationPolicy", () => {
-  const buildService = (existingRules = []) => {
-    const calls = [];
+  const buildService = () => {
     const service = new PropertyService();
-    service.propertyRuleRepository = {
-      getRulesByPropertyId: jest.fn(async () => existingRules),
-      upsertRuleByPropertyId: jest.fn(async (propertyId, rule, value) => {
-        calls.push({ propertyId, rule, value });
-      }),
-    };
-    return { service, calls };
+    service.propertyRuleRepository = { setActiveCancellationPolicy: jest.fn(async () => undefined) };
+    return service;
   };
 
-  it("turns on the chosen policy before turning off the other ones", async () => {
-    const { service, calls } = buildService([
-      { rule: "CancellationPolicy:Flexible", value: true },
-      { rule: "CancellationPolicy:Firm", value: false },
-      { rule: "SmokingAllowed", value: false },
-    ]);
+  it("switches the property to the chosen policy", async () => {
+    const service = buildService();
 
-    await service.updateCancellationPolicy("property-1", "semi-strict");
+    await service.updateCancellationPolicy("property-1", "Semi strict");
 
-    expect(calls).toEqual([
-      { propertyId: "property-1", rule: "CancellationPolicy:Semi-strict", value: true },
-      { propertyId: "property-1", rule: "CancellationPolicy:Flexible", value: false },
-      { propertyId: "property-1", rule: "CancellationPolicy:Firm", value: false },
-    ]);
-  });
-
-  it("does not turn off the chosen policy when it is already saved", async () => {
-    const { service, calls } = buildService([{ rule: "CancellationPolicy:Strict", value: true }]);
-
-    await service.updateCancellationPolicy("property-1", "strict");
-
-    expect(calls).toEqual([{ propertyId: "property-1", rule: "CancellationPolicy:Strict", value: true }]);
-  });
-
-  it("keeps the old policy on when saving the new one fails", async () => {
-    const { service } = buildService([{ rule: "CancellationPolicy:Flexible", value: true }]);
-    service.propertyRuleRepository.upsertRuleByPropertyId.mockRejectedValueOnce(new Error("write failed"));
-
-    await expect(service.updateCancellationPolicy("property-1", "firm")).rejects.toThrow("write failed");
-    expect(service.propertyRuleRepository.upsertRuleByPropertyId).toHaveBeenCalledTimes(1);
+    expect(service.propertyRuleRepository.setActiveCancellationPolicy).toHaveBeenCalledWith(
+      "property-1",
+      "CancellationPolicy:Semi-strict"
+    );
   });
 
   it("refuses an unknown policy with a 400 and writes nothing", async () => {
-    const { service, calls } = buildService([{ rule: "CancellationPolicy:Flexible", value: true }]);
+    const service = buildService();
 
     const error = await service.updateCancellationPolicy("property-1", "lenient").catch((caught) => caught);
 
     expect(error).toBeInstanceOf(TypeException);
     expect(error.statusCode).toBe(400);
-    expect(calls).toEqual([]);
+    expect(service.propertyRuleRepository.setActiveCancellationPolicy).not.toHaveBeenCalled();
   });
 
   it("does nothing without a policy", async () => {
-    const { service, calls } = buildService();
+    const service = buildService();
 
     await service.updateCancellationPolicy("property-1", undefined);
 
-    expect(service.propertyRuleRepository.getRulesByPropertyId).not.toHaveBeenCalled();
-    expect(calls).toEqual([]);
+    expect(service.propertyRuleRepository.setActiveCancellationPolicy).not.toHaveBeenCalled();
+  });
+});
+
+describe("PropertyRuleRepository setActiveCancellationPolicy", () => {
+  const buildRepository = () => {
+    const transactionManager = { name: "transaction" };
+    const client = { transaction: jest.fn(async (work) => work(transactionManager)) };
+    Database.getInstance.mockResolvedValue(client);
+    const repository = new PropertyRuleRepository();
+    const calls = [];
+    repository.upsertRuleByPropertyId = jest.fn(async (propertyId, rule, value, manager) => {
+      calls.push({ propertyId, rule, value, manager });
+    });
+    return { repository, client, transactionManager, calls };
+  };
+
+  it("turns on the chosen policy first, then turns the other 7 off, all in one transaction", async () => {
+    const { repository, client, transactionManager, calls } = buildRepository();
+
+    await repository.setActiveCancellationPolicy("property-1", "CancellationPolicy:Firm");
+
+    expect(client.transaction).toHaveBeenCalledTimes(1);
+    expect(calls[0]).toEqual({
+      propertyId: "property-1",
+      rule: "CancellationPolicy:Firm",
+      value: true,
+      manager: transactionManager,
+    });
+    expect(calls.slice(1).map((call) => [call.rule, call.value])).toEqual([
+      ["CancellationPolicy:Flexible", false],
+      ["CancellationPolicy:Moderate", false],
+      ["CancellationPolicy:Limited", false],
+      ["CancellationPolicy:Semi-strict", false],
+      ["CancellationPolicy:Strict", false],
+      ["CancellationPolicy:Super-strict", false],
+      ["CancellationPolicy:Non-refundable", false],
+    ]);
+    expect(calls.every((call) => call.manager === transactionManager)).toBe(true);
+  });
+
+  it("turns nothing off when turning the chosen policy on fails", async () => {
+    const { repository } = buildRepository();
+    repository.upsertRuleByPropertyId.mockRejectedValueOnce(new Error("write failed"));
+
+    await expect(repository.setActiveCancellationPolicy("property-1", "CancellationPolicy:Firm")).rejects.toThrow(
+      "write failed"
+    );
+    expect(repository.upsertRuleByPropertyId).toHaveBeenCalledTimes(1);
   });
 });
 
