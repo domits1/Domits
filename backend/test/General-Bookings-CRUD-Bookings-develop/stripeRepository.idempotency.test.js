@@ -57,6 +57,14 @@ jest.doMock("../../functions/General-Bookings-CRUD-Bookings-develop/util/calcuat
 
 const StripeRepository = require("../../functions/General-Bookings-CRUD-Bookings-develop/data/stripeRepository.js").default;
 
+const createRepository = () => new StripeRepository({
+  databaseProvider: async () => ({
+    getRepository: () => ({
+      findOneBy: jest.fn().mockResolvedValue({ id: "booking-1", booking_source: "direct" }),
+    }),
+  }),
+});
+
 describe("StripeRepository PaymentIntent idempotency", () => {
   afterEach(() => {
     jest.clearAllMocks();
@@ -84,7 +92,7 @@ describe("StripeRepository PaymentIntent idempotency", () => {
   });
 
   test("uses a stable key for duplicate processing of the same payment attempt", async () => {
-    const repository = new StripeRepository();
+    const repository = createRepository();
     const dates = {
       arrivalDate: 1790899200000,
       departureDate: 1791072000000,
@@ -103,7 +111,7 @@ describe("StripeRepository PaymentIntent idempotency", () => {
   });
 
   test("uses a fresh key for an explicit same-account retry after a cached Stripe failure", async () => {
-    const repository = new StripeRepository();
+    const repository = createRepository();
     const dates = {
       arrivalDate: 1790899200000,
       departureDate: 1791072000000,
@@ -123,7 +131,7 @@ describe("StripeRepository PaymentIntent idempotency", () => {
   });
 
   test("uses a new key after the connected account changes and when the amount changes", async () => {
-    const repository = new StripeRepository();
+    const repository = createRepository();
     const dates = {
       arrivalDate: 1790899200000,
       departureDate: 1791072000000,

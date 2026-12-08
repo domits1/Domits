@@ -5,7 +5,7 @@ process.env.TEST = "true";
 const BookingService = require("../../functions/General-Bookings-CRUD-Bookings-develop/business/bookingService.js").default;
 const NotFoundException = require("../../functions/General-Bookings-CRUD-Bookings-develop/util/exception/NotFoundException.js").default;
 const Forbidden = require("../../functions/General-Bookings-CRUD-Bookings-develop/util/exception/Forbidden.js").default;
-const { BadRequestException } = require("../../functions/General-Bookings-CRUD-Bookings-develop/util/exception/badRequestException.js");
+const ConflictException = require("../../functions/General-Bookings-CRUD-Bookings-develop/util/exception/ConflictException.js").default;
 
 afterAll(() => {
   if (hadTestEnv) {
@@ -71,19 +71,19 @@ describe("BookingService.acceptInquiry", () => {
     expect(reservationRepository.acceptInquiryWithOverlapDecline).not.toHaveBeenCalled();
   });
 
-  test("throws BadRequestException without calling the repository when the booking is already past Inquiry", async () => {
+  test("throws ConflictException without calling the repository when the booking is already past Inquiry", async () => {
     const { service, reservationRepository } = buildService({
       getBookingByIdResult: { response: { ...BOOKING, status: "Awaiting Payment" } },
     });
 
-    await expect(service.acceptInquiry("booking-1", "token-1")).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.acceptInquiry("booking-1", "token-1")).rejects.toBeInstanceOf(ConflictException);
     expect(reservationRepository.acceptInquiryWithOverlapDecline).not.toHaveBeenCalled();
   });
 
-  test("throws BadRequestException when the atomic re-check finds the booking already transitioned (race window)", async () => {
+  test("throws ConflictException when the atomic re-check finds the booking already transitioned (race window)", async () => {
     const { service, reservationRepository } = buildService({ acceptResult: { accepted: false, declinedCount: 0 } });
 
-    await expect(service.acceptInquiry("booking-1", "token-1")).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.acceptInquiry("booking-1", "token-1")).rejects.toBeInstanceOf(ConflictException);
     expect(reservationRepository.acceptInquiryWithOverlapDecline).toHaveBeenCalledWith({
       bookingId: "booking-1",
       propertyId: "property-1",
@@ -92,7 +92,7 @@ describe("BookingService.acceptInquiry", () => {
     });
   });
 
-  test("throws a dates-unavailable BadRequestException when an overlap already holds a blocking status", async () => {
+  test("throws a dates-unavailable ConflictException when an overlap already holds a blocking status", async () => {
     const { service } = buildService({
       acceptResult: { accepted: false, declinedCount: 0, reason: "CONFLICT_EXISTING_BOOKING" },
     });
