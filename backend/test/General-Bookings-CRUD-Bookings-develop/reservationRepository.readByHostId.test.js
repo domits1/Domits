@@ -107,6 +107,23 @@ describe("ReservationRepository.readByHostId", () => {
     });
   });
 
+  it("fails as a whole when the booking read fails, so the page never shows a partial list", async () => {
+    mockGetPropertiesFromHostId.mockResolvedValue([listing(1)]);
+    Database.getInstance.mockResolvedValue({
+      getRepository: jest.fn(() => ({
+        createQueryBuilder: jest.fn(() => {
+          const builder = bookingQuery([]);
+          builder.getMany = jest.fn(async () => {
+            throw new Error("booking read failed");
+          });
+          return builder;
+        }),
+      })),
+    });
+
+    await expect(new ReservationRepository().readByHostId("host-1")).rejects.toThrow("booking read failed");
+  });
+
   it("answers an empty list without a booking query for a host without listings", async () => {
     mockGetPropertiesFromHostId.mockResolvedValue([]);
     const builders = useBookings([]);

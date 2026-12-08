@@ -9,7 +9,7 @@ const Database = require("database").default;
 const LambdaRepository =
   require("../../functions/General-Bookings-CRUD-Bookings-develop/data/lambdaRepository.js").default;
 
-const recordingBuilder = (rows, calls) => {
+const recordingBuilder = (rows, calls, failure = null) => {
   const builder = {};
   ["select", "addSelect", "from", "where", "andWhere", "orderBy", "limit", "take"].forEach((method) => {
     builder[method] = jest.fn((...args) => {
@@ -17,16 +17,20 @@ const recordingBuilder = (rows, calls) => {
       return builder;
     });
   });
-  builder.getMany = jest.fn(async () => rows);
-  builder.getRawMany = jest.fn(async () => rows);
+  const read = async () => {
+    if (failure) throw failure;
+    return rows;
+  };
+  builder.getMany = jest.fn(read);
+  builder.getRawMany = jest.fn(read);
   return builder;
 };
 
-const buildDatabase = ({ properties = [], pricing = [], locations = [], rules = [] }) => {
+const buildDatabase = ({ properties = [], pricing = [], locations = [], rules = [], failingPricing = null }) => {
   const calls = { property: [], pricing: [], location: [], rules: [] };
   const byTable = {
     Property: () => recordingBuilder(properties, calls.property),
-    Property_Pricing: () => recordingBuilder(pricing, calls.pricing),
+    Property_Pricing: () => recordingBuilder(pricing, calls.pricing, failingPricing),
     Property_Location: () => recordingBuilder(locations, calls.location),
   };
   const client = {
@@ -101,6 +105,12 @@ describe("LambdaRepository.getPropertiesFromHostId", () => {
       },
       { id: "property-2", title: "Listing 2", rate: null, city: null, country: null, rules: [] },
     ]);
+  });
+
+  it("fails as a whole when a later read fails, so the page never shows a partial list", async () => {
+    buildDatabase({ properties: [listing(1)], failingPricing: new Error("pricing read failed") });
+
+    await expect(new LambdaRepository().getPropertiesFromHostId("host-1")).rejects.toThrow("pricing read failed");
   });
 
   it("returns an empty list for a host without listings and reads nothing else", async () => {
