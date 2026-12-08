@@ -164,6 +164,15 @@ const buildRuleValueMap = (rules) =>
       .filter(Boolean)
   );
 
+export const normalizeBooleanLike = (value) => {
+  if (typeof value === "string") {
+    const normalizedValue = value.trim().toLowerCase();
+    if (normalizedValue === "true") return true;
+    if (normalizedValue === "false") return false;
+  }
+  return Boolean(value);
+};
+
 const normalizePolicyRuleName = (ruleName) => {
   const normalizedRuleName = String(ruleName || "").trim();
   if (!normalizedRuleName.startsWith("CancellationPolicy:")) {
@@ -413,7 +422,7 @@ const mapPropertyRulesToState = (propertyRules) => {
     if (!Object.hasOwn(nextRules, ruleName)) {
       return;
     }
-    nextRules[ruleName] = Boolean(rule?.value);
+    nextRules[ruleName] = normalizeBooleanLike(rule?.value);
   });
   return nextRules;
 };

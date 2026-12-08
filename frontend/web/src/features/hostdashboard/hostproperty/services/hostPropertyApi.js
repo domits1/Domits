@@ -17,6 +17,7 @@ import {
   getPhotoSaveSuccessMessage,
   getSaveSuccessMessage,
   mapPropertyImagesToState,
+  normalizeBooleanLike,
   normalizeCheckInDetails,
   normalizePhotoSaveInput,
   normalizePolicyAvailabilitySettings,
@@ -57,15 +58,6 @@ const getSelectedCancellationPolicy = (rulesPayload = []) => {
 };
 
 const sleep = (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs));
-
-const normalizeBooleanLike = (value) => {
-  if (typeof value === "string") {
-    const normalizedValue = value.trim().toLowerCase();
-    if (normalizedValue === "true") return true;
-    if (normalizedValue === "false") return false;
-  }
-  return Boolean(value);
-};
 
 const getRestrictionValueWithFallbacks = (restrictionValueMap, restrictionName) => {
   if (restrictionValueMap.has(restrictionName)) {

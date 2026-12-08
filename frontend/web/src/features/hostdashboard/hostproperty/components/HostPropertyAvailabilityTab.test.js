@@ -510,6 +510,26 @@ describe("Listing Editor cancellation policies", () => {
     expect(fetchedPropertyData.policyRules["CancellationPolicy:Semi-strict"]).toBe(true);
   });
 
+  test("loads cancellation policy rules stored as the text true or false", () => {
+    const fetchedPropertyData = extractFetchedPropertyData(
+      {
+        property: { id: "property-1", title: "Demo listing" },
+        rules: [
+          { rule: "CancellationPolicy:Flexible", value: "false" },
+          { rule: "CancellationPolicy:Moderate", value: "false" },
+          { rule: "CancellationPolicy:Non-refundable", value: "true" },
+          { rule: "CancellationPolicy:Strict", value: " FALSE " },
+        ],
+      },
+      []
+    );
+
+    expect(fetchedPropertyData.policyRules["CancellationPolicy:Flexible"]).toBe(false);
+    expect(fetchedPropertyData.policyRules["CancellationPolicy:Moderate"]).toBe(false);
+    expect(fetchedPropertyData.policyRules["CancellationPolicy:Strict"]).toBe(false);
+    expect(fetchedPropertyData.policyRules["CancellationPolicy:Non-refundable"]).toBe(true);
+  });
+
   test("renders all cancellation options and saves the selected policy with the canonical string value", () => {
     const updatePolicyRule = jest.fn();
 
