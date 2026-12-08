@@ -2,12 +2,12 @@
 
 Pull request: #4199
 Issue: #3239
-Reviewed commit: a83fd05
-Result: no blocking findings
+Reviewed commit: 137b5c9
+Result: no blocking findings after correcting the initial regression-test fixture
 
 ## Findings
 
-No findings.
+- [P3] (confidence: 10/10) `frontend/web/src/features/hostdashboard/hostowners/pages/HostOwners.test.js:131`: the first test fixture included a literal null entry in the properties array. The existing `OwnersTable` renders each array entry and expects an object, so the test crashed before it could exercise search. Fixed in 137b5c9 by using a null properties collection and a property object with a null title, both handled by the existing page/table contract.
 
 ## What already exists
 
@@ -42,16 +42,16 @@ case-insensitive multi-word matching
 ## Verification
 
 - `frontend/web/src/features/hostdashboard/hostowners/pages/HostOwners.js:21-31`: current property titles are added to the same searchable text, while non-string and missing values are filtered out.
-- A regression test searches a current property title, confirms unrelated owners are excluded, includes owners with missing/null property data, and verifies typing does not make another list request.
-- English, Dutch, German and Spanish search placeholders now mention properties.
+- The property-title regression test verifies a matching title, owners with no properties and a property whose title is missing, and confirms typing does not make another list request.
+- English, Dutch, German and Spanish search placeholders mention properties.
 - No backend, API, database, authorization or dependency changes.
 
 ## Failure modes
 
 | Path | Failure | Test / handling | User impact |
 |---|---|---|---|
-| Owner has no properties | `properties` is missing or not an array | Guarded with `Array.isArray`; existing owner fields remain searchable | Search remains usable |
-| Property entry is incomplete | Entry is null or has no string title | Optional property access and string filtering; covered by the new regression test | Incomplete property data is ignored |
+| Owner has no properties | `properties` is missing or not an array | Search checks `Array.isArray`; the table renders its existing no-properties state | Owner remains searchable by its other fields |
+| Property has no title | The assignment title is null or missing | Search ignores non-string values; the table uses its unknown-property fallback | Other owner and property values remain searchable |
 | Search has no match | Query does not match an owner or property title | Existing translated no-results state remains in place | User can edit or clear the query |
 
 ## Not in scope
@@ -63,4 +63,4 @@ case-insensitive multi-word matching
 
 ## Test status
 
-The focused Jest regression test is included. Local test execution was not available during this change; CI results should be checked on PR #4199 before merge.
+The initial CI run failed because the regression-test fixture supplied a null property entry that the existing table does not accept. The fixture is corrected; the updated CI run must pass before merge. Local test execution was not available.
