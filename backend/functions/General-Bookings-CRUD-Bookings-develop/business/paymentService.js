@@ -94,7 +94,7 @@ class PaymentService {
 
       await this.stripeRepository.addPaymentToTable(paymentData);
     } catch (error) {
-      if (paymentData?.stripePaymentId && paymentIdClaimed === false) {
+      if (paymentData?.stripePaymentId && paymentIdClaimed !== true) {
         try {
           await this.stripeRepository.cancelPaymentIntent(paymentData.stripePaymentId);
         } catch (cleanupError) {

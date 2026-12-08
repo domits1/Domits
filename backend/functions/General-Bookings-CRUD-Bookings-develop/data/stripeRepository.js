@@ -69,7 +69,7 @@ class StripeRepository {
       Number.isSafeInteger(storedYear)
     ) {
       const rateBasisPoints = Math.round(storedRate * 10_000);
-      if ([490, 450, 390].includes(rateBasisPoints) && Number.isSafeInteger(commissionableAccommodationCents)) {
+      if ([490, 450, 390].includes(rateBasisPoints) && Number.isSafeInteger(commissionableAccommodationCents) && commissionableAccommodationCents > 0) {
         return {
           rate: storedRate,
           rateBasisPoints,
