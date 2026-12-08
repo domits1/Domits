@@ -54,7 +54,7 @@ const MOCK_REQUEST_DELAY_MS = 300;
 //     label: "LIVE" | "SYNCING" | "DISCONNECTING" | "DISCONNECTED" | "NEEDS_ATTENTION" | "UNKNOWN",
 //            // UNKNOWN: Channex did not answer
 //     attentionReason: "DISCONNECTED_OUTSIDE_DOMITS" | "DISCONNECT_FAILED" | null,
-//            // set only with label NEEDS_ATTENTION, null otherwise; until the backend sends it, always null
+//            // set only with label NEEDS_ATTENTION, null otherwise
 //   }],
 // }
 // getHostListings  -> { listings: [listing] }
