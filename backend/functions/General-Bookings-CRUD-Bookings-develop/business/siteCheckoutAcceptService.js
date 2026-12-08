@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import ConflictException from "../util/exception/ConflictException.js";
 import { BadRequestException } from "../util/exception/badRequestException.js";
-import { CONFLICT_EXISTING_BOOKING } from "../data/reservationRepository.js";
+import { CONFLICT_EXISTING_BOOKING, STAY_CHANGED } from "../data/reservationRepository.js";
 
 const SESSION_LIFETIME_SECONDS = 23 * 60 * 60;
 const AWAITING_PAYMENT = "Awaiting Payment";
@@ -11,6 +11,11 @@ export const HOST_PAYOUTS_NOT_READY_MESSAGE =
   "Connect your Stripe account under Finance and finish the payout setup before you accept, so the guest's payment can reach you.";
 export const REQUEST_WITHOUT_COMMISSIONABLE_AMOUNT_MESSAGE =
   "This request was sent before website payments started. Decline it and ask the guest to send a new request.";
+
+const REFUSAL_MESSAGES = {
+  [CONFLICT_EXISTING_BOOKING]: "Dates are no longer available for this booking.",
+  [STAY_CHANGED]: "The dates of this request changed while you accepted it. Open the request again and accept.",
+};
 
 const stripeUnavailable = () =>
   Object.assign(new Error("We could not prepare the payment with Stripe. Please try again in a moment."), {
@@ -51,6 +56,7 @@ export default class SiteCheckoutAcceptService {
         propertyId: booking.property_id,
         arrivalDateMs: booking.arrivaldate,
         departureDateMs: booking.departuredate,
+        refuseChangedStay: true,
         acceptedValues: {
           paymentid: session.id,
           commission_rate: commission.rate,
@@ -63,11 +69,7 @@ export default class SiteCheckoutAcceptService {
     }
     if (!result.accepted) {
       await this.releaseSession(booking.id, session.id);
-      throw new BadRequestException(
-        result.reason === CONFLICT_EXISTING_BOOKING
-          ? "Dates are no longer available for this booking."
-          : "Booking is not in Inquiry status."
-      );
+      throw new BadRequestException(REFUSAL_MESSAGES[result.reason] ?? "Booking is not in Inquiry status.");
     }
 
     const paymentLink = { url: session.url, expiresAt: new Date(expiresAt * 1000).toISOString() };

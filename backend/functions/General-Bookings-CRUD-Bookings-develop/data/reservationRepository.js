@@ -41,6 +41,7 @@ const SERIALIZATION_FAILURE_SQLSTATE = "40001";
 // definition here instead of a second, separately-maintained list of "blocking" statuses.
 const ACCEPT_INQUIRY_EXCLUDED_STATUSES = NON_BLOCKING_BOOKING_STATUSES.filter((status) => status !== "Inquiry");
 export const CONFLICT_EXISTING_BOOKING = "CONFLICT_EXISTING_BOOKING";
+export const STAY_CHANGED = "STAY_CHANGED";
 
 class ReservationRepository {
   constructor({ ariChangeFanout = new AriChangeFanout() } = {}) {
@@ -682,7 +683,14 @@ class ReservationRepository {
     }
   }
 
-  async acceptInquiryWithOverlapDeclineOnce({ bookingId, propertyId, arrivalDateMs, departureDateMs, acceptedValues = {} }) {
+  async acceptInquiryWithOverlapDeclineOnce({
+    bookingId,
+    propertyId,
+    arrivalDateMs,
+    departureDateMs,
+    acceptedValues = {},
+    refuseChangedStay = false,
+  }) {
     const client = await Database.getInstance();
     return client.transaction(async (manager) => {
       const lockedRows = await manager
@@ -698,6 +706,12 @@ class ReservationRepository {
       const targetRow = lockedRows.find((row) => row.id === bookingId);
       if (!targetRow || targetRow.status !== "Inquiry") {
         return { accepted: false, declinedCount: 0 };
+      }
+      const stayChanged =
+        Number(targetRow.arrivaldate) !== Number(arrivalDateMs) ||
+        Number(targetRow.departuredate) !== Number(departureDateMs);
+      if (refuseChangedStay && stayChanged) {
+        return { accepted: false, declinedCount: 0, reason: STAY_CHANGED };
       }
 
       // A concurrent create() or accept() may have already moved an overlapping booking past

@@ -207,6 +207,24 @@ describe("accepting a website booking request", () => {
     expect(world.emails).toHaveLength(0);
   });
 
+  test("refuses and expires its session when the host changed the dates in another tab", async () => {
+    const world = buildWorld();
+    world.reservationRepository.acceptInquiryWithOverlapDecline.mockResolvedValueOnce({
+      accepted: false,
+      declinedCount: 0,
+      reason: "STAY_CHANGED",
+    });
+
+    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({
+      statusCode: 400,
+      message: "The dates of this request changed while you accepted it. Open the request again and accept.",
+    });
+    expect(world.reservationRepository.acceptInquiryWithOverlapDecline).toHaveBeenCalledWith(
+      expect.objectContaining({ refuseChangedStay: true })
+    );
+    expect(world.sessions.get("cs_test_1").status).toBe("expired");
+  });
+
   test("expires its session when saving the accept fails", async () => {
     const world = buildWorld();
     world.reservationRepository.acceptInquiryWithOverlapDecline.mockRejectedValueOnce(new Error("database down"));
