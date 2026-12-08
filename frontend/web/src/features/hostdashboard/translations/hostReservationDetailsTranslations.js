@@ -86,6 +86,7 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     DECLINED: "Declined",
     CANCELLED: "Cancelled",
     INQUIRY: "Request",
+    CLOSED: "Closed",
   },
   paymentStatus: {
     PAID: {
