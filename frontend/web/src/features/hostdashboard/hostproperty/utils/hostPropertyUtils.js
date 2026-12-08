@@ -14,6 +14,7 @@ import {
   createInitialPricingForm,
 } from "../constants";
 import { parseHouseNumber } from "../../../../utils/houseNumber";
+import { CANCELLATION_POLICIES } from "../../../../utils/policyDisplayUtils";
 
 const POLICY_ADVANCE_NOTICE_RESTRICTION_KEYS = [
   "MinimumAdvanceReservation",
@@ -173,21 +174,11 @@ const normalizePolicyRuleName = (ruleName) => {
     .replace("CancellationPolicy:", "")
     .trim()
     .toLowerCase()
-    .replaceAll(/\s+/g, "-")
-    .replaceAll("_", "-");
+    .replaceAll(/\s+/g, "_")
+    .replaceAll("-", "_");
 
-  const policyRuleNameMap = {
-    flexible: "Flexible",
-    moderate: "Moderate",
-    limited: "Limited",
-    firm: "Firm",
-    "semi-strict": "Semi-strict",
-    strict: "Strict",
-    "super-strict": "Super-strict",
-    "non-refundable": "Non-refundable",
-  };
-
-  return policyRuleNameMap[policyId] ? `CancellationPolicy:${policyRuleNameMap[policyId]}` : normalizedRuleName;
+  const policy = CANCELLATION_POLICIES.find((item) => item.id === policyId);
+  return policy ? `CancellationPolicy:${policy.name}` : normalizedRuleName;
 };
 
 const readRestrictionValue = (restrictionValueMap, restrictionKey, fallbackValue = 0) => {
