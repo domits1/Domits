@@ -25,6 +25,7 @@ const BOOKING_STATUS_AWAITING_PAYMENT = "Awaiting Payment";
 const BOOKING_STATUS_INQUIRY = "Inquiry";
 const BOOKING_STATUS_PAID = "Paid";
 const BOOKING_STATUS_CANCELLED = "Cancelled";
+const BOOKING_STATUS_EXPIRED = "Expired";
 const PLACEHOLDER_PAYMENT_ID_PREFIX = "FAILED";
 const RESERVED_HOLD_MS = 24 * 60 * 60 * 1000;
 const PAYMENT_STATUSES_THAT_KEEP_THE_BOOKING = new Set(["succeeded", "processing"]);
@@ -192,6 +193,13 @@ class BookingService {
     }
     const paymentIntent = await this.stripeRepository.getPaymentIntentByPaymentId(paymentid);
     if (paymentIntent.status === "succeeded") {
+      if (booking.status === BOOKING_STATUS_EXPIRED) {
+        console.error("A payment succeeded on an expired booking; it was not marked paid and needs a refund.", {
+          bookingId: booking.id,
+          paymentId: paymentid,
+        });
+        return { paymentConfirmed: false, newlyPaid: false, notificationContext };
+      }
       const newlyPaid = await this.reservationRepository.markBookingPaidWithOutbox(booking.id);
       return { paymentConfirmed: true, newlyPaid: newlyPaid === true, notificationContext };
     }
@@ -250,7 +258,7 @@ class BookingService {
       arrivalMs: Number(booking.arrivaldate),
       departureMs: Number(booking.departuredate),
     });
-    return this.reservationRepository.expireAwaitingPaymentBooking(booking.id, [channexChange]);
+    return this.reservationRepository.expireAwaitingPaymentBooking(booking.id, booking.paymentid, [channexChange]);
   }
 
   async read(event) {

@@ -78,22 +78,25 @@ describe("ReservationRepository booking expiry", () => {
     const ariChangeFanout = { enqueueAriChange: jest.fn() };
     const change = { domitsPropertyId: "property-1" };
 
-    const expired = await new ReservationRepository({ ariChangeFanout }).expireAwaitingPaymentBooking("booking-1", [change]);
+    const expired = await new ReservationRepository({ ariChangeFanout }).expireAwaitingPaymentBooking("booking-1", "pi_1", [
+      change,
+    ]);
 
     expect(expired).toBe(true);
     expect(update.set).toHaveBeenCalledWith({ status: "Expired" });
     expect(update.where).toHaveBeenCalledWith("id = :id", { id: "booking-1" });
     expect(update.andWhere).toHaveBeenCalledWith("status = :status", { status: "Awaiting Payment" });
+    expect(update.andWhere).toHaveBeenCalledWith("paymentid = :paymentId", { paymentId: "pi_1" });
     expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(manager, change);
   });
 
-  test("leaves a booking that changed status in the meantime and frees no nights", async () => {
+  test("leaves a booking whose status or payment changed in the meantime and frees no nights", async () => {
     const update = createChain({ affected: 0 });
     const manager = { createQueryBuilder: jest.fn(() => update) };
     Database.getInstance.mockResolvedValue({ transaction: jest.fn(async (work) => work(manager)) });
     const ariChangeFanout = { enqueueAriChange: jest.fn() };
 
-    const expired = await new ReservationRepository({ ariChangeFanout }).expireAwaitingPaymentBooking("booking-1", [
+    const expired = await new ReservationRepository({ ariChangeFanout }).expireAwaitingPaymentBooking("booking-1", "pi_1", [
       { domitsPropertyId: "property-1" },
     ]);
 

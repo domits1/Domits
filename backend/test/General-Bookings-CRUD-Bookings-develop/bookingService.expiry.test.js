@@ -52,7 +52,7 @@ describe("expiring bookings that were not paid in time", () => {
     const result = await service.expireOverdueBookings(NOW);
 
     expect(stripeRepository.cancelPaymentIntent).toHaveBeenCalledWith("pi_1");
-    expect(reservationRepository.expireAwaitingPaymentBooking).toHaveBeenCalledWith("booking-1", [
+    expect(reservationRepository.expireAwaitingPaymentBooking).toHaveBeenCalledWith("booking-1", "pi_1", [
       {
         domitsPropertyId: "domits-property-1",
         changeTypes: ["availability"],
@@ -94,7 +94,7 @@ describe("expiring bookings that were not paid in time", () => {
     await service.expireOverdueBookings(NOW);
 
     expect(stripeRepository.getPaymentIntentByPaymentId).not.toHaveBeenCalled();
-    expect(reservationRepository.expireAwaitingPaymentBooking).toHaveBeenCalledWith("booking-1", expect.any(Array));
+    expect(reservationRepository.expireAwaitingPaymentBooking).toHaveBeenCalledWith("booking-1", "FAILED: ", expect.any(Array));
   });
 
   test("keeps the booking when the payment could not be cancelled, and goes on with the next one", async () => {
@@ -107,16 +107,43 @@ describe("expiring bookings that were not paid in time", () => {
     const result = await service.expireOverdueBookings(NOW);
 
     expect(reservationRepository.expireAwaitingPaymentBooking).toHaveBeenCalledTimes(1);
-    expect(reservationRepository.expireAwaitingPaymentBooking).toHaveBeenCalledWith("booking-2", expect.any(Array));
+    expect(reservationRepository.expireAwaitingPaymentBooking).toHaveBeenCalledWith("booking-2", "pi_2", expect.any(Array));
     expect(result).toEqual({ expired: 1, skipped: 0, failed: 1 });
   });
 
-  test("counts a booking that changed status in the meantime as skipped", async () => {
+  test("counts a booking whose status or payment changed in the meantime as skipped", async () => {
     const { service, reservationRepository } = buildService();
     reservationRepository.expireAwaitingPaymentBooking.mockResolvedValue(false);
 
     const result = await service.expireOverdueBookings(NOW);
 
     expect(result).toEqual({ expired: 0, skipped: 1, failed: 0 });
+  });
+});
+
+describe("a payment that succeeds after the booking expired", () => {
+  test("does not mark the expired booking paid", async () => {
+    const reservationRepository = {
+      getBookingByPaymentId: jest.fn().mockResolvedValue({ id: "booking-1", status: "Expired", hostid: "host-1" }),
+      markBookingPaidWithOutbox: jest.fn(),
+    };
+    const stripeRepository = { getPaymentIntentByPaymentId: jest.fn().mockResolvedValue({ status: "succeeded" }) };
+    const service = new BookingService({
+      reservationRepository,
+      stripeRepository,
+      cognitoRepository: {},
+      propertyRepository: {},
+      authManager: {},
+    });
+    jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await service.confirmPayment("pi_new");
+
+    expect(reservationRepository.markBookingPaidWithOutbox).not.toHaveBeenCalled();
+    expect(result).toEqual(expect.objectContaining({ paymentConfirmed: false, newlyPaid: false }));
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("needs a refund"), {
+      bookingId: "booking-1",
+      paymentId: "pi_new",
+    });
   });
 });

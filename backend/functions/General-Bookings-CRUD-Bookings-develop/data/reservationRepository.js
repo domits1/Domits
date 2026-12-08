@@ -532,7 +532,7 @@ class ReservationRepository {
       .getMany();
   }
 
-  async expireAwaitingPaymentBooking(id, channexChanges = []) {
+  async expireAwaitingPaymentBooking(id, paymentId, channexChanges = []) {
     const client = await Database.getInstance();
     return withDsqlRetry(() =>
       client.transaction(async (manager) => {
@@ -542,6 +542,7 @@ class ReservationRepository {
           .set({ status: EXPIRED_STATUS })
           .where("id = :id", { id })
           .andWhere("status = :status", { status: AWAITING_PAYMENT_STATUS })
+          .andWhere("paymentid = :paymentId", { paymentId })
           .execute();
         if (Number(result?.affected || 0) !== 1) return false;
         for (const change of channexChanges.filter(Boolean)) {
@@ -575,7 +576,7 @@ class ReservationRepository {
         .update(Booking)
         .set({ status: "Paid" })
         .where("id = :id", { id })
-        .andWhere("status != :paidStatus", { paidStatus: "Paid" })
+        .andWhere("status NOT IN (:...lockedStatuses)", { lockedStatuses: ["Paid", EXPIRED_STATUS] })
         .execute();
 
       if (Number(updateResult?.affected || 0) !== 1) return false;
