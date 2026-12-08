@@ -213,9 +213,14 @@ const notifyAccepted = (result) => {
 
 const GENERIC_UPDATE_FAILURE = "Failed to update request status.";
 
+const readServerMessage = (body) => {
+  const message = typeof body === "string" ? body : body?.message;
+  return typeof message === "string" ? message.trim() : "";
+};
+
 const describeUpdateFailure = (error) => {
   const status = Number(error?.status);
-  const serverMessage = typeof error?.response?.message === "string" ? error.response.message.trim() : "";
+  const serverMessage = readServerMessage(error?.response);
   const isClientError = status >= 400 && status < 500;
   return isClientError && serverMessage ? serverMessage : GENERIC_UPDATE_FAILURE;
 };
