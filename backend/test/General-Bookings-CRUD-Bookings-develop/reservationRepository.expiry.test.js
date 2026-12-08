@@ -7,7 +7,7 @@ const NOW = 1792281600000;
 
 const createChain = (result) => {
   const chain = {};
-  ["update", "set", "where", "andWhere", "insert", "into", "values", "orderBy", "limit"].forEach((method) => {
+  ["update", "set", "where", "andWhere", "insert", "into", "values", "orderBy", "addOrderBy", "limit"].forEach((method) => {
     chain[method] = jest.fn(() => chain);
   });
   chain.execute = jest.fn(async () => result);
@@ -69,6 +69,24 @@ describe("ReservationRepository booking expiry", () => {
       "COALESCE(booking.awaiting_payment_since, booking.createdat) <= :cutoffMs",
       { cutoffMs: 5000 }
     );
+    expect(select.orderBy).toHaveBeenCalledWith("booking.createdat", "ASC");
+    expect(select.addOrderBy).toHaveBeenCalledWith("booking.id", "ASC");
+  });
+
+  test("starts the next page after the last booking of the page before", async () => {
+    const select = createChain([]);
+    Database.getInstance.mockResolvedValue({ getRepository: jest.fn(() => ({ createQueryBuilder: () => select })) });
+
+    await new ReservationRepository({}).findOverdueAwaitingPaymentBookings(5000, {
+      limit: 100,
+      after: { createdat: 1000, id: "booking-9" },
+    });
+
+    expect(select.andWhere).toHaveBeenCalledWith(
+      "(booking.createdat > :afterCreatedAt OR (booking.createdat = :afterCreatedAt AND booking.id > :afterId))",
+      { afterCreatedAt: 1000, afterId: "booking-9" }
+    );
+    expect(select.limit).toHaveBeenCalledWith(100);
   });
 
   test("expires a booking that still waits for payment and frees its nights in the same transaction", async () => {

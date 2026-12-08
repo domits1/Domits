@@ -519,17 +519,23 @@ class ReservationRepository {
     };
   }
 
-  async findOverdueAwaitingPaymentBookings(cutoffMs, limit = 100) {
+  // Pages by (createdat, id): a booking that is left (payment processing, or expiring failed) does not
+  // block the ones after it, because the next page starts after the last booking of this one.
+  async findOverdueAwaitingPaymentBookings(cutoffMs, { limit = 100, after = null } = {}) {
     const client = await Database.getInstance();
-    return client
+    const query = client
       .getRepository(Booking)
       .createQueryBuilder("booking")
       .where("booking.status = :status", { status: AWAITING_PAYMENT_STATUS })
       .andWhere("booking.latepayment = false")
-      .andWhere("COALESCE(booking.awaiting_payment_since, booking.createdat) <= :cutoffMs", { cutoffMs })
-      .orderBy("booking.createdat", "ASC")
-      .limit(limit)
-      .getMany();
+      .andWhere("COALESCE(booking.awaiting_payment_since, booking.createdat) <= :cutoffMs", { cutoffMs });
+    if (after) {
+      query.andWhere(
+        "(booking.createdat > :afterCreatedAt OR (booking.createdat = :afterCreatedAt AND booking.id > :afterId))",
+        { afterCreatedAt: after.createdat, afterId: after.id }
+      );
+    }
+    return query.orderBy("booking.createdat", "ASC").addOrderBy("booking.id", "ASC").limit(limit).getMany();
   }
 
   async expireAwaitingPaymentBooking(id, paymentId, channexChanges = []) {
