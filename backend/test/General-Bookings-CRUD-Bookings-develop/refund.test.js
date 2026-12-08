@@ -444,9 +444,9 @@ describe("Refund Logic - 10 Test Scenarios", () => {
 
       expect(mockStripe.refunds.create).not.toHaveBeenCalled();
       expectCancelRecord(bookingId, {
-        refundedAmount: 0,
         stripeRefundId: null,
         refundError: "Unsupported cancellation policy: null",
+        refundStatus: "unknown",
       });
       expect(result.statusCode).toBe(200);
     });
