@@ -3,7 +3,7 @@ export const ELITE_WEBSITE_PLAN = "elite";
 export const DIRECT_BOOKING_COMMISSION_BASIS_POINTS = Object.freeze({ essentials: 490, elite: 450 });
 
 const toCommissionableCents = (value) => {
-  const cents = value === null || value === undefined || value === "" ? Number.NaN : Number(value);
+  const cents = typeof value === "number" ? value : /^\d+$/.test(String(value ?? "")) ? Number(value) : Number.NaN;
   if (!Number.isSafeInteger(cents) || cents < 0) {
     throw new RangeError("The commissionable amount must be a whole, non-negative number of cents.");
   }
@@ -19,6 +19,6 @@ export const directBookingCommission = ({ plan, commissionableCents }) => {
   return {
     rate: (basisPoints / 10000).toFixed(4),
     commissionableCents: cents,
-    amountCents: Math.floor((cents * basisPoints + 5000) / 10000),
+    amountCents: Number((BigInt(cents) * BigInt(basisPoints) + 5000n) / 10000n),
   };
 };

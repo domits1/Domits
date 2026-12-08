@@ -14,15 +14,24 @@ describe("direct booking commission", () => {
     });
   });
 
+  test("stays exact for the largest amount", () => {
+    expect(directBookingCommission({ plan: "elite", commissionableCents: 9007199254740966 }).amountCents).toBe(
+      405323966463343
+    );
+  });
+
   test("rounds half a cent up and keeps whole cents", () => {
     expect(directBookingCommission({ plan: "essentials", commissionableCents: 1500 }).amountCents).toBe(74);
     expect(directBookingCommission({ plan: "elite", commissionableCents: 1000 }).amountCents).toBe(45);
     expect(directBookingCommission({ plan: "elite", commissionableCents: 10 }).amountCents).toBe(0);
   });
 
-  test.each([null, undefined, -1, 1.5, "abc", Number.MAX_SAFE_INTEGER + 1])("refuses %p as an amount", (cents) => {
-    expect(() => directBookingCommission({ plan: "elite", commissionableCents: cents })).toThrow(RangeError);
-  });
+  test.each([null, undefined, "", " ", false, -1, 1.5, "abc", Number.MAX_SAFE_INTEGER + 1])(
+    "refuses %p as an amount",
+    (cents) => {
+      expect(() => directBookingCommission({ plan: "elite", commissionableCents: cents })).toThrow(RangeError);
+    }
+  );
 
   test.each([
     ["elite", "0.0450"],
