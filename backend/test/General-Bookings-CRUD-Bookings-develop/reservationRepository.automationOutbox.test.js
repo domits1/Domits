@@ -30,11 +30,13 @@ describe("ReservationRepository booking-paid outbox transaction", () => {
     Database.getInstance.mockResolvedValue({ transaction });
     const repository = new ReservationRepository();
 
+    const nowSpy = jest.spyOn(Date, "now").mockReturnValue(1796729066000);
     await expect(repository.markBookingPaidWithOutbox("booking-1")).resolves.toBe(true);
     await expect(repository.markBookingPaidWithOutbox("booking-1")).resolves.toBe(false);
 
     expect(transaction).toHaveBeenCalledTimes(2);
     expect(firstUpdate.andWhere).toHaveBeenCalledWith("status != :paidStatus", { paidStatus: "Paid" });
+    expect(firstUpdate.set).toHaveBeenCalledWith({ status: "Paid", paid_at: 1796729066000 });
     expect(insert.values).toHaveBeenCalledWith(expect.objectContaining({
       bookingId: "booking-1",
       eventType: "BOOKING_PAID",
@@ -43,5 +45,6 @@ describe("ReservationRepository booking-paid outbox transaction", () => {
     }));
     expect(insert.orIgnore).toHaveBeenCalledTimes(1);
     expect(insert.execute).toHaveBeenCalledTimes(1);
+    nowSpy.mockRestore();
   });
 });

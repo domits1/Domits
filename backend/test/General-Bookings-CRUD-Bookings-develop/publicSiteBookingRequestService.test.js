@@ -138,6 +138,7 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
         departuredate: DEPARTURE_MS,
         total_price: 810,
         total_price_minor: "81000",
+        commissionable_accommodation_cents: "76000",
         cancellation_policy: "flexible",
         paymentid: "FAILED: ",
         latepayment: false,

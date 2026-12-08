@@ -356,10 +356,11 @@ class ReservationController {
 
     try {
       const result = await this.bookingService.completeInquiryAcceptance(preparedAcceptance);
+      const { commission, ...publicResult } = result;
       return {
         statusCode: 200,
         headers: responseHeaderJSON,
-        response: { ...result, stripeClientSecret: paymentData.stripeClientSecret },
+        response: { ...publicResult, stripeClientSecret: paymentData.stripeClientSecret },
       };
     } catch (error) {
       try {
