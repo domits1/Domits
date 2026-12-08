@@ -28,8 +28,18 @@ const stripeUnavailable = () =>
   });
 
 export default class SiteCheckoutAcceptService {
-  constructor({ reservationRepository, siteCheckoutRepository, commissionService, notifier, clock = Date.now }) {
+  constructor({
+    reservationRepository,
+    siteCheckoutRepository,
+    commissionService,
+    notifier,
+    propertyRepository,
+    externalCalendarService,
+    clock = Date.now,
+  }) {
     this.reservationRepository = reservationRepository;
+    this.propertyRepository = propertyRepository;
+    this.externalCalendarService = externalCalendarService;
     this.siteCheckoutRepository = siteCheckoutRepository;
     this.commissionService = commissionService;
     this.notifier = notifier;
@@ -48,6 +58,16 @@ export default class SiteCheckoutAcceptService {
       throw new ConflictException(REQUEST_WITHOUT_COMMISSIONABLE_AMOUNT_MESSAGE);
     }
     const accountId = await this.payoutReadyAccount(booking.hostid);
+    await this.propertyRepository.assertBookingDatesAvailable({
+      propertyId: booking.property_id,
+      arrivalDateMs: booking.arrivaldate,
+      departureDateMs: booking.departuredate,
+    });
+    await this.externalCalendarService.ensureNoExternalConflict({
+      propertyId: booking.property_id,
+      arrivalMs: booking.arrivaldate,
+      departureMs: booking.departuredate,
+    });
     const siteUrl = await this.siteCheckoutRepository.findSiteUrl(booking.site_id);
     if (!siteUrl) throw stripeUnavailable();
     const commission = await this.commissionService.forHost(booking.hostid, booking.commissionable_accommodation_cents);

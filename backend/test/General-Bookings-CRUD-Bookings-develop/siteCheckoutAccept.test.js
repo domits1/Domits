@@ -1,5 +1,6 @@
 import SiteCheckoutAcceptService from "../../functions/General-Bookings-CRUD-Bookings-develop/business/siteCheckoutAcceptService.js";
 import DirectBookingCommissionService from "../../functions/General-Bookings-CRUD-Bookings-develop/business/directBookingCommissionService.js";
+import ConflictException from "../../functions/General-Bookings-CRUD-Bookings-develop/util/exception/ConflictException.js";
 
 const NOW = Date.UTC(2026, 11, 8, 12, 0, 30);
 const EXPIRES_AT = Math.floor(Date.UTC(2026, 11, 8, 12, 0, 0) / 1000) + 23 * 60 * 60;
@@ -64,11 +65,15 @@ const buildWorld = ({ plan = "essentials", account = READY_ACCOUNT } = {}) => {
     }),
   };
   world.plan = { findCurrentPlanName: jest.fn(async () => plan) };
+  world.propertyRepository = { assertBookingDatesAvailable: jest.fn(async () => undefined) };
+  world.externalCalendarService = { ensureNoExternalConflict: jest.fn(async () => undefined) };
   world.service = new SiteCheckoutAcceptService({
     reservationRepository: world.reservationRepository,
     siteCheckoutRepository: world.siteCheckoutRepository,
     commissionService: new DirectBookingCommissionService({ websitePlanRepository: world.plan }),
     notifier: world.notifier,
+    propertyRepository: world.propertyRepository,
+    externalCalendarService: world.externalCalendarService,
     clock: () => NOW,
   });
   return world;
@@ -243,6 +248,28 @@ describe("accepting a website booking request", () => {
     expect(result).toMatchObject({ status: "Awaiting Payment", paymentLink: { emailed: true } });
     expect(world.sessions.get("cs_test_1").status).toBe("open");
     expect(world.emails).toHaveLength(1);
+  });
+
+  test.each([
+    [
+      "the host closed the nights",
+      "propertyRepository",
+      "assertBookingDatesAvailable",
+      "Selected dates are not available.",
+    ],
+    [
+      "an external calendar booked them",
+      "externalCalendarService",
+      "ensureNoExternalConflict",
+      "Selected dates are unavailable due to an external booking.",
+    ],
+  ])("refuses with 409 and creates nothing when %s after the request", async (_, owner, method, message) => {
+    const world = buildWorld();
+    world[owner][method].mockRejectedValueOnce(new ConflictException(message));
+
+    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({ statusCode: 409, message });
+    expect(world.siteCheckoutRepository.createSession).not.toHaveBeenCalled();
+    expect(world.rows[0].status).toBe("Inquiry");
   });
 
   test("still accepts and hands the host the link when the email fails", async () => {

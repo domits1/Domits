@@ -74,6 +74,8 @@ class BookingService {
         siteCheckoutRepository: new SiteCheckoutRepository(),
         commissionService: new DirectBookingCommissionService(),
         notifier: new SiteCheckoutNotifier(),
+        propertyRepository,
+        externalCalendarService,
       });
     this.stripeRepository = stripeRepository;
     this.cognitoRepository = cognitoRepository;
