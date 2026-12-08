@@ -2,6 +2,10 @@ import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
 
 const USER_INFO_FUNCTION = "GetUserInfo";
 
+const IMPORTED_GUEST_SEPARATOR = ":";
+
+const hasDomitsAccount = (guestId) => Boolean(guestId) && !guestId.includes(IMPORTED_GUEST_SEPARATOR);
+
 const attributeOf = (attributes, name) => attributes.find((attribute) => attribute?.Name === name)?.Value || "";
 
 export class UserContactRepository {
@@ -10,8 +14,11 @@ export class UserContactRepository {
     this.cache = new Map();
   }
 
-  async getGuestEmail(userId) {
-    return (await this.#getUser(userId))?.email || null;
+  async getGuestEmail(guestId) {
+    if (!hasDomitsAccount(guestId)) {
+      return null;
+    }
+    return (await this.#getUser(guestId))?.email || null;
   }
 
   async getHost(userId) {
