@@ -1389,8 +1389,8 @@
       "statusUnknown": "Status konnte nicht geprüft werden",
       "channelsComingSoon": "Demnächst verfügbar",
       "enterprise": {
-        "breadcrumb": "Enterprise-Onboarding",
-        "title": "Enterprise-Onboarding",
+        "breadcrumb": "Manager- und Enterprise-Onboarding",
+        "title": "Manager- und Enterprise-Onboarding",
         "subtitle": "Verfolge den Fortschritt für dein gesamtes Portfolio, von der Unternehmenseinrichtung bis zur Veröffentlichung.",
         "goLiveSection": {
           "title": "Veröffentlichen",
@@ -1777,6 +1777,7 @@
           "CANCELLED": "Gekündigt"
         },
         "perMonth": "pro Monat",
+        "perMonthExclVat": "pro Monat zzgl. MwSt.",
         "free": "Kostenlos",
         "upgrade": "Auf Elite upgraden",
         "restoreElite": "Elite reaktivieren",
@@ -1796,6 +1797,11 @@
         "checkoutSuccess": "Dein Elite-Abonnement ist aktiv.",
         "checkoutCancelled": "Der Checkout wurde abgebrochen. Dein Tarif wurde nicht geändert.",
         "checkoutStillPending": "Wir haben noch keine Bestätigung erhalten. Deine Zahlung wird möglicherweise noch verarbeitet. Aktualisiere die Seite in einem Moment und starte keinen weiteren Checkout.",
+        "manageBilling": "Zahlungen verwalten",
+        "openingBilling": "Zahlungen werden geöffnet...",
+        "billingPortalError": "Die Zahlungsverwaltung konnte nicht geöffnet werden. Bitte versuche es erneut.",
+        "paymentFailed": "Deine letzte Zahlung ist fehlgeschlagen. Aktualisiere deine Karte unter Zahlungen verwalten, um Elite zu behalten.",
+        "paymentFailedContactSupport": "Deine letzte Zahlung ist fehlgeschlagen. Bitte wende dich an den Support, um deine Karte zu aktualisieren und Elite zu behalten.",
         "cardTitle": "Direct-Booking-Website (monatlich)",
         "cardSubtitle": "Kostenlos starten",
         "cardNote": "Mit einer Elite-Website wachsen",
@@ -2231,7 +2237,8 @@
   "ownerManagementNavigation": {
     "label": "Eigentümerverwaltung",
     "owners": "Eigentümer",
-    "statements": "Abrechnungen"
+    "statements": "Abrechnungen",
+    "documents": "Dokumente"
   },
   "hostOwnerStatements": {
     "title": "Eigentümerabrechnungen",
@@ -2239,5 +2246,57 @@
     "emptyTitle": "Noch keine Abrechnungen erstellt",
     "emptyDescription": "Sobald die Erstellung von Abrechnungen verfügbar ist, werden hier je Eigentümer der Berichtszeitraum, Einnahmen, Abzüge, Nettoerlöse und offene Beträge angezeigt.",
     "payoutNote": "Eine Abrechnung zeigt, welchen Betrag ein Eigentümer erhalten soll. Sie löst keine Banküberweisung aus und ersetzt keine erfassten Auszahlungen."
+  },
+  "hostDocuments": {
+    "title": "Dokumente",
+    "loading": "Dokumente werden geladen…",
+    "empty": "Du hast noch keine Dokumente.",
+    "noResults": "Keine Dokumente passen zu deiner Suche und deinen Filtern.",
+    "clearFilters": "Filter zurücksetzen",
+    "retry": "Erneut versuchen",
+    "errorSignedOut": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+    "errorForbidden": "Nur Hosts können Dokumente ansehen.",
+    "errorGeneric": "Wir konnten deine Dokumente nicht laden. Bitte versuche es erneut.",
+    "lookupWarning": "Wir konnten deine Eigentümer oder Unterkünfte nicht laden, daher zeigen einige Dokumente „Unbekannter Eigentümer“ oder „Unbekannte Unterkunft“. Lade die Seite neu, um es erneut zu versuchen.",
+    "searchLabel": "Dokumente durchsuchen",
+    "searchPlaceholder": "Nach Titel, Dateiname, Eigentümer oder Unterkunft suchen",
+    "filtersLabel": "Dokumente filtern",
+    "categoryFilter": "Kategorie",
+    "ownerFilter": "Eigentümer",
+    "propertyFilter": "Unterkunft",
+    "allCategories": "Alle Kategorien",
+    "allOwners": "Alle Eigentümer",
+    "allProperties": "Alle Unterkünfte",
+    "tabsLabel": "Dokumente nach Status",
+    "tabs": {
+      "all": "Alle",
+      "active": "Aktiv",
+      "expiringSoon": "Läuft bald ab",
+      "expired": "Abgelaufen"
+    },
+    "statuses": {
+      "active": "Aktiv",
+      "expiringSoon": "Läuft bald ab",
+      "expired": "Abgelaufen"
+    },
+    "categories": {
+      "ownership_property": "Eigentum & Unterkunft",
+      "agreements_contracts": "Vereinbarungen & Verträge",
+      "financial_documents": "Finanzdokumente",
+      "tax_legal": "Steuern & Recht",
+      "insurance": "Versicherungen",
+      "maintenance_inspections": "Wartung & Inspektionen",
+      "compliance_safety": "Compliance & Sicherheit",
+      "identity_verification": "Identität & Verifizierung",
+      "property_information": "Unterkunftsinformationen",
+      "other_documents": "Sonstige Dokumente",
+      "unknown": "Unbekannte Kategorie"
+    },
+    "unknownOwner": "Unbekannter Eigentümer",
+    "unknownProperty": "Unbekannte Unterkunft",
+    "notLinked": "Nicht verknüpft",
+    "moreLinks": "+{count} weitere",
+    "uploadedOn": "Hochgeladen am {date}",
+    "version": "v{number}"
   }
 }

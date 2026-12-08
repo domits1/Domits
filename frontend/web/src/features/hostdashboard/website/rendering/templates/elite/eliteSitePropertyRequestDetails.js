@@ -1,5 +1,6 @@
 import { BOOKING_GUEST_EMAIL_PATTERN } from "../../booking/bookingRequestContact";
 import { readGuestHouseRules, readHouseRuleFlag } from "./eliteGuestHouseRules";
+import { formatClockTime } from "../../formatClockTime";
 
 const MAX_GUEST_NAME_LENGTH = 255;
 const MAX_GUEST_PHONE_LENGTH = 32;
@@ -50,8 +51,8 @@ export const listRequestHouseRules = ({ rules, checkInLabel, checkOutLabel }) =>
         .map(({ text }) => text)
         .filter(Boolean)
     ),
-    ...(checkInLabel ? [`Check-in from ${checkInLabel}`] : []),
-    ...(checkOutLabel ? [`Check-out by ${checkOutLabel}`] : []),
+    ...(checkInLabel ? [`Check-in from ${formatClockTime(checkInLabel)}`] : []),
+    ...(checkOutLabel ? [`Check-out by ${formatClockTime(checkOutLabel)}`] : []),
   ];
 };
 

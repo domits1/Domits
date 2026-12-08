@@ -6,8 +6,10 @@ import { DISCONNECT_ERROR_MESSAGE } from "../utils/disconnectErrors";
 jest.mock("../services/hostDistributionApi");
 
 const PLATFORM = { otaCode: "Airbnb", name: "Airbnb" };
-const CHANNEL = { channelId: "c-1", otaCode: "Airbnb", upcomingBookingCount: 2 };
-const ANSWER_LISTING = { propertyId: "p1", title: "Answered" };
+const CHANNEL = { channexChannelId: "c-1", otaCode: "Airbnb", upcomingBookingCount: 2 };
+const CHANNEL_GONE_MESSAGE = "This connection is no longer there. We refreshed your listing.";
+const NOT_TURNED_ON_MESSAGE = "This listing isn't turned on, so there's nothing to turn off.";
+const ANSWER = { channel: { channexChannelId: "c-1", otaCode: "Airbnb", label: "DISCONNECTING" } };
 
 const deferred = () => {
   let resolve;
@@ -23,9 +25,8 @@ const requestError = (status, errorCode) => Object.assign(new Error("failed"), {
 
 const setup = () => {
   const refresh = jest.fn();
-  const applyListing = jest.fn();
-  const hook = renderHook(() => useDisconnectFlow({ refresh, applyListing }));
-  return { ...hook, refresh, applyListing };
+  const hook = renderHook(() => useDisconnectFlow({ refresh }));
+  return { ...hook, refresh };
 };
 
 const startFlow = (hook, channel = CHANNEL) =>
@@ -76,7 +77,7 @@ describe("useDisconnectFlow", () => {
     const hook = setup();
     startFlow(hook);
 
-    startFlow(hook, { channelId: "c-2", otaCode: "Vrbo" });
+    startFlow(hook, { channexChannelId: "c-2", otaCode: "Vrbo" });
 
     expect(hook.result.current.channel).toBe(CHANNEL);
   });
@@ -89,7 +90,6 @@ describe("useDisconnectFlow", () => {
 
     expect(hook.result.current.step).toBe(DISCONNECT_STEP.IDLE);
     expect(disconnectChannel).not.toHaveBeenCalled();
-    expect(hook.applyListing).not.toHaveBeenCalled();
     expect(hook.refresh).not.toHaveBeenCalled();
   });
 
@@ -107,7 +107,7 @@ describe("useDisconnectFlow", () => {
   });
 
   describe("confirming", () => {
-    test("asks to disconnect the channel by its id only, and shows the disconnecting step while it runs", async () => {
+    test("asks to disconnect the channel by listing and channel id only, and shows the disconnecting step while it runs", async () => {
       disconnectChannel.mockReturnValue(deferred().promise);
       const hook = setup();
       startFlow(hook);
@@ -118,38 +118,26 @@ describe("useDisconnectFlow", () => {
 
       expect(hook.result.current.step).toBe(DISCONNECT_STEP.DISCONNECTING);
       expect(disconnectChannel).toHaveBeenCalledTimes(1);
-      expect(disconnectChannel).toHaveBeenCalledWith({ channelId: "c-1" });
-    });
-
-    test("applies the answered listing once, with no refresh, and returns to idle", async () => {
-      disconnectChannel.mockResolvedValue({ listing: ANSWER_LISTING });
-      const hook = setup();
-      startFlow(hook);
-
-      await confirmFlow(hook);
-
-      expect(hook.applyListing).toHaveBeenCalledTimes(1);
-      expect(hook.applyListing).toHaveBeenCalledWith("p1", ANSWER_LISTING);
-      expect(hook.refresh).not.toHaveBeenCalled();
-      expect(hook.result.current.step).toBe(DISCONNECT_STEP.IDLE);
-      expect(hook.result.current.errorMessage).toBe("");
+      expect(disconnectChannel).toHaveBeenCalledWith({ propertyId: "p1", channexChannelId: "c-1" });
     });
 
     test.each([
-      ["no listing", {}],
-      ["no answer at all", undefined],
-      ["a listing without an id", { listing: { title: "x" } }],
-      ["another listing", { listing: { propertyId: "p2" } }],
-    ])("an answer with %s reads the listing again once instead of applying it", async (_name, answer) => {
+      [
+        "a 202 DISCONNECTING answer",
+        { channel: { channexChannelId: "c-1", otaCode: "Airbnb", label: "DISCONNECTING" } },
+      ],
+      ["a 200 DISCONNECTED answer", { channel: { channexChannelId: "c-1", otaCode: "Airbnb", label: "DISCONNECTED" } }],
+      ["no answer body", undefined],
+    ])("%s reads the listing again once and returns to idle", async (_name, answer) => {
       disconnectChannel.mockResolvedValue(answer);
       const hook = setup();
       startFlow(hook);
 
       await confirmFlow(hook);
 
-      expect(hook.applyListing).not.toHaveBeenCalled();
       expect(hook.refresh).toHaveBeenCalledTimes(1);
       expect(hook.refresh).toHaveBeenCalledWith("p1");
+      expect(hook.result.current.step).toBe(DISCONNECT_STEP.IDLE);
       expect(hook.result.current.errorMessage).toBe("");
     });
 
@@ -175,7 +163,7 @@ describe("useDisconnectFlow", () => {
     });
 
     test("confirm after the answer arrived does nothing more", async () => {
-      disconnectChannel.mockResolvedValue({ listing: ANSWER_LISTING });
+      disconnectChannel.mockResolvedValue(ANSWER);
       const hook = setup();
       startFlow(hook);
       await confirmFlow(hook);
@@ -183,15 +171,15 @@ describe("useDisconnectFlow", () => {
       await confirmFlow(hook);
 
       expect(disconnectChannel).toHaveBeenCalledTimes(1);
-      expect(hook.applyListing).toHaveBeenCalledTimes(1);
+      expect(hook.refresh).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("when it fails", () => {
     test.each([
-      ["a 404", requestError(404, "CHANNEL_NOT_FOUND"), ""],
-      ["a 409", requestError(409, "DISCONNECT_IN_PROGRESS"), ""],
-      ["a 500", requestError(500, "DISCONNECT_FAILED"), DISCONNECT_ERROR_MESSAGE],
+      ["a channel that is gone", requestError(404, "DISTRIBUTION_CHANNEL_NOT_FOUND"), CHANNEL_GONE_MESSAGE],
+      ["a listing that is not turned on", requestError(409, "DISTRIBUTION_NOT_TURNED_ON"), NOT_TURNED_ON_MESSAGE],
+      ["a 500", requestError(500, "SOMETHING_ELSE"), DISCONNECT_ERROR_MESSAGE],
     ])("%s reads the listing again once and shows its message", async (_name, error, message) => {
       disconnectChannel.mockRejectedValue(error);
       const hook = setup();
@@ -201,13 +189,14 @@ describe("useDisconnectFlow", () => {
 
       expect(hook.refresh).toHaveBeenCalledTimes(1);
       expect(hook.refresh).toHaveBeenCalledWith("p1");
-      expect(hook.applyListing).not.toHaveBeenCalled();
       expect(hook.result.current.errorMessage).toBe(message);
       expect(hook.result.current.step).toBe(DISCONNECT_STEP.IDLE);
       expect(console.error).toHaveBeenCalled();
     });
 
     test.each([
+      ["a try again, where nothing changed", requestError(503, "DISTRIBUTION_TRY_AGAIN")],
+      ["a backend that is not configured", requestError(503, "DISTRIBUTION_NOT_CONFIGURED")],
       ["a 403", requestError(403, undefined)],
       ["a network error", new Error("Failed to fetch")],
     ])("%s alerts and leaves the listing alone, with no refresh", async (_name, error) => {
@@ -218,8 +207,7 @@ describe("useDisconnectFlow", () => {
       await confirmFlow(hook);
 
       expect(hook.refresh).not.toHaveBeenCalled();
-      expect(hook.applyListing).not.toHaveBeenCalled();
-      expect(hook.result.current.errorMessage).toBe(DISCONNECT_ERROR_MESSAGE);
+      expect(hook.result.current.errorMessage).not.toBe("");
       expect(hook.result.current.step).toBe(DISCONNECT_STEP.IDLE);
     });
 
@@ -274,9 +262,8 @@ describe("useDisconnectFlow", () => {
       expect(hook.result.current.step).toBe(DISCONNECT_STEP.DISCONNECTING);
 
       act(() => hook.result.current.reset());
-      await act(async () => pending.resolve({ listing: ANSWER_LISTING }));
+      await act(async () => pending.resolve(ANSWER));
 
-      expect(hook.applyListing).not.toHaveBeenCalled();
       expect(hook.refresh).not.toHaveBeenCalled();
       expect(hook.result.current.step).toBe(DISCONNECT_STEP.IDLE);
     });
@@ -317,9 +304,8 @@ describe("useDisconnectFlow", () => {
       });
 
       hook.unmount();
-      await act(async () => pending.resolve({ listing: ANSWER_LISTING }));
+      await act(async () => pending.resolve(ANSWER));
 
-      expect(hook.applyListing).not.toHaveBeenCalled();
       expect(hook.refresh).not.toHaveBeenCalled();
     });
 

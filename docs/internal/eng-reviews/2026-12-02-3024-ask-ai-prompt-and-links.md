@@ -1,6 +1,6 @@
 # feat(footer): ask-ai provider config, prompt and URL builders (#3024)
 
-Pull request: #TBD
+Pull request: #4112
 Issue: #3024
 Reviewed commit: f0d97250f
 Result: no blocking findings

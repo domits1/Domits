@@ -1389,8 +1389,8 @@
       "statusUnknown": "No se pudo comprobar el estado",
       "channelsComingSoon": "Próximamente",
       "enterprise": {
-        "breadcrumb": "Incorporación empresarial",
-        "title": "Incorporación empresarial",
+        "breadcrumb": "Incorporación de gestores y empresas",
+        "title": "Incorporación de gestores y empresas",
         "subtitle": "Sigue el progreso de toda tu cartera, desde la configuración de la empresa hasta la publicación.",
         "goLiveSection": {
           "title": "Poner en marcha",
@@ -1777,6 +1777,7 @@
           "CANCELLED": "Cancelado"
         },
         "perMonth": "al mes",
+        "perMonthExclVat": "al mes, IVA no incluido",
         "free": "Gratis",
         "upgrade": "Mejorar a Elite",
         "restoreElite": "Reactivar Elite",
@@ -1796,6 +1797,11 @@
         "checkoutSuccess": "Tu suscripción Elite está activa.",
         "checkoutCancelled": "Se canceló el pago. Tu plan no ha cambiado.",
         "checkoutStillPending": "Todavía no hemos recibido la confirmación. Es posible que el pago siga procesándose. Actualiza esta página dentro de un momento y no inicies otro proceso de pago.",
+        "manageBilling": "Gestionar pagos",
+        "openingBilling": "Abriendo pagos...",
+        "billingPortalError": "No pudimos abrir la gestión de pagos. Inténtalo de nuevo.",
+        "paymentFailed": "Tu último pago ha fallado. Actualiza tu tarjeta en Gestionar pagos para mantener Elite.",
+        "paymentFailedContactSupport": "Tu último pago ha fallado. Contacta con soporte para actualizar tu tarjeta y mantener Elite.",
         "cardTitle": "Sitio web de reserva directa (mensual)",
         "cardSubtitle": "Empieza gratis",
         "cardNote": "Crece con el sitio web Elite",
@@ -2231,7 +2237,8 @@
   "ownerManagementNavigation": {
     "label": "Gestión de propietarios",
     "owners": "Propietarios",
-    "statements": "Extractos"
+    "statements": "Extractos",
+    "documents": "Documentos"
   },
   "hostOwnerStatements": {
     "title": "Extractos de propietarios",
@@ -2239,5 +2246,57 @@
     "emptyTitle": "Todavía no se han generado extractos",
     "emptyDescription": "Cuando esté disponible la generación de extractos, aquí se mostrarán por propietario el período, los ingresos, las deducciones, las ganancias netas y el saldo pendiente.",
     "payoutNote": "Un extracto muestra cuánto se debe a un propietario. No inicia una transferencia bancaria ni sustituye los pagos registrados."
+  },
+  "hostDocuments": {
+    "title": "Documentos",
+    "loading": "Cargando documentos…",
+    "empty": "Todavía no tienes documentos.",
+    "noResults": "Ningún documento coincide con tu búsqueda y tus filtros.",
+    "clearFilters": "Borrar filtros",
+    "retry": "Reintentar",
+    "errorSignedOut": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+    "errorForbidden": "Solo los hosts pueden ver documentos.",
+    "errorGeneric": "No hemos podido cargar tus documentos. Inténtalo de nuevo.",
+    "lookupWarning": "No hemos podido cargar tus propietarios o propiedades, por eso algunos documentos muestran «Propietario desconocido» o «Propiedad desconocida». Vuelve a cargar la página para intentarlo de nuevo.",
+    "searchLabel": "Buscar documentos",
+    "searchPlaceholder": "Busca por título, nombre de archivo, propietario o propiedad",
+    "filtersLabel": "Filtrar documentos",
+    "categoryFilter": "Categoría",
+    "ownerFilter": "Propietario",
+    "propertyFilter": "Propiedad",
+    "allCategories": "Todas las categorías",
+    "allOwners": "Todos los propietarios",
+    "allProperties": "Todas las propiedades",
+    "tabsLabel": "Documentos por estado",
+    "tabs": {
+      "all": "Todos",
+      "active": "Activos",
+      "expiringSoon": "Caducan pronto",
+      "expired": "Caducados"
+    },
+    "statuses": {
+      "active": "Activo",
+      "expiringSoon": "Caduca pronto",
+      "expired": "Caducado"
+    },
+    "categories": {
+      "ownership_property": "Titularidad y propiedad",
+      "agreements_contracts": "Acuerdos y contratos",
+      "financial_documents": "Documentos financieros",
+      "tax_legal": "Impuestos y asuntos legales",
+      "insurance": "Seguros",
+      "maintenance_inspections": "Mantenimiento e inspecciones",
+      "compliance_safety": "Cumplimiento y seguridad",
+      "identity_verification": "Identidad y verificación",
+      "property_information": "Información de la propiedad",
+      "other_documents": "Otros documentos",
+      "unknown": "Categoría desconocida"
+    },
+    "unknownOwner": "Propietario desconocido",
+    "unknownProperty": "Propiedad desconocida",
+    "notLinked": "Sin vincular",
+    "moreLinks": "+{count} más",
+    "uploadedOn": "Subido el {date}",
+    "version": "v{number}"
   }
 }

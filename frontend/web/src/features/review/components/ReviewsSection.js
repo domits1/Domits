@@ -79,6 +79,8 @@ const ReviewsSection = ({
   totalReviews = 0,
   categoryScores = {},
   onShowAll,
+  headerAction,
+  beforeReviews,
   emptyMessage = "No reviews yet.",
 }) => {
   const hasReviews = reviews.length > 0;
@@ -98,8 +100,10 @@ const ReviewsSection = ({
             )}
           </span>
         )}
+        {headerAction}
       </div>
 
+      {beforeReviews}
       {hasCategories && (
         <div className="reviews-section__categories">
           {CATEGORY_LABELS.map(({ key, label }) =>
@@ -174,6 +178,8 @@ ReviewsSection.propTypes = {
     value: PropTypes.number,
   }),
   onShowAll: PropTypes.func,
+  headerAction: PropTypes.node,
+  beforeReviews: PropTypes.node,
   emptyMessage: PropTypes.string,
 };
 
