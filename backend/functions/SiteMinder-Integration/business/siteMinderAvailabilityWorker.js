@@ -10,6 +10,7 @@ const START_VILLAS_FOR_MS = 40_000;
 // Longer than a run can take, so rows and locks of a run that is still alive are never taken over.
 const STALE_MS = 5 * 60 * 1000;
 const QUIET_TRIES = 5;
+const STUCK_WAIT_MS = 60 * 60 * 1000;
 
 const isActive = (row) => String(row?.status ?? "").toUpperCase() === "ACTIVE";
 const lockName = (villaId) => `siteminder_ari:${villaId}`;
@@ -34,8 +35,9 @@ export class SiteMinderAvailabilityWorker {
 
   async run() {
     const startedAt = this.now();
+    const { recovered, stuck } = await this.#recover(startedAt);
     const summary = {
-      recovered: await this.queue.recoverStale({ now: startedAt, staleMs: STALE_MS }),
+      recovered,
       villas: 0,
       sent: 0,
       skipped: 0,
@@ -43,7 +45,7 @@ export class SiteMinderAvailabilityWorker {
       retryLater: 0,
       failed: 0,
       errors: 0,
-      needsAttention: 0,
+      needsAttention: stuck,
       stoppedEarly: false,
       cleaned: 0,
     };
@@ -63,6 +65,15 @@ export class SiteMinderAvailabilityWorker {
     summary.cleaned = await this.queue.cleanup({ now: this.now() });
     this.logger.info(JSON.stringify({ event: "SITEMINDER_AVAILABILITY_RUN", ...summary }));
     return summary;
+  }
+
+  async #recover(now) {
+    const rows = await this.queue.recoverStale({ now, staleMs: STALE_MS, slowDownAfter: QUIET_TRIES, slowDownMs: STUCK_WAIT_MS });
+    const stuck = new Set(rows.filter(({ attemptCount }) => attemptCount >= QUIET_TRIES).map(({ domitsPropertyId }) => domitsPropertyId));
+    for (const domitsPropertyId of stuck) {
+      this.logger.error(JSON.stringify({ event: "SITEMINDER_AVAILABILITY_STUCK", domitsPropertyId }));
+    }
+    return { recovered: rows.length, stuck: stuck.size };
   }
 
   async #handle(villaId) {

@@ -25,7 +25,7 @@ const setup = ({ rowsByVilla = { "villa-1": [row("row-1")] }, links, push = asyn
   const clock = { now: NOW };
 
   const queue = {
-    recoverStale: jest.fn(async () => 0),
+    recoverStale: jest.fn(async () => []),
     listDueProperties: jest.fn(async () => Object.keys(rowsByVilla)),
     claim: step("claim", async (villaId) => rowsByVilla[villaId]),
     markProcessed: step("markProcessed", async () => 1),
@@ -259,15 +259,29 @@ describe("SiteMinderAvailabilityWorker", () => {
 
   test("first gives back the rows of a crashed run, and cleans up old rows at the end", async () => {
     const { queue, worker } = setup();
-    queue.recoverStale.mockResolvedValue(2);
+    queue.recoverStale.mockResolvedValue([{ domitsPropertyId: "villa-8", attemptCount: 1 }, { domitsPropertyId: "villa-9", attemptCount: 4 }]);
     queue.cleanup.mockResolvedValue(7);
 
     const summary = await worker.run();
 
-    expect(queue.recoverStale).toHaveBeenCalledWith({ now: NOW, staleMs: 5 * MINUTE });
+    expect(queue.recoverStale).toHaveBeenCalledWith({ now: NOW, staleMs: 5 * MINUTE, slowDownAfter: 5, slowDownMs: 60 * MINUTE });
     expect(queue.recoverStale.mock.invocationCallOrder[0]).toBeLessThan(queue.listDueProperties.mock.invocationCallOrder[0]);
     expect(queue.listDueProperties).toHaveBeenCalledWith({ now: NOW, limit: 25 });
-    expect(summary).toMatchObject({ recovered: 2, cleaned: 7 });
+    expect(summary).toMatchObject({ recovered: 2, cleaned: 7, needsAttention: 0 });
+  });
+
+  test("asks for attention, once per villa, when a villa keeps crashing its run", async () => {
+    const { logger, queue, worker } = setup();
+    queue.recoverStale.mockResolvedValue([
+      { domitsPropertyId: "villa-8", attemptCount: 5 },
+      { domitsPropertyId: "villa-8", attemptCount: 5 },
+      { domitsPropertyId: "villa-9", attemptCount: 4 },
+    ]);
+
+    const summary = await worker.run();
+
+    expect(summary).toMatchObject({ recovered: 3, sent: 1, needsAttention: 1 });
+    expect(logger.error.mock.calls).toEqual([[JSON.stringify({ event: "SITEMINDER_AVAILABILITY_STUCK", domitsPropertyId: "villa-8" })]]);
   });
 
   test("logs the counts of a run", async () => {

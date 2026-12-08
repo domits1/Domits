@@ -47,18 +47,20 @@ export class SiteMinderOutboxQueueRepository {
     }));
   }
 
-  async recoverStale({ now, staleMs }) {
+  // Rows that were tried often wait longer, so a villa that crashes every run cannot do so all day.
+  async recoverStale({ now, staleMs, slowDownAfter, slowDownMs }) {
     const { client, table } = await this.#table();
     const answer = await client.query(
       `UPDATE ${table}
-          SET status = $1, updatedat = $2
+          SET status = $1, updatedat = $2,
+              nextattemptat = CASE WHEN attemptcount >= $6 THEN $7::bigint ELSE nextattemptat END
         WHERE id IN (SELECT id FROM ${table}
         WHERE status = $3 AND updatedat <= $4
         LIMIT $5) AND status = $3
-        RETURNING id`,
-      [STATUS.PENDING, now, STATUS.PROCESSING, now - staleMs, ROWS_PER_QUERY]
+        RETURNING domitspropertyid, attemptcount`,
+      [STATUS.PENDING, now, STATUS.PROCESSING, now - staleMs, ROWS_PER_QUERY, slowDownAfter, now + slowDownMs]
     );
-    return changedRows(answer).length;
+    return changedRows(answer).map((row) => ({ domitsPropertyId: row.domitspropertyid, attemptCount: Number(row.attemptcount) }));
   }
 
   markProcessed(ids, { now }) {

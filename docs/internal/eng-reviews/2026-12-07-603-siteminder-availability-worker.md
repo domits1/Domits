@@ -2,7 +2,7 @@
 
 Pull request: not opened yet (branch `feature/603-siteminder-availability-worker`, opened once #4191 is merged)
 Issue: #603
-Reviewed commits: de10c04d8 (worker), 6419093cf (Lambda task), and the fix for the points of Enes on #4124. The outbox queue and the nights of a villa are #4191.
+Reviewed commits: de10c04d8 (worker), 6419093cf (Lambda task), and the fixes for the points of Enes on #4124 and #4191. The outbox queue and the nights of a villa are #4191.
 Result: no blocking findings while the schedule is off. Two points must be solved before it is turned on (the P1 findings). Each commit was reviewed as a staged diff before it was made.
 
 Step 4, the last one, of sending Domits availability to SiteMinder. Steps 1 to 3 are #4059, #4094 and #4121. The plan is in `backend/functions/SiteMinder-Integration/docs/siteminder-availability-sync-design.md`.
@@ -36,6 +36,7 @@ Step 4, the last one, of sending Domits availability to SiteMinder. Steps 1 to 3
 | P2 (8/10) | backend/functions/SiteMinder-Integration/docs/siteminder-reservations-schedule.md, Required Environment Variables (Enes, on #4124) | `SITEMINDER_AVAILABILITY_ENABLED` and the outbox migration were missing, so saved reservations would queue nothing for SiteMinder. | Fixed in the runbook. |
 | P3 (7/10) | backend/functions/SiteMinder-Integration/index.js `problemOf` (Enes, on #4124) | A reservation without an id is skipped and never fails the run, so nobody sees it until SiteMinder fails it to the hotel. | Fixed: `skipped` above 0 fails the run. |
 | P3 (6/10) | backend/functions/SiteMinder-Integration/business/siteMinderReservationSync.js `if (confirmations.length > 0)` (Enes, on #4124) | The confirmation is sent after the whole batch. A first batch that is too big for the timeout is never confirmed. | Accepted, in the runbook: a longer timeout for the first run by hand. |
+| P3 (7/10) | backend/functions/SiteMinder-Integration/data/siteMinderOutboxQueueRepository.js `recoverStale` (Enes, on #4191) | Rows of a crashed run are given back without a limit, so a villa that crashes its run is tried again every five minutes, and it ends that run for the villas after it. | Fixed: from the fifth try its rows wait an hour and the run fails with `SITEMINDER_AVAILABILITY_STUCK`. Not made `FAILED`, because that would leave a booked night on sale at SiteMinder. |
 | P3 (6/10) | siteMinderAvailabilityWorker.js `new Date(this.now()).toISOString().slice(0, 10)` | "Today" is the UTC day. In Asia that is yesterday for part of the day, and SiteMinder may refuse the whole message for it. | Accepted: the Channex writer does the same. To check in the certification, noted in the runbook. |
 | P3 (6/10) | backend/functions/SiteMinder-Integration/data/siteMinderSoapClient.js, the 10 second timeout | A message that times out here can still reach SiteMinder after the lock is released, behind a newer one. | Accepted: a timeout puts the rows back, so the current state is sent again a minute later. |
 | P3 (6/10) | backend/functions/SiteMinder-Integration/util/otaXml.js `parseOtaResponse` | `<Success/>` counts as accepted, also when SiteMinder adds warnings. At Channex a warning once meant "ignored" (#3620). | Accepted: pmsXchange is not known to do this. To check in the certification. |
@@ -51,6 +52,7 @@ Step 4, the last one, of sending Domits availability to SiteMinder. Steps 1 to 3
 | worker | the database fails for one villa | yes | that villa is tried again, the next villa goes on | yes, CloudWatch |
 | worker | two runs at once | yes | the second one leaves the villa alone | no |
 | worker | the run crashes | yes | the rows are given back after five minutes | no |
+| worker | one villa crashes its run again and again | yes | from the fifth try it waits an hour | yes, CloudWatch |
 | nights | Channex and SiteMinder get a different answer | yes, a property-based test compares the two for random windows, blocks and bookings | the build fails | no, it never ships |
 | switch | it is on in some Lambdas and off in others | no (manual) | each Lambda logs its value after a cold start | no, so the runbook says to check all five |
 

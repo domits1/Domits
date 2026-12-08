@@ -10,7 +10,7 @@ Why it works this way is in `siteminder-availability-sync-design.md`.
 
 Task `push-availability`, every minute:
 
-1. Gives rows back that a crashed run left in `PROCESSING` for five minutes.
+1. Gives rows back that a crashed run left in `PROCESSING` for five minutes. Rows that were already tried five times or more wait another hour.
 2. Takes up to 25 villas with a row in `siteminder_ari_outbox` that is due, the one that waits longest first. It starts no new villa after 40 seconds.
 3. Per villa: finds its SiteMinder room type, locks the villa, claims its rows, reads the villa as it is now, and sends those nights as open (`BookingLimit` 1) or closed (0). Nights in the past are left out.
 4. Removes sent and skipped rows after 30 days, and failed rows after 90 days.
@@ -41,6 +41,8 @@ It answers and logs (`SITEMINDER_AVAILABILITY_RUN`) the counts:
 | `NOT_LINKED`, `DATES_PASSED` | nothing to send | no, `SKIPPED` | no |
 
 A temporary problem is never given up: giving up would leave a booked night on sale at SiteMinder.
+
+`SITEMINDER_AVAILABILITY_STUCK` in the log names a villa whose rows were left behind by a crashed run after five tries or more. The run fails, the villa is tried again after an hour, and the other villas go on. Look in the log for what happened to that villa in the run before.
 
 **A `FAILED` row can mean a double booking**, because SiteMinder may still sell that night. Find them:
 
