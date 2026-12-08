@@ -10,6 +10,10 @@ import PublicSiteBookingRequestService from "../business/publicSiteBookingReques
 import { PublicBookingRequestError } from "../util/exception/PublicBookingRequestError.js";
 import { randomUUID } from "node:crypto";
 import { sendFinanceNotification } from "../business/financeNotificationService.js";
+import SiteCheckoutReconcileService from "../business/siteCheckoutReconcileService.js";
+import SiteCheckoutNotifier from "../business/siteCheckoutEmails.js";
+import ReservationRepository from "../data/reservationRepository.js";
+import SiteCheckoutRepository from "../data/siteCheckoutRepository.js";
 
 import responsejson from "../util/const/responseheader.json" with { type: "json" };
 import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/channexBookingChange.js";
@@ -113,12 +117,22 @@ class ReservationController {
     paymentService = new PaymentService(),
     publicSiteBookingRequestService = new PublicSiteBookingRequestService(),
     financeNotificationSender = sendFinanceNotification,
+    siteCheckoutReconcileService = new SiteCheckoutReconcileService({
+      reservationRepository: new ReservationRepository(),
+      siteCheckoutRepository: new SiteCheckoutRepository(),
+      notifier: new SiteCheckoutNotifier(),
+    }),
   } = {}) {
+    this.siteCheckoutReconcileService = siteCheckoutReconcileService;
     this.bookingService = bookingService;
     this.paymentSerivce = paymentService;
     this.publicSiteBookingRequestService = publicSiteBookingRequestService;
     this.financeNotificationSender = financeNotificationSender;
     this.systemManagerRepository = new SystemManagerRepository();
+  }
+
+  async reconcileSiteCheckouts() {
+    return this.siteCheckoutReconcileService.run();
   }
 
   async dispatchFinanceNotification(eventType, context) {
