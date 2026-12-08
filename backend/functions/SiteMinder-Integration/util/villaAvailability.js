@@ -12,7 +12,6 @@ import {
   normalizeAvailabilityWindows,
 } from "../.shared/channelManagement/utils/domitsNightAvailability.js";
 
-// One villa is one unit: it is either for sale or it is not.
 const UNITS_PER_VILLA = 1;
 
 export const datesOfRows = (rows, today) => {
@@ -22,7 +21,6 @@ export const datesOfRows = (rows, today) => {
   return [...new Set(dates)].filter((date) => date >= today).sort((left, right) => left.localeCompare(right));
 };
 
-// The same rules as the Channex payload, so one villa can never be open on one channel and closed on another.
 export const villaNights = ({ dates, windows, overrides, bookings }) => {
   const openWindows = normalizeAvailabilityWindows(windows);
   const overrideByDate = buildCalendarOverrideMap(overrides);

@@ -1,11 +1,11 @@
 # feat: run the SiteMinder reservations sync from a Lambda handler #603
 
-Pull request: not opened yet (branch `feature/603-siteminder-reservations-schedule`)
+Pull request: #4124
 Issue: #603
 Reviewed commits: 88ab203b4 (handler), and the docs commit after it
 Result: no blocking findings. Each commit was reviewed as a staged diff before it was made.
 
-Fourth step of receiving SiteMinder reservations, after reading them (#3806), asking for and confirming them (#3813) and saving them (`feature/603-siteminder-reservations-save`). This branch is built on the saving branch; the pull request is opened after that one is merged, so the diff only shows this step.
+Fourth step of receiving SiteMinder reservations, after reading them (#3806), asking for and confirming them (#3813) and saving them (#4000).
 
 ## Findings
 
@@ -26,7 +26,7 @@ Fourth step of receiving SiteMinder reservations, after reading them (#3806), as
 | handler | the secret or the config is wrong | yes | the run fails, the next run builds the services again | yes, in CloudWatch |
 | handler | a reservation has to wait (database down) | yes | the run fails with only the counts in the error | yes, the alarm on `Errors` |
 | handler | the confirmation does not reach SiteMinder | yes | the run fails, the reservations come back and are saved again without a second booking | yes, in CloudWatch |
-| schedule | two runs at the same time | no (AWS setting) | the runbook sets reserved concurrency 1 and a 2 minute timeout on a 3 minute schedule | no |
+| schedule | two runs at the same time | no (AWS setting) | the runbook sets a 2 minute timeout on a 3 minute schedule, and saving the same reservation twice never makes a second booking | no |
 
 ## What already exists
 
