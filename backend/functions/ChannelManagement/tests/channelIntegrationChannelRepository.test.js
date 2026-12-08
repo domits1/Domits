@@ -57,7 +57,9 @@ describe("ChannelIntegrationChannelRepository", () => {
   test("returns null when the listing has no row on that channel", async () => {
     setup({ found: undefined });
 
-    await expect(new ChannelIntegrationChannelRepository().findByChannelAndListing("c1", "listing-1")).resolves.toBeNull();
+    await expect(
+      new ChannelIntegrationChannelRepository().findByChannelAndListing("c1", "listing-1")
+    ).resolves.toBeNull();
   });
 
   // The Distribution tab reads one listing's rows to show "Disconnecting…" and "Needs attention" (D7).
@@ -182,5 +184,98 @@ describe("ChannelIntegrationChannelRepository, worker steps", () => {
     await expect(call(repository)).resolves.toBe(false);
     expect(write.where).toHaveBeenCalledWith("id = :id", { id: "row-1" });
     expect(write.andWhere).toHaveBeenCalledWith("status = :status", { status: "DISCONNECTING" });
+  });
+});
+
+// Outside-disconnect detection (D7): an ACTIVE row remembers that a channel was connected, so a channel that
+// Channex later reports inactive without a Domits switch-off was switched off in Channex itself.
+describe("ChannelIntegrationChannelRepository, connected channels", () => {
+  test("rememberConnected saves an ACTIVE row for the listing on that channel", async () => {
+    const { repository, write } = setup();
+
+    await repository.rememberConnected(request);
+
+    expect(write.values).toHaveBeenCalledWith({
+      id: expect.any(String),
+      integrationPropertyId: "mapping-1",
+      domitsPropertyId: "listing-1",
+      hostId: "host-1",
+      channexChannelId: "c1",
+      otaCode: "BookingCom",
+      status: "ACTIVE",
+      lastErrorCode: null,
+      disconnectRequestedAt: null,
+      attemptCount: 0,
+      createdAt: 1000,
+      updatedAt: 1000,
+    });
+  });
+
+  // Two loads of the tab at once both try to save the row; the loser's refusal means it is already remembered.
+  test.each([
+    ["a duplicate key", { code: "23505" }],
+    ["a DSQL commit conflict", { driverError: { code: "40001" } }],
+  ])("rememberConnected treats %s as already remembered", async (_name, error) => {
+    const { repository, write } = setup();
+    write.execute.mockRejectedValue(error);
+
+    await expect(repository.rememberConnected(request)).resolves.toBe(false);
+  });
+
+  test("rememberConnected does not hide a real database failure", async () => {
+    const { repository, write } = setup();
+    write.execute.mockRejectedValue(new Error("database unreachable"));
+
+    await expect(repository.rememberConnected(request)).rejects.toThrow("database unreachable");
+  });
+
+  // A refused booking import is kept on the row, so the team can find the channels to re-run by hand.
+  test("rememberConnected keeps the reason a booking import was refused", async () => {
+    const { repository, write } = setup();
+
+    await repository.rememberConnected({ ...request, lastErrorCode: "CHANNEX_IMPORT_REFUSED" });
+
+    expect(write.values).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "ACTIVE", lastErrorCode: "CHANNEX_IMPORT_REFUSED" })
+    );
+  });
+
+  test("markReconnected keeps the reason a booking import was refused", async () => {
+    const { repository, write } = setup({ affected: 1 });
+
+    await repository.markReconnected("row-1", 2000, "CHANNEX_IMPORT_REFUSED");
+
+    expect(write.set).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "ACTIVE", lastErrorCode: "CHANNEX_IMPORT_REFUSED" })
+    );
+  });
+
+  // The host connected the channel again in the Channex screen after a switch-off.
+  test("markReconnected sets a DISCONNECTED row back to ACTIVE and only that", async () => {
+    const { repository, write } = setup({ affected: 1 });
+
+    await expect(repository.markReconnected("row-1", 2000)).resolves.toBe(true);
+    expect(write.set).toHaveBeenCalledWith({
+      status: "ACTIVE",
+      lastErrorCode: null,
+      disconnectRequestedAt: null,
+      attemptCount: 0,
+      updatedAt: 2000,
+    });
+    expect(write.where).toHaveBeenCalledWith("id = :id", { id: "row-1" });
+    expect(write.andWhere).toHaveBeenCalledWith("status = :status", { status: "DISCONNECTED" });
+  });
+});
+
+// The host switched off a channel that was already off in Channex: the row is closed. Only a connected or failed row
+// moves; a running switch-off is the worker's.
+describe("ChannelIntegrationChannelRepository.acknowledgeDisconnected", () => {
+  test("closes an ACTIVE or ERROR row as DISCONNECTED", async () => {
+    const { repository, write } = setup({ affected: 1 });
+
+    await expect(repository.acknowledgeDisconnected("row-1", 3000)).resolves.toBe(true);
+    expect(write.set).toHaveBeenCalledWith({ status: "DISCONNECTED", lastErrorCode: null, updatedAt: 3000 });
+    expect(write.where).toHaveBeenCalledWith("id = :id", { id: "row-1" });
+    expect(write.andWhere).toHaveBeenCalledWith("status IN (:...statuses)", { statuses: ["ACTIVE", "ERROR"] });
   });
 });

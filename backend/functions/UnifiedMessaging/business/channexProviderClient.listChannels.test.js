@@ -1,4 +1,9 @@
-const { ChannexProviderClient, CREDENTIALS, jsonResponse, useMockedFetch } = require("./channexProviderClientTestUtils.js");
+const {
+  ChannexProviderClient,
+  CREDENTIALS,
+  jsonResponse,
+  useMockedFetch,
+} = require("./channexProviderClientTestUtils.js");
 
 // Design note D7 (#506): Channex is the source of truth for which OTAs a property is connected to and
 // whether they are active (Channex docs: GET /channels, filter[property_id], attribute `channel` is the
@@ -25,6 +30,28 @@ describe("ChannexProviderClient.listChannels", () => {
     expect(request).toMatchObject({ method: "GET", headers: { "user-api-key": "test-api-key" } });
   });
 
+  // Checked on Channex staging, 7 Dec: the Channels API returns the adapter codes "BookingCom" and "AirBNB", not
+  // the iframe's short codes. Vrbo is not offered on staging, so its likely names are all accepted.
+  test("reads the adapter codes the Channels API really returns", async () => {
+    global.fetch.mockResolvedValue(
+      jsonResponse(200, {
+        data: [
+          channel("c1", "BookingCom", true),
+          channel("c2", "AirBNB", false),
+          channel("c3", "VRBO", true),
+          channel("c4", "HomeAway", true),
+        ],
+      })
+    );
+
+    expect((await client.listChannels(CREDENTIALS, "property-1")).channels).toEqual([
+      { channexChannelId: "c1", otaCode: "BookingCom", isActive: true },
+      { channexChannelId: "c2", otaCode: "Airbnb", isActive: false },
+      { channexChannelId: "c3", otaCode: "Vrbo", isActive: true },
+      { channexChannelId: "c4", otaCode: "Vrbo", isActive: true },
+    ]);
+  });
+
   test("returns Booking.com, Airbnb and Vrbo with Domits' codes and whether they are active", async () => {
     global.fetch.mockResolvedValue(
       jsonResponse(200, {
@@ -42,13 +69,23 @@ describe("ChannexProviderClient.listChannels", () => {
     });
   });
 
-  // The iframe only offers these three, but a channel set up another way must not break the tab.
-  test("leaves out channels Domits does not support", async () => {
-    global.fetch.mockResolvedValue(jsonResponse(200, { data: [channel("c1", "BDC", true), channel("c9", "Expedia", true)] }));
+  // The iframe only offers these three, but a channel set up another way must not break the tab. It is logged, so a
+  // code Domits does not know yet (such as Vrbo's real one) shows up instead of a card silently missing.
+  test("leaves out channels Domits does not support, and logs their code", async () => {
+    global.fetch.mockResolvedValue(
+      jsonResponse(200, { data: [channel("c1", "BDC", true), channel("c9", "Expedia", true)] })
+    );
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
 
     const { channels } = await client.listChannels(CREDENTIALS, "property-1");
 
     expect(channels.map((row) => row.otaCode)).toEqual(["BookingCom"]);
+    expect(JSON.parse(warn.mock.calls[0][0])).toMatchObject({
+      event: "CHANNEX_UNKNOWN_CHANNEL_CODE",
+      channexChannelId: "c9",
+      channelCode: "Expedia",
+    });
+    warn.mockRestore();
   });
 
   test("an is_active that is not a boolean is passed on as unknown", async () => {
@@ -61,7 +98,10 @@ describe("ChannexProviderClient.listChannels", () => {
 
   test("refuses without an API key or a property, calling nothing", async () => {
     expect(await client.listChannels({}, "property-1")).toMatchObject({ success: false, errorCode: "MISSING_API_KEY" });
-    expect(await client.listChannels(CREDENTIALS, "")).toMatchObject({ success: false, errorCode: "MISSING_PROPERTY_ID" });
+    expect(await client.listChannels(CREDENTIALS, "")).toMatchObject({
+      success: false,
+      errorCode: "MISSING_PROPERTY_ID",
+    });
     expect(global.fetch).not.toHaveBeenCalled();
   });
 

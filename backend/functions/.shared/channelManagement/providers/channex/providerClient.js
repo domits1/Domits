@@ -355,7 +355,19 @@ const createChannexObject = async ({ credentials, endpointPath, requestBody, req
 };
 
 // Channex adapter codes of the OTAs Domits supports (design note D6), translated to the otaCode of D7.
-const OTA_CODE_BY_CHANNEX_CODE = Object.freeze({ BDC: "BookingCom", ABB: "Airbnb", VRB: "Vrbo" });
+// The Channels API returns adapter codes ("BookingCom", "AirBNB", checked on Channex staging 7 Dec); the iframe uses
+// short codes (BDC, ABB, VRB). Vrbo is not offered on staging, so its likely adapter names are accepted too, and an
+// unknown code is logged where it is dropped.
+const OTA_CODE_BY_CHANNEX_CODE = Object.freeze({
+  BookingCom: "BookingCom",
+  AirBNB: "Airbnb",
+  VRBO: "Vrbo",
+  Vrbo: "Vrbo",
+  HomeAway: "Vrbo",
+  BDC: "BookingCom",
+  ABB: "Airbnb",
+  VRB: "Vrbo",
+});
 
 const getChannexWithTimeout = async ({ apiKey, url, requestTimeoutMs }) => {
   const controller = new AbortController();
@@ -932,10 +944,18 @@ export default class ChannexProviderClient {
       const channels = parsed.data
         .map((row) => ({
           channexChannelId: requireStr(row?.id),
+          channelCode: row?.attributes?.channel,
           otaCode: OTA_CODE_BY_CHANNEX_CODE[row?.attributes?.channel] ?? null,
           isActive: typeof row?.attributes?.is_active === "boolean" ? row.attributes.is_active : null,
         }))
-        .filter((row) => row.channexChannelId && row.otaCode);
+        .filter((row) => {
+          if (row.channexChannelId && !row.otaCode) {
+            const event = "CHANNEX_UNKNOWN_CHANNEL_CODE";
+            console.warn(JSON.stringify({ event, channexChannelId: row.channexChannelId, channelCode: row.channelCode }));
+          }
+          return row.channexChannelId && row.otaCode;
+        })
+        .map(({ channexChannelId, otaCode, isActive }) => ({ channexChannelId, otaCode, isActive }));
       return { success: true, channels };
     } catch (error) {
       return { success: false, channels: [], errorCode: error?.code || "CHANNEX_CHANNELS_REQUEST_FAILED" };

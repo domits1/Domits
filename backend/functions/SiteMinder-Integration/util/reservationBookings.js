@@ -23,6 +23,11 @@ export const RESERVATION_ERROR = Object.freeze({
     code: 321,
     message: "Reservation has no rooms or no valid stay dates",
   }),
+  INVALID_STATUS: Object.freeze({
+    type: BIZ_RULE,
+    code: 321,
+    message: "Reservation has no valid status",
+  }),
 });
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;

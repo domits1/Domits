@@ -12,7 +12,7 @@ Second of four pull requests for switching an OTA off for one listing (design no
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
 | P3 (9/10) | `providerClient.js` `loadFutureReservations` | No caller in this pull request or in the other three; CLAUDE.md asks to remove dead code. | Accepted (Enes, 3 Dec): it is tested, and its caller, the import when a channel first appears, follows on Fri 4 Dec. Said in the pull request text. |
-| P3 (7/10) | `providerClient.js` `updateChannel` | Channex replaces the mapping set as a whole, so a mapping added between the worker's read and this write is lost. | Accepted in D5 (2 Dec): the worker reads right before it writes. To try on the Mon 7 Dec staging slot: `PUT /channels/{id}/mappings/{mappingId}`, which would touch one mapping only. |
+| P3 (7/10) | `providerClient.js` `updateChannel` | Channex replaces the mapping set as a whole, so a mapping added between the worker's read and this write is lost. | Accepted in D5 (2 Dec): the worker reads right before it writes. Staging 7 Dec: the whole-list replace with `settings: null` worked; the single-mapping route was not needed. Results: `2026-12-07-506-channex-channel-codes.md`. |
 | P4 (6/10) | `getChannel` | Builds its own failure object instead of `channelCallFailure`: a GET answer has no `errors` body to read. | Accepted: the shapes differ on purpose. |
 
 ## What already exists
@@ -26,7 +26,7 @@ Second of four pull requests for switching an OTA off for one listing (design no
 |---|---|---|---|---|
 | `getChannel` | timeout | yes | retryable `CHANNEX_CHANNEL_TIMEOUT` | worker retries; after 8 tries Needs attention |
 | `updateChannel` | 422 (wrong body) | yes | not retryable | Needs attention at once |
-| `deactivateChannel` | already inactive | no: Channex docs say it answers 2xx without changes; checked on the Mon 7 Dec staging slot | success | no |
+| `deactivateChannel` | already inactive | staging 7 Dec: a second deactivate answers success and changes nothing | success | no |
 | `loadFutureReservations` | 429 or 503 | yes | retryable | not yet called |
 | all | network error | yes | retryable `…_REQUEST_FAILED` | as above |
 

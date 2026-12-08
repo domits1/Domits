@@ -1,5 +1,6 @@
 import { placeholderImage } from "../../../../utils/accommodationImage";
 import { buildWebsiteTemplateModel } from "../rendering/buildWebsiteTemplateModel";
+import { formatClockTime } from "../rendering/formatClockTime";
 import { MAIN_SITE_PAGE_KEY, SITE_PAGE_DEFINITIONS } from "../rendering/websitePages";
 import {
   ELITE_LEAD_MAX_LENGTH,
@@ -7,7 +8,6 @@ import {
   buildEliteDescription,
   buildEliteFacts,
   buildElitePrice,
-  formatEliteClockTime,
   formatEliteNightlyPrice,
   hasEliteGalleryPhotos,
   hasEliteHeaderPhoto,
@@ -43,18 +43,18 @@ describe("clock times on Elite site pages", () => {
     ["15:00:00.000", "15:00"],
     [" 15:00:00 ", "15:00"],
   ])("shows %p as %p", (value, expected) => {
-    expect(formatEliteClockTime(value)).toBe(expected);
+    expect(formatClockTime(value)).toBe(expected);
   });
 
   it.each([["Flexible"], ["25:00"], ["25:00:00"], ["12:60"], ["12:60:00"], ["15h00"]])(
     "keeps %p as the host wrote it",
     (value) => {
-      expect(formatEliteClockTime(value)).toBe(value);
+      expect(formatClockTime(value)).toBe(value);
     }
   );
 
   it.each([[""], [null], [undefined], [{}]])("shows nothing for %p", (value) => {
-    expect(formatEliteClockTime(value)).toBe("");
+    expect(formatClockTime(value)).toBe("");
   });
 });
 

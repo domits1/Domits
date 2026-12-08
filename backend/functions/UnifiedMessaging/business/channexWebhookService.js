@@ -4,6 +4,7 @@ import IntegrationAccountRepository from "../.shared/integrations/repositories/i
 import IntegrationPropertyRepository from "../.shared/integrations/repositories/integrationPropertyRepository.js";
 import ThreadRepository from "../data/threadRepository.js";
 import IngestionService from "./ingestionService.js";
+import GuestMessageNotifier from "./guestMessageNotifier.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
 import { normalizeChannexInboundMessage } from "./channexMessageNormalizer.js";
 import { CHANNEX_STATUS } from "../.shared/channelManagement/channelManagementConstants.js";
@@ -38,6 +39,7 @@ export default class ChannexWebhookService {
     normalizeInboundMessage = normalizeChannexInboundMessage,
     threads = new ThreadRepository(),
     realtimePublisher = publishRealtimeMessage,
+    guestMessageNotifier = new GuestMessageNotifier(),
   } = {}) {
     this.properties = properties;
     this.accounts = accounts;
@@ -45,6 +47,7 @@ export default class ChannexWebhookService {
     this.normalizeInboundMessage = normalizeInboundMessage;
     this.threads = threads;
     this.realtimePublisher = realtimePublisher;
+    this.guestMessageNotifier = guestMessageNotifier;
   }
 
   isSecretValid(event) {
@@ -207,6 +210,18 @@ export default class ChannexWebhookService {
         webhookEvent.payload.booking_id
       );
       await this.threads.updateThreadBookingId(result.response.threadId, deterministicBookingId);
+    }
+
+    if (result.statusCode === 200) {
+      for (const stored of result.storedInboundMessages ?? []) {
+        await this.guestMessageNotifier.notify({
+          messageId: stored.messageId,
+          threadId: result.response.threadId,
+          hostId: context.hostId,
+          propertyId: context.propertyId ?? null,
+          createdAt: stored.createdAt,
+        });
+      }
     }
 
     return result;

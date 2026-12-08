@@ -66,7 +66,7 @@ const PAYMENT_BOX_CLASS = {
 
 const RECEIPT_STATUS_LABELS = {
   PAID: "Confirmed",
-  AWAITING_PAYMENT: "Awaiting payment",
+  AWAITING_PAYMENT: "Reserved",
   FAILED: "Failed",
   DECLINED: "Declined",
   CANCELLED: "Cancelled",

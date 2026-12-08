@@ -19,6 +19,7 @@ const build = ({
   const channels = {
     findByChannelAndListing: jest.fn().mockResolvedValue(existingRow),
     startDisconnect: jest.fn().mockResolvedValue(undefined),
+    acknowledgeDisconnected: jest.fn().mockResolvedValue(true),
   };
   const service = new ChannexChannelDisconnectService({
     listings: { findListing: jest.fn().mockResolvedValue(found) },
@@ -194,5 +195,76 @@ describe("ChannexChannelDisconnectService.requestDisconnect", () => {
     expect((await disconnect(service)).statusCode).toBe(statusCode);
     expect(channex.listChannels).not.toHaveBeenCalled();
     expect(channels.startDisconnect).not.toHaveBeenCalled();
+  });
+});
+
+// Outside-disconnect (D7): a channel switched off or deleted in Channex itself shows "Needs attention" from its
+// ACTIVE row. When the host then switches it off in Domits, there is nothing left to switch off in Channex: the
+// row is closed, so the card stops asking for attention (review of #4154, 7 Dec).
+describe("ChannexChannelDisconnectService.requestDisconnect, channels already off outside Domits", () => {
+  test("an inactive channel with a connected row closes the row and answers DISCONNECTED", async () => {
+    const { service, channels } = build({
+      listed: { success: true, channels: [{ ...bookingCom, isActive: false }] },
+      existingRow: { id: "row-1", channexChannelId: "c1", status: "ACTIVE" },
+    });
+
+    const result = await disconnect(service);
+
+    expect(channels.acknowledgeDisconnected).toHaveBeenCalledWith("row-1", 1000);
+    expect(channels.startDisconnect).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      statusCode: 200,
+      response: { channel: { channexChannelId: "c1", otaCode: "BookingCom", label: "DISCONNECTED" } },
+    });
+  });
+
+  test("an inactive channel after a failed switch-off closes the row too", async () => {
+    const { service, channels } = build({
+      listed: { success: true, channels: [{ ...bookingCom, isActive: false }] },
+      existingRow: { id: "row-1", channexChannelId: "c1", status: "ERROR" },
+    });
+
+    await disconnect(service);
+
+    expect(channels.acknowledgeDisconnected).toHaveBeenCalledWith("row-1", 1000);
+  });
+
+  // The card of a channel deleted in Channex comes from the row, so the 404 would leave it stuck.
+  test("a channel gone from Channex but with this listing's row is closed and answered DISCONNECTED", async () => {
+    const { service, channels } = build({
+      listed: { success: true, channels: [] },
+      existingRow: { id: "row-2", channexChannelId: "c7", otaCode: "Airbnb", status: "ACTIVE" },
+    });
+
+    const result = await disconnect(service, "c7");
+
+    expect(channels.findByChannelAndListing).toHaveBeenCalledWith("c7", "listing-1");
+    expect(channels.acknowledgeDisconnected).toHaveBeenCalledWith("row-2", 1000);
+    expect(result).toEqual({
+      statusCode: 200,
+      response: { channel: { channexChannelId: "c7", otaCode: "Airbnb", label: "DISCONNECTED" } },
+    });
+  });
+
+  // The worker is already taking it off; it finishes on Channex's 404 by itself.
+  test("a channel gone from Channex while its switch-off runs stays DISCONNECTING without a write", async () => {
+    const { service, channels } = build({
+      listed: { success: true, channels: [] },
+      existingRow: { id: "row-3", channexChannelId: "c7", otaCode: "Vrbo", status: "DISCONNECTING" },
+    });
+
+    const result = await disconnect(service, "c7");
+
+    expect(result.statusCode).toBe(202);
+    expect(result.response.channel.label).toBe("DISCONNECTING");
+    expect(channels.acknowledgeDisconnected).not.toHaveBeenCalled();
+  });
+
+  test("an inactive channel without a row is answered DISCONNECTED without a write", async () => {
+    const { service, channels } = build({ listed: { success: true, channels: [{ ...bookingCom, isActive: false }] } });
+
+    await disconnect(service);
+
+    expect(channels.acknowledgeDisconnected).not.toHaveBeenCalled();
   });
 });

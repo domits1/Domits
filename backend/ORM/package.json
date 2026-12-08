@@ -12,6 +12,8 @@
     ".": "./index.js",
     "./models/*": "./models/*.js",
     "./money": "./money/currencyAmount.js",
-    "./util/*": "./util/*.js"
+    "./util/*": "./util/*.js",
+    "./finance": "./finance/domainModel.js",
+    "./finance/ledger": "./finance/doubleEntryLedger.js"
   }
 }

@@ -58,7 +58,7 @@ export function useConfirmEmailLogic() {
             navigate("/");
           }
         } else if (isHost) {
-          navigate("/hostdashboard");
+          navigate("/hostdashboard/settings/onboarding");
         } else {
           navigate("/");
         }
