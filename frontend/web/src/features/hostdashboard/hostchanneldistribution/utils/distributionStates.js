@@ -55,10 +55,6 @@ const TURNING_OFF = { label: "Turning off…", tone: "pending", switchOn: false,
 // No duration: how long Channex takes is not ours to promise.
 const DISCONNECTING_HINT = "Click Refresh in a few minutes to see the result.";
 
-// Domits cannot close dates on a site it is no longer connected to, so the host has to.
-const describeDisconnectedNote = (platformName) =>
-  `If you switched this off outside Domits, close your dates on ${platformName} yourself.`;
-
 export function describeListingView(listing) {
   if (listing.distribution?.missing?.length) return LISTING_VIEW.NOT_READY;
   if (listing.distribution?.status === DISTRIBUTION_STATUS.PROVISIONING) return LISTING_VIEW.SETTING_UP;
@@ -97,7 +93,6 @@ export function describePlatformCard(listing, otaCode, { turningOff = false } = 
   if (state === CHANNEL_STATES.NEEDS_ATTENTION)
     return { ...state, note: describeAttentionNote(platformName, channel.attentionReason) };
   if (state === CHANNEL_STATES.DISCONNECTING) return { ...state, note: DISCONNECTING_HINT };
-  if (state === CHANNEL_STATES.DISCONNECTED) return { ...state, note: describeDisconnectedNote(platformName) };
   if (state === CHANNEL_STATES.UNKNOWN) return { ...state, note: UNKNOWN_NOTE };
   return { ...state, note: null };
 }

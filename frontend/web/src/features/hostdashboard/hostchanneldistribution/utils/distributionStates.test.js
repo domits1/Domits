@@ -180,14 +180,11 @@ describe("describePlatformCard", () => {
     expect(state.tone).toBe("pending");
   });
 
-  test.each([
-    ["BookingCom", "Booking.com"],
-    ["Airbnb", "Airbnb"],
-    ["Vrbo", "Vrbo"],
-  ])("a disconnected %s card tells the host to close their dates on %s themselves", (otaCode, name) => {
+  // A switch-off outside Domits arrives as NEEDS_ATTENTION, so a DISCONNECTED card is one Domits turned off itself.
+  test.each(["BookingCom", "Airbnb", "Vrbo"])("a disconnected %s card has no note", (otaCode) => {
     const state = describePlatformCard(listing({ channels: [channel(otaCode, "DISCONNECTED")] }), otaCode);
 
-    expect(state.note).toBe(`If you switched this off outside Domits, close your dates on ${name} yourself.`);
+    expect(state.note).toBeNull();
     expect(state).toMatchObject({ label: "Disconnected", switchOn: false, switchDisabled: false });
   });
 
