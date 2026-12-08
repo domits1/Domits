@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Auth } from "aws-amplify";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Pages from "../../guestdashboard/Pages";
@@ -46,6 +46,7 @@ const ReviewForm = () => {
   const bookingId = searchParams.get("bookingId") ?? searchParams.get("reservationId") ?? "";
   const reviewId = searchParams.get("reviewId") || "";
   const targetId = reviewId || bookingId;
+  const submissionGeneration = useRef(0);
   const [editingReview, setEditingReview] = useState(null);
   const [stay, setStay] = useState(null);
   const [categoryRatings, setCategoryRatings] = useState({});
@@ -70,10 +71,13 @@ const ReviewForm = () => {
 
   useEffect(() => {
     let active = true;
+    submissionGeneration.current += 1;
 
     setIsCheckingSession(true);
     setEligibilityError("");
     setIsSubmitted(false);
+    setIsSubmitting(false);
+    setAwaitingApproval(false);
     setPendingPublicationId("");
     setSubmitError("");
     setForm(INITIAL_FORM);
@@ -159,6 +163,7 @@ const ReviewForm = () => {
 
     return () => {
       active = false;
+      submissionGeneration.current += 1;
     };
 
   }, [navigate, bookingId, reviewId, targetId, location.pathname, location.search]);
@@ -174,19 +179,24 @@ const ReviewForm = () => {
     if (field === "publicReview") setReviewError("");
   };
 
-  const publishSavedReview = async (id) => {
+  // Server writes may finish after navigation; only the current attempt may update this form.
+  const publishSavedReview = async (id, generation = ++submissionGeneration.current) => {
+    if (submissionGeneration.current !== generation) return;
     setIsSubmitting(true);
     setSubmitError("");
     try {
       const result = await publishReview(id);
+      if (submissionGeneration.current !== generation) return;
       setAwaitingApproval(result.status === "PENDING_APPROVAL");
       setPendingPublicationId("");
       setForm(INITIAL_FORM);
       setIsSubmitted(true);
     } catch (error) {
-      setSubmitError(error.message || "Could not publish your saved review. Please try again.");
+      if (submissionGeneration.current === generation) {
+        setSubmitError(error.message || "Could not publish your saved review. Please try again.");
+      }
     } finally {
-      setIsSubmitting(false);
+      if (submissionGeneration.current === generation) setIsSubmitting(false);
     }
   };
 
@@ -233,6 +243,7 @@ const ReviewForm = () => {
       return;
     }
 
+    const generation = ++submissionGeneration.current;
     setIsSubmitting(true);
     setSubmitError("");
 
@@ -249,21 +260,23 @@ const ReviewForm = () => {
           privateFeedback: form.privateFeedback.trim(),
           ...(Object.keys(categoryRatings).length ? { categoryRatings } : {}),
         });
+        if (submissionGeneration.current !== generation) return;
         if (typeof draft?.id !== "string" || !draft.id.trim()) {
           setEligibilityError("We could not confirm your saved review. Check your review history before submitting again.");
           return;
         }
         setPendingPublicationId(draft.id);
-        await publishSavedReview(draft.id);
+        await publishSavedReview(draft.id, generation);
         return;
       }
 
+      if (submissionGeneration.current !== generation) return;
       setForm(INITIAL_FORM);
       setIsSubmitted(true);
     } catch (error) {
-      setSubmitError(error.message);
+      if (submissionGeneration.current === generation) setSubmitError(error.message);
     } finally {
-      setIsSubmitting(false);
+      if (submissionGeneration.current === generation) setIsSubmitting(false);
     }
   };
 

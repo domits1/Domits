@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { Auth } from "aws-amplify";
 import userEvent from "@testing-library/user-event";
 import ReviewPage from "../views/ReviewPage";
@@ -292,13 +292,14 @@ it("fails closed when the reservation cannot be loaded", async () => {
 });
 
 const submitReview = async () => {
-  render(<ReviewPage />);
+  const view = render(<ReviewPage />);
   const textArea = await screen.findByLabelText(/Written review.*\(required\)/);
   fireEvent.click(screen.getAllByRole("radio", { name: /^[1-5] / })[4]);
   fireEvent.change(screen.getByLabelText(/Review title.*\(required\)/), { target: { value: "Great stay" } });
   fireEvent.change(textArea, { target: { value: "Great stay." } });
   screen.queryAllByRole("radio", { name: /^[A-Za-z-]+: 4 stars$/ }).forEach(radio => fireEvent.click(radio));
   fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+  return view;
 };
 
 it("submits the reservation and shows confirmation", async () => {
@@ -659,4 +660,97 @@ it("supports keyboard review tabs with a labelled panel", async () => {
   fireEvent.keyDown(received, { key: "ArrowLeft" });
   expect(written).toHaveFocus();
 
+});
+
+
+it.each([
+  ["creation", false], ["creation", true],
+  ["publication", false], ["publication", true],
+  ["publication retry", false], ["publication retry", true],
+])("ignores stale %s responses after changing reservation (fails: %s)", async (stage, fails) => {
+  let resolve, reject;
+  const pending = new Promise((yes, no) => { resolve = yes; reject = no; });
+  if (stage === "creation") createReview.mockReturnValueOnce(pending);
+  else if (stage === "publication") publishReview.mockReturnValueOnce(pending);
+  else publishReview.mockRejectedValueOnce(new Error("Retry needed")).mockReturnValueOnce(pending);
+
+  const view = await submitReview();
+  await waitFor(() => expect(createReview).toHaveBeenCalledTimes(1));
+  if (stage !== "creation") await waitFor(() => expect(publishReview).toHaveBeenCalledTimes(1));
+  if (stage === "publication retry") {
+    fireEvent.click(await screen.findByRole("button", { name: "Retry publication" }));
+    await waitFor(() => expect(publishReview).toHaveBeenCalledTimes(2));
+  }
+  getGuestBookings.mockResolvedValue([{ ...booking, id: "reservation-2" }]);
+  mockSearch = "?bookingId=reservation-2";
+  view.rerender(<ReviewPage />);
+  const written = await screen.findByLabelText(/Written review.*\(required\)/);
+  fireEvent.change(written, { target: { value: "Reservation B draft" } });
+  expect(screen.getByRole("button", { name: "Submit review" })).toBeEnabled();
+
+  await act(async () => {
+    if (fails) reject(new Error("Old request failed"));
+    else resolve(stage === "creation" ? { id: "old-review" }
+      : { status: "PUBLISHED", publication_status: "PUBLISHED" });
+    await pending.catch(() => {});
+  });
+  expect(written).toHaveValue("Reservation B draft");
+  expect(screen.getByRole("button", { name: "Submit review" })).toBeEnabled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: /Your review is/ })).not.toBeInTheDocument();
+  expect(publishReview).toHaveBeenCalledTimes(stage === "creation" ? 0 : stage === "publication" ? 1 : 2);
+});
+
+
+it("does not clear a newer submission's busy state when an old publication finishes", async () => {
+  let finishOld, finishNew;
+  const oldPublication = new Promise(resolve => { finishOld = resolve; });
+  const newCreation = new Promise(resolve => { finishNew = resolve; });
+  publishReview.mockReturnValueOnce(oldPublication);
+  createReview.mockResolvedValueOnce({ id: "old-review" }).mockReturnValueOnce(newCreation);
+  const view = await submitReview();
+  await waitFor(() => expect(publishReview).toHaveBeenCalledTimes(1));
+  getGuestBookings.mockResolvedValue([{ ...booking, id: "reservation-2" }]);
+  mockSearch = "?bookingId=reservation-2";
+  view.rerender(<ReviewPage />);
+  const written = await screen.findByLabelText(/Written review.*\(required\)/);
+  fireEvent.change(written, { target: { value: "New reservation review" } });
+  fireEvent.change(screen.getByLabelText(/Review title.*\(required\)/), { target: { value: "New stay" } });
+  fireEvent.click(screen.getAllByRole("radio", { name: /^[1-5] / })[4]);
+  screen.queryAllByRole("radio", { name: /^[A-Za-z-]+: 4 stars$/ }).forEach(radio => fireEvent.click(radio));
+  fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+  await waitFor(() => expect(createReview).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    finishOld({ status: "PUBLISHED", publication_status: "PUBLISHED" });
+    await oldPublication;
+  });
+  expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
+  expect(written).toHaveValue("New reservation review");
+  await act(async () => { finishNew({ id: "new-review" }); await newCreation; });
+  await screen.findByRole("heading", { name: "Your review is published" });
+  expect(publishReview).toHaveBeenLastCalledWith("new-review");
+});
+
+it.each([false, true])("ignores a stale edit response after switching to a reservation (fails: %s)", async (fails) => {
+  let resolve, reject;
+  const pending = new Promise((yes, no) => { resolve = yes; reject = no; });
+  mockSearch = "?reviewId=review-1";
+  getEditableReview.mockResolvedValue({ id: "review-1", overall_rating: 4, public_review: "Old text", updated_at: 123 });
+  updateReview.mockReturnValueOnce(pending);
+  const view = render(<ReviewPage />);
+  await screen.findByLabelText(/Written review.*\(required\)/);
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(updateReview).toHaveBeenCalledTimes(1));
+  mockSearch = "?bookingId=reservation-1";
+  view.rerender(<ReviewPage />);
+  await screen.findByLabelText(/Review title.*\(required\)/);
+  const written = screen.getByLabelText(/Written review.*\(required\)/);
+  fireEvent.change(written, { target: { value: "Current booking draft" } });
+  await act(async () => {
+    if (fails) reject(new Error("Old edit failed")); else resolve({});
+    await pending.catch(() => {});
+  });
+  expect(written).toHaveValue("Current booking draft");
+  expect(screen.getByRole("button", { name: "Submit review" })).toBeEnabled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
