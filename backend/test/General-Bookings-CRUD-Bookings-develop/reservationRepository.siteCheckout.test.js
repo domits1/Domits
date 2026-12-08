@@ -135,4 +135,28 @@ describe("ReservationRepository website checkout writes", () => {
       })
     ).rejects.toThrow("outbox down");
   });
+
+  test("stores the session and the fixed commission in the same write that accepts the request", async () => {
+    const select = chain(["setLock", "where", "andWhere"], {
+      getMany: jest.fn(async () => [{ id: "booking-1", status: "Inquiry", arrivaldate: 1000, departuredate: 2000 }]),
+    });
+    const update = updateBuilder(1);
+    transactionWith({
+      getRepository: jest.fn(() => ({ createQueryBuilder: jest.fn(() => select) })),
+      createQueryBuilder: jest.fn(() => update),
+    });
+    const accepted = { paymentid: "cs_test_1", commission_rate: "0.0490", commission_amount_cents: "11760" };
+
+    await new ReservationRepository({
+      ariChangeFanout: { enqueueAriChange: jest.fn() },
+    }).acceptInquiryWithOverlapDecline({
+      bookingId: "booking-1",
+      propertyId: "property-1",
+      arrivalDateMs: 1000,
+      departureDateMs: 2000,
+      acceptedValues: accepted,
+    });
+
+    expect(update.set).toHaveBeenCalledWith({ status: "Awaiting Payment", ...accepted });
+  });
 });

@@ -439,6 +439,7 @@ class ReservationRepository {
         "booking.site_id",
         "booking.guest_email",
         "booking.public_booking_ref",
+        "booking.commissionable_accommodation_cents",
       ])
       .where("booking.id = :id", { id: id })
       .getOne();
@@ -667,7 +668,7 @@ class ReservationRepository {
     }
   }
 
-  async acceptInquiryWithOverlapDeclineOnce({ bookingId, propertyId, arrivalDateMs, departureDateMs }) {
+  async acceptInquiryWithOverlapDeclineOnce({ bookingId, propertyId, arrivalDateMs, departureDateMs, acceptedValues = {} }) {
     const client = await Database.getInstance();
     return client.transaction(async (manager) => {
       const lockedRows = await manager
@@ -693,7 +694,7 @@ class ReservationRepository {
         return { accepted: false, declinedCount: 0, reason: CONFLICT_EXISTING_BOOKING };
       }
 
-      await manager.createQueryBuilder().update(Booking).set({ status: "Awaiting Payment" }).where("id = :id", { id: bookingId }).execute();
+      await manager.createQueryBuilder().update(Booking).set({ status: "Awaiting Payment", ...acceptedValues }).where("id = :id", { id: bookingId }).execute();
 
       // The accepted booking now blocks its nights, so Channex and SiteMinder have to close them too. The
       // locked row has the current dates; the ones passed in were read before the lock.
