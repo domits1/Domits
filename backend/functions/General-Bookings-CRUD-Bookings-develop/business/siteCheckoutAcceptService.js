@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import ConflictException from "../util/exception/ConflictException.js";
 import { BadRequestException } from "../util/exception/badRequestException.js";
 import { CONFLICT_EXISTING_BOOKING } from "../data/reservationRepository.js";
@@ -135,7 +136,7 @@ export default class SiteCheckoutAcceptService {
           success_url: siteUrl,
           cancel_url: siteUrl,
         },
-        { idempotencyKey: `site-checkout-${booking.id}-${expiresAt}` }
+        { idempotencyKey: `site-checkout-${booking.id}-${randomUUID()}` }
       );
     } catch (error) {
       console.error("Website checkout: the Stripe session could not be created.", {

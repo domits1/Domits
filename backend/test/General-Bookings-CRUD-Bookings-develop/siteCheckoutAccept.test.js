@@ -107,7 +107,7 @@ describe("accepting a website booking request", () => {
       }),
     ]);
     expect(world.siteCheckoutRepository.createSession.mock.calls[0][1]).toEqual({
-      idempotencyKey: `site-checkout-booking-1-${EXPIRES_AT}`,
+      idempotencyKey: expect.stringMatching(/^site-checkout-booking-1-[0-9a-f-]{36}$/),
     });
     expect(result).toEqual({
       bookingId: "booking-1",
@@ -174,7 +174,7 @@ describe("accepting a website booking request", () => {
     expect(world.siteCheckoutRepository.createSession).not.toHaveBeenCalled();
   });
 
-  test("gives two accepts at the same moment one session, one email, and keeps the stored session open", async () => {
+  test("gives two accepts at the same moment their own session, keeps the stored one open and expires the other", async () => {
     const world = buildWorld();
 
     const outcomes = await Promise.allSettled([
@@ -183,9 +183,12 @@ describe("accepting a website booking request", () => {
     ]);
 
     expect(outcomes.map((outcome) => outcome.status).sort()).toEqual(["fulfilled", "rejected"]);
-    expect(world.sessions.size).toBe(1);
-    expect(world.sessions.get("cs_test_1").status).toBe("open");
-    expect(world.emails).toHaveLength(1);
+    const stored = world.rows[0].paymentid;
+    expect(world.sessions.get(stored).status).toBe("open");
+    expect(
+      [...world.sessions.values()].filter((session) => session.id !== stored).map((session) => session.status)
+    ).toEqual(["expired"]);
+    expect(world.emails).toEqual([{ to: "guest@example.test", url: world.sessions.get(stored).url }]);
   });
 
   test("expires its session when the dates were taken by another accept", async () => {
@@ -232,7 +235,7 @@ describe("accepting a website booking request", () => {
     expect(world.rows[0].status).toBe("Inquiry");
   });
 
-  test("lets the host accept again minutes after an accept was refused", async () => {
+  test("gives an accept right after a failed one a fresh session, never the expired one", async () => {
     const world = buildWorld();
     world.reservationRepository.acceptInquiryWithOverlapDecline.mockResolvedValueOnce({
       accepted: false,
@@ -240,7 +243,6 @@ describe("accepting a website booking request", () => {
       reason: "CONFLICT_EXISTING_BOOKING",
     });
     await expect(world.service.accept(siteRequest())).rejects.toMatchObject({ statusCode: 400 });
-    world.service.clock = () => NOW + 5 * 60 * 1000;
 
     const result = await world.service.accept(siteRequest());
 
