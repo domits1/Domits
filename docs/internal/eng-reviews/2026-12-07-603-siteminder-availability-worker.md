@@ -1,6 +1,6 @@
 # feat: send changed villa availability to SiteMinder #603
 
-Pull request: branch `feature/603-siteminder-availability-worker`, opened after #4191 was merged
+Pull request: #4201
 Issue: #603
 Reviewed commits: de10c04d8 (worker), 6419093cf (Lambda task), and the fixes for the points of Enes on #4124 and #4191. The outbox queue and the nights of a villa are #4191.
 Result: no blocking findings while the schedule is off. Two points must be solved before it is turned on (the P1 findings). Each commit was reviewed as a staged diff before it was made, and the whole branch again after it was brought onto acceptance (5398af2d8).

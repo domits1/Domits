@@ -2,10 +2,12 @@ import { ChannelIntegrationAccount } from "database/models/unified/integrations/
 import { ChannelIntegrationRoomType } from "database/models/unified/integrations/ChannelIntegrationRoomType";
 
 import SiteMinderAriOutboxRepository from "../repositories/siteMinderAriOutboxRepository.js";
+import { STOP_SELL_CHANGE } from "../utils/ariChangeConstants.js";
 import { CHANNEX_ARI_CHANGE_TYPE } from "../utils/channexAriOutboxConstants.js";
 import { isoDateToCalendarInt } from "../utils/channexAriDateUtils.js";
 
 const SITEMINDER_CHANNEL = "SITEMINDER";
+const TYPES_THAT_OPEN_OR_CLOSE = new Set([CHANNEX_ARI_CHANGE_TYPE.AVAILABILITY, STOP_SELL_CHANGE]);
 
 export const isSiteMinderAvailabilityEnabled = (env = process.env) =>
   String(env.SITEMINDER_AVAILABILITY_ENABLED ?? "").trim() === "true";
@@ -57,7 +59,7 @@ export default class SiteMinderAriOutboxWriter {
   async enqueueAriChange(manager, { domitsPropertyId, changeTypes, dateFrom, dateTo, source }) {
     if (!this.isEnabled()) return false;
     const types = Array.isArray(changeTypes) ? changeTypes : [];
-    if (!types.includes(CHANNEX_ARI_CHANGE_TYPE.AVAILABILITY)) return false;
+    if (!types.some((type) => TYPES_THAT_OPEN_OR_CLOSE.has(type))) return false;
 
     const now = this.now();
     const today = todayInt(now);

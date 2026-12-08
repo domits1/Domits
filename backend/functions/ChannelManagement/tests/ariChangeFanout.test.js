@@ -45,6 +45,29 @@ describe("AriChangeFanout.enqueueAriChange", () => {
     expect(siteMinderWriter.enqueueAriChange).toHaveBeenCalledWith(manager, change);
   });
 
+  test.each([
+    [["stopSell"], []],
+    [["restrictions", "stopSell"], ["restrictions"]],
+  ])("keeps a stop sell in %j from the Channex writer, which already gets it as a restriction", async (changeTypes, channexTypes) => {
+    const { channexWriter, siteMinderWriter, fanout } = buildFanout();
+
+    await fanout.enqueueAriChange(manager, { ...change, changeTypes });
+
+    expect(channexWriter.enqueueChannexAriChange).toHaveBeenCalledWith(manager, { ...change, changeTypes: channexTypes });
+    expect(siteMinderWriter.enqueueAriChange).toHaveBeenCalledWith(manager, { ...change, changeTypes });
+  });
+
+  test("writes no Channex row for only a stop sell, even for a villa on Channex", async () => {
+    const outbox = { insert: jest.fn() };
+    const channexWriter = new ChannexAriOutboxWriter({ outbox });
+    const { siteMinderWriter } = buildFanout();
+
+    const fanout = new AriChangeFanout({ channexWriter, siteMinderWriter });
+    await expect(fanout.enqueueAriChange(manager, { ...change, changeTypes: ["stopSell"] })).resolves.toMatchObject({ channex: false });
+
+    expect(outbox.insert).not.toHaveBeenCalled();
+  });
+
   test("stops before SiteMinder and passes the error on when the Channex writer fails, so the caller's transaction rolls back", async () => {
     const failure = new Error("channex outbox insert failed");
     const { siteMinderWriter, fanout } = buildFanout({ channex: jest.fn().mockRejectedValue(failure) });

@@ -1,6 +1,6 @@
 # Design: send Domits availability to SiteMinder (#603, step 5)
 
-Status: agreed with Enes on 23 November 2026. Step 1 is built (the shared night availability and `ARI_CHANGE_SOURCE`, #4059). Step 2 is built (the `siteminder_ari_outbox` table and its writer, #4094). Step 3 is built (`AriChangeFanout` at the three write sites, #4121). Step 4 is built (the worker); turning it on is in `siteminder-availability-schedule.md`.
+Status: agreed with Enes on 23 November 2026. Step 1 is built (the shared night availability and `ARI_CHANGE_SOURCE`, #4059). Step 2 is built (the `siteminder_ari_outbox` table and its writer, #4094). Step 3 is built (`AriChangeFanout` at the three write sites, #4121). Step 4 is built (the worker, #4201), and so are the full sync of a newly linked villa and the stop sell of a host; turning it on is in `siteminder-availability-schedule.md`.
 
 ## Problem
 
@@ -74,11 +74,11 @@ In a second commit `CHANNEX_ARI_OUTBOX_SOURCE` becomes `ARI_CHANGE_SOURCE` in `u
 
 Indexes: `(status, domitspropertyid, createdat)` to claim, `(status, updatedat)` for stale and old rows.
 
-`SiteMinderAriOutboxWriter.enqueueAriChange(manager, change)` writes one row inside the caller's transaction, only when `SITEMINDER_AVAILABILITY_ENABLED` is `true`, the change has the `availability` type, ends today or later, and the property is linked to an `ACTIVE` SiteMinder room type. Otherwise it writes nothing and touches no table, like the Channex writer does for unmapped listings.
+`SiteMinderAriOutboxWriter.enqueueAriChange(manager, change)` writes one row inside the caller's transaction, only when `SITEMINDER_AVAILABILITY_ENABLED` is `true`, the change has the `availability` or `stopSell` type, ends today or later, and the property is linked to an `ACTIVE` SiteMinder room type. Otherwise it writes nothing and touches no table, like the Channex writer does for unmapped listings.
 
 ## Step 3: the fan-out at the write sites
 
-`AriChangeFanout` in `.shared/channelManagement/services/` has a neutral `enqueueAriChange(manager, change)`. The write sites call it instead of `enqueueChannexAriChange`, and their test mocks are renamed in the same pull request. It calls the Channex writer first, then the SiteMinder writer, in the same transaction. If either throws, the transaction rolls back, so a booking is never saved without its rows.
+`AriChangeFanout` in `.shared/channelManagement/services/` has a neutral `enqueueAriChange(manager, change)`. The write sites call it instead of `enqueueChannexAriChange`, and their test mocks are renamed in the same pull request. It calls the Channex writer first, then the SiteMinder writer, in the same transaction. It keeps the `stopSell` type from the Channex writer, which already gets a stop sell as a restriction. If either throws, the transaction rolls back, so a booking is never saved without its rows.
 
 Write sites that swap `new ChannexAriOutboxWriter()` for `new AriChangeFanout()`:
 
@@ -131,8 +131,7 @@ Each stays under 1000 lines. The schedule stays off until the certification.
 
 ## Not in scope
 
-- Rates and restrictions to SiteMinder: the same outbox and worker with the `rates` and `restrictions` types, after availability works. `SiteMinderInventoryService` can already send both. **Stop sell is needed before go-live**: in Domits it is a restriction (`propertyController.js`, the `restrictions` change type), so a host who sets it today does not close the night at SiteMinder.
-- A full sync when a villa is linked to SiteMinder (like the Channex `GO_LIVE`): needed before go-live, its own small pull request after step 4. It also covers the availability windows, which are only written when a listing is created.
+- Rates and restrictions to SiteMinder: the same outbox and worker with the `rates` and `restrictions` types, after availability works. `SiteMinderInventoryService` can already send both. Stop sell is already sent, as a closed night.
 - More than one unit per room type: Domits has one unit per villa.
 
 ## Answers from Enes (23 November 2026)
