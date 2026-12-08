@@ -5,6 +5,14 @@ import { readSiteMinderConfig } from "./util/siteMinderConfig.js";
 export const RESERVATIONS_TASK = "read-reservations";
 export const AVAILABILITY_TASK = "push-availability";
 
+const reservationsProblem = ({ retryLater, skipped }) => {
+  const problems = [
+    ...(retryLater > 0 ? [`left ${retryLater} to retry`] : []),
+    ...(skipped > 0 ? [`skipped ${skipped} without an id`] : []),
+  ];
+  return problems.length > 0 ? `SiteMinder reservations ${problems.join(" and ")}` : null;
+};
+
 // Each task has its own switch. problemOf gives the reason to fail the run, so the CloudWatch alarm sees it.
 const TASKS = new Map([
   [
@@ -12,7 +20,7 @@ const TASKS = new Map([
     {
       switchName: "SITEMINDER_RESERVATIONS_ENABLED",
       run: ({ reservationSync }) => reservationSync.run(),
-      problemOf: ({ retryLater }) => (retryLater > 0 ? `SiteMinder reservations left ${retryLater} to retry` : null),
+      problemOf: reservationsProblem,
     },
   ],
   [

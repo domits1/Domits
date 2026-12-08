@@ -1,8 +1,8 @@
 # feat: send changed villa availability to SiteMinder #603
 
-Pull request: not opened yet (branch `feature/603-siteminder-availability-worker`, on top of #4124; it is opened against acceptance once #4124 is merged, so no approval is lost when the base changes)
+Pull request: not opened yet (branch `feature/603-siteminder-availability-worker`, opened once #4191 is merged)
 Issue: #603
-Reviewed commits: 54b2fb2d2 (outbox queue), 1f4391125 (nights of a villa), de10c04d8 (worker), 6419093cf (Lambda task)
+Reviewed commits: de10c04d8 (worker), 6419093cf (Lambda task), and the fix for the points of Enes on #4124. The outbox queue and the nights of a villa are #4191.
 Result: no blocking findings while the schedule is off. Two points must be solved before it is turned on (the P1 findings). Each commit was reviewed as a staged diff before it was made.
 
 Step 4, the last one, of sending Domits availability to SiteMinder. Steps 1 to 3 are #4059, #4094 and #4121. The plan is in `backend/functions/SiteMinder-Integration/docs/siteminder-availability-sync-design.md`.
@@ -33,6 +33,9 @@ Step 4, the last one, of sending Domits availability to SiteMinder. Steps 1 to 3
 | P2 (8/10) | the plan, `after 5 tries ... they become FAILED` | Five tries are over in 15 minutes. An hour of SiteMinder downtime or a wrong password would lose changes and leave booked nights on sale. | Changed: only a refusal (an OTA error) or a wrong mapping is final. Everything else is tried again, up to once an hour, and from the fifth try the run fails so the alarm sees it. |
 | P2 (8/10) | the plan, `the conditional claim lets only one win each row` | Two runs can claim different rows of one villa. The run that read the villa first can reach SiteMinder last and reopen a booked night. | Changed: a lock per villa, the one the Channex worker uses (`integrationSyncRepository.js` `tryAcquireLock`) under the name `siteminder_ari:<villa>`. |
 | P2 (7/10) | backend/functions/SiteMinder-Integration/docs/siteminder-reservations-schedule.md, `Reserved concurrency: 1` | With one slot for two tasks, a reservations read can be pushed outside the 2 to 5 minutes SiteMinder allows. | Fixed in the runbook: reserved concurrency 2. |
+| P2 (8/10) | backend/functions/SiteMinder-Integration/docs/siteminder-reservations-schedule.md, Required Environment Variables (Enes, on #4124) | `SITEMINDER_AVAILABILITY_ENABLED` and the outbox migration were missing, so saved reservations would queue nothing for SiteMinder. | Fixed in the runbook. |
+| P3 (7/10) | backend/functions/SiteMinder-Integration/index.js `problemOf` (Enes, on #4124) | A reservation without an id is skipped and never fails the run, so nobody sees it until SiteMinder fails it to the hotel. | Fixed: `skipped` above 0 fails the run. |
+| P3 (6/10) | backend/functions/SiteMinder-Integration/business/siteMinderReservationSync.js `if (confirmations.length > 0)` (Enes, on #4124) | The confirmation is sent after the whole batch. A first batch that is too big for the timeout is never confirmed. | Accepted, in the runbook: a longer timeout for the first run by hand. |
 | P3 (6/10) | siteMinderAvailabilityWorker.js `new Date(this.now()).toISOString().slice(0, 10)` | "Today" is the UTC day. In Asia that is yesterday for part of the day, and SiteMinder may refuse the whole message for it. | Accepted: the Channex writer does the same. To check in the certification, noted in the runbook. |
 | P3 (6/10) | backend/functions/SiteMinder-Integration/data/siteMinderSoapClient.js, the 10 second timeout | A message that times out here can still reach SiteMinder after the lock is released, behind a newer one. | Accepted: a timeout puts the rows back, so the current state is sent again a minute later. |
 | P3 (6/10) | backend/functions/SiteMinder-Integration/util/otaXml.js `parseOtaResponse` | `<Success/>` counts as accepted, also when SiteMinder adds warnings. At Channex a warning once meant "ignored" (#3620). | Accepted: pmsXchange is not known to do this. To check in the certification. |
@@ -41,6 +44,7 @@ Step 4, the last one, of sending Domits availability to SiteMinder. Steps 1 to 3
 
 | Code path | Realistic failure | Test | Handling | Visible to the user |
 |---|---|---|---|---|
+| reservations | SiteMinder sends a reservation without an id | yes | the run fails with the counts | yes, the alarm on `Errors` |
 | worker | SiteMinder is down | yes | the rows wait, the run stops, the other villas are tried in the next run | from the fifth try, CloudWatch |
 | worker | the password is wrong | yes | the rows wait until it is fixed | yes, CloudWatch |
 | worker | SiteMinder refuses a message | yes | `FAILED`, with the text in the log | yes, CloudWatch. The runbook says how to send it again |

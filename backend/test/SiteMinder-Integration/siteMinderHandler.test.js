@@ -97,6 +97,22 @@ describe("SiteMinder-Integration handler", () => {
     );
   });
 
+  it("fails the run when a reservation without an id was skipped, so it is seen before SiteMinder fails it to the hotel", async () => {
+    const { handler } = build({ runResult: summary({ skipped: 1 }) });
+
+    await expect(handler({ task: RESERVATIONS_TASK })).rejects.toThrow(
+      `SiteMinder reservations skipped 1 without an id: ${JSON.stringify(summary({ skipped: 1 }))}`
+    );
+  });
+
+  it("names both problems when reservations were skipped and others have to wait", async () => {
+    const { handler } = build({ runResult: summary({ skipped: 2, retryLater: 1 }) });
+
+    await expect(handler({ task: RESERVATIONS_TASK })).rejects.toThrow(
+      "SiteMinder reservations left 1 to retry and skipped 2 without an id: "
+    );
+  });
+
   it("lets a failed run surface, for example when the confirmation does not reach SiteMinder", async () => {
     const { handler, reservationSync } = build();
     reservationSync.run.mockRejectedValueOnce(new Error("SiteMinder timeout"));
