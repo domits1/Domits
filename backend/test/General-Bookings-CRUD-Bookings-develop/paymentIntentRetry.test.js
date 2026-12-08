@@ -155,6 +155,64 @@ describe("Inquiry payment setup recovery", () => {
     expect(stripeRepository.createPaymentIntent).not.toHaveBeenCalled();
   });
 
+  test("replaces a saved Direct Booking PaymentIntent when its application fee no longer matches the commission snapshot", async () => {
+    const commission = {
+      rate: 0.045,
+      rateBasisPoints: 450,
+      commissionAmountCents: 4500,
+      annualRevenueCents: 25_000_000,
+      year: 2026,
+      commissionableAccommodationCents: 100_000,
+    };
+    const stripeRepository = {
+      getPaymentIntentByPaymentId: jest.fn().mockResolvedValue({
+        id: "pi_old_fee",
+        client_secret: "secret_old_fee",
+        amount: 12500,
+        application_fee_amount: 4900,
+        status: "requires_payment_method",
+      }),
+      getPaymentIntentAmount: jest.fn().mockResolvedValue(12500),
+      cancelPaymentIntent: jest.fn().mockResolvedValue({ id: "pi_old_fee", status: "canceled" }),
+      getStripeAccountId: jest.fn().mockResolvedValue("acct_live"),
+      createPaymentIntent: jest.fn().mockResolvedValue({
+        stripePaymentId: "pi_new_fee",
+        stripeClientSecret: "secret_new_fee",
+        breakdown: { customerPays: 12500 },
+        commission,
+      }),
+      updatePaymentId: jest.fn().mockResolvedValue(true),
+      addPaymentToTable: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new PaymentService({ stripeRepository });
+
+    await expect(service.create("host-1", "booking-1", "property-1", {
+      arrivalDate: 1790899200000,
+      departureDate: 1791072000000,
+    }, {
+      existingPaymentId: "pi_old_fee",
+      commission,
+    })).resolves.toMatchObject({
+      stripePaymentId: "pi_new_fee",
+      stripeClientSecret: "secret_new_fee",
+    });
+
+    expect(stripeRepository.cancelPaymentIntent).toHaveBeenCalledWith("pi_old_fee");
+    expect(stripeRepository.createPaymentIntent).toHaveBeenCalledWith(
+      "acct_live",
+      "property-1",
+      { arrivalDate: 1790899200000, departureDate: 1791072000000 },
+      "booking-1",
+      expect.objectContaining({ commission, hostId: "host-1" })
+    );
+    expect(stripeRepository.updatePaymentId).toHaveBeenCalledWith(
+      "booking-1",
+      "pi_new_fee",
+      12500,
+      { expectedPaymentId: "pi_old_fee", commission }
+    );
+  });
+
   test("cancels and replaces an existing PaymentIntent when the booking amount changes", async () => {
     const stripeRepository = {
       getPaymentIntentByPaymentId: jest.fn().mockResolvedValue({

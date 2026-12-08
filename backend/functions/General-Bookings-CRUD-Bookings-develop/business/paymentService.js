@@ -28,7 +28,10 @@ class PaymentService {
         throw new Error("The current booking amount could not be verified.");
       }
 
-      if (existingIntent.amount === expectedAmount && existingIntent.status !== "canceled") {
+      const commissionMatches =
+        !commission || existingIntent.application_fee_amount === commission.commissionAmountCents;
+
+      if (existingIntent.amount === expectedAmount && commissionMatches && existingIntent.status !== "canceled") {
         const paymentIntentId = existingIntent.id || existingPaymentId;
         const paymentIdClaimed = await this.stripeRepository.updatePaymentId(
           bookingId,
