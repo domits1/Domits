@@ -26,7 +26,7 @@ describe("direct booking commission", () => {
     expect(directBookingCommission({ plan: "elite", commissionableCents: 10 }).amountCents).toBe(0);
   });
 
-  test.each([null, undefined, "", " ", false, -1, 1.5, "abc", Number.MAX_SAFE_INTEGER + 1])(
+  test.each([null, undefined, "", " ", false, [1500], -1, 1.5, "abc", Number.MAX_SAFE_INTEGER + 1])(
     "refuses %p as an amount",
     (cents) => {
       expect(() => directBookingCommission({ plan: "elite", commissionableCents: cents })).toThrow(RangeError);
