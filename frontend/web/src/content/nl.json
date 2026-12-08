@@ -2072,7 +2072,7 @@
     "allArchived": "Al je eigenaren zijn gearchiveerd. Zet \"Gearchiveerde eigenaren tonen\" aan om ze te zien.",
     "showArchived": "Gearchiveerde eigenaren tonen",
     "searchLabel": "Eigenaren zoeken",
-    "searchPlaceholder": "Naam, bedrijf, e-mail of telefoon",
+    "searchPlaceholder": "Naam, bedrijf, e-mail, telefoon of accommodatie",
     "noSearchResults": "Geen eigenaren gevonden voor deze zoekopdracht.",
     "retry": "Opnieuw proberen",
     "errorSignedOut": "Je sessie is verlopen. Log opnieuw in.",

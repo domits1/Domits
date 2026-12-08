@@ -2071,7 +2071,7 @@
     "allArchived": "All your owners are archived. Turn on \"Show archived owners\" to see them.",
     "showArchived": "Show archived owners",
     "searchLabel": "Search owners",
-    "searchPlaceholder": "Name, company, email or phone",
+    "searchPlaceholder": "Name, company, email, phone or property",
     "noSearchResults": "No owners match your search.",
     "retry": "Retry",
     "errorSignedOut": "Your session has ended. Please sign in again.",
