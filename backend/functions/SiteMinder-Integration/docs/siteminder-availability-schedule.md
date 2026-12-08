@@ -12,7 +12,7 @@ Task `push-availability`, every minute:
 
 1. Gives rows back that a crashed run left in `PROCESSING` for five minutes. Rows that were already tried five times or more wait another hour.
 2. Takes up to 25 villas with a row in `siteminder_ari_outbox` that is due, the one that waits longest first. It starts no new villa after 40 seconds.
-3. Per villa: finds its SiteMinder room type, locks the villa, claims its rows, reads the villa as it is now, and sends those nights as open (`BookingLimit` 1) or closed (0). Nights in the past are left out.
+3. Per villa: finds its SiteMinder room type, locks the villa, claims its rows, reads the villa as it is now, and sends those nights as open (`BookingLimit` 1) or closed (0). A night with a stop sell of the host is closed. Nights in the past are left out.
 4. Removes sent and skipped rows after 30 days, and failed rows after 90 days.
 
 It answers and logs (`SITEMINDER_AVAILABILITY_RUN`) the counts:
@@ -103,7 +103,7 @@ The same variable also turns on writing the rows, so it must be `true` on **all 
 | Lambda | What it writes |
 | ------ | -------------- |
 | `General-Bookings-CRUD-Bookings-develop` | Domits bookings and cancellations |
-| `PropertyHandler` | the host blocks or opens nights |
+| `PropertyHandler` | the host blocks or opens nights, or sets a stop sell |
 | `ChannelManagement` | bookings from Channex |
 | `UnifiedMessaging` | bookings from Channex |
 | `SiteMinder-Integration` | bookings from SiteMinder, and the worker itself |
@@ -139,7 +139,7 @@ Target input:
 Before you start, this must be done:
 
 - [x] A full sync when a villa is linked is built (see Full Sync).
-- [ ] The stop sell of a host is built (see What Not To Claim). Without it SiteMinder can sell nights that are closed in Domits.
+- [x] A stop sell of the host closes the night at SiteMinder.
 - [ ] "Today" is the UTC day. Check in the certification what SiteMinder does with a villa east of UTC (its today can already be yesterday there), and with one west of UTC: after UTC midnight the night that is still tonight there is left out, so a late booking for tonight does not close it.
 - [ ] Nights that come within reach after the full sync are sent too (see the end of Full Sync), or the villas are checked within a year.
 - [ ] The migration has run on `test` and `main`.
@@ -173,5 +173,5 @@ Changes made while it is off are **not** written down, so SiteMinder does not ge
 ## What Not To Claim
 
 - Do not claim the schedule is running; it is off until the steps above are done.
-- Do not claim a stop sell in the Domits calendar closes the night at SiteMinder. Domits treats it as a restriction, and only availability is sent for now.
+- Do not claim minimum stay, maximum stay, closed to arrival or closed to departure reach SiteMinder. Only open and closed nights are sent.
 - Do not claim today's night is right in every time zone, see the Enablement Steps.

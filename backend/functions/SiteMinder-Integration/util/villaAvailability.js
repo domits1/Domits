@@ -31,12 +31,13 @@ export const villaNights = ({ dates, windows, overrides, bookings }) => {
     const isAvailableFromWindows = openWindows.some(
       (window) => calendarDate >= window.availableStartDate && calendarDate <= window.availableEndDate
     );
+    const override = overrideByDate.get(date);
     const { availability } = buildBookingAwareAvailability({
-      baseAvailability: getEffectiveAvailability({ override: overrideByDate.get(date), isAvailableFromWindows }),
+      baseAvailability: getEffectiveAvailability({ override, isAvailableFromWindows }),
       activeBookingCount: bookingsByNight[date],
       sellableUnitCount: UNITS_PER_VILLA,
     });
-    return { date, isOpen: availability };
+    return { date, isOpen: availability && !override?.stopSell };
   });
 };
 

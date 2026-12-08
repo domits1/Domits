@@ -7,3 +7,5 @@ export const ARI_CHANGE_SOURCE = Object.freeze({
   GO_LIVE: "GO_LIVE",
   SITEMINDER_IMPORT: "SITEMINDER_IMPORT",
 });
+
+export const STOP_SELL_CHANGE = "stopSell";

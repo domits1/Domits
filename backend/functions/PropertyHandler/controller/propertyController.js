@@ -34,7 +34,7 @@ import {
 } from "../business/service/websiteSitePropertySnapshots.js";
 import { randomUUID } from "node:crypto";
 import { PriceLabsCalendarNotifier } from "../business/service/priceLabsCalendarNotifier.js";
-import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
+import { ARI_CHANGE_SOURCE, STOP_SELL_CHANGE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 
 import responseHeaders from "../util/constant/responseHeader.json" with { type: "json" };
 import { HOST_REQUESTABLE_STATUSES } from "../util/propertyStatus.js";
@@ -133,6 +133,7 @@ const CALENDAR_CHANGE_FIELD_GROUPS = Object.freeze({
     availability: ["isAvailable"],
     rates: ["nightlyPrice"],
     restrictions: ["stopSell", "closedToArrival", "closedToDeparture", "minStay", "maxStay"],
+    [STOP_SELL_CHANGE]: ["stopSell"],
 });
 
 const cleanWebsiteText = (value) => String(value || "").replaceAll(/\s+/g, " ").trim();
