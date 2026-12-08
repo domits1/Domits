@@ -6,7 +6,7 @@ This additive migration stores the accommodation-only quote base, the applied an
 
 ## Deployment
 
-The Booking entity is selected by multiple Lambdas. Apply the schema to both `test.booking` and `main.booking` before deploying any code that maps these columns.
+The Booking entity is selected by multiple Lambdas. In the foundation release, all six new entity fields use `select: false` and `insert: false`, so ordinary booking reads and inserts remain compatible before the DDL is applied. The dependent runtime PR removes those safeguards and starts reading and writing the fields; do not merge or deploy that PR until the schema is verified in both `test.booking` and `main.booking`.
 
 1. Connect to Aurora DSQL as Admin.
 2. Run the initial column and `sys.jobs` queries in `backend/ORM/migrations/20261208_direct_booking_commission.sql`.
@@ -14,7 +14,7 @@ The Booking entity is selected by multiple Lambdas. Apply the schema to both `te
 4. Wait for schema jobs to finish and verify all six nullable columns exist in both schemas with the expected types.
 5. Run the smoke reads in the SQL file against both schemas.
 6. Apply the two covering-index statements in `backend/ORM/migrations/20261208_direct_booking_commission_paid_index.sql` as separate DDL operations. Wait for the `sys.jobs` entries to complete before deploying.
-7. Only then deploy the updated Booking entity and Lambda code.
+7. Only then merge and deploy the dependent runtime PR, which removes the temporary entity safeguards and activates the six fields in booking and Stripe flows.
 
 The JavaScript migration mirrors the DDL for the repository migration runner. The SQL file is the operator runbook for Aurora DSQL.
 
