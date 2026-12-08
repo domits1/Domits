@@ -1776,6 +1776,7 @@
           "CANCELLED": "Cancelled"
         },
         "perMonth": "per month",
+        "perMonthExclVat": "per month excl. VAT",
         "free": "Free",
         "upgrade": "Upgrade to Elite",
         "restoreElite": "Reactivate Elite",

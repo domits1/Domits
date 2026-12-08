@@ -1777,6 +1777,7 @@
           "CANCELLED": "Geannuleerd"
         },
         "perMonth": "per maand",
+        "perMonthExclVat": "per maand excl. btw",
         "free": "Gratis",
         "upgrade": "Upgraden naar Elite",
         "restoreElite": "Elite opnieuw activeren",

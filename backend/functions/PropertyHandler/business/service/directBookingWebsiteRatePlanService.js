@@ -9,6 +9,7 @@ import { listsAccount } from "../../util/websiteAccountList.js";
 import { CURRENT_SUBSCRIPTION_STATUSES, WebsiteEliteCheckout } from "./websiteEliteCheckout.js";
 
 export const ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE = "DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS";
+export const ELITE_TAX_RATE_ID_VARIABLE = "DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID";
 
 export const WEBSITE_PLAN_NAMES = Object.freeze({
   ESSENTIALS: "essentials",
@@ -61,6 +62,8 @@ export const isWebsiteCheckoutEnabled = () =>
   Boolean(String(process.env.STRIPE_WEBHOOK_SECRET || "").trim()) &&
   Boolean(getConfiguredElitePriceCents()) &&
   Boolean(String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim());
+
+const getEliteTaxRateId = () => String(process.env[ELITE_TAX_RATE_ID_VARIABLE] || "").trim();
 
 export const isEliteCheckoutOpenFor = (accountId) =>
   isWebsiteCheckoutEnabled() && listsAccount(ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE, accountId);
@@ -180,7 +183,7 @@ const toView = (plan) => ({
   price: Number(plan.price_cents || 0) / 100,
   priceCents: Number(plan.price_cents || 0),
   elitePriceCents: getConfiguredElitePriceCents(),
-  checkoutEnabled: isEliteCheckoutOpenFor(plan.account_id),
+  checkoutEnabled: isEliteCheckoutOpenFor(plan.account_id) && Boolean(getEliteTaxRateId()),
   currency: plan.currency || DEFAULT_CURRENCY,
   billingFrequency: plan.billing_frequency || DEFAULT_BILLING_FREQUENCY,
   status: plan.status,
@@ -305,6 +308,7 @@ export class DirectBookingWebsiteRatePlanService {
         email: customerEmail,
         knownCustomerId: current.stripeCustomerId,
         priceId: String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim(),
+        taxRateId: getEliteTaxRateId(),
         successUrl: withCheckoutStatus(
           process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL,
           "success"
