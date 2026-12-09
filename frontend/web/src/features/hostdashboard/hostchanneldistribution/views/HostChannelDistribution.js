@@ -116,6 +116,9 @@ function HostChannelDistribution() {
       <div className="host-chdist__header">
         <div className="host-chdist__heading">
           <h2 className="host-chdist__title">Connected channels</h2>
+          {!showAccountLevel && (
+            <p className="host-chdist__subtitle">Show your listings on Booking.com, Airbnb and Vrbo.</p>
+          )}
         </div>
         {showAccountLevel && (
           <button

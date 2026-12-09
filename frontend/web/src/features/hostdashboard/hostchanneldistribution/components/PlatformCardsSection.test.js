@@ -1194,7 +1194,7 @@ describe("PlatformCardsSection", () => {
     });
   });
 
-  test("while refreshing, Refresh is disabled and a sentence says so", async () => {
+  test("while refreshing, the button itself says Refreshing…, is disabled and its icon turns", async () => {
     const user = userEvent.setup();
     const pending = deferred();
     refreshChannels.mockReturnValue(pending.promise);
@@ -1203,11 +1203,16 @@ describe("PlatformCardsSection", () => {
     await screen.findByText("Booking.com");
     await user.click(screen.getByRole("button", { name: "Refresh" }));
 
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
-    expect(screen.getByText("Refreshing…").tagName).toBe("OUTPUT");
+    const busyButton = screen.getByRole("button", { name: "Refreshing…" });
+    expect(busyButton).toBeDisabled();
+    // An <output> inside the button, so a screen reader also hears that it started.
+    expect(within(busyButton).getByText("Refreshing…").tagName).toBe("OUTPUT");
+    expect(busyButton.querySelector(".host-chdist__refresh-icon--turning")).not.toBeNull();
 
     pending.resolve({ listing: LIVE_LISTING });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
+    const idleButton = await screen.findByRole("button", { name: "Refresh" });
+    expect(idleButton).toBeEnabled();
+    expect(idleButton.querySelector(".host-chdist__refresh-icon--turning")).toBeNull();
     expect(screen.queryByText("Refreshing…")).not.toBeInTheDocument();
   });
 
@@ -1237,9 +1242,8 @@ describe("PlatformCardsSection", () => {
       const syncedA = { ...LIVE_LISTING, channels: [channel("BookingCom", "LIVE"), channel("Airbnb", "LIVE")] };
       await act(async () => answerA.resolve({ listing: syncedA }));
 
-      expect(screen.getByText("Refreshing…")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
-      await user.click(screen.getByRole("button", { name: "Refresh" }));
+      expect(screen.getByRole("button", { name: "Refreshing…" })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: "Refreshing…" }));
       expect(refreshChannels).toHaveBeenCalledTimes(2);
 
       answerB.resolve({ listing: LISTING_B });
@@ -1269,8 +1273,7 @@ describe("PlatformCardsSection", () => {
       await act(async () => answerA.reject(new Error("boom")));
       expect(console.error).toHaveBeenCalled();
 
-      expect(screen.getByText("Refreshing…")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Refreshing…" })).toBeDisabled();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
   });

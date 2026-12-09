@@ -16,6 +16,7 @@ import ConnectFlowLayer from "./ConnectFlowLayer";
 import DisconnectFlowLayer from "./DisconnectFlowLayer";
 import { describeListingTitle } from "../utils/listingTitle";
 import { NotReadyNotice, SettingUpNotice } from "./DistributionNotices";
+import RefreshIcon from "./RefreshIcon";
 
 const LOADING_MESSAGE = "Loading your listings…";
 const NO_LISTINGS_MESSAGE = "You have no listings yet.";
@@ -124,13 +125,13 @@ function PlatformCardsSection() {
           )}
           {showCards && (
             <span className="host-chdist__refresh">
-              {isRefreshing && <output className="host-chdist__empty-text">{REFRESHING_MESSAGE}</output>}
               <button
                 type="button"
-                className="chdist-btn chdist-btn--secondary"
+                className="chdist-btn chdist-btn--secondary host-chdist__refresh-btn"
                 disabled={isRefreshing || flowBusy}
                 onClick={() => refresh(selected.propertyId)}>
-                Refresh
+                {isRefreshing ? <output>{REFRESHING_MESSAGE}</output> : "Refresh"}
+                <RefreshIcon turning={isRefreshing} />
               </button>
             </span>
           )}
