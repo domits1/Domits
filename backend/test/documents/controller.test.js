@@ -1,6 +1,7 @@
 import { Controller } from "../../functions/documents/controller/controller.js";
 import { BadRequestException } from "../../functions/documents/util/exception/badRequestException.js";
 import { ConflictException } from "../../functions/documents/util/exception/conflictException.js";
+import { NotFoundException } from "../../functions/documents/util/exception/notFoundException.js";
 import { UnauthorizedException } from "../../functions/documents/util/exception/unauthorizedException.js";
 
 const TOKEN_USER = "token-user-1";
@@ -18,6 +19,15 @@ const CREATE_BODY = Object.freeze({ key: "documents/token-user-1/a.pdf", file_na
 const INVALID_JSON = { message: "Request body must be valid JSON." };
 const LISTED = Object.freeze({ documents: [{ id: "document-1", links: [] }] });
 
+const VIEW_URL = Object.freeze({ url: "https://signed.example/view" });
+const DOCUMENT_ID = "0f1e2d3c-4b5a-4968-8776-655443322110";
+
+const viewEvent = ({ headers = { Authorization: "access-token-1" }, query = {} } = {}) => ({
+  httpMethod: "GET",
+  headers,
+  queryStringParameters: { action: "view-url", id: DOCUMENT_ID, ...query },
+});
+
 const listEvent = ({ headers = { Authorization: "access-token-1" }, query = {} } = {}) => ({
   httpMethod: "GET",
   headers,
@@ -31,12 +41,13 @@ const createEvent = ({ headers = { Authorization: "access-token-1" }, body = JSO
   body,
 });
 
-const controllerFor = ({ role = "Host", getUser, createUploadUrl, createDocument, listDocuments } = {}) => {
+const controllerFor = ({ role = "Host", getUser, createUploadUrl, createDocument, listDocuments, getViewUrl } = {}) => {
   const authManager = { getUser: getUser ?? jest.fn().mockResolvedValue({ userId: TOKEN_USER, role }) };
   const uploadService = { createUploadUrl: createUploadUrl ?? jest.fn().mockResolvedValue(UPLOAD) };
   const documentService = {
     createDocument: createDocument ?? jest.fn().mockResolvedValue(SAVED),
     listDocuments: listDocuments ?? jest.fn().mockResolvedValue(LISTED),
+    getViewUrl: getViewUrl ?? jest.fn().mockResolvedValue(VIEW_URL),
   };
   const controller = new Controller({ authManager, uploadService, documentService });
   return { controller, authManager, uploadService, documentService };
@@ -308,5 +319,62 @@ describe("GET list", () => {
     expect(response.statusCode).toBe(500);
     expect(bodyOf(response)).toEqual(GENERIC_ERROR);
     expect(log).toHaveBeenCalledWith(failure);
+  });
+});
+
+describe("GET view-url", () => {
+  test.each(["Host", "Admin"])("gives a %s a link to one of their documents", async (role) => {
+    const { controller, documentService } = controllerFor({ role });
+
+    const response = await controller.getViewUrl(viewEvent({ query: { disposition: "attachment" } }));
+
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toEqual(VIEW_URL);
+    expect(documentService.getViewUrl).toHaveBeenCalledWith(TOKEN_USER, {
+      action: "view-url",
+      id: DOCUMENT_ID,
+      disposition: "attachment",
+    });
+  });
+
+  it("answers 401 and signs nothing when the token is refused", async () => {
+    const getUser = jest.fn().mockRejectedValue(new UnauthorizedException("No authorization token provided."));
+    const { controller, documentService } = controllerFor({ getUser });
+
+    const response = await controller.getViewUrl(viewEvent({ headers: {} }));
+
+    expect(response.statusCode).toBe(401);
+    expect(documentService.getViewUrl).not.toHaveBeenCalled();
+  });
+
+  test.each(["Guest", "host", null])("answers 403 to the group %p and signs nothing", async (role) => {
+    const { controller, documentService } = controllerFor({ role });
+
+    const response = await controller.getViewUrl(viewEvent());
+
+    expect(response.statusCode).toBe(403);
+    expect(bodyOf(response)).toEqual({ message: "You must be a Host or Admin to manage documents." });
+    expect(documentService.getViewUrl).not.toHaveBeenCalled();
+  });
+
+  it("passes a missing document on as 404 with its reason", async () => {
+    const getViewUrl = jest.fn().mockRejectedValue(new NotFoundException("The document was not found."));
+    const { controller } = controllerFor({ getViewUrl });
+
+    const response = await controller.getViewUrl(viewEvent());
+
+    expect(response.statusCode).toBe(404);
+    expect(bodyOf(response)).toEqual({ message: "The document was not found." });
+  });
+
+  it("answers only the generic message when signing fails", async () => {
+    const getViewUrl = jest.fn().mockRejectedValue(new Error("DOCUMENTS_BUCKET is not set"));
+    const { controller } = controllerFor({ getViewUrl });
+    jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await controller.getViewUrl(viewEvent());
+
+    expect(response.statusCode).toBe(500);
+    expect(bodyOf(response)).toEqual(GENERIC_ERROR);
   });
 });
