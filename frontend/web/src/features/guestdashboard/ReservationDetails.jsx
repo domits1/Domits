@@ -422,7 +422,9 @@ const buildReservationContent = ({
             {normalizeStayStatus(reservation.stay.status) !== "Cancelled" && (
               <div className="card cancelBookingCard">
                 <h3>Cancel reservation</h3>
-                <p>Review the cancellation policy above before cancelling this booking.</p>
+                {reservation.cancellationPolicy ? (
+                  <p>Review the cancellation policy above before cancelling this booking.</p>
+                ) : null}
                 <button type="button" className="dangerOutlineBtn" onClick={handleOpenCancelBooking}>
                   Cancel Booking
                 </button>

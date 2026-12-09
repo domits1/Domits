@@ -189,6 +189,29 @@ describe("ReservationDetails", () => {
     });
   });
 
+  describe("cancellation policy", () => {
+    const POLICY_HINT = "Review the cancellation policy above before cancelling this booking.";
+
+    test("shows the policy saved on the booking and tells the guest to review it before cancelling", async () => {
+      getGuestBookings.mockResolvedValue([{ ...booking, cancellation_policy: "firm" }]);
+
+      renderReservation();
+      await waitForReservation();
+
+      expect(screen.getByRole("heading", { name: "Cancellation Policy" })).toBeInTheDocument();
+      expect(screen.getByText(POLICY_HINT)).toBeInTheDocument();
+    });
+
+    test("shows no policy, and not the property's current one, for a booking without a saved policy", async () => {
+      renderReservation();
+      await waitForReservation();
+
+      expect(screen.queryByRole("heading", { name: "Cancellation Policy" })).not.toBeInTheDocument();
+      expect(screen.queryByText(POLICY_HINT)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Cancel Booking" })).toBeInTheDocument();
+    });
+  });
+
   describe("special request box", () => {
     const findBox = async () => {
       renderReservation();
