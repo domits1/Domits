@@ -228,6 +228,17 @@ describe("website checkout reconcile run", () => {
     expect(store.channex).toHaveLength(0);
   });
 
+  test("keeps settling the checkout of a host who is no longer on the list", async () => {
+    process.env.DIRECT_BOOKING_SITE_CHECKOUT_ACCOUNT_IDS = "host-2";
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1" })]);
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toMatchObject({ paid: 1 });
+    expect(store.rows[0]).toMatchObject({ status: "Paid", paymentid: "pi_1" });
+  });
+
   test("leaves an open session alone while there is still time", async () => {
     const store = buildBookingStore([siteBooking()]);
     const stripe = buildStripe([checkoutSession()]);
