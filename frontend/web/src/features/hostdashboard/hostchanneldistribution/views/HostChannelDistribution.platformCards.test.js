@@ -64,4 +64,22 @@ describe("HostChannelDistribution with MOCK_HOST_DISTRIBUTION_ENABLED", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText("Your Channex account is connected.")).not.toBeInTheDocument();
   });
+
+  test("with the flag on, the account-level + Add channel button is not shown", async () => {
+    hostApi.MOCK_HOST_DISTRIBUTION_ENABLED = true;
+
+    render(<HostChannelDistribution />);
+
+    expect(await screen.findByText("Booking.com")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add channel" })).not.toBeInTheDocument();
+  });
+
+  test("with the flag off, the + Add channel button stays", async () => {
+    getChannexStatus.mockRejectedValue(Object.assign(new Error("forbidden"), { status: 403 }));
+
+    render(<HostChannelDistribution />);
+
+    expect(await screen.findByText("No channel connected yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Add channel" })).toBeInTheDocument();
+  });
 });

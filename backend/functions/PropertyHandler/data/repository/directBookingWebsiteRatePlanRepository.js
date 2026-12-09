@@ -2,8 +2,11 @@ import Database from "database";
 import { randomUUID } from "node:crypto";
 import { DirectBookingWebsiteRatePlan } from "database/models/DirectBookingWebsiteRatePlan";
 import { isDsqlConflict, withDsqlRetry } from "../../.shared/dsqlRetry.js";
+import {
+  CURRENT_WEBSITE_PLAN_STATUSES as CURRENT_STATUSES,
+  applyCurrentWebsitePlanScope as applyCurrentScope,
+} from "../../.shared/websitePlanScope.js";
 
-const CURRENT_STATUSES = ["ACTIVE", "PAST_DUE", "TRIALING"];
 const UNIQUE_VIOLATION_CODE = "23505";
 const END_CURRENT_PERIOD_NOW =
   "CASE WHEN effective_until IS NULL OR effective_until > CURRENT_TIMESTAMP THEN CURRENT_TIMESTAMP ELSE effective_until END";
@@ -71,12 +74,6 @@ const findCurrentPaidRows = async (repository, accountId) => {
     .getMany();
   return rows.filter((row) => row.stripe_subscription_id);
 };
-
-const applyCurrentScope = (queryBuilder) =>
-  queryBuilder
-    .andWhere("plan.status IN (:...statuses)", { statuses: CURRENT_STATUSES })
-    .andWhere("plan.effective_from <= CURRENT_TIMESTAMP")
-    .andWhere("(plan.effective_until IS NULL OR plan.effective_until > CURRENT_TIMESTAMP)");
 
 export class DirectBookingWebsiteRatePlanRepository {
   async findCurrentByAccountId(accountId) {

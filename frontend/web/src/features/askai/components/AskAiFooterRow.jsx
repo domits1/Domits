@@ -6,6 +6,15 @@ import { ASK_AI_LOGOS } from "../constants/askAiLogos";
 import { buildAskAiUrl } from "../utils/buildAskAiUrl";
 import { buildDomitsPrompt } from "../utils/buildDomitsPrompt";
 import { copyTextToClipboard } from "../utils/copyTextToClipboard";
+import { trackEvent } from "../../../utils/trackEvent";
+import {
+  ASK_AI_CLICK_EVENT,
+  ASK_AI_LOCATION_FOOTER,
+  ASK_AI_PARAM_LANGUAGE,
+  ASK_AI_PARAM_LOCATION,
+  ASK_AI_PARAM_PROVIDER,
+  ASK_AI_PARAM_STRATEGY,
+} from "../constants/askAiTracking";
 import styles from "./AskAiFooterRow.module.css";
 
 const NO_TOAST = { message: "", status: "info" };
@@ -25,8 +34,14 @@ const AskAiFooterRow = ({ language, labels }) => {
   const prompt = buildDomitsPrompt(language);
 
   const handleClick = async (provider) => {
-    const copied = await copyTextToClipboard(prompt);
-    setToast(pickToast(provider, copied, labels));
+    const copying = copyTextToClipboard(prompt);
+    trackEvent(ASK_AI_CLICK_EVENT, {
+      [ASK_AI_PARAM_PROVIDER]: provider.id,
+      [ASK_AI_PARAM_STRATEGY]: provider.strategy,
+      [ASK_AI_PARAM_LANGUAGE]: language,
+      [ASK_AI_PARAM_LOCATION]: ASK_AI_LOCATION_FOOTER,
+    });
+    setToast(pickToast(provider, await copying, labels));
   };
 
   return (
