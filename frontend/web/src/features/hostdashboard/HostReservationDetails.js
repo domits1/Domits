@@ -970,7 +970,7 @@ const viewModelShape = PropTypes.shape({
 });
 
 const findReservationBooking = async ({ reservationId, initialBooking, authToken }) => {
-  if (initialBooking) {
+  if (!authToken && initialBooking) {
     return initialBooking;
   }
 
