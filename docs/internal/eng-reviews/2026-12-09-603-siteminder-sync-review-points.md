@@ -1,6 +1,6 @@
 # fix: the review points of Karim and Enes on the SiteMinder full sync #603
 
-Pull request: #<number, filled in when the pull request is opened>
+Pull request: #4226
 Issue: #603
 Reviewed commits: 938d22a7b, d04a4aa00, 3a80f1e7d, a914bef58 and 98669a2b9. Each one was reviewed as a staged diff before it was made.
 Result: no blocking findings. Nothing changes while `SITEMINDER_AVAILABILITY_ENABLED` is off.
