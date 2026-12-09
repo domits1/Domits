@@ -4,8 +4,8 @@ const NIGHTS = 750;
 const ALL_VILLAS = "all";
 
 export class SiteMinderFullSync {
-  constructor({ queue, now = Date.now }) {
-    Object.assign(this, { queue, now });
+  constructor({ queue, now = Date.now, logger = console }) {
+    Object.assign(this, { queue, now, logger });
   }
 
   async run({ domitsPropertyId }) {
@@ -16,10 +16,16 @@ export class SiteMinderFullSync {
 
     const villaIds = target === ALL_VILLAS ? await this.queue.listLinkedVillas() : [target];
     let queued = 0;
+    const failed = [];
     for (const villaId of villaIds) {
-      queued += (await this.queueVilla(villaId)) ? 1 : 0;
+      try {
+        queued += (await this.queueVilla(villaId)) ? 1 : 0;
+      } catch (error) {
+        failed.push(villaId);
+        this.logger.error(JSON.stringify({ event: "SITEMINDER_FULL_SYNC_FAILED", domitsPropertyId: villaId, error: error?.message }));
+      }
     }
-    return { villas: villaIds.length, queued };
+    return { villas: villaIds.length, queued, failed };
   }
 
   queueVilla(domitsPropertyId) {

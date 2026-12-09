@@ -46,7 +46,7 @@ Use `backend/functions/SiteMinder-Integration/events/siteminder-full-sync.event.
 }
 ```
 
-It answers `{ "villas": 1, "queued": 1 }`. It fails when a villa was not queued, because that villa is not linked to SiteMinder.
+It answers `{ "villas": 1, "queued": 1, "failed": [] }`. It fails when a villa was not queued: either it is not linked to SiteMinder, or queueing it failed. With `all`, one villa that fails does not stop the others. The error lists those villas under `failed`, and the log line `SITEMINDER_FULL_SYNC_FAILED` has the reason. Run `full-sync` again only for the villas in `failed`, not with `all`, because the others already have their full sync for today.
 
 The 750 nights are counted from the day of the sync. A hotel in SiteMinder sells 400 to 750 nights ahead, so a year later the last nights have never been sent.
 
