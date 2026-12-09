@@ -70,9 +70,9 @@
 .host-chdist__refresh-icon { color: var(--chdist-primary); flex-shrink: 0; }
 .host-chdist__refresh-icon--turning { animation: host-chdist-turn 1s linear infinite; }
 @keyframes host-chdist-turn { to { transform: rotate(360deg); } }
-/* Without motion the text still says Refreshing…, so nothing is lost. */
+/* A loading indicator is movement the host needs, so with reduced motion it keeps turning, only slower. */
 @media (prefers-reduced-motion: reduce) {
-  .host-chdist__refresh-icon--turning { animation: none; }
+  .host-chdist__refresh-icon--turning { animation-duration: 2s; }
 }
 .host-chdist__picker { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .host-chdist__picker-label { font-weight: 600; color: var(--chdist-dark); }
@@ -169,7 +169,8 @@ select.chdist-modal__input {
 .chdist-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  /* Above the site's fixed top bar (z-index 1200), which otherwise covers the popup's title and close button. */
+  z-index: 1300;
   display: flex;
   align-items: center;
   justify-content: center;
