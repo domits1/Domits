@@ -1,45 +1,49 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import useSettingsTrans from "../hooks/useSettingsTrans";
 import SettingsSubPage from "../components/SettingsSubPage";
+import { getWebsiteRatePlan } from "../services/websiteRatePlanService";
 import {
   calculateDirectBookingCommission,
-  DIRECT_BOOKING_PRICING_TIERS,
-  DIRECT_BOOKING_STANDARD_RATE,
+  DIRECT_BOOKING_PLANS,
+  directBookingRateFor,
 } from "../utils/directBookingRatePlan";
 import { formatCurrency, formatPercentage } from "../utils/formatters";
 import "../styles/hostSettings.css";
 
+const EXAMPLE_NIGHTS_TOTALS_CENTS = [50_000, 100_000, 300_000, 500_000];
+
+const useCurrentPlan = () => {
+  const [state, setState] = useState({ plan: null, failed: false });
+
+  useEffect(() => {
+    let active = true;
+    getWebsiteRatePlan()
+      .then((ratePlan) => {
+        if (active) {
+          setState({ plan: ratePlan?.plan === "elite" ? "elite" : "essentials", failed: false });
+        }
+      })
+      .catch(() => {
+        if (active) setState({ plan: null, failed: true });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return state;
+};
+
 const HostSettingsDirectBookingRatePlan = () => {
   const { hub, t, language } = useSettingsTrans("ratePlans");
   const directBooking = t.directBooking;
-  const examples = [50_000, 100_000, 300_000, 500_000];
+  const { plan, failed } = useCurrentPlan();
+  const planNames = { essentials: directBooking.essentials, elite: directBooking.elite };
 
   const formatMoney = (amountCents, currency = "EUR") =>
     formatCurrency(Number(amountCents || 0) / 100, currency, language);
 
   const formatRate = (rate) => formatPercentage(rate, language);
-
-  const renderTier = (tier, index) => {
-    const minimumCents =
-      index === 0
-        ? 0
-        : DIRECT_BOOKING_PRICING_TIERS[index - 1].maxRevenueCents + 1;
-
-    return (
-      <tr key={index}>
-        <td>
-          {tier.enterprise
-            ? `${formatMoney(500_000_000)}+`
-            : `${formatMoney(minimumCents)} – ${formatMoney(
-                tier.maxRevenueCents
-              )}`}
-        </td>
-        <td>
-          {tier.enterprise ? directBooking.enterprise : formatRate(tier.rate)}
-        </td>
-      </tr>
-    );
-  };
 
   return (
     <SettingsSubPage
@@ -53,13 +57,16 @@ const HostSettingsDirectBookingRatePlan = () => {
           <div className="direct-booking-plan-header">
             <div>
               <span className="direct-booking-plan-eyebrow">
-                {directBooking.commissionRate}
+                {directBooking.yourRate}
               </span>
-              <h2>{directBooking.planName}</h2>
-              <p>
-                {formatRate(DIRECT_BOOKING_STANDARD_RATE)} /{" "}
-                {directBooking.perReservation}
-              </p>
+              {plan && (
+                <>
+                  <h2>{`${formatRate(directBookingRateFor(plan))} ${directBooking.perReservation}`}</h2>
+                  <p>{`${directBooking.yourPlan}: ${planNames[plan]}`}</p>
+                </>
+              )}
+              {!plan && !failed && <p>{directBooking.rateLoading}</p>}
+              {failed && <p role="alert">{directBooking.rateLoadError}</p>}
             </div>
           </div>
 
@@ -79,13 +86,13 @@ const HostSettingsDirectBookingRatePlan = () => {
             </div>
             <div className="direct-booking-stat">
               <span className="direct-booking-stat-label">
-                {directBooking.monthlySubscription}
+                {directBooking.stripeCosts}
               </span>
               <strong className="direct-booking-stat-value">
-                {formatMoney(0)}
+                {directBooking.stripeCostsIncluded}
               </strong>
               <span className="direct-booking-stat-description">
-                {directBooking.noFixedFee}
+                {directBooking.stripeCostsDescription}
               </span>
             </div>
             <div className="direct-booking-stat">
@@ -116,69 +123,58 @@ const HostSettingsDirectBookingRatePlan = () => {
 
       <section className="personal-data-section">
         <h2 className="personal-data-section-title">{directBooking.commission}</h2>
-        <div className="direct-booking-formula-card">
-          <div className="direct-booking-rate">
-            <span className="direct-booking-rate-label">
-              {directBooking.commissionRate}
-            </span>
-            <strong>{formatRate(DIRECT_BOOKING_STANDARD_RATE)}</strong>
-            <span>{directBooking.perReservation}</span>
-          </div>
-          <div className="direct-booking-formula">
-            {directBooking.commissionFormula}
-          </div>
+        <ul
+          className="direct-booking-formula-card direct-booking-plan-rates"
+          aria-label={directBooking.ratePerPlan}
+        >
+          {DIRECT_BOOKING_PLANS.map((option) => (
+            <li className="direct-booking-rate" key={option}>
+              <span className="direct-booking-rate-label">
+                {planNames[option]}
+              </span>
+              {option === plan && (
+                <span className="website-rate-plan-badge">{directBooking.yourPlan}</span>
+              )}
+              <strong>{formatRate(directBookingRateFor(option))}</strong>
+              <span>{directBooking.perReservation}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="direct-booking-formula">
+          {directBooking.commissionFormula}
         </div>
         <div className="direct-booking-note">
           {directBooking.commissionableBase}
         </div>
       </section>
 
-      <section className="personal-data-section">
-        <h2 className="personal-data-section-title">
-          {directBooking.reservationRevenue}
-        </h2>
-        <p className="personal-data-subtitle">
-          {directBooking.reservationRevenueDescription}
-        </p>
-        <div className="direct-booking-examples">
-          {examples.map((amountCents) => (
-            <div className="direct-booking-example" key={amountCents}>
-              <span className="direct-booking-example-label">
-                {directBooking.reservationValue}
-              </span>
-              <span className="direct-booking-example-value">
-                {formatMoney(amountCents)}
-              </span>
-              <span className="direct-booking-example-fee">
-                {directBooking.domitsHostFee}:{" "}
-                {formatMoney(calculateDirectBookingCommission(amountCents))}
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="personal-data-section">
-        <h2 className="personal-data-section-title">
-          {directBooking.volumePricing}
-        </h2>
-        <p className="personal-data-subtitle">
-          {directBooking.volumePricingDescription}
-        </p>
-        <div className="direct-booking-tier-table-wrapper">
-          <table className="direct-booking-tier-table">
-            <thead>
-              <tr>
-                <th scope="col">{directBooking.annualRevenue}</th>
-                <th scope="col">{directBooking.domitsFee}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {DIRECT_BOOKING_PRICING_TIERS.map(renderTier)}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {plan && (
+        <section className="personal-data-section">
+          <h2 className="personal-data-section-title">
+            {directBooking.reservationRevenue}
+          </h2>
+          <p className="personal-data-subtitle">
+            {directBooking.reservationRevenueDescription}
+          </p>
+          <div className="direct-booking-examples">
+            {EXAMPLE_NIGHTS_TOTALS_CENTS.map((amountCents) => (
+              <div className="direct-booking-example" key={amountCents}>
+                <span className="direct-booking-example-label">
+                  {directBooking.reservationValue}
+                </span>
+                <span className="direct-booking-example-value">
+                  {formatMoney(amountCents)}
+                </span>
+                <span className="direct-booking-example-fee">
+                  {`${directBooking.domitsHostFee}: ${formatMoney(
+                    calculateDirectBookingCommission(amountCents, plan)
+                  )}`}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="personal-data-section">
         <h2 className="personal-data-section-title">{directBooking.billing}</h2>
