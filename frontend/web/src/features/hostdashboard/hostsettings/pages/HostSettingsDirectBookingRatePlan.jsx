@@ -19,9 +19,9 @@ const useCurrentPlan = () => {
     let active = true;
     getWebsiteRatePlan()
       .then((ratePlan) => {
-        if (active) {
-          setState({ plan: ratePlan?.plan === "elite" ? "elite" : "essentials", failed: false });
-        }
+        if (!active) return;
+        const plan = DIRECT_BOOKING_PLANS.includes(ratePlan?.plan) ? ratePlan.plan : null;
+        setState({ plan, failed: plan === null });
       })
       .catch(() => {
         if (active) setState({ plan: null, failed: true });

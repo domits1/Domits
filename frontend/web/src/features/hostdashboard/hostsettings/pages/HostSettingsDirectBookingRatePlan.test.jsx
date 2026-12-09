@@ -2,7 +2,6 @@ import React from "react";
 import { render, screen, within } from "@testing-library/react";
 import HostSettingsDirectBookingRatePlan from "./HostSettingsDirectBookingRatePlan";
 import { getWebsiteRatePlan } from "../services/websiteRatePlanService";
-import { formatPercentage } from "../utils/formatters";
 import { LanguageContext } from "../../../../context/LanguageContext";
 import en from "../../../../content/en.json";
 import nl from "../../../../content/nl.json";
@@ -33,11 +32,7 @@ const renderPage = (language = "en") =>
     </LanguageContext.Provider>
   );
 
-const yourRateHeading = (language, rate) =>
-  screen.findByRole("heading", {
-    level: 2,
-    name: `${formatPercentage(rate, language)} ${copyOf(language).perReservation}`,
-  });
+const yourRateHeading = (name) => screen.findByRole("heading", { level: 2, name });
 
 describe("HostSettingsDirectBookingRatePlan", () => {
   beforeEach(() => {
@@ -49,7 +44,7 @@ describe("HostSettingsDirectBookingRatePlan", () => {
 
     renderPage();
 
-    expect(await yourRateHeading("en", 0.045)).toBeInTheDocument();
+    expect(await yourRateHeading("4.5% per reservation")).toBeInTheDocument();
     expect(screen.getByText("Your plan: Elite")).toBeInTheDocument();
   });
 
@@ -58,7 +53,7 @@ describe("HostSettingsDirectBookingRatePlan", () => {
 
     renderPage();
 
-    expect(await yourRateHeading("en", 0.049)).toBeInTheDocument();
+    expect(await yourRateHeading("4.9% per reservation")).toBeInTheDocument();
     expect(screen.getByText("Your plan: Essentials")).toBeInTheDocument();
   });
 
@@ -76,7 +71,7 @@ describe("HostSettingsDirectBookingRatePlan", () => {
     getWebsiteRatePlan.mockResolvedValue({ plan: "elite", status: "ACTIVE" });
 
     renderPage();
-    await yourRateHeading("en", 0.045);
+    await yourRateHeading("4.5% per reservation");
 
     const rates = screen.getByRole("list", { name: "Rate per plan" });
     const [essentials, elite] = within(rates).getAllByRole("listitem");
@@ -94,7 +89,7 @@ describe("HostSettingsDirectBookingRatePlan", () => {
     getWebsiteRatePlan.mockResolvedValue({ plan: "essentials", status: "ACTIVE" });
 
     renderPage();
-    await yourRateHeading("en", 0.049);
+    await yourRateHeading("4.9% per reservation");
 
     expect(
       screen.getByText("The fee is calculated only over the nights. The cleaning fee and taxes are not included.")
@@ -114,14 +109,38 @@ describe("HostSettingsDirectBookingRatePlan", () => {
     expect(screen.getByRole("list", { name: "Rate per plan" })).toBeInTheDocument();
   });
 
-  test.each(["nl", "de", "es"])("has every text of the page in %s and shows the rate in its format", async (language) => {
+  test("shows the loading text and no rate of its own while the plan is still loading", async () => {
+    getWebsiteRatePlan.mockReturnValue(new Promise(() => undefined));
+
+    renderPage();
+
+    expect(screen.getByText(copyOf("en").rateLoading)).toBeInTheDocument();
+    expect(screen.queryByText(/Your plan:/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Your plan")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Domits Host Fee/)).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Rate per plan" })).toBeInTheDocument();
+  });
+
+  test.each([null, {}, { plan: "enterprise" }])("treats an answer without a known plan (%p) as a failed load", async (answer) => {
+    getWebsiteRatePlan.mockResolvedValue(answer);
+
+    renderPage();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(copyOf("en").rateLoadError);
+    expect(screen.queryByText(/Your plan:/)).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["nl", "4,5% per reservering", "De vergoeding wordt alleen over de nachten berekend. Schoonmaakkosten en belastingen tellen niet mee."],
+    ["de", "4,5\u00a0% pro Reservierung", "Die Gebühr wird nur auf die Übernachtungen berechnet. Reinigungsgebühr und Steuern zählen nicht dazu."],
+    ["es", "4,5\u00a0% por reserva", "La comisión se calcula solo sobre las noches. La tarifa de limpieza y los impuestos no se incluyen."],
+  ])("has every text of the page in %s and shows the rate in its format", async (language, heading, nightsOnly) => {
     expect(Object.keys(copyOf(language)).sort()).toEqual(Object.keys(copyOf("en")).sort());
     getWebsiteRatePlan.mockResolvedValue({ plan: "elite", status: "ACTIVE" });
 
     renderPage(language);
 
-    expect(await yourRateHeading(language, 0.045)).toBeInTheDocument();
-    expect(screen.getByText(copyOf(language).commissionableBase)).toBeInTheDocument();
-    expect(screen.getByText(copyOf(language).stripeCostsDescription)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: heading })).toBeInTheDocument();
+    expect(screen.getByText(nightsOnly)).toBeInTheDocument();
   });
 });

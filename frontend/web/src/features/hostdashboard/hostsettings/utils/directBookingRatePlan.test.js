@@ -19,8 +19,9 @@ describe("direct booking rate plan", () => {
     expect(calculateDirectBookingCommission(50_000, "elite")).toBe(2_250);
   });
 
-  test("rounds half cents up like the booking backend", () => {
-    expect(calculateDirectBookingCommission(111, "elite")).toBe(5);
+  test("rounds an exact half cent up like the booking backend", () => {
+    expect(calculateDirectBookingCommission(100, "elite")).toBe(5);
+    expect(calculateDirectBookingCommission(300, "elite")).toBe(14);
     expect(calculateDirectBookingCommission(110, "essentials")).toBe(5);
   });
 
