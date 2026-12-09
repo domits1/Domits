@@ -3,7 +3,7 @@
 Pull request: #4217
 Issue: #3976
 Reviewed commit: 6407bba15
-Result: 4 blocking, all fixed; 3 blocking in the PR review, all fixed, and the smaller PR review points fixed too
+Result: 4 blocking, all fixed; 3 blocking in the PR review, all fixed, and all the smaller PR review points fixed too
 
 ## Findings
 
@@ -33,6 +33,16 @@ The PR review found these:
 | P3 | content json files | The new `cancellationPolicies` texts are not used yet | Fixed: the listing page's cancellation policy section uses the title and policy text in the visitor's language |
 | P3 | bookingengine/CancellationPolicySection.jsx | propTypes still list string rules that are no longer read | Fixed |
 | P3 | this record | Pull request number missing | Fixed |
+
+The second PR review found these:
+
+| Severity | Where | Finding | Decision |
+|---|---|---|---|
+| P3 | content/de.json:43 | "Ruckerstattung" without the umlaut | Fixed |
+| P3 | listingdetails/views/propertyContainer.js | The policy name showed twice, in the badge and at the start of the text | Fixed: the badge is left out when the translated text is shown |
+| P3 | guestdashboard/ReservationDetails.jsx | A booking without a saved policy shows no policy, but the cancel card still said to review the policy above | Fixed: the sentence only shows when there is a policy, with a test |
+| P3 | propertyContainer.js | No test for the translated policy text | Fixed: `propertyContainer.cancellationPolicy.test.js` |
+| P3 | propertyService.js `updatePropertyOverview` | A Policies save writes the 8 policy rules twice, through `updateRules` and again in `setActiveCancellationPolicy` | Fixed: when a cancellation policy is chosen, the policy rules are left out of `updateRules`; with a test for both cases |
 
 ## Not in scope
 
