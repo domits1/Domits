@@ -47,13 +47,11 @@ describe("PlatformCardsSection", () => {
     getHostListings.mockResolvedValue({ listings: [LIVE_LISTING] });
   });
 
-  test("shows the Vrbo note on the Vrbo card only", async () => {
+  test("no card carries the Vrbo bookings note: it shows in the Vrbo connect popup instead", async () => {
     render(<PlatformCardsSection />);
     await screen.findByText("Vrbo");
 
-    const note = "Existing Vrbo bookings are not imported; only new bookings come in.";
-    expect(within(cardFor("Vrbo")).getByText(note)).toBeInTheDocument();
-    expect(screen.getAllByText(note)).toHaveLength(1);
+    expect(within(cardFor("Vrbo")).queryByText(/Vrbo bookings/)).not.toBeInTheDocument();
   });
 
   test("shows a loading sentence, then the three OTA cards in a fixed order", async () => {

@@ -15,15 +15,8 @@ const listing = (overrides = {}) => ({
 });
 
 describe("PLATFORMS", () => {
-  test("only Vrbo carries a note, and it says existing bookings are not imported", () => {
-    const withNote = PLATFORMS.filter((platform) => platform.note);
-
-    expect(withNote).toEqual([
-      expect.objectContaining({
-        otaCode: "Vrbo",
-        note: "Existing Vrbo bookings are not imported; only new bookings come in.",
-      }),
-    ]);
+  test("no platform carries a permanent card note: the Vrbo bookings note lives in the Vrbo connect popup", () => {
+    expect(PLATFORMS.filter((platform) => platform.note)).toEqual([]);
   });
 });
 

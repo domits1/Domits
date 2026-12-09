@@ -52,6 +52,20 @@ describe("ConnectChecklistModal", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  test("the Vrbo checklist shows what to do about existing Vrbo bookings", () => {
+    render(
+      <ConnectChecklistModal platform={{ otaCode: "Vrbo", name: "Vrbo" }} onContinue={jest.fn()} onClose={jest.fn()} />
+    );
+
+    expect(screen.getByText(/Block those dates in your Domits calendar before you connect/)).toBeInTheDocument();
+  });
+
+  test("a checklist without a note shows none", () => {
+    renderModal();
+
+    expect(screen.queryByText(/Block those dates/)).not.toBeInTheDocument();
+  });
+
   test.each(DISMISS_ACTIONS)("%s closes without continuing", async (_name, dismiss) => {
     const user = userEvent.setup();
     const { onContinue, onClose } = renderModal();

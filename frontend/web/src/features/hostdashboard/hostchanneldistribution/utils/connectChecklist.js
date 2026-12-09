@@ -12,6 +12,16 @@ const OTA_PREREQUISITES = {
   Vrbo: ["My Vrbo listing is not linked to another property management system and has no iCal links"],
 };
 
+// Channex cannot import existing Vrbo bookings, so those dates look free in Domits and could be sold on the
+// other OTAs. Shown once, where the host decides to connect, instead of on the card for good.
+const CONNECT_NOTES = {
+  Vrbo: "Existing Vrbo bookings are not copied to Domits. Block those dates in your Domits calendar before you connect.",
+};
+
+export function describeConnectNote(otaCode) {
+  return CONNECT_NOTES[otaCode] ?? null;
+}
+
 // A new OTA gets only the shared line until its own prerequisites are written, so the host is never
 // let through without confirming how to disconnect.
 export function describeConnectChecklist(otaCode) {
