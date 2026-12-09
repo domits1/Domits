@@ -28,6 +28,7 @@ const OLD_REQUEST = "ask the guest to send a new request";
 const CLOSED = "Selected dates are not available.";
 const BOOKED = "Selected dates are unavailable due to an external booking.";
 const SITE_NOT_PUBLISHED = "Your website has no published address yet. Publish it before you accept its requests.";
+const NOT_IN_EUROS = "Website payments only work in euros";
 const READY_ACCOUNT = { charges_enabled: true, payouts_enabled: true, capabilities: { transfers: "active" } };
 
 const buildWorld = ({ plan = "essentials", account = READY_ACCOUNT } = {}) => {
@@ -102,7 +103,6 @@ describe("accepting a website booking request", () => {
     const params = lastSessionParams(world);
     expect(params).toMatchObject({
       mode: "payment",
-      payment_method_types: ["card"],
       customer_email: "guest@example.test",
       expires_at: EXPIRES_AT,
       success_url: "https://al-monumento.example.test",
@@ -114,6 +114,9 @@ describe("accepting a website booking request", () => {
         receipt_email: "guest@example.test",
       },
     });
+    expect(params.payment_method_types).toEqual(["card", "ideal"]);
+    expect(params).not.toHaveProperty("automatic_payment_methods");
+    expect(params).not.toHaveProperty("payment_method_configuration");
     expect(params.line_items).toEqual([
       expect.objectContaining({
         quantity: 1,
@@ -183,6 +186,8 @@ describe("accepting a website booking request", () => {
       refusedBy("externalCalendarService", "ensureNoExternalConflict", BOOKED),
       BOOKED,
     ],
+    ["the request is in another currency", { request: { currency: "USD" } }, NOT_IN_EUROS],
+    ["the request has an unknown currency", { request: { currency: "XYZ" } }, NOT_IN_EUROS],
     [
       "the website has no address yet",
       { arrange: (world) => world.siteCheckoutRepository.findSiteUrl.mockResolvedValueOnce(null) },
@@ -200,6 +205,19 @@ describe("accepting a website booking request", () => {
     expect(world.reservationRepository.acceptInquiryWithOverlapDecline).not.toHaveBeenCalled();
     expect(world.rows[0].status).toBe("Inquiry");
   });
+
+  test.each([null, undefined, "", "EUR", "eur", " EUR "])(
+    "charges a request with currency %p in euros with card and iDEAL",
+    async (currency) => {
+      const world = buildWorld();
+
+      await world.service.accept(siteRequest({ currency }));
+
+      const params = lastSessionParams(world);
+      expect(params.payment_method_types).toEqual(["card", "ideal"]);
+      expect(params.line_items[0].price_data.currency).toBe("eur");
+    }
+  );
 
   test("gives two accepts at the same moment their own session, keeps the stored one open and expires the other", async () => {
     const world = buildWorld();
