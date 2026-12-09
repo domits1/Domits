@@ -37,6 +37,8 @@ SiteMinder only gets changes. The task `full-sync` queues every night of a villa
 - a villa was linked while `SITEMINDER_AVAILABILITY_ENABLED` was off (the link answers `fullSyncQueued: false`)
 - availability was off for a while and is turned on again
 
+Moving a villa to another room type queues a full sync for the new one. Moving it back on the same day queues another one for the first room type. Do not move a villa twice in 24 hours.
+
 Use `backend/functions/SiteMinder-Integration/events/siteminder-full-sync.event.json`:
 
 ```json
@@ -46,7 +48,7 @@ Use `backend/functions/SiteMinder-Integration/events/siteminder-full-sync.event.
 }
 ```
 
-It answers `{ "villas": 1, "queued": 1 }`. It fails when a villa was not queued, because that villa is not linked to SiteMinder.
+It answers `{ "villas": 1, "queued": 1, "failed": [] }`. It fails when a villa was not queued: either it is not linked to SiteMinder, or queueing it failed. With `all`, one villa that fails does not stop the others. The error lists those villas under `failed`, and the log line `SITEMINDER_FULL_SYNC_FAILED` has the reason. Run `full-sync` again only for the villas in `failed`, not with `all`, because the others already have their full sync for today.
 
 The 750 nights are counted from the day of the sync. A hotel in SiteMinder sells 400 to 750 nights ahead, so a year later the last nights have never been sent.
 
@@ -62,6 +64,7 @@ The 750 nights are counted from the day of the sync. A hotel in SiteMinder sells
 | `SITEMINDER_ROOM_TYPE_AMBIGUOUS` | the villa has two active room types, so selling both would sell it twice | no, `FAILED` | at once |
 | `NOT_LINKED`, `DATES_PASSED` | nothing to send | no, `SKIPPED` | no |
 | `LINK_CHANGED` | the villa was linked while the run was busy with it | yes, at the next run | no |
+| `DSQL_CONFLICT` | reading the villa lost a race with another write in the database | yes, at the next run | no |
 
 A temporary problem is never given up: giving up would leave a booked night on sale at SiteMinder.
 
@@ -168,7 +171,18 @@ Use `backend/functions/SiteMinder-Integration/events/siteminder-push-availabilit
 1. Disable the EventBridge rule.
 2. Remove `SITEMINDER_AVAILABILITY_ENABLED` from all five Lambdas.
 
-Changes made while it is off are **not** written down, so SiteMinder does not get them later. Close the hotel in SiteMinder while it is off. After turning it back on, ask SiteMinder for a full sync and run `full-sync` with `all` before you open the hotel again.
+Changes made while it is off are **not** written down, so SiteMinder does not get them later. Close the hotel in SiteMinder while it is off. To turn it back on:
+
+1. Set `SITEMINDER_AVAILABILITY_ENABLED=true` again and enable the EventBridge rule.
+2. Ask SiteMinder for a full sync, then run `full-sync` with `all`.
+3. Wait until every queued night was sent. Check it in the DSQL Query Editor; the query must return no rows:
+
+   ```sql
+   SELECT status, COUNT(*) FROM main.siteminder_ari_outbox WHERE status IN ('PENDING', 'PROCESSING') GROUP BY status;
+   ```
+
+   `villas: 0` in the `SITEMINDER_AVAILABILITY_RUN` log line is not enough: a villa that waits for a retry or for the one-hour slow-down also gives 0. A villa that keeps failing shows up as `needsAttention`; fix it first.
+4. Only then open the hotel in SiteMinder again.
 
 ## What Not To Claim
 

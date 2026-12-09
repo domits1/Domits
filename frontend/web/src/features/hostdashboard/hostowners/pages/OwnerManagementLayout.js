@@ -24,6 +24,11 @@ const OwnerManagementLayout = () => {
         <NavLink to="statements" className={({ isActive }) => `owner-management-navigation-link${isActive ? " is-active" : ""}`}>
           {t.statements}
         </NavLink>
+        <NavLink
+          to="documents"
+          className={({ isActive }) => `owner-management-navigation-link${isActive ? " is-active" : ""}`}>
+          {t.documents}
+        </NavLink>
       </nav>
       <Outlet />
     </div>

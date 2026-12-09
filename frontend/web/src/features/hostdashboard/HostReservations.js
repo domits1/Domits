@@ -15,11 +15,15 @@ import { fetchPropertySummaries } from "../guestdashboard/services/propertySumma
 import {
   calculateTotalPayment,
   isChannexBooking,
+  isWebsiteBooking,
   resolveChannexBookingTotal,
+  resolveWebsiteBookingCommission,
+  resolveWebsiteBookingTotal,
 } from "./utils/reservationCalculations.js";
 import { bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
 import GuestScreeningBadge from "./hostreservations/components/GuestScreeningBadge";
 import screeningStyles from "./hostreservations/styles/GuestScreening.module.scss";
+import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
 
 const normalizeStatus = (status) => {
   if (!status) return "";
@@ -181,6 +185,33 @@ TabButton.propTypes = {
   activeTab: PropTypes.string.isRequired,
   onSelect: PropTypes.func.isRequired,
   label: PropTypes.string.isRequired,
+};
+
+const NO_COMMISSION = "–";
+
+const describeMarketplaceCommission = (total) => `€${(total * 0.1).toFixed(2)}`;
+
+const describeWebsiteCommission = (booking) => {
+  if (booking.status === "FAILED") return NO_COMMISSION;
+  const commission = resolveWebsiteBookingCommission(booking);
+  if (commission !== null) return `${bookingCurrencyPrefix(booking)}${commission.toFixed(2)}`;
+  if (booking.status === "INQUIRY") return "Set on accept";
+  if (booking.status === "DECLINED") return NO_COMMISSION;
+  return describeMarketplaceCommission(
+    calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate)
+  );
+};
+
+const describeCommission = (booking, total) => {
+  if (isChannexBooking(booking)) return NO_COMMISSION;
+  if (isWebsiteBooking(booking)) return describeWebsiteCommission(booking);
+  return describeMarketplaceCommission(total);
+};
+
+const commissionFixedOnAccept = (result) => {
+  const amountCents = Number(result?.commission?.amountCents);
+  if (!Number.isSafeInteger(amountCents) || amountCents < 0) return {};
+  return { commission_amount_cents: amountCents, commission_rate: result.commission.rate ?? null };
 };
 
 const ModalText = ({ overlappingCount }) => {
@@ -421,7 +452,7 @@ const HostReservations = () => {
 
         return currentBookings.map((booking) => {
           if (booking.id === bookingId) {
-            return { ...booking, status: nextStatus };
+            return { ...booking, status: nextStatus, ...commissionFixedOnAccept(result) };
           }
 
           if (action === "accept-inquiry" && declinedCount > 0 && isOverlappingInquiry(booking, targetBooking)) {
@@ -433,15 +464,7 @@ const HostReservations = () => {
       });
 
       if (action === "accept-inquiry") {
-        if (declinedCount > 0) {
-          const suffix = declinedCount > 1 ? "s were" : " was";
-
-          toast.success(
-            `Request accepted. ${declinedCount} other overlapping request${suffix} automatically declined.`
-          );
-        } else {
-          toast.success("Request accepted.");
-        }
+        notifyAccepted(result);
       } else {
         toast.success("Request declined.");
       }
@@ -460,7 +483,7 @@ const HostReservations = () => {
         });
         toast.warning(updateError.message);
       } else {
-        toast.error("Failed to update request status.");
+        toast.error(describeUpdateFailure(updateError));
       }
     } finally {
       setInquiryLoading((currentState) => ({
@@ -601,9 +624,9 @@ const HostReservations = () => {
                       paginatedItems.map((booking) => {
                         const total =
                           resolveChannexBookingTotal(booking) ??
+                          resolveWebsiteBookingTotal(booking) ??
                           calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate);
-                        // Domits takes no commission on a booking made on another channel.
-                        const commission = isChannexBooking(booking) ? "–" : `€${(total * 0.1).toFixed(2)}`;
+                        const commission = describeCommission(booking, total);
                         const isInquiryPending = inquiryLoading[booking.id] || false;
 
                         return (
