@@ -43,6 +43,16 @@ function PlatformCardsSection() {
     if (loadState !== HOST_DISTRIBUTION_STATE.LOADED || disconnectListingGone) resetDisconnect();
   }, [loadState, disconnectListingGone, resetDisconnect]);
 
+  // Opens on the first listing the host can act on, so a draft listed first does not greet them with a
+  // blocked screen. Pinned once chosen: a listing that is being turned on stops counting as ready, and
+  // the screen must not jump to another listing in the middle of connecting.
+  const openingPropertyId = (
+    listings.find((listing) => describeListingView(listing) === LISTING_VIEW.CARDS) ?? listings[0]
+  )?.propertyId;
+  useEffect(() => {
+    if (!pickedPropertyId && openingPropertyId) setPickedPropertyId(openingPropertyId);
+  }, [pickedPropertyId, openingPropertyId]);
+
   if (loadState === HOST_DISTRIBUTION_STATE.LOADING) {
     return <output className="host-chdist__empty-text">{LOADING_MESSAGE}</output>;
   }
@@ -62,8 +72,10 @@ function PlatformCardsSection() {
     return <output className="host-chdist__empty-text">{NO_LISTINGS_MESSAGE}</output>;
   }
 
-  // Defaults to the first listing, and falls back to it if the picked one disappears.
-  const selected = listings.find((listing) => listing.propertyId === pickedPropertyId) ?? listings[0];
+  // Before the pin above lands, and when the picked listing disappears, fall back to the opening choice.
+  const selected =
+    listings.find((listing) => listing.propertyId === pickedPropertyId) ??
+    listings.find((listing) => listing.propertyId === openingPropertyId);
   const setupUnconfirmed = connectFlow.unconfirmedSetupPropertyId === selected.propertyId;
   const baseView = describeListingView(selected);
   const listingView = setupUnconfirmed && baseView === LISTING_VIEW.CARDS ? LISTING_VIEW.SETTING_UP : baseView;

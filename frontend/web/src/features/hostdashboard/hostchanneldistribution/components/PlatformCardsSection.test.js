@@ -77,6 +77,24 @@ describe("PlatformCardsSection", () => {
     expect(error.compareDocumentPosition(cardFor("Booking.com")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  test("opens on the first listing that is ready, not on a draft listed before it", async () => {
+    const draft = listing("p0", "", { distribution: { status: "NOT_ENABLED", missing: ["NOT_PUBLISHED"] } });
+    getHostListings.mockResolvedValue({ listings: [draft, LIVE_LISTING] });
+    render(<PlatformCardsSection />);
+
+    expect(await screen.findByRole("combobox", { name: "Property" })).toHaveValue("p1");
+    expect(screen.getByText("Booking.com")).toBeInTheDocument();
+    expect(screen.queryByText("Publish your listing first")).not.toBeInTheDocument();
+  });
+
+  test("opens on the first listing when none is ready", async () => {
+    const notReady = (id) => listing(id, `Draft ${id}`, { distribution: { status: "NOT_ENABLED", missing: ["NOT_PUBLISHED"] } });
+    getHostListings.mockResolvedValue({ listings: [notReady("p0"), notReady("p9")] });
+    render(<PlatformCardsSection />);
+
+    expect(await screen.findByRole("combobox", { name: "Property" })).toHaveValue("p0");
+  });
+
   test("with one listing there is no picker, and Refresh still sits above the cards", async () => {
     render(<PlatformCardsSection />);
     await screen.findByText("Booking.com");
@@ -197,6 +215,25 @@ describe("PlatformCardsSection", () => {
 
         expect(screen.getByText("Setting up your listing…").tagName).toBe("OUTPUT");
         screen.getAllByRole("switch").forEach((control) => expect(control).toBeDisabled());
+      });
+
+      test("stays on the listing being turned on when it stops being ready, even if the host never picked it", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockResolvedValue({});
+        const otherReady = listing("p5", "Harbour Flat");
+        getHostListings.mockResolvedValue({ listings: [NOT_ENABLED, otherReady] });
+        render(<PlatformCardsSection />);
+        await screen.findByText("Booking.com");
+        await user.click(switchOf("Vrbo"));
+        getHostListings.mockResolvedValue({
+          listings: [listing("p2", "City Loft", { distribution: { status: "PROVISIONING", missing: [] } }), otherReady],
+        });
+        await tickAll(user);
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+        expect(screen.getByRole("combobox", { name: "Property" })).toHaveValue("p2");
       });
 
       test("stops at the Setting up notice when the fresh listing is not READY, with no Channex screen", async () => {
