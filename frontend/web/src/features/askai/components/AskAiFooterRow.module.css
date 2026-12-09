@@ -68,7 +68,7 @@
 
 .toastAnchor {
   position: fixed;
-  top: 120px;
+  top: var(--app-header-h, 120px);
   left: 0;
   right: 0;
   height: 0;
