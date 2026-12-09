@@ -2338,7 +2338,7 @@
       },
       "NOT_SCREENED": {
         "label": "Nicht geprüft",
-        "text": "Dieser Gast konnte nicht geprüft werden, weil Angaben fehlen. Das sagt nichts über den Gast aus."
+        "text": "Truvi konnte diese Buchung nicht prüfen. Das sagt nichts über den Gast aus."
       }
     }
   }
