@@ -309,6 +309,41 @@ describe("accepting a website booking request", () => {
     expect(world.rows[0].status).toBe("Inquiry");
   });
 
+  test("offers card only and logs it when Stripe refuses iDEAL, so the host can still accept", async () => {
+    const world = buildWorld();
+    world.siteCheckoutRepository.createSession.mockRejectedValueOnce(
+      Object.assign(new Error('The payment method type "ideal" is invalid.'), {
+        type: "StripeInvalidRequestError",
+        param: "payment_method_types",
+      })
+    );
+
+    const result = await world.service.accept(siteRequest());
+
+    const calls = world.siteCheckoutRepository.createSession.mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[0][0].payment_method_types).toEqual(["card", "ideal"]);
+    expect(calls[1][0].payment_method_types).toEqual(["card"]);
+    expect(calls[1][1].idempotencyKey).not.toBe(calls[0][1].idempotencyKey);
+    expect(result).toMatchObject({ status: "Awaiting Payment", paymentLink: { emailed: true } });
+    expect(world.rows[0].paymentid).toBe("cs_test_1");
+    expect(console.error).toHaveBeenCalledWith(
+      "Website checkout: Stripe refused iDEAL, so this payment link offers card only.",
+      expect.objectContaining({ bookingId: "booking-1" })
+    );
+  });
+
+  test("answers 502 without a second try when Stripe refuses something else", async () => {
+    const world = buildWorld();
+    world.siteCheckoutRepository.createSession.mockRejectedValueOnce(
+      Object.assign(new Error("Invalid line_items"), { type: "StripeInvalidRequestError", param: "line_items" })
+    );
+
+    await expect(world.service.accept(siteRequest())).rejects.toMatchObject({ statusCode: 502 });
+    expect(world.siteCheckoutRepository.createSession).toHaveBeenCalledTimes(1);
+    expect(world.rows[0].status).toBe("Inquiry");
+  });
+
   test("gives an accept right after a failed one a fresh session, never the expired one", async () => {
     const world = buildWorld();
     world.reservationRepository.acceptInquiryWithOverlapDecline.mockResolvedValueOnce({
