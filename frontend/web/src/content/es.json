@@ -2338,7 +2338,7 @@
       },
       "NOT_SCREENED": {
         "label": "Sin verificar",
-        "text": "No se ha podido verificar a este huésped porque faltan datos. Esto no dice nada sobre el huésped."
+        "text": "Truvi no ha podido verificar esta reserva. Esto no dice nada sobre el huésped."
       }
     }
   }

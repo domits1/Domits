@@ -2338,7 +2338,7 @@
       },
       "NOT_SCREENED": {
         "label": "Niet gescreend",
-        "text": "Deze gast kon niet worden gecontroleerd omdat er gegevens ontbreken. Dit zegt niets over de gast."
+        "text": "Truvi kon deze boeking niet controleren. Dit zegt niets over de gast."
       }
     }
   }

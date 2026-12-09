@@ -2337,7 +2337,7 @@
       },
       "NOT_SCREENED": {
         "label": "Not screened",
-        "text": "This guest could not be checked because some details are missing. This says nothing about the guest."
+        "text": "Truvi could not check this booking. This says nothing about the guest."
       }
     }
   }
