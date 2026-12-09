@@ -8,7 +8,7 @@ Result: no blocking findings (3 non-blocking P4: 120px offset vs a header that c
 ## Before merge
 
 - Stefan's go-live OK is required. This is the only pull request that sets `ASK_AI_FOOTER_ENABLED` to true.
-- #4192 (click tracking) must be merged first. Then merge `acceptance` into this branch (never rebase). #4192 also edits `AskAiFooterRow.jsx` (`handleClick` and the imports); this change only touches the JSX return, so the merge should be clean.
+- #4192 (click tracking) is merged into `acceptance`, and `acceptance` is merged into this branch (merge, not rebase). The merge was clean: #4192 edits `handleClick` and the imports, this change only the JSX return.
 - The GTM tag "GA4 Event - Ask AI click" must be published before the buttons go live, or the first clicks are not counted.
 
 ## Rolling back
@@ -38,6 +38,12 @@ Set `ASK_AI_FOOTER_ENABLED` to `false` in `features/askai/constants/askAiFeature
 | flag set back to false | "ships switched on" |
 
 After the revert all 71 askai and footer tests pass. The full web suite passes except the known baseline `panoramaElitePagesPin.test.jsx` (4 snapshots). `websiteEditorPageSiteProperties` timed out under full-suite load and passes alone (16 tests). The anchor wrapper has no test, see above.
+
+## Review points from #4192 (Karim), added here
+
+- New test "still pushes exactly one ask_ai_click when the clipboard is missing" and "... when the browser denies the clipboard write": the event counts clicks, not copies. Mutation check: removing the `trackEvent` call makes both fail (11 tests in the component file fail in total); reverted afterwards.
+- "never puts the prompt text in the pushed event" first asserts exactly one pushed event and that its keys are exactly event, ai_provider, ai_strategy, site_language and click_location, then that the prompt text is not in it. Before, it also passed with an empty dataLayer.
+- Full web suite after the merge: only the known baseline `panoramaElitePagesPin.test.jsx` failed on its own. `eliteSitePropertyRequestPage` and `websiteEditorPageSiteProperties` failed under full-suite load and pass alone (49 tests).
 
 ## Not in scope
 
