@@ -61,6 +61,9 @@
 }
 .host-chdist__error-text { color: var(--chdist-error-text); font-size: .95rem; margin: 0; }
 
+.host-chdist__toolbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+/* margin-left: auto keeps Refresh on the right, also when there is no picker. */
+.host-chdist__refresh { display: flex; align-items: center; gap: .75rem; margin-left: auto; }
 .host-chdist__picker { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .host-chdist__picker-label { font-weight: 600; color: var(--chdist-dark); }
 .host-chdist__picker-select {

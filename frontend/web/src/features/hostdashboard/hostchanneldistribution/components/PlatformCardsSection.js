@@ -87,23 +87,49 @@ function PlatformCardsSection() {
   const isTurningOff = (otaCode) =>
     disconnectFlow.step === DISCONNECT_STEP.DISCONNECTING && disconnectFlow.platform?.otaCode === otaCode;
 
+  const showPicker = listings.length > 1;
+  const showCards = listingView === LISTING_VIEW.CARDS;
+
   return (
     <div className="chdist-card-list">
-      {listings.length > 1 && (
-        <label className="host-chdist__picker">
-          <span className="host-chdist__picker-label">Property</span>
-          <select
-            className="host-chdist__picker-select"
-            value={selected.propertyId}
-            disabled={flowBusy}
-            onChange={(event) => setPickedPropertyId(event.target.value)}>
-            {listings.map((listing) => (
-              <option key={listing.propertyId} value={listing.propertyId}>
-                {describeListingTitle(listing)}
-              </option>
-            ))}
-          </select>
-        </label>
+      {(showPicker || showCards) && (
+        <div className="host-chdist__toolbar">
+          {showPicker && (
+            <label className="host-chdist__picker">
+              <span className="host-chdist__picker-label">Property</span>
+              <select
+                className="host-chdist__picker-select"
+                value={selected.propertyId}
+                disabled={flowBusy}
+                onChange={(event) => setPickedPropertyId(event.target.value)}>
+                {listings.map((listing) => (
+                  <option key={listing.propertyId} value={listing.propertyId}>
+                    {describeListingTitle(listing)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {showCards && (
+            <span className="host-chdist__refresh">
+              {isRefreshing && <output className="host-chdist__empty-text">{REFRESHING_MESSAGE}</output>}
+              <button
+                type="button"
+                className="chdist-btn chdist-btn--secondary"
+                disabled={isRefreshing || flowBusy}
+                onClick={() => refresh(selected.propertyId)}>
+                Refresh
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Right under the toolbar, where the host clicked Refresh. */}
+      {showCards && refreshFailedPropertyId === selected.propertyId && (
+        <p className="host-chdist__error-text" role="alert">
+          {REFRESH_ERROR_MESSAGE}
+        </p>
       )}
 
       {listingView === LISTING_VIEW.NOT_READY && (
@@ -114,7 +140,7 @@ function PlatformCardsSection() {
         <SettingUpNotice onRetry={() => connectFlow.retry({ listing: selected })} busy={connectFlow.isActive} />
       )}
 
-      {listingView === LISTING_VIEW.CARDS && (
+      {showCards && (
         <>
           {PLATFORMS.map((platform) => (
             <PlatformCard
@@ -125,21 +151,6 @@ function PlatformCardsSection() {
               turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channexChannelId)}
             />
           ))}
-          <div className="chdist-card__row">
-            <button
-              type="button"
-              className="chdist-btn chdist-btn--secondary"
-              disabled={isRefreshing || flowBusy}
-              onClick={() => refresh(selected.propertyId)}>
-              Refresh
-            </button>
-            {isRefreshing && <output className="host-chdist__empty-text">{REFRESHING_MESSAGE}</output>}
-          </div>
-          {refreshFailedPropertyId === selected.propertyId && (
-            <p className="host-chdist__error-text" role="alert">
-              {REFRESH_ERROR_MESSAGE}
-            </p>
-          )}
         </>
       )}
 

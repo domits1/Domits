@@ -54,6 +54,38 @@ describe("PlatformCardsSection", () => {
     expect(within(cardFor("Vrbo")).queryByText(/Vrbo bookings/)).not.toBeInTheDocument();
   });
 
+  test("puts Refresh on one line with the property picker, above the cards", async () => {
+    getHostListings.mockResolvedValue({ listings: [LIVE_LISTING, listing("p2", "City Loft")] });
+    render(<PlatformCardsSection />);
+
+    const picker = await screen.findByRole("combobox", { name: "Property" });
+    const toolbar = picker.closest(".host-chdist__toolbar");
+    expect(within(toolbar).getByRole("button", { name: "Refresh" })).toBeInTheDocument();
+    const firstCard = cardFor("Booking.com");
+    expect(toolbar.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("a failed refresh shows its error above the cards, next to where Refresh was clicked", async () => {
+    const user = userEvent.setup();
+    refreshChannels.mockRejectedValue(new Error("boom"));
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    const error = await screen.findByText("We couldn't refresh your connections.");
+    expect(error.compareDocumentPosition(cardFor("Booking.com")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("with one listing there is no picker, and Refresh still sits above the cards", async () => {
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    expect(screen.queryByRole("combobox", { name: "Property" })).not.toBeInTheDocument();
+    const toolbar = screen.getByRole("button", { name: "Refresh" }).closest(".host-chdist__toolbar");
+    expect(toolbar.compareDocumentPosition(cardFor("Booking.com")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test("shows a loading sentence, then the three OTA cards in a fixed order", async () => {
     const pending = deferred();
     getHostListings.mockReturnValue(pending.promise);
