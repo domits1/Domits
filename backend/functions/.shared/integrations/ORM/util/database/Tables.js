@@ -1,6 +1,7 @@
 import { UnifiedThread } from "database/models/unified/messaging/UnifiedThread";
 import { UnifiedMessage } from "database/models/unified/messaging/UnifiedMessage";
 import { UnifiedInboxChannelPreference } from "database/models/unified/messaging/UnifiedInboxChannelPreference";
+import { UnifiedMessageTemplate } from "database/models/unified/messaging/UnifiedMessageTemplate";
 import { Booking } from "database/models/Booking";
 import { Communication_Preferences } from "database/models/Communication_Preferences";
 import { Host_Notification_Preferences } from "database/models/Host_Notification_Preferences";
@@ -31,6 +32,7 @@ export const Tables = [
   UnifiedThread,
   UnifiedMessage,
   UnifiedInboxChannelPreference,
+  UnifiedMessageTemplate,
   Communication_Preferences,
   Host_Notification_Preferences,
   Booking,

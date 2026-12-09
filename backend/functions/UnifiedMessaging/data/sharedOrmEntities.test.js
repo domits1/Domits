@@ -6,6 +6,7 @@ import { Host_Notification_Preferences } from "database/models/Host_Notification
 import { Property } from "database/models/Property";
 import { UnifiedInboxChannelPreference } from "database/models/unified/messaging/UnifiedInboxChannelPreference";
 import { UnifiedMessage } from "database/models/unified/messaging/UnifiedMessage";
+import { UnifiedMessageTemplate } from "database/models/unified/messaging/UnifiedMessageTemplate";
 import { UnifiedThread } from "database/models/unified/messaging/UnifiedThread";
 
 describe("UnifiedMessaging shared ORM entity registry", () => {
@@ -26,6 +27,7 @@ describe("UnifiedMessaging shared ORM entity registry", () => {
       UnifiedThread,
       UnifiedMessage,
       UnifiedInboxChannelPreference,
+      UnifiedMessageTemplate,
       Communication_Preferences,
       Host_Notification_Preferences,
     ].forEach((entity) => {
