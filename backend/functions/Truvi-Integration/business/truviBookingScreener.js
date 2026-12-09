@@ -1,5 +1,6 @@
 import { DEFAULT_CHANNEL, TruviInputError, isUtcMidnight } from "../util/truviMapper.js";
 import { RETRY_STATUS } from "../data/truviBookingRepository.js";
+import { ContactLookupError } from "../data/userContactRepository.js";
 
 export const MAX_SCREENING_TRIES = 5;
 
@@ -53,10 +54,36 @@ export class TruviBookingScreener {
         }
       } catch (error) {
         summary.errors.push({ bookingId, message: error.message });
+        if (error instanceof ContactLookupError) {
+          await this.#moveToBack(candidate, now, summary);
+        }
       }
     }
 
     return summary;
+  }
+
+  async #moveToBack({ booking, failedAttempts }, now, summary) {
+    const hasRow = failedAttempts !== null && failedAttempts !== undefined;
+    try {
+      if (hasRow) {
+        await this.assessmentRepository.markAttempt({ bookingId: booking.id, now });
+        return;
+      }
+      await this.assessmentRepository.saveResult({
+        bookingId: booking.id,
+        result: {
+          providerAssessmentId: null,
+          status: RETRY_STATUS,
+          flaggedReason: null,
+          error: { status: null, message: "Contact details could not be read" },
+        },
+        failedAttempts: 0,
+        now,
+      });
+    } catch (error) {
+      summary.errors.push({ bookingId: booking.id, message: error.message });
+    }
   }
 
   async #tryAgainLater({ booking, failedAttempts }, result, now, summary) {

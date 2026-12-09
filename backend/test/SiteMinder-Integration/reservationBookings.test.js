@@ -118,6 +118,7 @@ describe("planReservationBookings", () => {
       HOTEL_NOT_LINKED: { type: 3, code: 392, message: "Hotel is not linked to a Domits host" },
       ROOM_TYPE_NOT_LINKED: { type: 3, code: 402, message: "Room type is not linked to a Domits property" },
       INVALID_RESERVATION: { type: 3, code: 321, message: "Reservation has no rooms or no valid stay dates" },
+      INVALID_STATUS: { type: 3, code: 321, message: "Reservation has no valid status" },
     });
   });
 

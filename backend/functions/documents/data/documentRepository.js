@@ -86,7 +86,29 @@ const findDocumentLinks = async (dataSource, hostId, documents) =>
     order: LINK_ORDER,
   });
 
+const findOpenDocument = async (dataSource, hostId, documentId) =>
+  await dataSource.getRepository(Document).findOne({
+    where: { id: documentId, host_id: hostId, archived_at: IsNull(), deleted_at: IsNull() },
+  });
+
+const findVersionOf = async (dataSource, hostId, document) =>
+  await dataSource.getRepository(Document_Version).findOne({
+    where: { id: document.current_version_id, document_id: document.id, host_id: hostId },
+  });
+
 export class DocumentRepository {
+  async findDocumentWithCurrentVersion({ hostId, documentId }) {
+    const dataSource = await Database.getInstance();
+    const document = await findOpenDocument(dataSource, hostId, documentId);
+    if (!document) {
+      return { document: null, version: null };
+    }
+    if (document.current_version_id === null) {
+      return { document, version: null };
+    }
+    return { document, version: await findVersionOf(dataSource, hostId, document) };
+  }
+
   async findDocuments({ hostId, category, entity }) {
     const dataSource = await Database.getInstance();
     const documentIds = entity === null ? null : await findLinkedDocumentIds(dataSource, hostId, entity);

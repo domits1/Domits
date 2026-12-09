@@ -17,6 +17,7 @@ import { ChannelIntegrationRatePlan } from "database/models/unified/integrations
 import { ChannelIntegrationRoomType } from "database/models/unified/integrations/ChannelIntegrationRoomType";
 import { ChannelReservationLink } from "database/models/unified/integrations/ChannelReservationLink";
 import { ChannexBookingRevision } from "database/models/unified/integrations/ChannexBookingRevision";
+import { ChannelIntegrationChannel } from "database/models/unified/integrations/ChannelIntegrationChannel";
 
 import { IntegrationSyncState } from "database/models/unified/sync/IntegrationSyncState";
 import { IntegrationSyncLog } from "database/models/unified/sync/IntegrationSyncLog";
@@ -46,6 +47,7 @@ export const Tables = [
   ChannelIntegrationRoomType,
   ChannelReservationLink,
   ChannexBookingRevision,
+  ChannelIntegrationChannel,
 
   IntegrationSyncState,
   IntegrationSyncLog,

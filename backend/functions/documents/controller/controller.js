@@ -63,6 +63,15 @@ export class Controller {
     }
   }
 
+  async getViewUrl(event) {
+    try {
+      const hostId = await this.authorize(event);
+      return respond(200, await this.documentService.getViewUrl(hostId, event.queryStringParameters ?? {}));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
   async createDocument(event) {
     try {
       const hostId = await this.authorize(event);

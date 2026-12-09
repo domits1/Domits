@@ -153,6 +153,25 @@ Endpoint: https://92a7z9y2m5.execute-api.eu-north-1.amazonaws.com/development/bo
 | `paymentId` | Get booking via Stripe payment ID                 | ✅    | `/bookings?readType=paymentId&paymentID=pi_3S5nsgGiInrsWMEc0djWC2YZ`  |
 | `departureDate` | Get bookings from a departureDate | ❌ | `/bookings?readType=departureDate&property_Id=c759a4b7-8dcf-4544-a6cf-8df7edf3a7e8&departureDate=1749513600000` |
 
+#### Guest screening in `readType=hostId`
+
+When the Lambda has `GUEST_SCREENING_VISIBLE=true`, every booking in this answer has a `guestScreening` field with the Truvi result (#3371). Without that setting the field is not there and nothing extra is read. Guests never get it.
+
+```json
+"guestScreening": { "status": "FLAGGED", "reason": "Invalid Email" }
+```
+
+| `status` | Meaning for the host | Saved status in `guest_risk_assessment` |
+| --- | --- | --- |
+| `PASSED` | Truvi approved the guest | `PASSED` |
+| `FLAGGED` | Truvi found something to look at | `FLAGGED` |
+| `FAILED` | Truvi rejected the guest | `FAILED` |
+| `PENDING` | Paid and upcoming, the result is not there yet | no row, or `RETRY` |
+| `UNAVAILABLE` | Technical problem, it says nothing about the guest | `ERROR`, or `RETRY` after the guest arrived |
+| `NOT_SCREENED` | Domits could not send the booking, for example no guest email | `SKIPPED` |
+
+`reason` is the text Truvi gave, only with `FLAGGED` and `FAILED`, and `null` otherwise. `guestScreening` is `null` when there is nothing to show: the booking is not paid, the stay started without a screening, or the verification was cancelled. The field is missing on every booking when the results could not be read; the Lambda then logs `GUEST_SCREENING_READ_FAILED`.
+
 ## Todo & Improvements
 Todo:
 - [ ] Add GET requests as sequence diagram

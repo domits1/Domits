@@ -11,6 +11,9 @@ import PasswordChangeSection from "../../../../components/settings/PasswordChang
 import "../../../../styles/sass/pages/dashboard/settingsDashboard.css";
 import "../styles/hostSettings.css";
 
+const SHOW_AUTH_SMS = false;
+const SHOW_PIN_SECTION = false;
+
 const HostSettingsPrivacySecurity = () => {
     const { t, hub } = useSettingsTrans("privacySecurity");
     const { t: personalDataT } = useSettingsTrans("personalData");
@@ -29,6 +32,7 @@ const HostSettingsPrivacySecurity = () => {
                         authStatusLoading={authStatusLoading}
                         authStatusError={authStatusError}
                         mfaStatusError={mfaStatusError}
+                        showAuthSms={SHOW_AUTH_SMS}
                         labels={t.auth}
                     />
 
@@ -47,14 +51,16 @@ const HostSettingsPrivacySecurity = () => {
                 </div>
             </section>
 
-            <section className="personal-data-section">
-                <h2 className="personal-data-section-title">{t.pinSection}</h2>
-                <div className="personal-data-card personal-data-pref-card">
-                    <div className="pd-auth-row">
-                        <p className="pd-auth-subtext">{t.pin.comingSoon}</p>
+            {SHOW_PIN_SECTION && (
+                <section className="personal-data-section">
+                    <h2 className="personal-data-section-title">{t.pinSection}</h2>
+                    <div className="personal-data-card personal-data-pref-card">
+                        <div className="pd-auth-row">
+                            <p className="pd-auth-subtext">{t.pin.comingSoon}</p>
+                        </div>
                     </div>
-                </div>
-            </section>
+                </section>
+            )}
         </SettingsSubPage>
     );
 };

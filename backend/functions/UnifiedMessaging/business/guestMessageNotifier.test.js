@@ -17,6 +17,8 @@ const createNotifier = (overrides = {}) => {
     settings: { findForHost: jest.fn(async () => ({ matrixRow: null, channelRow: null })) },
     bookings: { getPropertyTitle: jest.fn(async () => "Villa Sol") },
     emails: { getHostEmail: jest.fn(async () => "host@example.com"), send: jest.fn(async () => {}) },
+    channels: { listForHost: jest.fn(async () => []) },
+    threads: { getThreadById: jest.fn(async () => ({ id: "thread-1", platform: "DOMITS", bookingId: null })) },
     ...overrides,
   };
   return { notifier: new GuestMessageNotifier(deps), ...deps };
@@ -128,7 +130,91 @@ describe("GuestMessageNotifier", () => {
     expect(emails.send).not.toHaveBeenCalled();
   });
 
+  describe("channels the host hid in the inbox", () => {
+    const hostHid = (platforms) => ({
+      listForHost: jest.fn(async () => platforms.map((platform) => ({ platform, enabled: false }))),
+    });
+    const thread = (platform, bookingId = null) => ({
+      getThreadById: jest.fn(async () => ({ id: "thread-1", platform, bookingId })),
+    });
+    const bookedOn = (bookingSource) => ({
+      getPropertyTitle: async () => "Villa Sol",
+      findBookingDetailsForHostBookings: jest.fn(async ({ bookingIds }) => ({
+        [bookingIds[0]]: { guestName: "Ana", bookingSource },
+      })),
+    });
+
+    test("does not read the thread when the host hid nothing", async () => {
+      const { notifier, threads, emails } = createNotifier();
+
+      await notifier.notify(message);
+
+      expect(threads.getThreadById).not.toHaveBeenCalled();
+      expect(emails.send).toHaveBeenCalledTimes(1);
+    });
+
+    test("sends nothing for a WhatsApp message when WhatsApp is hidden", async () => {
+      const { notifier, emails } = createNotifier({ channels: hostHid(["WHATSAPP"]), threads: thread("WHATSAPP") });
+
+      await notifier.notify(message);
+
+      expect(emails.send).not.toHaveBeenCalled();
+    });
+
+    test("still emails a Domits message when other channels are hidden", async () => {
+      const { notifier, emails } = createNotifier({
+        channels: hostHid(["WHATSAPP", "CHANNEX"]),
+        threads: thread("DOMITS"),
+      });
+
+      await notifier.notify(message);
+
+      expect(emails.send).toHaveBeenCalledTimes(1);
+    });
+
+    test("sends nothing for a Booking.com guest when Booking.com is hidden", async () => {
+      const bookings = bookedOn("Booking.com");
+      const { notifier, emails } = createNotifier({
+        channels: hostHid(["BOOKING_COM"]),
+        threads: thread("CHANNEX", "booking-9"),
+        bookings,
+      });
+
+      await notifier.notify(message);
+
+      expect(bookings.findBookingDetailsForHostBookings).toHaveBeenCalledWith({
+        hostId: "host-1",
+        bookingIds: ["booking-9"],
+      });
+      expect(emails.send).not.toHaveBeenCalled();
+    });
+
+    test("emails an Airbnb guest when only Booking.com is hidden", async () => {
+      const { notifier, emails } = createNotifier({
+        channels: hostHid(["BOOKING_COM"]),
+        threads: thread("CHANNEX", "booking-9"),
+        bookings: bookedOn("Airbnb"),
+      });
+
+      await notifier.notify(message);
+
+      expect(emails.send).toHaveBeenCalledTimes(1);
+    });
+
+    test("treats a Channex thread without a booking like the inbox does", async () => {
+      const someHidden = createNotifier({ channels: hostHid(["BOOKING_COM"]), threads: thread("CHANNEX") });
+      const allHidden = createNotifier({ channels: hostHid(["CHANNEX"]), threads: thread("CHANNEX") });
+
+      await someHidden.notifier.notify(message);
+      await allHidden.notifier.notify(message);
+
+      expect(someHidden.emails.send).toHaveBeenCalledTimes(1);
+      expect(allHidden.emails.send).not.toHaveBeenCalled();
+    });
+  });
+
   test.each([
+    ["the inbox channels cannot be read", { channels: { listForHost: async () => Promise.reject(new Error("db")) } }],
     ["the setting cannot be read", { settings: { findForHost: async () => Promise.reject(new Error("host@example.com")) } }],
     ["the host has no email", { emails: { getHostEmail: async () => null, send: jest.fn() } }],
   ])("sends nothing and only logs ids when %s", async (_label, overrides) => {
@@ -153,6 +239,9 @@ describe("GuestMessageNotifier", () => {
     await jest.advanceTimersByTimeAsync(3000);
     await done;
 
-    expect(JSON.parse(logged.mock.calls[0][0]).code).toBe("NOTIFICATION_TIMEOUT");
+    expect(JSON.parse(logged.mock.calls[0][0])).toEqual({
+      event: "GUEST_MESSAGE_EMAIL_TIMED_OUT",
+      messageId: "message-1",
+    });
   });
 });

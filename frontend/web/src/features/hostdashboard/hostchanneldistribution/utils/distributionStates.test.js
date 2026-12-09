@@ -14,6 +14,19 @@ const listing = (overrides = {}) => ({
   ...overrides,
 });
 
+describe("PLATFORMS", () => {
+  test("only Vrbo carries a note, and it says existing bookings are not imported", () => {
+    const withNote = PLATFORMS.filter((platform) => platform.note);
+
+    expect(withNote).toEqual([
+      expect.objectContaining({
+        otaCode: "Vrbo",
+        note: "Existing Vrbo bookings are not imported; only new bookings come in.",
+      }),
+    ]);
+  });
+});
+
 describe("describeListingView", () => {
   test.each([
     ["a ready, provisioned listing", listing(), LISTING_VIEW.CARDS],
@@ -101,15 +114,77 @@ describe("describePlatformCard", () => {
     expect(state.note).toBe("Something needs your attention on Vrbo.");
   });
 
+  describe("the note for a channel that needs attention, by attentionReason", () => {
+    const attention = (otaCode, attentionReason) =>
+      describePlatformCard(
+        listing({ channels: [{ ...channel(otaCode, "NEEDS_ATTENTION"), attentionReason }] }),
+        otaCode
+      );
+
+    test.each([
+      ["BookingCom", "Booking.com"],
+      ["Airbnb", "Airbnb"],
+      ["Vrbo", "Vrbo"],
+    ])("a %s channel switched off outside Domits says so and names %s", (otaCode, name) => {
+      expect(attention(otaCode, "DISCONNECTED_OUTSIDE_DOMITS").note).toBe(
+        `This was switched off outside Domits. Close your dates on ${name} yourself.`
+      );
+    });
+
+    test("a failed turn-off says it did not work and what to do next", () => {
+      expect(attention("Vrbo", "DISCONNECT_FAILED").note).toBe(
+        "Turning this off didn't work. Try again, or contact support if it keeps failing."
+      );
+    });
+
+    test.each([
+      [null],
+      [undefined],
+      ["SOMETHING_NEW"],
+      [""],
+      ["constructor"],
+      ["toString"],
+      [["DISCONNECT_FAILED"]],
+      [{}],
+    ])("the reason %p falls back to the generic sentence", (reason) => {
+      expect(attention("Vrbo", reason).note).toBe("Something needs your attention on Vrbo.");
+    });
+
+    test("a reason on a label other than NEEDS_ATTENTION is ignored", () => {
+      const state = describePlatformCard(
+        listing({ channels: [{ ...channel("Vrbo", "LIVE"), attentionReason: "DISCONNECT_FAILED" }] }),
+        "Vrbo"
+      );
+
+      expect(state.note).toBeNull();
+    });
+
+    test("the card keeps its error look and its switch whatever the reason", () => {
+      expect(attention("Vrbo", "DISCONNECT_FAILED")).toMatchObject({
+        label: "Needs attention",
+        tone: "error",
+        switchOn: true,
+        switchDisabled: false,
+      });
+    });
+  });
+
   test("has no note in the states that need none", () => {
     expect(booking(listing({ channels: [channel("BookingCom", "LIVE")] })).note).toBeNull();
   });
 
-  test("tells the host a disconnect takes about a minute and where to see the result", () => {
+  test("tells the host where to see the result of a disconnect, without promising a duration", () => {
     const state = booking(listing({ channels: [channel("BookingCom", "DISCONNECTING")] }));
 
-    expect(state.note).toBe("This takes about a minute. Click Refresh to see the result.");
+    expect(state.note).toBe("Click Refresh in a few minutes to see the result.");
     expect(state.tone).toBe("pending");
+  });
+
+  test.each(["BookingCom", "Airbnb", "Vrbo"])("a disconnected %s card has no note", (otaCode) => {
+    const state = describePlatformCard(listing({ channels: [channel(otaCode, "DISCONNECTED")] }), otaCode);
+
+    expect(state.note).toBeNull();
+    expect(state).toMatchObject({ label: "Disconnected", switchOn: false, switchDisabled: false });
   });
 
   describe("while the turn-off request runs", () => {
@@ -138,9 +213,12 @@ describe("describePlatformCard", () => {
 
 describe("describeMissingItems", () => {
   test("turns missing-item codes into one sentence each, in the order the backend gave", () => {
-    expect(
-      describeMissingItems(["NOT_PUBLISHED", "MISSING_ADDRESS", "MISSING_GUESTS", "MISSING_PRICE"])
-    ).toEqual(["Publish your listing first", "Add the address", "Add the maximum number of guests", "Add a price"]);
+    expect(describeMissingItems(["NOT_PUBLISHED", "MISSING_ADDRESS", "MISSING_GUESTS", "MISSING_PRICE"])).toEqual([
+      "Publish your listing first",
+      "Add the address",
+      "Add the maximum number of guests",
+      "Add a price",
+    ]);
   });
 
   test("falls back to one generic sentence when no code is known", () => {

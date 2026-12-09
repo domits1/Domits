@@ -266,6 +266,19 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       expect(mockBookingService.reservationRepository.recordGuestRefund).not.toHaveBeenCalled();
     });
 
+    it("refuses to cancel or refund a closed stay the host checked out", async () => {
+      const bookingId = "booking_closed";
+      mockBooking({ id: bookingId, status: "Paid", checked_out_at: Date.now() });
+
+      await expect(controller.cancelBooking(bookingId, authEvent)).rejects.toThrow(
+        "This stay is closed and can no longer be changed."
+      );
+
+      expect(mockBookingService.reservationRepository.cancelBookingByGuest).not.toHaveBeenCalled();
+      expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+      expect(mockBookingService.reservationRepository.recordGuestRefund).not.toHaveBeenCalled();
+    });
+
     it("should process refund successfully for Moderate policy 3 days before", async () => {
       const bookingId = "booking_moderate_3d";
       mockBooking({
