@@ -1,4 +1,4 @@
-import BookingService from "../business/bookingService.js";
+import BookingService, { assertBookingNotClosed } from "../business/bookingService.js";
 import PaymentService from "../business/paymentService.js";
 import { BadRequestException } from "../util/exception/badRequestException.js";
 import SystemManagerRepository from "../data/systemManagerRepository.js";
@@ -662,6 +662,7 @@ class ReservationController {
     if (booking.guestid !== user.sub) {
       throw new Forbidden("Only the guest of this booking may cancel this booking.");
     }
+    assertBookingNotClosed(booking);
 
     // Cancel first: the cancellation and its Channex outbox row commit together before any
     // money moves, so a failed cancellation never leaves a refund behind.

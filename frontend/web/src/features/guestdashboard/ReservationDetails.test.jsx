@@ -135,6 +135,24 @@ describe("ReservationDetails", () => {
     });
   });
 
+  describe("cancel reservation", () => {
+    test("offers cancelling for a paid stay that is not checked out", async () => {
+      renderReservation();
+      await waitForReservation();
+
+      expect(screen.getByRole("heading", { name: "Cancel reservation" })).toBeInTheDocument();
+    });
+
+    test("does not offer cancelling for a closed stay the host checked out", async () => {
+      getGuestBookings.mockResolvedValue([{ ...booking, checked_out_at: Date.UTC(2027, 0, 13) }]);
+
+      renderReservation();
+      await waitForReservation();
+
+      expect(screen.queryByRole("heading", { name: "Cancel reservation" })).not.toBeInTheDocument();
+    });
+  });
+
   describe("check-in line", () => {
     test("shows the window without seconds when both from and till exist", async () => {
       renderReservation();

@@ -124,6 +124,31 @@ describe("HostOwners", () => {
     expect(listOwners).toHaveBeenCalledTimes(1);
   });
 
+  test("searches by current property title without reloading owners", async () => {
+    listOwners.mockResolvedValue([
+      owner(),
+      owner({ id: "owner-2", first_name: "Bram", last_name: "Jansen", properties: [] }),
+      owner({ id: "owner-3", first_name: "Carla", last_name: "Bakker", properties: null }),
+      owner({
+        id: "owner-4",
+        first_name: "Daan",
+        last_name: "Smit",
+        properties: [{ property_id: "property-4", property_title: null, ownership_basis_points: null, effective_from: 1782864000000 }],
+      }),
+    ]);
+
+    renderPage();
+
+    const search = await screen.findByRole("searchbox", { name: t.searchLabel });
+    fireEvent.change(search, { target: { value: "VILLA KALIMAYA" } });
+
+    expect(screen.getByRole("rowheader", { name: "Anna de Vries" })).toBeTruthy();
+    expect(screen.queryByRole("rowheader", { name: "Bram Jansen" })).toBeNull();
+    expect(screen.queryByRole("rowheader", { name: "Carla Bakker" })).toBeNull();
+    expect(screen.queryByRole("rowheader", { name: "Daan Smit" })).toBeNull();
+    expect(listOwners).toHaveBeenCalledTimes(1);
+  });
+
   test("shows a no-results state and restores the list when search is cleared", async () => {
     listOwners.mockResolvedValue([owner(), owner({ id: "owner-2", first_name: "Bram", last_name: "Jansen" })]);
 

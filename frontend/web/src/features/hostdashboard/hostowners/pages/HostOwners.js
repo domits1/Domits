@@ -18,7 +18,14 @@ const upsertOwner = (owners, saved) =>
     : [...owners, saved];
 
 const ownerMatchesSearch = (owner, terms, language) => {
-  const searchableText = [owner.first_name, owner.last_name, owner.company_name, owner.email, owner.phone]
+  const searchableText = [
+    owner.first_name,
+    owner.last_name,
+    owner.company_name,
+    owner.email,
+    owner.phone,
+    ...(Array.isArray(owner.properties) ? owner.properties.map((property) => property?.property_title) : []),
+  ]
     .filter((value) => typeof value === "string")
     .join(" ")
     .toLocaleLowerCase(language);
