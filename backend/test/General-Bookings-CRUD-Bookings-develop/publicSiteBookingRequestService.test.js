@@ -104,6 +104,22 @@ const expectError = async (promise, code) => {
 };
 
 describe("PublicSiteBookingRequestService.createBookingRequest", () => {
+  it.each([null, "", "  ", undefined])(
+    "keeps the commissionable amount empty when the quote's nightly total is %p",
+    async (nightlyBaseTotal) => {
+      const quote = { ...FRESH_QUOTE, priceBreakdown: { ...PRICE_BREAKDOWN, nightlyBaseTotal } };
+      const { service, deps } = buildService({
+        quoteRevalidationClient: { requoteSite: jest.fn().mockResolvedValue({ ok: true, quote }) },
+      });
+
+      await service.createBookingRequest(REQUEST);
+
+      expect(deps.reservationRepository.createPublicSiteBookingRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ commissionable_accommodation_cents: null })
+      );
+    }
+  );
+
   it("creates an Inquiry booking attributed to the direct booking website and returns the public reference", async () => {
     const { service, deps } = buildService();
 
@@ -138,6 +154,7 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
         departuredate: DEPARTURE_MS,
         total_price: 810,
         total_price_minor: "81000",
+        commissionable_accommodation_cents: "76000",
         cancellation_policy: "flexible",
         paymentid: "FAILED: ",
         latepayment: false,
