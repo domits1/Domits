@@ -53,7 +53,7 @@ An iDEAL payment after the session expired: Stripe says an expired session means
 This replaces the plan in `2026-12-08-2600-site-checkout-accept.md`.
 
 1. Done on 8 December: the migration `20261208_booking_direct_booking_commission.sql` on test and main, checked read-only.
-2. Merge #4211, then merge `acceptance` into this branch and merge this PR, then #4203. #4204, #4208 and #4202 are merged. Release #4203 and the rate plan page of #4228 to www with a main release before step 5.
+2. Done on 9 December: #4211, #4203 and #4228 are merged (#4204, #4208 and #4202 were already). Merge this PR. Release #4203 and the rate plan page of #4228 to www with a main release before step 5.
 3. Stripe, read-only first: check that iDEAL | Wero is active on the platform account, in test and in live. Nothing changes in the payment method settings, as the session lists its own types. Connected accounts need no iDEAL capability.
 4. EventBridge rule `rate(5 minutes)` on `General-Bookings-CRUD-Bookings-develop` with the constant input `{"action":"reconcileSiteCheckouts"}`, and permission for EventBridge to invoke the function.
 5. Set `DIRECT_BOOKING_SITE_CHECKOUT_ACCOUNT_IDS` to the test host's id only, then `DIRECT_BOOKING_SITE_CHECKOUT_ENABLED=true`. Before that, count the open website requests without a commissionable amount; those hosts get the decline message.
