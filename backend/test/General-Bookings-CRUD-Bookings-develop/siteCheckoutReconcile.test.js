@@ -254,7 +254,7 @@ describe("website checkout reconcile run", () => {
     );
   });
 
-  test.each(["processing", "requires_action", "requires_confirmation"])(
+  test.each(["processing", "requires_action", "requires_confirmation", "requires_capture"])(
     "waits with the nights blocked while the payment of an expired session is %s",
     async (paymentStatus) => {
       const store = buildBookingStore([siteBooking()]);
