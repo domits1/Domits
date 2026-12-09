@@ -5,6 +5,7 @@ const setup = ({ linked = ["villa-1", "villa-2"] } = {}) => {
   const queue = {
     listLinkedVillas: jest.fn(async () => linked),
     add: jest.fn(async (villaId) => linked.includes(villaId)),
+    linkAndAdd: jest.fn(async () => true),
   };
   return { queue, fullSync: new SiteMinderFullSync({ queue, now: () => Date.UTC(2027, 2, 1, 23, 30) }) };
 };
@@ -17,6 +18,15 @@ describe("SiteMinderFullSync", () => {
 
     expect(queue.add).toHaveBeenCalledWith("villa-1", { dateFrom: "2027-03-01", dateTo: "2029-03-19" });
     expect((Date.parse("2029-03-19") - Date.parse("2027-03-01")) / 86_400_000 + 1).toBe(750);
+  });
+
+  test("links a room type together with the same nights as a full sync", async () => {
+    const { fullSync, queue } = setup();
+    const roomType = { domitsPropertyId: "villa-1", externalRoomTypeId: "ROOM-1", status: "ACTIVE" };
+
+    await expect(fullSync.linkVilla(roomType)).resolves.toBe(true);
+
+    expect(queue.linkAndAdd).toHaveBeenCalledWith(roomType, { dateFrom: "2027-03-01", dateTo: "2029-03-19" });
   });
 
   test("queues one villa and answers the counts", async () => {

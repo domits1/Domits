@@ -23,8 +23,16 @@ export class SiteMinderFullSync {
   }
 
   queueVilla(domitsPropertyId) {
+    return this.queue.add(domitsPropertyId, this.#nights());
+  }
+
+  linkVilla(roomType) {
+    return this.queue.linkAndAdd(roomType, this.#nights());
+  }
+
+  #nights() {
     const today = new Date(this.now()).toISOString().slice(0, 10);
-    return this.queue.add(domitsPropertyId, { dateFrom: today, dateTo: addDaysToIsoDate(today, NIGHTS - 1) });
+    return { dateFrom: today, dateTo: addDaysToIsoDate(today, NIGHTS - 1) };
   }
 }
 
