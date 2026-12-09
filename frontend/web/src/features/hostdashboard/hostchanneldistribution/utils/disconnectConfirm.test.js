@@ -21,6 +21,7 @@ describe("describeDisconnectConfirm", () => {
           `You can turn ${name} on again later.`,
         ],
         requiredCheckbox: null,
+        confirmLabel: "Turn off",
       });
     }
   );
@@ -30,6 +31,7 @@ describe("describeDisconnectConfirm", () => {
       title: "Turn off Airbnb?",
       lines: [`Airbnb will be disconnected. ${EXISTING}`, AIRBNB_WARNING, "You can turn Airbnb on again later."],
       requiredCheckbox: "I have snoozed or unlisted this listing on Airbnb.",
+      confirmLabel: "Turn off",
     });
   });
 
@@ -86,5 +88,37 @@ describe("describeDisconnectConfirm", () => {
 
     expect(title).toBe("Turn off Expedia?");
     expect(lines).toContain("To keep selling on Expedia yourself, reopen your dates on Expedia.");
+  });
+
+  describe("a channel switched off outside Domits", () => {
+    const outside = { label: "NEEDS_ATTENTION", attentionReason: "DISCONNECTED_OUTSIDE_DOMITS" };
+
+    test.each([
+      ["BookingCom", "Booking.com"],
+      ["Airbnb", "Airbnb"],
+      ["Vrbo", "Vrbo"],
+    ])("%s: its own title and text, no checkbox, and Confirm as the button", (otaCode, name) => {
+      expect(describeDisconnectConfirm({ otaCode, upcomingBookingCount: 3, ...outside })).toEqual({
+        title: `${name} was switched off outside Domits`,
+        lines: [
+          `Domits will stop showing it as connected. Your dates on ${name} stay as they are, so close them there yourself if you no longer want bookings.`,
+        ],
+        requiredCheckbox: null,
+        confirmLabel: "Confirm",
+      });
+    });
+
+    test.each([
+      ["DISCONNECT_FAILED", "NEEDS_ATTENTION", "DISCONNECT_FAILED"],
+      ["no reason", "NEEDS_ATTENTION", null],
+      ["an unknown reason", "NEEDS_ATTENTION", "SOMETHING_NEW"],
+      ["the outside reason on a LIVE card", "LIVE", "DISCONNECTED_OUTSIDE_DOMITS"],
+      ["the outside reason without a label", undefined, "DISCONNECTED_OUTSIDE_DOMITS"],
+    ])("%s gets the normal confirm", (_name, label, attentionReason) => {
+      const result = describeDisconnectConfirm({ otaCode: "Vrbo", upcomingBookingCount: 0, label, attentionReason });
+
+      expect(result.title).toBe("Turn off Vrbo?");
+      expect(result.confirmLabel).toBe("Turn off");
+    });
   });
 });
