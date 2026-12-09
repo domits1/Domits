@@ -1,8 +1,8 @@
 # feat(footer): switch on the Ask AI buttons and show the toast below the header (#3024)
 
-Pull request: #<number, filled in when the PR is opened>
+Pull request: #4219
 Issue: #3024
-Reviewed commit: staged diff of "feat(footer): switch on the Ask AI buttons and show the toast below the header (#3024)"
+Reviewed commit: aa1248aac
 Result: no blocking findings (3 non-blocking P4: 120px offset vs a header that can grow past its min-height at 375px, placeholder lines in this doc, translateZ side effect)
 
 ## Before merge
@@ -29,7 +29,7 @@ Set `ASK_AI_FOOTER_ENABLED` to `false` in `features/askai/constants/askAiFeature
 - **How the anchor works.** `.toastAnchor` (AskAiFooterRow.module.css) is `position: fixed; top: 120px; left: 0; right: 0; height: 0` with `transform: translateZ(0)`. A transform makes the anchor the containing block for fixed descendants, so the toast's own `top: 1%` and `right: 1%` resolve against the anchor, which starts 120px from the top of the viewport. The Toast component and the global styles are unchanged.
 - **Why 120px.** The header is 90px high above 1150px, `min-height: 90px` up to 768px, and `min-height: 120px` at 768px and below (header.scss). 120px clears the tallest case. On desktop this leaves a gap of about 30px between header and toast, accepted over a media query that would copy the header breakpoints.
 - **Only the JSX return changed in AskAiFooterRow.jsx**, to keep the merge with #4192 easy.
-- **Jest cannot test the anchor.** CSS modules are mocked in jsdom, so no unit test sees the positioning. It must be checked in the browser at desktop, 768px and 375px before the PR is opened; update this line once that is done.
+- **Jest cannot test the anchor** (CSS modules are mocked). Checked by hand in the browser at 1440px, 768px and 375px: the toast shows below the header at all three widths.
 
 ## Mutation check
 
