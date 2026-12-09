@@ -105,6 +105,7 @@ const PropertyContainer = ({
   );
   const { language } = React.useContext(LanguageContext);
   const policyTexts = (contentByLanguage[language] ?? contentByLanguage.en).listingDetails.cancellationPolicies;
+  const translatedPolicyText = cancellationPolicy ? policyTexts[toPolicyTextKey(cancellationPolicy.id)] : undefined;
 
   const checkInItems = [];
   if (checkInOut?.checkInFrom) {
@@ -229,13 +230,14 @@ const PropertyContainer = ({
               title={policyTexts.title}
               items={[
                 {
-                  summary: policyTexts[toPolicyTextKey(cancellationPolicy.id)] || cancellationPolicy.summary,
-                  badge: cancellationPolicy.type
-                    ? {
-                        label: cancellationPolicy.type,
-                        color: cancellationPolicy.color,
-                      }
-                    : null,
+                  summary: translatedPolicyText || cancellationPolicy.summary,
+                  badge:
+                    cancellationPolicy.type && !translatedPolicyText
+                      ? {
+                          label: cancellationPolicy.type,
+                          color: cancellationPolicy.color,
+                        }
+                      : null,
                 },
                 ...(cancellationPolicy.details || []),
               ]}
