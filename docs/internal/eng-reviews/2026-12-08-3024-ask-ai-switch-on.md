@@ -2,8 +2,8 @@
 
 Pull request: #4219
 Issue: #3024
-Reviewed commit: aa1248aac
-Result: no blocking findings (3 non-blocking P4: 120px offset vs a header that can grow past its min-height at 375px, placeholder lines in this doc, translateZ side effect)
+Reviewed commit: 00f089ae3
+Result: no blocking findings (non-blocking: on phones the shared Toast adds its own top offset, so the toast sits lower but visible)
 
 ## Before merge
 
@@ -30,7 +30,7 @@ Set `ASK_AI_FOOTER_ENABLED` to `false` in `features/askai/constants/askAiFeature
 - **Why `--app-header-h`.** Karim's review point. `Header.js` (line 114) sets `--app-header-h` on `document.documentElement` to the real header height and keeps it current with a `ResizeObserver` and a resize listener, so the variable is available on `:root` and other styles already use it. This replaces the hardcoded 120px, which was only right for the tallest case (header.scss: 90px above 1150px, `min-height: 90px` up to 768px, `min-height: 120px` at 768px and below) and left a gap of about 30px on desktop. The 120px stays as the fallback for the moment before the header has set the variable. On mobile listing pages the header shrinks while scrolling, but `--app-header-h` stays the full height, so the toast sits lower there and is still visible.
 - **The shared Toast adds its own offset on small screens.** `toast_styling.module.css` sets `top: 146.66px` up to 575px and `top: 151.76px` from 768px to 991px, on top of the anchor. Inside the anchor these values add to the header height, so on phones and small tablets the toast sits lower than the header edge, but still below the header and visible. Changing the shared Toast is out of scope.
 - **Only the JSX return changed in AskAiFooterRow.jsx**, to keep the merge with #4192 easy.
-- **Jest cannot test the anchor** (CSS modules are mocked). Checked by hand in the browser at 1440px, 768px and 375px: the toast shows below the header at all three widths.
+- **Jest cannot test the anchor** (CSS modules are mocked). Re-checked by hand after the --app-header-h change at 1440px, 768px and 375px: the toast shows below the header at all three widths (lower on phones, still visible).
 
 ## Mutation check
 
