@@ -1,6 +1,6 @@
 # fix: Karim's points on the Truvi host labels #3371
 
-Pull request: to be opened
+Pull request: #4232
 Issue: #3371
 Reviewed commit: 1a6a8f29a
 Result: no blocking findings
