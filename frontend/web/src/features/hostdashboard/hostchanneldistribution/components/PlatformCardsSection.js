@@ -145,7 +145,7 @@ function PlatformCardsSection() {
       )}
 
       {listingView === LISTING_VIEW.NOT_READY && (
-        <NotReadyNotice items={describeMissingItems(selected.distribution?.missing)} />
+        <NotReadyNotice items={describeMissingItems(selected.distribution?.missing, selected.propertyId)} />
       )}
 
       {listingView === LISTING_VIEW.SETTING_UP && (

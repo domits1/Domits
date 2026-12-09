@@ -205,8 +205,13 @@ describe("describePlatformCard", () => {
 });
 
 describe("describeMissingItems", () => {
+  const EDITOR = "/hostdashboard/property?ID=p7";
+  const texts = (items) => items.map((item) => item.text);
+
   test("turns missing-item codes into one sentence each, in the order the backend gave", () => {
-    expect(describeMissingItems(["NOT_PUBLISHED", "MISSING_ADDRESS", "MISSING_GUESTS", "MISSING_PRICE"])).toEqual([
+    const items = describeMissingItems(["NOT_PUBLISHED", "MISSING_ADDRESS", "MISSING_GUESTS", "MISSING_PRICE"], "p7");
+
+    expect(texts(items)).toEqual([
       "Publish your listing first",
       "Add the address",
       "Add the maximum number of guests",
@@ -214,13 +219,31 @@ describe("describeMissingItems", () => {
     ]);
   });
 
-  test("falls back to one generic sentence when no code is known", () => {
-    expect(describeMissingItems([])).toEqual(["Complete your listing first"]);
-    expect(describeMissingItems(["SOMETHING_NEW"])).toEqual(["Complete your listing first"]);
+  test("links publishing to the Listings page, where the Publish action is", () => {
+    expect(describeMissingItems(["NOT_PUBLISHED"], "p7")).toEqual([
+      { text: "Publish your listing first", href: "/hostdashboard/listings" },
+    ]);
+  });
+
+  test("links address, guests and price to this listing's editor", () => {
+    const items = describeMissingItems(["MISSING_ADDRESS", "MISSING_GUESTS", "MISSING_PRICE"], "p7");
+
+    expect(items.map((item) => item.href)).toEqual([EDITOR, EDITOR, EDITOR]);
+  });
+
+  test("encodes the listing id in the editor link", () => {
+    expect(describeMissingItems(["MISSING_PRICE"], "a&b")[0].href).toBe("/hostdashboard/property?ID=a%26b");
+  });
+
+  test("falls back to one generic sentence, linked to the editor, when no code is known", () => {
+    const generic = [{ text: "Complete your listing first", href: EDITOR }];
+
+    expect(describeMissingItems([], "p7")).toEqual(generic);
+    expect(describeMissingItems(["SOMETHING_NEW"], "p7")).toEqual(generic);
   });
 
   test("drops unknown codes next to known ones", () => {
-    expect(describeMissingItems(["MISSING_PRICE", "SOMETHING_NEW"])).toEqual(["Add a price"]);
+    expect(texts(describeMissingItems(["MISSING_PRICE", "SOMETHING_NEW"], "p7"))).toEqual(["Add a price"]);
   });
 });
 

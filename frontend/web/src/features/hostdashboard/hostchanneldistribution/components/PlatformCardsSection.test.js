@@ -1,6 +1,7 @@
 import React from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render as renderWithoutRouter, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import PlatformCardsSection from "./PlatformCardsSection";
 import * as hostDistributionApi from "../services/hostDistributionApi";
 import { DISMISS_ACTIONS } from "./modalTestHelpers";
@@ -13,6 +14,9 @@ import {
 } from "../services/hostDistributionApi";
 
 jest.mock("../services/hostDistributionApi");
+
+// The not-ready notice links to other dashboard pages, and a link needs a router around it.
+const render = (ui) => renderWithoutRouter(ui, { wrapper: MemoryRouter });
 
 const channel = (otaCode, label, mockOnly = {}) => ({ channexChannelId: `c-${otaCode}`, otaCode, label, ...mockOnly });
 const listing = (propertyId, title, overrides = {}) => ({
@@ -660,6 +664,19 @@ describe("PlatformCardsSection", () => {
     expect(screen.getByText("Add a price")).toBeInTheDocument();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+  });
+
+  test("links each missing item to where the host fixes it for this listing", async () => {
+    getHostListings.mockResolvedValue({
+      listings: [listing("p2", "Beach Apartment", { distribution: { status: "NOT_ENABLED", missing: ["MISSING_PRICE"] } })],
+    });
+
+    render(<PlatformCardsSection />);
+
+    expect(await screen.findByRole("link", { name: "Add a price" })).toHaveAttribute(
+      "href",
+      "/hostdashboard/property?ID=p2"
+    );
   });
 
   describe("turning a switch off", () => {

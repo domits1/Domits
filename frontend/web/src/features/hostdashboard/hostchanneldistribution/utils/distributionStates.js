@@ -22,14 +22,19 @@ export const DISTRIBUTION_STATUS = {
   READY: "READY",
 };
 
-const MISSING_ITEM_SENTENCES = {
-  NOT_PUBLISHED: "Publish your listing first",
-  MISSING_ADDRESS: "Add the address",
-  MISSING_GUESTS: "Add the maximum number of guests",
-  MISSING_PRICE: "Add a price",
+// Publishing lives on the Listings page (its action checks Stripe first); the rest is fixed in
+// the listing's own editor.
+const LISTINGS_PAGE = "/hostdashboard/listings";
+const EDITOR = "editor";
+
+const MISSING_ITEMS = {
+  NOT_PUBLISHED: { text: "Publish your listing first", page: LISTINGS_PAGE },
+  MISSING_ADDRESS: { text: "Add the address", page: EDITOR },
+  MISSING_GUESTS: { text: "Add the maximum number of guests", page: EDITOR },
+  MISSING_PRICE: { text: "Add a price", page: EDITOR },
 };
 
-const GENERIC_MISSING_SENTENCE = "Complete your listing first";
+const GENERIC_MISSING_ITEM = { text: "Complete your listing first", page: EDITOR };
 
 const NOT_CONNECTED = { label: "Not connected", tone: "neutral", switchOn: false, switchDisabled: false };
 
@@ -61,9 +66,11 @@ export function describeListingView(listing) {
   return LISTING_VIEW.CARDS;
 }
 
-export function describeMissingItems(missingCodes = []) {
-  const sentences = missingCodes.map((code) => MISSING_ITEM_SENTENCES[code]).filter(Boolean);
-  return sentences.length > 0 ? sentences : [GENERIC_MISSING_SENTENCE];
+export function describeMissingItems(missingCodes = [], propertyId = "") {
+  const editorPath = `/hostdashboard/property?ID=${encodeURIComponent(propertyId)}`;
+  const toLink = ({ text, page }) => ({ text, href: page === EDITOR ? editorPath : page });
+  const known = missingCodes.map((code) => MISSING_ITEMS[code]).filter(Boolean);
+  return (known.length > 0 ? known : [GENERIC_MISSING_ITEM]).map(toLink);
 }
 
 const describeGenericAttentionNote = (platformName) => `Something needs your attention on ${platformName}.`;
