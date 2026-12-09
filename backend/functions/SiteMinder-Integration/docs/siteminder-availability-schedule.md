@@ -62,6 +62,7 @@ The 750 nights are counted from the day of the sync. A hotel in SiteMinder sells
 | `SITEMINDER_ROOM_TYPE_AMBIGUOUS` | the villa has two active room types, so selling both would sell it twice | no, `FAILED` | at once |
 | `NOT_LINKED`, `DATES_PASSED` | nothing to send | no, `SKIPPED` | no |
 | `LINK_CHANGED` | the villa was linked while the run was busy with it | yes, at the next run | no |
+| `DSQL_CONFLICT` | reading the villa lost a race with another write in the database | yes, at the next run | no |
 
 A temporary problem is never given up: giving up would leave a booked night on sale at SiteMinder.
 
