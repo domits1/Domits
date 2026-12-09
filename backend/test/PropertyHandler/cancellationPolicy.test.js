@@ -82,6 +82,43 @@ describe("PropertyService updateCancellationPolicy", () => {
   });
 });
 
+describe("PropertyService updatePropertyOverview saving rules and a cancellation policy", () => {
+  const buildService = () => {
+    const service = new PropertyService();
+    service.getBasePropertyInfo = jest.fn(async () => ({ id: "property-1", subtitle: "" }));
+    service.propertyRepository = { updatePropertyOverview: jest.fn(async () => ({ id: "property-1" })) };
+    service.updateRules = jest.fn(async () => undefined);
+    service.updateCancellationPolicy = jest.fn(async () => undefined);
+    return service;
+  };
+  const rules = [
+    { rule: "CancellationPolicy:Flexible", value: false },
+    { rule: "CancellationPolicy:Non-refundable", value: true },
+    { rule: "SmokingAllowed", value: false },
+  ];
+
+  it("saves the policy once, not also as part of the rules", async () => {
+    const service = buildService();
+
+    await service.updatePropertyOverview("property-1", "Title", "Description", undefined, {
+      rules,
+      cancellationPolicy: "non-refundable",
+    });
+
+    expect(service.updateRules).toHaveBeenCalledWith("property-1", [{ rule: "SmokingAllowed", value: false }]);
+    expect(service.updateCancellationPolicy).toHaveBeenCalledWith("property-1", "non-refundable");
+  });
+
+  it("still saves every rule when no policy is chosen", async () => {
+    const service = buildService();
+
+    await service.updatePropertyOverview("property-1", "Title", "Description", undefined, { rules });
+
+    expect(service.updateRules).toHaveBeenCalledWith("property-1", rules);
+    expect(service.updateCancellationPolicy).not.toHaveBeenCalled();
+  });
+});
+
 describe("PropertyRuleRepository setActiveCancellationPolicy", () => {
   const buildRepository = () => {
     const transactionManager = { name: "transaction" };

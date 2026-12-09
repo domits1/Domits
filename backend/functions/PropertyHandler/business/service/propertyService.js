@@ -510,7 +510,10 @@ export class PropertyService {
     }
 
     if (updates?.rules) {
-      await this.updateRules(propertyId, updates.rules);
+      const rulesToSave = updates.cancellationPolicy
+        ? updates.rules.filter((rule) => !String(rule?.rule || "").trim().startsWith(CANCELLATION_POLICY_RULE_PREFIX))
+        : updates.rules;
+      await this.updateRules(propertyId, rulesToSave);
     }
 
     if (updates?.checkIn) {
