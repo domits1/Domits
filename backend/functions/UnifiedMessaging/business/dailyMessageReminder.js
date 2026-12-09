@@ -6,14 +6,21 @@ import MessageRepository from "../data/messageRepository.js";
 import { isUnansweredMessageEmailOn } from "./guestMessageEmailSetting.js";
 import { INBOX_URL, SETTINGS_URL } from "./hostEmailLinks.js";
 import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
+import { withinTimeLimit } from "../util/timeLimit.js";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const HOSTS_AT_A_TIME = 5;
-const STOP_WHEN_LEFT_MS = 5000;
+const HOST_TIME_LIMIT_MS = 10000;
+const STOP_WHEN_LEFT_MS = 15000;
 
 const isSwitchedOn = () => process.env.DAILY_MESSAGE_REMINDER_ENABLED === "true";
 
 const failure = (code, text) => Object.assign(new Error(text), { code });
+
+const describeProblem = (hostId, error) => {
+  if (error?.code === "REMINDER_TIMEOUT") return { event: "DAILY_MESSAGE_REMINDER_TIMED_OUT", hostId };
+  return { event: "DAILY_MESSAGE_REMINDER_FAILED", hostId, code: error?.code || error?.name || "UNKNOWN" };
+};
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -72,7 +79,11 @@ export default class DailyMessageReminder {
       }
       const batch = hosts.slice(start, start + HOSTS_AT_A_TIME);
       const results = await Promise.allSettled(
-        batch.map(([hostId, conversations]) => this.remindHost(hostId, conversations))
+        batch.map(([hostId, conversations]) =>
+          withinTimeLimit(this.remindHost(hostId, conversations), HOST_TIME_LIMIT_MS, () =>
+            failure("REMINDER_TIMEOUT", "The reminder for one host took too long.")
+          )
+        )
       );
       results.forEach((result, index) => {
         if (result.status === "fulfilled") {
@@ -80,13 +91,7 @@ export default class DailyMessageReminder {
           return;
         }
         summary.failed += 1;
-        console.error(
-          JSON.stringify({
-            event: "DAILY_MESSAGE_REMINDER_FAILED",
-            hostId: batch[index][0],
-            code: result.reason?.code || result.reason?.name || "UNKNOWN",
-          })
-        );
+        console.error(JSON.stringify(describeProblem(batch[index][0], result.reason)));
       });
     }
 

@@ -194,11 +194,33 @@ describe("DailyMessageReminder", () => {
 
   test("stops before the Lambda runs out of time, so a retry cannot email a host twice", async () => {
     const rows = Array.from({ length: 12 }, (_, index) => conversation(`host-${index}`, `thread-${index}`, 1));
-    const timeLeft = jest.fn().mockReturnValueOnce(60000).mockReturnValueOnce(60000).mockReturnValue(4000);
+    const timeLeft = jest.fn().mockReturnValueOnce(60000).mockReturnValueOnce(15000).mockReturnValue(14999);
     const { reminder, emails } = createReminder({ messages: withConversations(rows) });
 
     await expect(reminder.run({ timeLeft })).resolves.toEqual({ hosts: 12, emailed: 10, failed: 0, notReached: 2 });
 
     expect(emails.send).toHaveBeenCalledTimes(10);
+  });
+
+  test("gives up on a host after ten seconds, so one slow lookup cannot run the Lambda out of time", async () => {
+    jest.useFakeTimers();
+    const { reminder, emails } = createReminder({
+      messages: withConversations([conversation("host-1", "thread-1", 1), conversation("host-2", "thread-2", 1)]),
+      emails: {
+        getHostEmail: (hostId) => (hostId === "host-1" ? new Promise(() => {}) : Promise.resolve("host-2@example.com")),
+        send: jest.fn(async () => {}),
+      },
+    });
+
+    const done = reminder.run();
+    await jest.advanceTimersByTimeAsync(10000);
+
+    await expect(done).resolves.toEqual({ hosts: 2, emailed: 1, failed: 1, notReached: 0 });
+    expect(emails.send).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(logged.mock.calls[0][0])).toEqual({
+      event: "DAILY_MESSAGE_REMINDER_TIMED_OUT",
+      hostId: "host-1",
+    });
+    jest.useRealTimers();
   });
 });
