@@ -6,15 +6,12 @@ import vrboLogo from "../../../../images/icon-vrbo.png";
 
 const LOGOS = { BookingCom: bookingLogo, Airbnb: airbnbLogo, Vrbo: vrboLogo };
 
-const TURN_OFF_UNAVAILABLE_NOTE = "Turning off isn't available yet.";
-
 // One OTA card: name, badge, switch. `state` comes from describePlatformCard (utils/distributionStates.js).
 // Without onToggle the switch stays disabled, so it never looks usable while it does nothing. A switch
-// that is on also stays disabled until turnOffEnabled: turning off is a disconnect, and that flow
-// does not exist yet.
+// that is on also stays disabled until turnOffEnabled: turning off is a disconnect.
 function PlatformCard({ platform, state, onToggle, turnOffEnabled = false }) {
   const switchLocked = state.switchDisabled || !onToggle || (state.switchOn && !turnOffEnabled);
-  const note = state.note ?? (state.switchOn && !turnOffEnabled ? TURN_OFF_UNAVAILABLE_NOTE : null);
+  const note = state.note;
   const noteClassName = state.tone === "error" ? "chdist-card__reason" : "chdist-card__meta";
 
   return (

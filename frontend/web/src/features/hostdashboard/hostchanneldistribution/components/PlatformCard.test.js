@@ -113,7 +113,7 @@ describe("PlatformCard", () => {
     expect(onToggle).toHaveBeenLastCalledWith({ otaCode: "BookingCom", turnOn: false });
   });
 
-  test("keeps a switch that is on disabled by default, even with a handler, because turning off does not exist yet", async () => {
+  test("keeps a switch that is on disabled by default, even with a handler, because turnOffEnabled is not set", async () => {
     const user = userEvent.setup();
     const onToggle = jest.fn();
     render(<PlatformCard platform={PLATFORM} state={state({ switchOn: true })} onToggle={onToggle} />);
@@ -142,29 +142,14 @@ describe("PlatformCard", () => {
     expect(screen.getByRole("switch")).toBeDisabled();
   });
 
-  test("says turning off isn't available yet for a switch that is on without turnOffEnabled", () => {
+  test("shows no note for a locked switch that is on without turnOffEnabled", () => {
     render(<PlatformCard platform={PLATFORM} state={state({ switchOn: true })} onToggle={jest.fn()} />);
 
-    expect(screen.getByText("Turning off isn't available yet.")).toBeInTheDocument();
-  });
-
-  test.each([
-    ["turnOffEnabled is set", { switchOn: true }, true],
-    ["the switch is off", { switchOn: false }, false],
-  ])("does not say turning off isn't available when %s", (_name, overrides, turnOffEnabled) => {
-    render(
-      <PlatformCard
-        platform={PLATFORM}
-        state={state(overrides)}
-        onToggle={jest.fn()}
-        turnOffEnabled={turnOffEnabled}
-      />
-    );
-
+    expect(screen.getByRole("switch")).toBeDisabled();
     expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
   });
 
-  test("keeps the state's own note and does not add the unavailable note next to it", () => {
+  test("shows the state's own note", () => {
     const note = "We couldn't check this connection. Click Refresh to try again.";
     render(
       <PlatformCard
@@ -175,7 +160,6 @@ describe("PlatformCard", () => {
     );
 
     expect(screen.getByText(note)).toBeInTheDocument();
-    expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
   });
 
   test("an off switch with a handler is enabled without turnOffEnabled", () => {

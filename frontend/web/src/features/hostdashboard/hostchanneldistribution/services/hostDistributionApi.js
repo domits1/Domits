@@ -19,9 +19,7 @@ export const USE_REAL_HOST_DISTRIBUTION_API = process.env.REACT_APP_REAL_DISTRIB
 // While false, the Distribution tab shows none of this, so a real host never sees invented data.
 export const MOCK_HOST_DISTRIBUTION_ENABLED = USE_REAL_HOST_DISTRIBUTION_API;
 
-// The real disconnect route is built but locked until the backend says it is live. Going live is
-// this one line: the switch at the bottom of the file then picks real or mock like the other routes.
-export const DISCONNECT_AVAILABLE = !USE_REAL_HOST_DISTRIBUTION_API;
+export const DISCONNECT_AVAILABLE = true;
 
 // What enableDistribution answers, to preview each error without a backend:
 // "success" | "in-progress" | "timezone-required" | "not-ready" | "try-again". Each error outcome
@@ -364,8 +362,6 @@ export const createConnectSession = USE_REAL_HOST_DISTRIBUTION_API
   ? realApi.createConnectSession
   : mockCreateConnectSession;
 
-// Exported so the flip of DISCONNECT_AVAILABLE is tested before it happens: while it is false, neither
-// the real route nor the mock can be called.
 export const chooseDisconnectChannel = ({ available, useReal }) => {
   if (!available) return disconnectUnavailable;
   return useReal ? realApi.disconnectChannel : mockDisconnectChannel;
