@@ -2290,6 +2290,16 @@
     "notLinked": "Not linked",
     "moreLinks": "+{count} more",
     "uploadedOn": "Uploaded {date}",
-    "version": "v{number}"
+    "version": "v{number}",
+    "fileNotFound": "This file is no longer available. Reload the page to see your current documents.",
+    "fileError": "We could not get this file. Please try again.",
+    "open": "Open",
+    "download": "Download",
+    "opening": "Opening…",
+    "downloading": "Downloading…",
+    "noFile": "No file uploaded",
+    "popupBlocked": "Your browser blocked the new tab. Allow pop-ups for this site, or use Download.",
+    "openLabel": "Open {title}",
+    "downloadLabel": "Download {title}"
   }
 }

@@ -13,7 +13,7 @@ export const fillTemplate = (template, values) =>
 
 export const ownerName = (owner) => [owner.first_name, owner.last_name].filter(Boolean).join(" ");
 
-const accessErrorText = (error, t) => {
+export const accessErrorText = (error, t) => {
   if (error?.status === STATUS_UNAUTHORIZED) {
     return t.errorSignedOut;
   }

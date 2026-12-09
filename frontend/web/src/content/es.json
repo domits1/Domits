@@ -2291,6 +2291,16 @@
     "notLinked": "Sin vincular",
     "moreLinks": "+{count} más",
     "uploadedOn": "Subido el {date}",
-    "version": "v{number}"
+    "version": "v{number}",
+    "fileNotFound": "Este archivo ya no está disponible. Recarga la página para ver tus documentos actuales.",
+    "fileError": "No pudimos obtener este archivo. Inténtalo de nuevo.",
+    "open": "Abrir",
+    "download": "Descargar",
+    "opening": "Abriendo…",
+    "downloading": "Descargando…",
+    "noFile": "No se ha subido ningún archivo",
+    "popupBlocked": "Tu navegador bloqueó la nueva pestaña. Permite las ventanas emergentes para este sitio o usa Descargar.",
+    "openLabel": "Abrir {title}",
+    "downloadLabel": "Descargar {title}"
   }
 }
