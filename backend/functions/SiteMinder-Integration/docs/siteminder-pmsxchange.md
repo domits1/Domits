@@ -20,7 +20,8 @@ Docs: https://developer.siteminder.com/pmsxchange-api
 | Saving reservations as Domits bookings | `util/reservationBookings.js`, `business/siteMinderReservationImporter.js` | SiteMinder -> Domits | shared booking import |
 | One reservations run: read, save, confirm or fail | `business/siteMinderReservationSync.js` | both | `OTA_ReadRQ`, `OTA_NotifReportRQ` |
 | One availability run: the changed villas from `siteminder_ari_outbox` | `business/siteMinderAvailabilityWorker.js`, `util/villaAvailability.js`, `data/siteMinderOutboxQueueRepository.js`, `data/villaAvailabilityRepository.js` | Domits -> SiteMinder | `OTA_HotelAvailNotifRQ` |
-| Lambda handler, each task with its own kill switch (`read-reservations`, `push-availability`) | `index.js` | both | - |
+| Full sync: queues every night of a villa, when it is linked or by hand | `business/siteMinderFullSync.js`, `data/siteMinderFullSyncRepository.js` | - | - |
+| Lambda handler, the tasks `read-reservations`, `push-availability` and `full-sync`, each behind a kill switch | `index.js` | both | - |
 
 Not built yet: the EventBridge schedules themselves (set up by hand, see `siteminder-reservations-schedule.md` and `siteminder-availability-schedule.md`) and the host screen.
 
@@ -143,8 +144,11 @@ Availability for a linked room type must be sent as 1 or 0 per date, taken from 
 2. A hotel belongs to one Domits host. Another host gets `SITEMINDER_HOTEL_ALREADY_MAPPED`.
 3. A room type can be linked to only one Domits property at a time (`SITEMINDER_ROOM_TYPE_ALREADY_MAPPED`), so one villa never gets two calendars.
 4. Reads Rooms and Rates from SiteMinder. A room type that SiteMinder does not have gives `SITEMINDER_ROOM_TYPE_NOT_FOUND` and nothing is stored.
-5. Stores the hotel, the room type and its rate plans as `ACTIVE` for this Domits property.
-6. Sets everything else of this Domits property in this hotel to `INACTIVE`: the room it was linked to before, and rate plans SiteMinder no longer returns. Linking the same room again is safe.
+5. Stores the hotel and the rate plans as `ACTIVE` for this Domits property.
+6. Sets everything else of this Domits property in this hotel to `INACTIVE`: the room it was linked to before, and rate plans SiteMinder no longer returns.
+7. Stores the room type as `ACTIVE` and, if it was not linked yet, queues a full sync of the villa (`fullSyncQueued` in the answer). When queueing fails the room type goes back to `INACTIVE`, so linking again queues it after all.
+
+Linking the same room again is safe and queues no second full sync. SiteMinder keeps the last availability of a room type that is no longer linked; close it in SiteMinder.
 
 The ARI check (`SiteMinderInventoryService`) accepts the room types of every Domits property of the host in that hotel.
 

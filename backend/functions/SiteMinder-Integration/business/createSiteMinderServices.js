@@ -5,15 +5,18 @@ import IntegrationRoomTypeRepository from "../.shared/integrations/repositories/
 import IntegrationRatePlanRepository from "../.shared/integrations/repositories/integrationRatePlanRepository.js";
 import IntegrationSyncRepository from "../.shared/integrations/repositories/integrationSyncRepository.js";
 import ChannexExternalBookingImportRepository from "../.shared/channelManagement/repositories/channexExternalBookingImportRepository.js";
+import SiteMinderAriOutboxWriter from "../.shared/channelManagement/services/siteMinderAriOutboxWriter.js";
 import ReservationLinkRepository from "../.shared/integrations/repositories/reservationLinkRepository.js";
 import { SiteMinderRestClient } from "../data/siteMinderRestClient.js";
 import { SiteMinderSoapClient } from "../data/siteMinderSoapClient.js";
 import { SiteMinderSecretRepository } from "../data/siteMinderSecretRepository.js";
+import { SiteMinderFullSyncRepository } from "../data/siteMinderFullSyncRepository.js";
 import { SiteMinderOutboxQueueRepository } from "../data/siteMinderOutboxQueueRepository.js";
 import { VillaAvailabilityRepository } from "../data/villaAvailabilityRepository.js";
 import { readSiteMinderConfig } from "../util/siteMinderConfig.js";
 import { SiteMinderAvailabilityPusher } from "./siteMinderAvailabilityPusher.js";
 import { SiteMinderAvailabilityWorker } from "./siteMinderAvailabilityWorker.js";
+import { SiteMinderFullSync } from "./siteMinderFullSync.js";
 import { SiteMinderRestrictionsPusher } from "./siteMinderRestrictionsPusher.js";
 import { SiteMinderRatesPusher } from "./siteMinderRatesPusher.js";
 import { SiteMinderMappingService } from "./siteMinderMappingService.js";
@@ -44,10 +47,14 @@ export const createSiteMinderServices = async ({ env = process.env, secretReposi
     ratesPusher: new SiteMinderRatesPusher({ soapClient }),
     currency: config.currency,
   });
+  const fullSync = new SiteMinderFullSync({
+    queue: new SiteMinderFullSyncRepository({ writer: new SiteMinderAriOutboxWriter({ env }) }),
+  });
 
   return {
     mapping: new SiteMinderMappingService({
       ...tables,
+      fullSync,
       restClient: new SiteMinderRestClient(login),
       propertyLookup: new ChannexExternalBookingImportRepository(),
       pmsCode: config.pmsCode,
@@ -55,6 +62,7 @@ export const createSiteMinderServices = async ({ env = process.env, secretReposi
       newId: randomUUID,
     }),
     inventory,
+    fullSync,
     availabilityWorker: new SiteMinderAvailabilityWorker({
       ...tables,
       queue: new SiteMinderOutboxQueueRepository(),

@@ -25,7 +25,7 @@ const buildReservationsResponse = (statuses) => ({
       res: {
         response: statuses.map((status, index) => ({
           id: `booking-${index}`,
-          status,
+          ...(typeof status === "string" ? { status } : status),
           guestname: `Guest ${index}`,
           arrivaldate: "2026-12-10",
           departuredate: "2026-12-12",
@@ -63,5 +63,21 @@ describe("HostReservations status badge", () => {
     expect(screen.getByText("Reserved")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reserved (1)" })).toBeInTheDocument();
     expect(screen.queryByText(/awaiting payment/i)).toBeNull();
+  });
+
+  test("shows Closed for a paid stay the host checked out, and Paid for one that is not checked out", async () => {
+    getReservationsFromToken.mockResolvedValue(
+      buildReservationsResponse([{ status: "Paid", checked_out_at: 1792281600000 }, { status: "Paid" }])
+    );
+
+    render(
+      <MemoryRouter>
+        <HostReservations />
+      </MemoryRouter>
+    );
+
+    await screen.findByText("Guest 1");
+    expect(screen.getByText("Closed")).toBeInTheDocument();
+    expect(screen.getByText("Paid")).toBeInTheDocument();
   });
 });

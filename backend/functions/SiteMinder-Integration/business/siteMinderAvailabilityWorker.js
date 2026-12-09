@@ -1,5 +1,5 @@
 import { nextRetryDelayMs } from "../.shared/channelManagement/utils/channexAriOutboxPlanning.js";
-import { isDsqlConflict } from "../.shared/dsqlRetry.js";
+import { isDsqlConflict, withDsqlRetry } from "../.shared/dsqlRetry.js";
 import { SITEMINDER_CHANNEL } from "../util/siteMinderConfig.js";
 import { datesOfRows, toAvailabilityItems, villaNights } from "../util/villaAvailability.js";
 import { describeAvailabilityFailure } from "./availabilityFailure.js";
@@ -64,16 +64,12 @@ export class SiteMinderAvailabilityWorker {
 
   async #handle(villaId) {
     try {
-      const roomTypes = await this.#roomTypesOf(villaId);
-      if (roomTypes.length === 0) {
-        await this.queue.markSkipped(idsOf(await this.#claim(villaId)), { now: this.now(), reason: "NOT_LINKED" });
-        return { outcome: "skipped" };
+      const [linked] = await this.#roomTypesOf(villaId);
+      if (!linked) {
+        return await this.#process(villaId, null);
       }
-      if (roomTypes.length > 1) {
-        await this.queue.markFailed(idsOf(await this.#claim(villaId)), { now: this.now(), reason: "SITEMINDER_ROOM_TYPE_AMBIGUOUS" });
-        return { outcome: "failed", needsAttention: true };
-      }
-      return await this.#withLock(roomTypes[0].integrationAccountId, villaId, () => this.#send(roomTypes[0], villaId));
+      const accountId = linked.integrationAccountId;
+      return await this.#withLock(accountId, villaId, () => this.#process(villaId, accountId));
     } catch (error) {
       if (isDsqlConflict(error)) {
         return { outcome: "busy" };
@@ -99,10 +95,6 @@ export class SiteMinderAvailabilityWorker {
     return found;
   }
 
-  #claim(villaId) {
-    return this.queue.claim(villaId, { now: this.now() });
-  }
-
   async #withLock(accountId, villaId, work) {
     const { acquired } = await this.locks.tryAcquireLock(accountId, lockName(villaId), { staleBeforeMs: this.now() - STALE_MS });
     if (!acquired) {
@@ -123,27 +115,47 @@ export class SiteMinderAvailabilityWorker {
     }
   }
 
-  async #send(roomType, villaId) {
-    const rows = await this.#claim(villaId);
+  async #process(villaId, lockedAccountId) {
+    const rows = await this.queue.claim(villaId, { now: this.now() });
     if (rows.length === 0) {
       return { outcome: "busy" };
     }
     try {
-      const dates = datesOfRows(rows, new Date(this.now()).toISOString().slice(0, 10));
-      if (dates.length === 0) {
-        await this.queue.markSkipped(idsOf(rows), { now: this.now(), reason: "DATES_PASSED" });
+      const roomTypes = await this.#roomTypesOf(villaId);
+      if (roomTypes.length > 1) {
+        await this.queue.markFailed(idsOf(rows), { now: this.now(), reason: "SITEMINDER_ROOM_TYPE_AMBIGUOUS" });
+        return { outcome: "failed", needsAttention: true };
+      }
+      const [roomType] = roomTypes;
+      if (!roomType) {
+        await this.queue.markSkipped(idsOf(rows), { now: this.now(), reason: "NOT_LINKED" });
         return { outcome: "skipped" };
       }
-      const nights = villaNights({ dates, ...(await this.villas.read(villaId, dates)) });
-      await this.inventory.pushAvailability({
-        hotelCode: roomType.externalPropertyId,
-        items: toAvailabilityItems(roomType.externalRoomTypeId, nights),
-      });
-      await this.queue.markProcessed(idsOf(rows), { now: this.now() });
-      return { outcome: "sent" };
+      if (roomType.integrationAccountId !== lockedAccountId) {
+        const now = this.now();
+        await this.queue.retryLater(idsOf(rows), { now, reason: "LINK_CHANGED", nextAttemptAt: now });
+        return { outcome: "busy" };
+      }
+      return await this.#send(roomType, villaId, rows);
     } catch (error) {
+      if (isDsqlConflict(error)) throw error;
       return this.#recordFailure(villaId, rows, error);
     }
+  }
+
+  async #send(roomType, villaId, rows) {
+    const dates = datesOfRows(rows, new Date(this.now()).toISOString().slice(0, 10));
+    if (dates.length === 0) {
+      await this.queue.markSkipped(idsOf(rows), { now: this.now(), reason: "DATES_PASSED" });
+      return { outcome: "skipped" };
+    }
+    const nights = villaNights({ dates, ...(await this.villas.read(villaId, dates)) });
+    await this.inventory.pushAvailability({
+      hotelCode: roomType.externalPropertyId,
+      items: toAvailabilityItems(roomType.externalRoomTypeId, nights),
+    });
+    await withDsqlRetry(() => this.queue.markProcessed(idsOf(rows), { now: this.now() }));
+    return { outcome: "sent" };
   }
 
   async #recordFailure(villaId, rows, error) {

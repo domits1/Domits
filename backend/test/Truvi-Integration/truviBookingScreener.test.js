@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { TruviBookingScreener } from "../../functions/Truvi-Integration/business/truviBookingScreener.js";
+import { ContactLookupError } from "../../functions/Truvi-Integration/data/userContactRepository.js";
 import { TruviInputError } from "../../functions/Truvi-Integration/util/truviMapper.js";
 
 const candidate = (overrides = {}) => ({
@@ -32,7 +33,7 @@ const build = ({
   const screeningService = {
     screenBooking: jest.fn(screen || (async () => ({ providerAssessmentId: "v-1", status: "PASSED", flaggedReason: null }))),
   };
-  const assessmentRepository = { saveResult: jest.fn(async () => ({})) };
+  const assessmentRepository = { saveResult: jest.fn(async () => ({})), markAttempt: jest.fn(async () => {}) };
   const contactLookup = { getGuestEmail: jest.fn(async () => guestEmail), getHost: jest.fn(async () => host) };
   const screener = new TruviBookingScreener({
     bookingRepository,
@@ -242,6 +243,58 @@ describe("TruviBookingScreener", () => {
 
     expect(assessmentRepository.saveResult).not.toHaveBeenCalled();
     expect(summary.errors).toEqual([{ bookingId: "booking-1", message: "The Truvi secret could not be read" }]);
+  });
+
+  describe("when the contact details of a booking cannot be read", () => {
+    const withoutContacts = (overrides) => {
+      const built = build(overrides);
+      built.contactLookup.getGuestEmail.mockRejectedValueOnce(new ContactLookupError("GetUserInfo returned status 500"));
+      return built;
+    };
+
+    it("saves a RETRY row without a failed try, so the booking waits behind the others and never gives up on an outage", async () => {
+      const { screener, screeningService, assessmentRepository } = withoutContacts({ candidates: [candidate({ failedAttempts: null })] });
+
+      const summary = await screener.run({ now: 1000 });
+
+      expect(screeningService.screenBooking).not.toHaveBeenCalled();
+      expect(assessmentRepository.saveResult).toHaveBeenCalledWith({
+        bookingId: "booking-1",
+        result: {
+          providerAssessmentId: null,
+          status: "RETRY",
+          flaggedReason: null,
+          error: { status: null, message: "Contact details could not be read" },
+        },
+        failedAttempts: 0,
+        now: 1000,
+      });
+      expect(summary).toMatchObject({ saved: 0, errors: [{ bookingId: "booking-1", message: "GetUserInfo returned status 500" }] });
+    });
+
+    it.each([0, 4])("only moves a row with %p failed tries to the back, so its verification id and count stay", async (failedAttempts) => {
+      const { screener, assessmentRepository } = withoutContacts({ candidates: [candidate({ failedAttempts })] });
+
+      await screener.run({ now: 1000 });
+
+      expect(assessmentRepository.markAttempt).toHaveBeenCalledWith({ bookingId: "booking-1", now: 1000 });
+      expect(assessmentRepository.saveResult).not.toHaveBeenCalled();
+    });
+
+    it("reports both errors and goes on with the next booking when moving it fails too", async () => {
+      const second = candidate();
+      second.booking = { ...second.booking, id: "booking-2" };
+      const { screener, assessmentRepository } = withoutContacts({ candidates: [candidate(), second] });
+      assessmentRepository.saveResult.mockRejectedValueOnce(new Error("database down"));
+
+      const summary = await screener.run({ now: 1000 });
+
+      expect(summary.saved).toBe(1);
+      expect(summary.errors).toEqual([
+        { bookingId: "booking-1", message: "GetUserInfo returned status 500" },
+        { bookingId: "booking-1", message: "database down" },
+      ]);
+    });
   });
 
   it("saves SKIPPED when the host has no email", async () => {

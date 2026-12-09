@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { AVAILABILITY_TASK, createHandler, RESERVATIONS_TASK } from "../../functions/SiteMinder-Integration/index.js";
+import { AVAILABILITY_TASK, createHandler, FULL_SYNC_TASK, RESERVATIONS_TASK } from "../../functions/SiteMinder-Integration/index.js";
 
 jest.mock("database", () => ({
   __esModule: true,
@@ -49,7 +49,7 @@ describe("SiteMinder-Integration handler", () => {
       const response = await handler(event);
 
       expect(response.statusCode).toBe(400);
-      expect(JSON.parse(response.body)).toEqual({ message: "Unknown task, expected read-reservations or push-availability" });
+      expect(JSON.parse(response.body)).toEqual({ message: "Unknown task, expected read-reservations or push-availability or full-sync" });
       expect(secretRepositoryFactory).not.toHaveBeenCalled();
       expect(createServices).not.toHaveBeenCalled();
     }
@@ -191,5 +191,47 @@ describe("SiteMinder-Integration handler, push-availability", () => {
     const { handler } = buildAvailability({ runResult: { villas: 1, retryLater: 1, needsAttention: 0 } });
 
     await expect(handler({ task: AVAILABILITY_TASK })).resolves.toMatchObject({ statusCode: 200 });
+  });
+});
+
+describe("SiteMinder-Integration handler, full-sync", () => {
+  const buildFullSync = ({ runResult = { villas: 1, queued: 1 }, enabled = "true" } = {}) => {
+    const fullSync = { run: jest.fn(async () => runResult) };
+    const availabilityWorker = { run: jest.fn() };
+    const createServices = jest.fn(async () => ({ fullSync, availabilityWorker }));
+    const handler = createHandler({
+      createServices,
+      secretRepositoryFactory: jest.fn(() => ({ getCredentials: jest.fn() })),
+      env: { SITEMINDER_AVAILABILITY_ENABLED: enabled, SITEMINDER_PMS_CODE: "PMSXTEST" },
+    });
+    return { handler, fullSync, availabilityWorker, createServices };
+  };
+
+  it("queues the villa of the event and sends nothing itself", async () => {
+    const { handler, fullSync, availabilityWorker } = buildFullSync();
+
+    const response = await handler({ task: FULL_SYNC_TASK, domitsPropertyId: "villa-1" });
+
+    expect(FULL_SYNC_TASK).toBe("full-sync");
+    expect(fullSync.run).toHaveBeenCalledWith(expect.objectContaining({ domitsPropertyId: "villa-1" }));
+    expect(availabilityWorker.run).not.toHaveBeenCalled();
+    expect(response).toEqual({ statusCode: 200, body: JSON.stringify({ villas: 1, queued: 1 }) });
+  });
+
+  it("skips while sending availability is switched off, because nothing would be queued", async () => {
+    const { handler, createServices } = buildFullSync({ enabled: "false" });
+
+    const response = await handler({ task: FULL_SYNC_TASK, domitsPropertyId: "all" });
+
+    expect(JSON.parse(response.body)).toEqual({ skipped: true, reason: "SITEMINDER_AVAILABILITY_ENABLED is not true" });
+    expect(createServices).not.toHaveBeenCalled();
+  });
+
+  it("fails when a villa was not queued, so nobody thinks it is in sync", async () => {
+    const { handler } = buildFullSync({ runResult: { villas: 2, queued: 1 } });
+
+    await expect(handler({ task: FULL_SYNC_TASK, domitsPropertyId: "all" })).rejects.toThrow(
+      "SiteMinder full sync queued only 1 of 2 villa(s)"
+    );
   });
 });

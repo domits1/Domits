@@ -59,7 +59,7 @@ describe("SiteMinderAriOutboxWriter.enqueueAriChange", () => {
   });
 
   test.each([[["rates"]], [["restrictions"]], [[]]])(
-    "writes nothing for a change without availability (%j), because SiteMinder only gets availability for now",
+    "writes nothing for a change that opens or closes no night (%j), because SiteMinder only gets availability for now",
     async (changeTypes) => {
       const manager = buildManager();
       const { outbox, writer } = buildWriter();
@@ -69,6 +69,13 @@ describe("SiteMinderAriOutboxWriter.enqueueAriChange", () => {
       expect(outbox.insert).not.toHaveBeenCalled();
     }
   );
+
+  test("writes a row for a stop sell, because it closes the night at SiteMinder", async () => {
+    const { outbox, writer } = buildWriter();
+
+    await expect(writer.enqueueAriChange(buildManager(), change({ changeTypes: ["stopSell"] }))).resolves.toBe(true);
+    expect(outbox.insert).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ dateFrom: 20261205, dateTo: 20261208 }));
+  });
 
   test("writes one row when availability comes together with other types", async () => {
     const { outbox, writer } = buildWriter();

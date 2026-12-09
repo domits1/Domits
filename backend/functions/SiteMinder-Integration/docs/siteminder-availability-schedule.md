@@ -12,7 +12,7 @@ Task `push-availability`, every minute:
 
 1. Gives rows back that a crashed run left in `PROCESSING` for five minutes. Rows that were already tried five times or more wait another hour.
 2. Takes up to 25 villas with a row in `siteminder_ari_outbox` that is due, the one that waits longest first. It starts no new villa after 40 seconds.
-3. Per villa: finds its SiteMinder room type, locks the villa, claims its rows, reads the villa as it is now, and sends those nights as open (`BookingLimit` 1) or closed (0). Nights in the past are left out.
+3. Per villa: finds its SiteMinder room type, locks the villa, claims its rows, reads the villa as it is now, and sends those nights as open (`BookingLimit` 1) or closed (0). A night with a stop sell of the host is closed. Nights in the past are left out.
 4. Removes sent and skipped rows after 30 days, and failed rows after 90 days.
 
 It answers and logs (`SITEMINDER_AVAILABILITY_RUN`) the counts:
@@ -28,6 +28,28 @@ It answers and logs (`SITEMINDER_AVAILABILITY_RUN`) the counts:
 | `needsAttention` | villas someone has to look at. Above 0 the run fails, so CloudWatch shows an error |
 | `stoppedEarly` | the run stopped because SiteMinder was not reachable, or because of the 40 seconds |
 
+## Full Sync
+
+SiteMinder only gets changes. The task `full-sync` queues every night of a villa, from today up to the 750 nights SiteMinder takes, and the next `push-availability` run sends them. A villa gets one by itself when it is linked to a room type.
+
+**SiteMinder forbids frequent full syncs** and can suspend the interface for it. They are only for the first setup, or to repair a difference after SiteMinder approved it, and never twice in 24 hours. So there is no schedule for it. Run it by hand when:
+
+- a villa was linked while `SITEMINDER_AVAILABILITY_ENABLED` was off (the link answers `fullSyncQueued: false`)
+- availability was off for a while and is turned on again
+
+Use `backend/functions/SiteMinder-Integration/events/siteminder-full-sync.event.json`:
+
+```json
+{
+  "task": "full-sync",
+  "domitsPropertyId": "<the Domits property id, or all>"
+}
+```
+
+It answers `{ "villas": 1, "queued": 1 }`. It fails when a villa was not queued, because that villa is not linked to SiteMinder.
+
+The 750 nights are counted from the day of the sync. A hotel in SiteMinder sells 400 to 750 nights ahead, so a year later the last nights have never been sent.
+
 ## What Happens When It Goes Wrong
 
 | `failurereason` | What it means | Tried again | Run fails |
@@ -39,6 +61,7 @@ It answers and logs (`SITEMINDER_AVAILABILITY_RUN`) the counts:
 | `SITEMINDER_UNKNOWN_CODES`, `SITEMINDER_HOTEL_NOT_MAPPED` | the mapping of the villa is wrong | no, `FAILED` | at once |
 | `SITEMINDER_ROOM_TYPE_AMBIGUOUS` | the villa has two active room types, so selling both would sell it twice | no, `FAILED` | at once |
 | `NOT_LINKED`, `DATES_PASSED` | nothing to send | no, `SKIPPED` | no |
+| `LINK_CHANGED` | the villa was linked while the run was busy with it | yes, at the next run | no |
 
 A temporary problem is never given up: giving up would leave a booked night on sale at SiteMinder.
 
@@ -80,7 +103,7 @@ The same variable also turns on writing the rows, so it must be `true` on **all 
 | Lambda | What it writes |
 | ------ | -------------- |
 | `General-Bookings-CRUD-Bookings-develop` | Domits bookings and cancellations |
-| `PropertyHandler` | the host blocks or opens nights |
+| `PropertyHandler` | the host blocks or opens nights, or sets a stop sell |
 | `ChannelManagement` | bookings from Channex |
 | `UnifiedMessaging` | bookings from Channex |
 | `SiteMinder-Integration` | bookings from SiteMinder, and the worker itself |
@@ -115,7 +138,10 @@ Target input:
 
 Before you start, this must be done:
 
-- [ ] A full sync when a villa is linked, and the stop sell of a host, are built (see What Not To Claim). Without them SiteMinder can sell nights that are closed in Domits.
+- [x] A full sync when a villa is linked is built (see Full Sync).
+- [x] A stop sell of the host closes the night at SiteMinder.
+- [ ] "Today" is the UTC day. Check in the certification what SiteMinder does with a villa east of UTC (its today can already be yesterday there), and with one west of UTC: after UTC midnight the night that is still tonight there is left out, so a late booking for tonight does not close it.
+- [ ] Nights that come within reach after the full sync are sent too (see the end of Full Sync), or the villas are checked within a year.
 - [ ] The migration has run on `test` and `main`.
 - [ ] SiteMinder has given us our own PMS code and login.
 
@@ -142,11 +168,10 @@ Use `backend/functions/SiteMinder-Integration/events/siteminder-push-availabilit
 1. Disable the EventBridge rule.
 2. Remove `SITEMINDER_AVAILABILITY_ENABLED` from all five Lambdas.
 
-Changes made while it is off are **not** written down, so SiteMinder does not get them later. Close the hotel in SiteMinder while it is off, and send every linked villa again before you turn it back on.
+Changes made while it is off are **not** written down, so SiteMinder does not get them later. Close the hotel in SiteMinder while it is off. After turning it back on, ask SiteMinder for a full sync and run `full-sync` with `all` before you open the hotel again.
 
 ## What Not To Claim
 
 - Do not claim the schedule is running; it is off until the steps above are done.
-- Do not claim a stop sell in the Domits calendar closes the night at SiteMinder. Domits treats it as a restriction, and only availability is sent for now.
-- Do not claim a newly linked villa gets its availability by itself. Only changes are sent, until the full sync is built.
-- Do not claim SiteMinder accepts today's date in every time zone. "Today" is the UTC day; check it in the certification with a villa in Asia.
+- Do not claim minimum stay, maximum stay, closed to arrival or closed to departure reach SiteMinder. Only open and closed nights are sent.
+- Do not claim today's night is right in every time zone, see the Enablement Steps.

@@ -46,6 +46,10 @@ const isCancelledBookingStatus = (status) =>
   normalizeStatus(status) === "cancelled" || normalizeStatus(status) === "canceled";
 
 const MIN_CHECK_IN_OUT_GAP_MS = 60 * 60 * 1000;
+const CLOSED_BOOKING_MESSAGE = "This stay is closed and can no longer be changed.";
+export const assertBookingNotClosed = (booking) => {
+  if (booking.checked_out_at) throw new BadRequestException(CLOSED_BOOKING_MESSAGE);
+};
 
 class BookingService {
   constructor({
@@ -378,6 +382,10 @@ class BookingService {
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may mark this booking as checked out.");
     if (booking.status !== BOOKING_STATUS_PAID) throw new BadRequestException("Only a paid booking can be marked as checked out.");
     if (booking.checked_out_at) throw new BadRequestException("Booking has already been checked out.");
+    const arrivalMs = Number(booking.arrivaldate);
+    if (!Number.isFinite(arrivalMs) || Date.now() < arrivalMs) {
+      throw new BadRequestException("A booking can only be checked out from its arrival date.");
+    }
 
     const property = await this.propertyRepository.getPropertyById(booking.property_id);
 
@@ -413,6 +421,7 @@ class BookingService {
     if (bookingBefore.hostid !== user.sub) {
       throw new Forbidden("Only the host may modify this booking.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     const arrivalDateMs = this.parseBookingDateToMs(arrivalDate, "arrivalDate");
     const departureDateMs = this.parseBookingDateToMs(departureDate, "departureDate");
@@ -494,6 +503,7 @@ class BookingService {
     if (bookingBefore.guestid !== user.sub) {
       throw new Forbidden("Only the guest of this booking may update the special request.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     return await this.reservationRepository.updateBookingSpecialRequest(normalizedBookingId, specialRequest);
   }
@@ -517,6 +527,7 @@ class BookingService {
     if (!isHost && !isGuest) {
       throw new Forbidden("Only the host or guest of this booking may cancel this booking.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     const alreadyCancelled = isCancelledBookingStatus(bookingBefore.status);
     if (!alreadyCancelled) {

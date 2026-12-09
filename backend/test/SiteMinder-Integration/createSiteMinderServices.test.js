@@ -4,6 +4,7 @@ import { SiteMinderReservationsReader } from "../../functions/SiteMinder-Integra
 import { SiteMinderReservationSync } from "../../functions/SiteMinder-Integration/business/siteMinderReservationSync.js";
 import { SITEMINDER_BOOKING_PROFILE } from "../../functions/SiteMinder-Integration/util/reservationBookings.js";
 import { SiteMinderAvailabilityWorker } from "../../functions/SiteMinder-Integration/business/siteMinderAvailabilityWorker.js";
+import { SiteMinderFullSync } from "../../functions/SiteMinder-Integration/business/siteMinderFullSync.js";
 import { SiteMinderOutboxQueueRepository } from "../../functions/SiteMinder-Integration/data/siteMinderOutboxQueueRepository.js";
 import { VillaAvailabilityRepository } from "../../functions/SiteMinder-Integration/data/villaAvailabilityRepository.js";
 
@@ -34,6 +35,19 @@ describe("createSiteMinderServices", () => {
     expect(services.reservationSync.reader).toBe(services.reservations);
     expect(services.reservationSync.importer.bookings.profile).toBe(SITEMINDER_BOOKING_PROFILE);
     expect(services.reservationSync.importer.currency).toBe("USD");
+  });
+
+  test.each([["true", true], ["false", false]])("gives the mapping a full sync that follows SITEMINDER_AVAILABILITY_ENABLED=%s", async (value, enabled) => {
+    const secretRepository = { getCredentials: jest.fn(async () => ({ username: "user", password: "pass" })) };
+
+    const { fullSync, mapping } = await createSiteMinderServices({
+      env: { SITEMINDER_PMS_CODE: "PMSXTEST", SITEMINDER_AVAILABILITY_ENABLED: value },
+      secretRepository,
+    });
+
+    expect(fullSync).toBeInstanceOf(SiteMinderFullSync);
+    expect(mapping.fullSync).toBe(fullSync);
+    expect(fullSync.queue.writer.isEnabled()).toBe(enabled);
   });
 
   test("gives an availability worker with everything it calls", async () => {
