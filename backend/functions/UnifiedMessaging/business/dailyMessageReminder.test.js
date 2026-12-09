@@ -1,7 +1,6 @@
 import DailyMessageReminder from "./dailyMessageReminder.js";
 
 const NOW = 1796457600000;
-const DAY = 24 * 60 * 60 * 1000;
 
 const conversation = (hostId, threadId, unread, platform = "DOMITS", bookingId = null) => ({
   hostId,
@@ -66,12 +65,15 @@ describe("DailyMessageReminder", () => {
     else process.env.DAILY_MESSAGE_REMINDER_ENABLED = saved;
   });
 
-  test("looks at the last 24 hours only, so a message is in one reminder at most", async () => {
+  test("looks at yesterday in Amsterdam only, so a message is in one reminder at most", async () => {
     const { reminder, messages } = createReminder();
 
     await reminder.run();
 
-    expect(messages.findUnreadGuestConversations).toHaveBeenCalledWith({ since: NOW - DAY, until: NOW });
+    expect(messages.findUnreadGuestConversations).toHaveBeenCalledWith({
+      since: new Date("2026-12-03T23:00:00Z").getTime(),
+      until: new Date("2026-12-04T23:00:00Z").getTime(),
+    });
   });
 
   test("sends each host one email with their counts and a link to the inbox", async () => {

@@ -7,8 +7,8 @@ import { isUnansweredMessageEmailOn } from "./guestMessageEmailSetting.js";
 import { INBOX_URL, SETTINGS_URL } from "./hostEmailLinks.js";
 import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
 import { withinTimeLimit } from "../util/timeLimit.js";
+import { previousDayInAmsterdam } from "../util/amsterdamDay.js";
 
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const HOSTS_AT_A_TIME = 5;
 const HOST_TIME_LIMIT_MS = 10000;
 const STOP_WHEN_LEFT_MS = 15000;
@@ -30,7 +30,7 @@ const buildEmail = (conversations) => {
     subject: "You have unanswered guest messages",
     body: [
       "Hello,",
-      `In the last 24 hours you got ${plural(unread, "unread guest message")} in ${plural(conversations.length, "conversation")}.`,
+      `Yesterday you got ${plural(unread, "unread guest message")} in ${plural(conversations.length, "conversation")}.`,
       `Read and answer them in your inbox:\n${INBOX_URL}`,
       `You can turn this daily email off in your settings:\n${SETTINGS_URL}`,
     ].join("\n\n"),
@@ -66,10 +66,8 @@ export default class DailyMessageReminder {
     const summary = { hosts: 0, emailed: 0, failed: 0, notReached: 0 };
     if (!this.isEnabled()) return summary;
 
-    const until = this.now();
-    const hosts = [
-      ...groupByHost(await this.messages.findUnreadGuestConversations({ since: until - ONE_DAY_MS, until })),
-    ];
+    const yesterday = previousDayInAmsterdam(this.now());
+    const hosts = [...groupByHost(await this.messages.findUnreadGuestConversations(yesterday))];
     summary.hosts = hosts.length;
 
     for (let start = 0; start < hosts.length; start += HOSTS_AT_A_TIME) {
