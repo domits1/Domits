@@ -1,4 +1,9 @@
 import GeneralModel from "./model/generalModel.js";
+import SiteCheckoutAcceptService from "./siteCheckoutAcceptService.js";
+import SiteCheckoutNotifier from "./siteCheckoutEmails.js";
+import DirectBookingCommissionService from "./directBookingCommissionService.js";
+import SiteCheckoutRepository from "../data/siteCheckoutRepository.js";
+import { isSiteCheckoutEnabled, isSiteCheckoutSessionId, STANDALONE_SITE_BOOKING_SOURCE } from "../util/siteCheckout.js";
 import IdentifierModel from "./model/identifierModel.js";
 import GetParamsModel from "./model/getParamsModel.js";
 import AuthManager from "../auth/authManager.js";
@@ -65,8 +70,19 @@ class BookingService {
     guestScreeningService = new GuestScreeningService(),
     sendEmailFn = sendEmail,
     getHostEmailByIdFn = getHostEmailById,
+    siteCheckoutAcceptService = null,
   } = {}) {
     this.reservationRepository = reservationRepository;
+    this.siteCheckoutAcceptService =
+      siteCheckoutAcceptService ??
+      new SiteCheckoutAcceptService({
+        reservationRepository,
+        siteCheckoutRepository: new SiteCheckoutRepository(),
+        commissionService: new DirectBookingCommissionService(),
+        notifier: new SiteCheckoutNotifier(),
+        propertyRepository,
+        externalCalendarService,
+      });
     this.stripeRepository = stripeRepository;
     this.cognitoRepository = cognitoRepository;
     this.propertyRepository = propertyRepository;
@@ -182,6 +198,9 @@ class BookingService {
   }
 
   async confirmPayment(paymentid) {
+    if (isSiteCheckoutSessionId(paymentid)) {
+      return { paymentConfirmed: false, newlyPaid: false, notificationContext: null };
+    }
     const booking = await this.reservationRepository.getBookingByPaymentId(paymentid);
     if (!booking) {
       return { paymentConfirmed: false, newlyPaid: false, notificationContext: null };
@@ -204,6 +223,9 @@ class BookingService {
   }
 
   async failPayment(paymentid) {
+    if (isSiteCheckoutSessionId(paymentid)) {
+      return { paymentConfirmed: false, paymentFailed: false, notificationContext: null };
+    }
     const booking = await this.reservationRepository.getBookingByPaymentId(paymentid);
     if (!booking) {
       return { paymentConfirmed: false, paymentFailed: false, notificationContext: null };
@@ -310,6 +332,9 @@ class BookingService {
     const booking = bookingResult.response;
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may accept this inquiry.");
     if (booking.status !== BOOKING_STATUS_INQUIRY) throw new BadRequestException("Booking is not in Inquiry status.");
+    if (isSiteCheckoutEnabled() && booking.booking_source === STANDALONE_SITE_BOOKING_SOURCE) {
+      return this.siteCheckoutAcceptService.accept(booking);
+    }
 
     const result = await this.reservationRepository.acceptInquiryWithOverlapDecline({
       bookingId,
@@ -370,7 +395,12 @@ class BookingService {
     const booking = bookingResult.response;
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may decline this inquiry.");
     if (booking.status !== "Inquiry") throw new BadRequestException("Booking is not in Inquiry status.");
-    await this.reservationRepository.updateBookingStatus(bookingId, "Declined");
+    const declined = await this.reservationRepository.declineInquiryIfOpen(bookingId);
+    if (!declined) {
+      throw new BadRequestException(
+        "This request is no longer open: it was accepted or changed in the meantime. Reload to see its status."
+      );
+    }
     return { bookingId, status: "Declined" };
   }
 
