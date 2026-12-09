@@ -33,3 +33,8 @@ export const DOCUMENT_CATEGORIES = Object.freeze([
 ]);
 
 export const CATEGORIES_REQUIRING_EXPIRATION_DATE = Object.freeze(["agreements_contracts"]);
+
+export const DOCUMENT_DISPOSITIONS = Object.freeze({
+  INLINE: "inline",
+  ATTACHMENT: "attachment",
+});

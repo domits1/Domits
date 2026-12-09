@@ -1,7 +1,8 @@
-import { LambdaApiError, createLambdaApiRequest } from "../../services/lambdaApiRequest";
+import { LambdaApiError, createLambdaApiRequest, isHttpsUrl } from "../../services/lambdaApiRequest";
 import { getDocumentApiUrl } from "./documentApiConfig";
 
 const LIST_ACTION = "list";
+const VIEW_URL_ACTION = "view-url";
 const UNREADABLE_MESSAGE = "The documents service returned an unreadable response.";
 
 export class DocumentApiError extends LambdaApiError {
@@ -36,4 +37,12 @@ export const listDocuments = async (filters = {}) => {
     throw new DocumentApiError(UNREADABLE_MESSAGE, { status: null, serverMessage: null });
   }
   return payload.documents;
+};
+
+export const getViewUrl = async (id, disposition) => {
+  const payload = await request({ method: "GET", query: { action: VIEW_URL_ACTION, id, disposition } });
+  if (typeof payload?.url !== "string" || !isHttpsUrl(payload.url)) {
+    throw new DocumentApiError(UNREADABLE_MESSAGE, { status: null, serverMessage: null });
+  }
+  return payload.url;
 };
