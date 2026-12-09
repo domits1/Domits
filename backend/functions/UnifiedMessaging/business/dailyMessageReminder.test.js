@@ -89,7 +89,7 @@ describe("DailyMessageReminder", () => {
 
     expect(emails.send).toHaveBeenCalledTimes(2);
     const hostOne = emails.send.mock.calls.find(([email]) => email.toEmail === "host-1@example.com")[0];
-    expect(hostOne.subject).toBe("You have unanswered guest messages");
+    expect(hostOne.subject).toBe("You have unread guest messages");
     expect(hostOne.body).toContain("3 unread guest messages in 2 conversations");
     expect(hostOne.body).toContain("https://www.domits.com/hostdashboard/messages");
     expect(hostOne.body).toContain("https://www.domits.com/hostdashboard/settings/communication-preferences");

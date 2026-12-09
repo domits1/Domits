@@ -27,7 +27,7 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const buildEmail = (conversations) => {
   const unread = conversations.reduce((total, conversation) => total + conversation.unread, 0);
   return {
-    subject: "You have unanswered guest messages",
+    subject: "You have unread guest messages",
     body: [
       "Hello,",
       `Yesterday you got ${plural(unread, "unread guest message")} in ${plural(conversations.length, "conversation")}.`,
