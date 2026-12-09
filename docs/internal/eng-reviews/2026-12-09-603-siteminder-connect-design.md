@@ -1,6 +1,6 @@
 # docs: design for the SiteMinder connect screen #603
 
-Pull request: #<number, filled in when the pull request is opened>
+Pull request: #4231
 Issue: #603
 Reviewed commit: the design note before 2abbb326c
 Result: no blocking findings; three fixed in the note before the commit
