@@ -155,15 +155,24 @@ function PlatformCardsSection() {
 
       {showCards && (
         <>
-          {PLATFORMS.map((platform) => (
-            <PlatformCard
-              key={platform.otaCode}
-              platform={platform}
-              state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
-              onToggle={canToggle ? handleToggle : undefined}
-              turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channexChannelId)}
-            />
-          ))}
+          <div className="chdist-tile-grid">
+            {PLATFORMS.map((platform) => (
+              <PlatformCard
+                key={platform.otaCode}
+                platform={platform}
+                state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
+                onToggle={canToggle ? handleToggle : undefined}
+                turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channexChannelId)}
+              />
+            ))}
+          </div>
+          <div className="chdist-card">
+            <div className="chdist-card__row">
+              <h3 className="chdist-card__name">Sync status</h3>
+              <span className="chdist-badge chdist-badge--pending">Coming soon</span>
+            </div>
+            <p className="chdist-card__description">See when your calendar was last updated on each platform.</p>
+          </div>
         </>
       )}
 

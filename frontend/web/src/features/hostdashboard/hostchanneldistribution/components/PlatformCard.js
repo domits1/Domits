@@ -17,30 +17,28 @@ function PlatformCard({ platform, state, onToggle, turnOffEnabled = false }) {
   const note = state.note ?? (state.switchOn && !turnOffEnabled ? TURN_OFF_UNAVAILABLE_NOTE : null);
   const noteClassName = state.tone === "error" ? "chdist-card__reason" : "chdist-card__meta";
 
+  // A tile: logo and badge on top, then the name and what the state means, the switch at the bottom.
   return (
-    <div className="chdist-card">
+    <div className="chdist-card chdist-card--tile">
       <div className="chdist-card__row">
-        <span className="chdist-platform__identity">
-          {/* Decorative: the name next to it already says which platform this is. */}
-          <img className="chdist-platform__logo" src={LOGOS[platform.otaCode]} alt="" />
-          <span className="chdist-card__name">{platform.name}</span>
-        </span>
-        <span className="chdist-platform__controls">
-          <span className={`chdist-badge chdist-badge--${state.tone}`}>{state.label}</span>
-          <label className="chdist-switch">
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label={`${platform.name} distribution`}
-              checked={state.switchOn}
-              disabled={switchLocked}
-              onChange={() => onToggle?.({ otaCode: platform.otaCode, turnOn: !state.switchOn })}
-            />
-            <span className="chdist-switch__track" aria-hidden="true" />
-          </label>
-        </span>
+        {/* Decorative: the name under it already says which platform this is. */}
+        <img className="chdist-platform__logo" src={LOGOS[platform.otaCode]} alt="" />
+        <span className={`chdist-badge chdist-badge--${state.tone}`}>{state.label}</span>
       </div>
+      <span className="chdist-card__name">{platform.name}</span>
+      {state.description && <p className="chdist-card__description">{state.description}</p>}
       {note && <p className={noteClassName}>{note}</p>}
+      <label className="chdist-switch chdist-card__switch">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={`${platform.name} distribution`}
+          checked={state.switchOn}
+          disabled={switchLocked}
+          onChange={() => onToggle?.({ otaCode: platform.otaCode, turnOn: !state.switchOn })}
+        />
+        <span className="chdist-switch__track" aria-hidden="true" />
+      </label>
     </div>
   );
 }
@@ -56,6 +54,7 @@ PlatformCard.propTypes = {
     switchOn: PropTypes.bool.isRequired,
     switchDisabled: PropTypes.bool.isRequired,
     note: PropTypes.string,
+    description: PropTypes.string,
   }).isRequired,
   onToggle: PropTypes.func,
   turnOffEnabled: PropTypes.bool,

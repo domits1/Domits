@@ -109,7 +109,15 @@ select.chdist-modal__input {
 }
 
 .chdist-card__row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
-.chdist-card__name { font-weight: 600; color: var(--chdist-dark); }
+.chdist-card__name { margin: 0; font-size: 1rem; font-weight: 600; color: var(--chdist-dark); }
+.chdist-card__description { margin: .5rem 0 0; font-size: .9rem; line-height: 1.5; color: #666; }
+
+/* Three tiles side by side; each at least ~15rem wide, so on a narrow screen they wrap to one per row. */
+.chdist-tile-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+.chdist-card--tile { display: flex; flex-direction: column; min-height: 13rem; }
+.chdist-card--tile .chdist-card__row { margin-bottom: 1rem; }
+/* margin-top: auto pushes the switch to the bottom right, whatever the length of the text above it. */
+.chdist-card__switch { align-self: flex-end; margin-top: auto; }
 .chdist-card__reason { margin: .5rem 0 0; font-size: .85rem; color: var(--chdist-error-text); }
 .chdist-card__meta { margin: .5rem 0 0; font-size: .85rem; color: #888; }
 

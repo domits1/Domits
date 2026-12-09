@@ -22,6 +22,23 @@ describe("PlatformCard", () => {
     expect(screen.getByRole("switch", { name: "Booking.com distribution" })).toBeChecked();
   });
 
+  test("shows the state's sentence under the name, and none when the state has no sentence", () => {
+    const { rerender } = render(
+      <PlatformCard platform={PLATFORM} state={state({ description: "Prices are in sync." })} onToggle={jest.fn()} />
+    );
+    expect(screen.getByText("Prices are in sync.")).toHaveClass("chdist-card__description");
+
+    rerender(<PlatformCard platform={PLATFORM} state={state({ description: null })} onToggle={jest.fn()} />);
+    expect(document.querySelector(".chdist-card__description")).toBeNull();
+  });
+
+  test("puts the switch at the bottom of the tile, after the sentence", () => {
+    render(<PlatformCard platform={PLATFORM} state={state({ description: "Prices are in sync." })} onToggle={jest.fn()} />);
+
+    const sentence = screen.getByText("Prices are in sync.");
+    expect(sentence.compareDocumentPosition(screen.getByRole("switch")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test.each([
     ["success", "chdist-badge--success"],
     ["error", "chdist-badge--error"],

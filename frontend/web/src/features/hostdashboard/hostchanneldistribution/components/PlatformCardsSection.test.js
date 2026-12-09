@@ -69,6 +69,34 @@ describe("PlatformCardsSection", () => {
     expect(toolbar.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  test("shows the three platforms side by side in one row of tiles", async () => {
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    const grid = cardFor("Booking.com").parentElement;
+    expect(grid).toHaveClass("chdist-tile-grid");
+    expect(grid.querySelectorAll(".chdist-card")).toHaveLength(3);
+  });
+
+  test("under the tiles, says that the sync status is coming soon", async () => {
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    const soon = screen.getByRole("heading", { name: "Sync status" }).closest(".chdist-card");
+    expect(within(soon).getByText("See when your calendar was last updated on each platform.")).toBeInTheDocument();
+    expect(within(soon).getByText("Coming soon")).toBeInTheDocument();
+  });
+
+  test("a listing that is not ready shows no coming-soon card", async () => {
+    getHostListings.mockResolvedValue({
+      listings: [listing("p2", "Draft", { distribution: { status: "NOT_ENABLED", missing: ["MISSING_PRICE"] } })],
+    });
+    render(<PlatformCardsSection />);
+    await screen.findByText("Add a price");
+
+    expect(screen.queryByRole("heading", { name: "Sync status" })).not.toBeInTheDocument();
+  });
+
   test("a failed refresh shows its error above the cards, next to where Refresh was clicked", async () => {
     const user = userEvent.setup();
     refreshChannels.mockRejectedValue(new Error("boom"));

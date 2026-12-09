@@ -180,6 +180,32 @@ describe("describePlatformCard", () => {
     expect(state).toMatchObject({ label: "Disconnected", switchOn: false, switchDisabled: false });
   });
 
+  describe("the sentence under the platform name", () => {
+    test.each([
+      ["not connected", listing(), "Your listing must already exist on Booking.com."],
+      ["live", listing({ channels: [channel("BookingCom", "LIVE")] }), "Prices, availability and bookings are in sync."],
+      [
+        "syncing",
+        listing({ channels: [channel("BookingCom", "SYNCING")] }),
+        "Sending your prices and availability. This can take a few minutes.",
+      ],
+      ["disconnected", listing({ channels: [channel("BookingCom", "DISCONNECTED")] }), "Turn the switch on to connect again."],
+    ])("%s: says what the state means for the host", (_name, input, description) => {
+      expect(booking(input).description).toBe(description);
+    });
+
+    test("names the platform the listing must already exist on", () => {
+      expect(describePlatformCard(listing(), "Vrbo").description).toBe("Your listing must already exist on Vrbo.");
+    });
+
+    test.each(["NEEDS_ATTENTION", "DISCONNECTING", "UNKNOWN"])(
+      "%s has none: its note already explains it, and two sentences would repeat each other",
+      (label) => {
+        expect(booking(listing({ channels: [channel("BookingCom", label)] })).description).toBeNull();
+      }
+    );
+  });
+
   describe("while the turn-off request runs", () => {
     test.each([
       ["a live channel", listing({ channels: [channel("BookingCom", "LIVE")] })],
@@ -192,7 +218,20 @@ describe("describePlatformCard", () => {
         switchOn: false,
         switchDisabled: true,
         note: null,
+        description: "Closing your dates on Booking.com before disconnecting.",
       });
+    });
+
+    test("Vrbo, like Booking.com, says its dates are closed before disconnecting", () => {
+      expect(describePlatformCard(listing(), "Vrbo", { turningOff: true }).description).toBe(
+        "Closing your dates on Vrbo before disconnecting."
+      );
+    });
+
+    test("Airbnb says the listing reopens there, because Airbnb does not stay closed after a disconnect", () => {
+      expect(describePlatformCard(listing(), "Airbnb", { turningOff: true }).description).toBe(
+        "Turning off Airbnb. Your listing will reopen there with Airbnb's own prices and calendar."
+      );
     });
 
     test("only for the OTA being turned off: the others read as they do", () => {
