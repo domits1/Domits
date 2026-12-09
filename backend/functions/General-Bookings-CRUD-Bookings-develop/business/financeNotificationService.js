@@ -1,7 +1,6 @@
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
-import getHostEmailById from "./getHostEmailById.js";
 import FinanceNotificationRepository from "../data/financeNotificationRepository.js";
-import { getFinanceNotificationRule } from "../.shared/financeNotificationMatrix.js";
+import { getFinanceNotificationRule, normalizeFinanceNotificationEventType } from "../.shared/financeNotificationMatrix.js";
 
 const financeNotificationClient = new LambdaClient({ region: process.env.AWS_REGION || "eu-north-1" });
 
@@ -26,23 +25,82 @@ const resolveFinanceNotificationPriority = (contextPriority, rulePriority) => {
   return rulePriority;
 };
 
+const OWNER_PREFERENCE_EVENT_KEYS = Object.freeze({
+  GUEST_PAYMENT_RECEIVED: "owner_revenue_received",
+  REFUND_INITIATED: "finance_refund_initiated",
+  REFUND_COMPLETED: "finance_refund_completed",
+  OWNER_PAYOUT_GENERATED: "owner_payout_generated",
+  OWNER_PAYOUT_FAILED: "owner_payout_failed",
+  COMMISSION_CALCULATED: "finance_commission_calculated",
+  CHARGEBACK: "finance_chargeback",
+  TAX_REPORTING_EVENT: "finance_tax_reporting_event",
+});
+
 class FinanceNotificationService {
   constructor({
     financeNotificationRepository = new FinanceNotificationRepository(),
-    getHostEmailByIdFn = getHostEmailById,
     lambdaClient = financeNotificationClient,
   } = {}) {
     this.financeNotificationRepository = financeNotificationRepository;
-    this.getHostEmailById = getHostEmailByIdFn;
     this.lambdaClient = lambdaClient;
   }
 
-  async getOwnerEmail(hostId) {
+  isOwnerEmailEnabled(owner, eventType, preferencesByUserId, preferenceLookupFailed) {
+    const eventKey = OWNER_PREFERENCE_EVENT_KEYS[normalizeFinanceNotificationEventType(eventType)];
+    if (!eventKey) return false;
+    if (!owner.owner_user_id) return true;
+    if (preferenceLookupFailed) return false;
+
+    const record = preferencesByUserId.get(owner.owner_user_id);
+    if (!record) return true;
+
     try {
-      return await this.getHostEmailById(hostId);
+      const preferences = JSON.parse(record.preferences || "{}");
+      const choice = preferences?.[eventKey];
+      if (typeof choice === "boolean") return choice;
+      return typeof choice?.email === "boolean" ? choice.email : true;
     } catch (error) {
-      console.error("Finance notification owner lookup failed", { code: error?.code || error?.name || "LOOKUP_FAILED" });
-      return null;
+      console.error("Finance notification owner preference document is invalid", {
+        ownerId: owner.id,
+        code: error?.code || error?.name || "INVALID_PREFERENCES",
+      });
+      return false;
+    }
+  }
+
+  async getOwnerEmails(hostId, propertyId, eventType) {
+    if (!hostId || !propertyId) return [];
+
+    try {
+      const owners = await this.financeNotificationRepository.getActivePropertyOwners(hostId, propertyId);
+      const userIds = [...new Set(owners.map(({ owner_user_id }) => owner_user_id).filter(Boolean))];
+      let preferencesByUserId = new Map();
+      let preferenceLookupFailed = false;
+
+      if (userIds.length > 0) {
+        try {
+          const records = await this.financeNotificationRepository.getHostNotificationPreferencesForUsers(userIds);
+          preferencesByUserId = new Map(records.map((record) => [record.user_id, record]));
+        } catch (error) {
+          preferenceLookupFailed = true;
+          console.error("Finance notification owner preference lookup failed", {
+            hostId,
+            propertyId,
+            code: error?.code || error?.name || "PREFERENCE_LOOKUP_FAILED",
+          });
+        }
+      }
+
+      return owners
+        .filter((owner) => this.isOwnerEmailEnabled(owner, eventType, preferencesByUserId, preferenceLookupFailed))
+        .map(({ email }) => email);
+    } catch (error) {
+      console.error("Finance notification property owner lookup failed", {
+        hostId,
+        propertyId,
+        code: error?.code || error?.name || "OWNER_LOOKUP_FAILED",
+      });
+      return [];
     }
   }
 
@@ -63,11 +121,11 @@ class FinanceNotificationService {
     }
   }
 
-  async resolveRecipients(hostId, roles) {
+  async resolveRecipients(hostId, roles, { eventType, propertyId } = {}) {
     const recipients = [];
 
-    if (hostId && roles.includes("OWNER")) {
-      recipients.push(await this.getOwnerEmail(hostId));
+    if (roles.includes("OWNER")) {
+      recipients.push(...await this.getOwnerEmails(hostId, propertyId, eventType));
     }
 
     if (hostId && (roles.includes("FINANCE") || roles.includes("MANAGER"))) {
@@ -86,7 +144,10 @@ class FinanceNotificationService {
     if (!rule) return;
 
     try {
-      const recipients = await this.resolveRecipients(context.hostId, rule.recipients);
+      const recipients = await this.resolveRecipients(context.hostId, rule.recipients, {
+        eventType,
+        propertyId: context.propertyId,
+      });
       if (!recipients.length) return;
       const priority = resolveFinanceNotificationPriority(context.priority, rule.priority);
       const references = [
