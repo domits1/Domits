@@ -38,6 +38,7 @@ SiteMinder only gets changes. The task `full-sync` queues every night of a villa
 - availability was off for a while and is turned on again
 
 Moving a villa to another room type queues a full sync for the new one. Moving it back on the same day queues another one for the first room type. Do not move a villa twice in 24 hours.
+
 Use `backend/functions/SiteMinder-Integration/events/siteminder-full-sync.event.json`:
 
 ```json
@@ -174,7 +175,13 @@ Changes made while it is off are **not** written down, so SiteMinder does not ge
 
 1. Set `SITEMINDER_AVAILABILITY_ENABLED=true` again and enable the EventBridge rule.
 2. Ask SiteMinder for a full sync, then run `full-sync` with `all`.
-3. Wait until the `SITEMINDER_AVAILABILITY_RUN` log lines show `villas: 0`, so every queued night was sent. A villa that keeps failing shows up as `needsAttention`; fix it first.
+3. Wait until every queued night was sent. Check it in the DSQL Query Editor; the query must return no rows:
+
+   ```sql
+   SELECT status, COUNT(*) FROM main.siteminder_ari_outbox WHERE status IN ('PENDING', 'PROCESSING') GROUP BY status;
+   ```
+
+   `villas: 0` in the `SITEMINDER_AVAILABILITY_RUN` log line is not enough: a villa that waits for a retry or for the one-hour slow-down also gives 0. A villa that keeps failing shows up as `needsAttention`; fix it first.
 4. Only then open the hotel in SiteMinder again.
 
 ## What Not To Claim
