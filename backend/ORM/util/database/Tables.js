@@ -51,6 +51,7 @@ import { IntegrationSyncState } from "../../models/unified/sync/IntegrationSyncS
 import { IntegrationSyncLog } from "../../models/unified/sync/IntegrationSyncLog.js";
 import { UnifiedThreadNote } from "../../models/unified/collaboration/UnifiedThreadNote.js";
 import { UnifiedInboxChannelPreference } from "../../models/unified/messaging/UnifiedInboxChannelPreference.js";
+import { UnifiedMessageTemplate } from "../../models/unified/messaging/UnifiedMessageTemplate.js";
 import { MessageAutomation } from "../../models/automation/MessageAutomation.js";
 import { MessageAutomationDelivery } from "../../models/automation/MessageAutomationDelivery.js";
 import { BookingAutomationOutbox } from "../../models/automation/BookingAutomationOutbox.js";
@@ -140,6 +141,7 @@ export const Tables = [
   IntegrationSyncLog,
   UnifiedThreadNote,
   UnifiedInboxChannelPreference,
+  UnifiedMessageTemplate,
   MessageAutomation,
   MessageAutomationDelivery,
   BookingAutomationOutbox,
