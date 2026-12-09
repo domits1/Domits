@@ -6,6 +6,7 @@ const RECONCILE_BATCH_SIZE = 50;
 
 const isPaid = (session) => session?.status === "complete" && session?.payment_status === "paid";
 const isExpired = (session) => session?.status === "expired";
+const MONEY_MOVING_STATUSES = new Set(["succeeded", "processing", "requires_capture"]);
 
 const paymentIntentIdOf = (session) =>
   typeof session?.payment_intent === "string" ? session.payment_intent : session?.payment_intent?.id || null;
@@ -58,7 +59,7 @@ export default class SiteCheckoutReconcileService {
     if (stored?.metadata?.bookingId !== booking.id) return this.mismatch(booking, stored);
     const session = await this.closeIfTimeIsUp(booking, stored);
     if (isPaid(session)) return this.markPaid(booking, session);
-    if (isExpired(session)) return this.markExpired(booking);
+    if (isExpired(session)) return this.markExpired(booking, session);
     return "skipped";
   }
 
@@ -98,7 +99,21 @@ export default class SiteCheckoutReconcileService {
     return "paid";
   }
 
-  async markExpired(booking) {
+  async paymentWentThrough(session) {
+    const paymentIntentId = paymentIntentIdOf(session);
+    if (!paymentIntentId) return false;
+    const paymentIntent = await this.siteCheckoutRepository.retrievePaymentIntent(paymentIntentId);
+    return MONEY_MOVING_STATUSES.has(paymentIntent?.status);
+  }
+
+  async markExpired(booking, session) {
+    if (await this.paymentWentThrough(session)) {
+      console.error(
+        "Website checkout: the session expired but its payment went through. Check it in Stripe before the nights are freed.",
+        { bookingId: booking.id, sessionId: booking.paymentid, paymentIntentId: paymentIntentIdOf(session) }
+      );
+      return "skipped";
+    }
     const channexChange = bookingAvailabilityChange(booking.property_id, ARI_CHANGE_SOURCE.BOOKING, {
       arrivalMs: Number(booking.arrivaldate),
       departureMs: Number(booking.departuredate),

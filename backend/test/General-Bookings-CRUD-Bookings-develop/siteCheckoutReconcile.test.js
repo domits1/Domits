@@ -69,9 +69,14 @@ const notOpenError = () =>
     type: "StripeInvalidRequestError",
   });
 
-const buildStripe = (sessions) => {
+const buildStripe = (sessions, paymentIntents = []) => {
   const stripe = { sessions: new Map(sessions.map((session) => [session.id, { ...session }])) };
   stripe.repository = {
+    retrievePaymentIntent: jest.fn(async (paymentIntentId) => {
+      const paymentIntent = paymentIntents.find((candidate) => candidate.id === paymentIntentId);
+      if (!paymentIntent) throw Object.assign(new Error("No such payment_intent"), { code: "resource_missing" });
+      return { ...paymentIntent };
+    }),
     retrieveSession: jest.fn(async (sessionId) => {
       const session = stripe.sessions.get(sessionId);
       if (!session) throw Object.assign(new Error("No such checkout.session"), { code: "resource_missing" });
@@ -196,6 +201,69 @@ describe("website checkout reconcile run", () => {
       expect.objectContaining({ domitsPropertyId: "property-1", dateFrom: "2027-05-10", dateTo: "2027-05-16" }),
     ]);
     expect(stripe.repository.expireSession).not.toHaveBeenCalled();
+  });
+
+  test.each(["succeeded", "processing"])(
+    "keeps the nights blocked and logs it when an expired session still has a payment that is %s",
+    async (paymentStatus) => {
+      const store = buildBookingStore([siteBooking()]);
+      const stripe = buildStripe(
+        [checkoutSession({ status: "expired", payment_intent: "pi_1" })],
+        [{ id: "pi_1", status: paymentStatus }]
+      );
+      const notifier = buildNotifier();
+
+      const summary = await buildService(store, stripe, notifier).run();
+
+      expect(summary).toMatchObject({ expired: 0, paid: 0, skipped: 1 });
+      expect(store.rows[0].status).toBe("Awaiting Payment");
+      expect(store.channex).toHaveLength(0);
+      expect(notifier.expired).not.toHaveBeenCalled();
+      expect(console.error).toHaveBeenCalledWith(
+        "Website checkout: the session expired but its payment went through. Check it in Stripe before the nights are freed.",
+        expect.objectContaining({ bookingId: "booking-1", sessionId: "cs_test_1", paymentIntentId: "pi_1" })
+      );
+    }
+  );
+
+  test.each(["canceled", "requires_payment_method"])(
+    "frees the nights when the expired session's payment is %s",
+    async (paymentStatus) => {
+      const store = buildBookingStore([siteBooking()]);
+      const stripe = buildStripe(
+        [checkoutSession({ status: "expired", payment_intent: { id: "pi_1" } })],
+        [{ id: "pi_1", status: paymentStatus }]
+      );
+
+      const summary = await buildService(store, stripe).run();
+
+      expect(stripe.repository.retrievePaymentIntent).toHaveBeenCalledWith("pi_1");
+      expect(summary).toMatchObject({ expired: 1 });
+      expect(store.rows[0].status).toBe("Failed");
+    }
+  );
+
+  test("keeps the booking and counts an error when Stripe can not say what happened to the payment", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([checkoutSession({ status: "expired", payment_intent: "pi_1" })]);
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toMatchObject({ expired: 0, errors: 1 });
+    expect(store.rows[0].status).toBe("Awaiting Payment");
+    expect(store.channex).toHaveLength(0);
+  });
+
+  test("never marks Paid while a completed session's payment is not paid yet", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([
+      checkoutSession({ status: "complete", payment_status: "unpaid", payment_intent: "pi_1" }),
+    ]);
+
+    const summary = await buildService(store, stripe).run();
+
+    expect(summary).toMatchObject({ paid: 0, expired: 0, skipped: 1 });
+    expect(store.rows[0].status).toBe("Awaiting Payment");
   });
 
   test("expires an open session at Stripe first when its time is up, then frees the nights", async () => {
