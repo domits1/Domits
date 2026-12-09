@@ -1,4 +1,5 @@
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
+import getHostEmailById from "./getHostEmailById.js";
 import FinanceNotificationRepository from "../data/financeNotificationRepository.js";
 import { getFinanceNotificationRule, normalizeFinanceNotificationEventType } from "../.shared/financeNotificationMatrix.js";
 
@@ -25,7 +26,7 @@ const resolveFinanceNotificationPriority = (contextPriority, rulePriority) => {
   return rulePriority;
 };
 
-const OWNER_PREFERENCE_EVENT_KEYS = Object.freeze({
+export const OWNER_PREFERENCE_EVENT_KEYS = Object.freeze({
   GUEST_PAYMENT_RECEIVED: "owner_revenue_received",
   REFUND_INITIATED: "finance_refund_initiated",
   REFUND_COMPLETED: "finance_refund_completed",
@@ -39,15 +40,21 @@ const OWNER_PREFERENCE_EVENT_KEYS = Object.freeze({
 class FinanceNotificationService {
   constructor({
     financeNotificationRepository = new FinanceNotificationRepository(),
+    getHostEmailByIdFn = getHostEmailById,
     lambdaClient = financeNotificationClient,
   } = {}) {
     this.financeNotificationRepository = financeNotificationRepository;
+    this.getHostEmailById = getHostEmailByIdFn;
     this.lambdaClient = lambdaClient;
   }
 
   isOwnerEmailEnabled(owner, eventType, preferencesByUserId, preferenceLookupFailed) {
-    const eventKey = OWNER_PREFERENCE_EVENT_KEYS[normalizeFinanceNotificationEventType(eventType)];
-    if (!eventKey) return false;
+    const normalizedEventType = normalizeFinanceNotificationEventType(eventType);
+    const eventKey = OWNER_PREFERENCE_EVENT_KEYS[normalizedEventType];
+    if (!eventKey) {
+      console.warn("Finance notification owner event has no preference mapping", { eventType: normalizedEventType });
+      return false;
+    }
     if (!owner.owner_user_id) return true;
     if (preferenceLookupFailed) return false;
 
@@ -65,6 +72,21 @@ class FinanceNotificationService {
         code: error?.code || error?.name || "INVALID_PREFERENCES",
       });
       return false;
+    }
+  }
+
+  async getHostEmails(hostId) {
+    if (!hostId) return [];
+
+    try {
+      const email = await this.getHostEmailById(hostId);
+      return email ? [email] : [];
+    } catch (error) {
+      console.error("Finance notification host lookup failed", {
+        hostId,
+        code: error?.code || error?.name || "HOST_LOOKUP_FAILED",
+      });
+      return [];
     }
   }
 
@@ -125,7 +147,11 @@ class FinanceNotificationService {
     const recipients = [];
 
     if (roles.includes("OWNER")) {
-      recipients.push(...await this.getOwnerEmails(hostId, propertyId, eventType));
+      const [hostEmails, ownerEmails] = await Promise.all([
+        this.getHostEmails(hostId),
+        this.getOwnerEmails(hostId, propertyId, eventType),
+      ]);
+      recipients.push(...hostEmails, ...ownerEmails);
     }
 
     if (hostId && (roles.includes("FINANCE") || roles.includes("MANAGER"))) {

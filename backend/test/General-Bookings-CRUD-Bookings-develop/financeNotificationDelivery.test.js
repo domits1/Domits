@@ -1,4 +1,5 @@
 const mockLambdaSend = jest.fn();
+const mockGetHostEmailById = jest.fn();
 const mockGetDatabaseInstance = jest.fn();
 const mockTeamMemberFind = jest.fn();
 const mockTeamMemberGetRepository = jest.fn();
@@ -13,6 +14,10 @@ jest.mock("database/models/Property_Owner_Property", () => ({ Property_Owner_Pro
 jest.mock("database/models/Host_Notification_Preferences", () => ({
   Host_Notification_Preferences: "Host_Notification_Preferences",
 }));
+jest.mock("../../functions/General-Bookings-CRUD-Bookings-develop/business/getHostEmailById.js", () => ({
+  __esModule: true,
+  default: (...args) => mockGetHostEmailById(...args),
+}));
 jest.mock("@aws-sdk/client-lambda", () => ({
   LambdaClient: jest.fn().mockImplementation(() => ({ send: mockLambdaSend })),
   InvokeCommand: jest.fn().mockImplementation((input) => input),
@@ -24,11 +29,47 @@ const FinanceNotificationService =
   require("../../functions/General-Bookings-CRUD-Bookings-develop/business/financeNotificationService.js").default;
 const FinanceNotificationRepository =
   require("../../functions/General-Bookings-CRUD-Bookings-develop/data/financeNotificationRepository.js").default;
-const { sendFinanceNotification } =
+const { sendFinanceNotification, OWNER_PREFERENCE_EVENT_KEYS } =
   require("../../functions/General-Bookings-CRUD-Bookings-develop/business/financeNotificationService.js");
+const { FINANCE_NOTIFICATION_MATRIX } = require("../../functions/.shared/financeNotificationMatrix.js");
 
 const originalNodeEnv = process.env.NODE_ENV;
 const originalAdminEmails = process.env.DOMITS_FINANCE_ADMIN_EMAILS;
+
+const createFinanceNotificationService = (
+  repository,
+  getHostEmailByIdFn = mockGetHostEmailById
+) => new FinanceNotificationService({
+  financeNotificationRepository: repository,
+  getHostEmailByIdFn,
+  lambdaClient: { send: mockLambdaSend },
+});
+
+const getSentRecipientEmails = () => mockLambdaSend.mock.calls.map(([command]) =>
+  JSON.parse(command.Payload.toString()).body.toEmail
+);
+
+const createPropertyOwnerDataSource = (assignmentsFind, ownersFind) => ({
+  getRepository: jest.fn((entity) => {
+    if (entity === "Property_Owner_Property") return { find: assignmentsFind };
+    if (entity === "Property_Owner") return { find: ownersFind };
+    throw new Error("Unexpected repository");
+  }),
+});
+
+const expectOwnerPreferenceFailureToKeepHostNotified = async (repository, errorMessage, errorDetails) => {
+  const service = createFinanceNotificationService(repository);
+  const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+
+  try {
+    await service.send("GUEST_PAYMENT_RECEIVED", { hostId: "host-1", propertyId: "property-1" });
+
+    expect(getSentRecipientEmails()).toEqual(["host@example.com"]);
+    expect(consoleError).toHaveBeenCalledWith(errorMessage, expect.objectContaining(errorDetails));
+  } finally {
+    consoleError.mockRestore();
+  }
+};
 
 const buildBooking = (overrides = {}) => ({
   id: "booking-1",
@@ -112,6 +153,7 @@ describe("Finance notification delivery", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockLambdaSend.mockResolvedValue({});
+    mockGetHostEmailById.mockResolvedValue("host@example.com");
     mockGetDatabaseInstance.mockReset();
     mockTeamMemberFind.mockReset();
     mockTeamMemberGetRepository.mockReset();
@@ -252,7 +294,7 @@ describe("Finance notification delivery", () => {
   });
 
 
-  test("sends a guest payment notification to assigned property owners, not the host", async () => {
+  test("sends a guest payment notification to the host and assigned property owners", async () => {
     const repository = {
       getActivePropertyOwners: jest.fn().mockResolvedValue([
         { id: "owner-1", email: "owner@example.com", owner_user_id: "owner-user-1" },
@@ -262,18 +304,14 @@ describe("Finance notification delivery", () => {
         preferences: JSON.stringify({ owner_revenue_received: { inApp: true, email: true, sms: false } }),
       }]),
     };
-    const service = new FinanceNotificationService({
-      financeNotificationRepository: repository,
-      lambdaClient: { send: mockLambdaSend },
-    });
+    const service = createFinanceNotificationService(repository);
 
     await service.send("GUEST_PAYMENT_RECEIVED", { hostId: "host-1", propertyId: "property-1" });
 
     expect(repository.getActivePropertyOwners).toHaveBeenCalledWith("host-1", "property-1");
     expect(repository.getHostNotificationPreferencesForUsers).toHaveBeenCalledWith(["owner-user-1"]);
-    expect(mockLambdaSend).toHaveBeenCalledTimes(1);
-    const payload = JSON.parse(mockLambdaSend.mock.calls[0][0].Payload.toString());
-    expect(payload.body.toEmail).toBe("owner@example.com");
+    const recipients = getSentRecipientEmails();
+    expect(recipients).toEqual(["host@example.com", "owner@example.com"]);
   });
 
   test("suppresses an owner email when that owner's event preference is disabled", async () => {
@@ -287,15 +325,14 @@ describe("Finance notification delivery", () => {
       }]),
       getActiveTeamMembers: jest.fn().mockResolvedValue([]),
     };
-    const service = new FinanceNotificationService({
-      financeNotificationRepository: repository,
-      lambdaClient: { send: mockLambdaSend },
-    });
+    const service = createFinanceNotificationService(repository);
 
     await service.send("GUEST_PAYMENT_RECEIVED", { hostId: "host-1", propertyId: "property-1" });
 
     expect(repository.getHostNotificationPreferencesForUsers).toHaveBeenCalledWith(["owner-user-1"]);
-    expect(mockLambdaSend).not.toHaveBeenCalled();
+    expect(mockLambdaSend).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(mockLambdaSend.mock.calls[0][0].Payload.toString());
+    expect(payload.body.toEmail).toBe("host@example.com");
   });
 
   test("uses enabled defaults when an assigned owner has no saved preferences", async () => {
@@ -305,52 +342,43 @@ describe("Finance notification delivery", () => {
       ]),
       getHostNotificationPreferencesForUsers: jest.fn().mockResolvedValue([]),
     };
-    const service = new FinanceNotificationService({
-      financeNotificationRepository: repository,
-      lambdaClient: { send: mockLambdaSend },
-    });
+    const service = createFinanceNotificationService(repository);
 
     await service.send("GUEST_PAYMENT_RECEIVED", { hostId: "host-1", propertyId: "property-1" });
 
-    expect(mockLambdaSend).toHaveBeenCalledTimes(1);
-    const payload = JSON.parse(mockLambdaSend.mock.calls[0][0].Payload.toString());
-    expect(payload.body.toEmail).toBe("owner@example.com");
+    const recipients = getSentRecipientEmails();
+    expect(recipients).toEqual(["host@example.com", "owner@example.com"]);
   });
 
-  test("uses defaults for an owner without a linked Domits user and never uses the host identity as fallback", async () => {
+  test("uses defaults for an owner without a linked Domits user and also notifies the host", async () => {
     const repository = {
       getActivePropertyOwners: jest.fn().mockResolvedValue([
         { id: "owner-1", email: "owner@example.com", owner_user_id: null },
       ]),
       getHostNotificationPreferencesForUsers: jest.fn(),
     };
-    const service = new FinanceNotificationService({
-      financeNotificationRepository: repository,
-      lambdaClient: { send: mockLambdaSend },
-    });
+    const service = createFinanceNotificationService(repository);
 
     await service.send("GUEST_PAYMENT_RECEIVED", { hostId: "host-1", propertyId: "property-1" });
 
     expect(repository.getHostNotificationPreferencesForUsers).not.toHaveBeenCalled();
-    expect(mockLambdaSend).toHaveBeenCalledTimes(1);
-    const payload = JSON.parse(mockLambdaSend.mock.calls[0][0].Payload.toString());
-    expect(payload.body.toEmail).toBe("owner@example.com");
+    const recipients = getSentRecipientEmails();
+    expect(recipients).toEqual(["host@example.com", "owner@example.com"]);
   });
 
-  test("does not send an owner notification when property identity is missing", async () => {
+  test("skips owner lookup when property identity is missing while still notifying the host", async () => {
     const repository = {
       getActivePropertyOwners: jest.fn(),
       getHostNotificationPreferencesForUsers: jest.fn(),
     };
-    const service = new FinanceNotificationService({
-      financeNotificationRepository: repository,
-      lambdaClient: { send: mockLambdaSend },
-    });
+    const service = createFinanceNotificationService(repository);
 
     await service.send("GUEST_PAYMENT_RECEIVED", { hostId: "host-1" });
 
     expect(repository.getActivePropertyOwners).not.toHaveBeenCalled();
-    expect(mockLambdaSend).not.toHaveBeenCalled();
+    expect(mockLambdaSend).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(mockLambdaSend.mock.calls[0][0].Payload.toString());
+    expect(payload.body.toEmail).toBe("host@example.com");
   });
 
   test("keeps owner delivery suppressed when the preference lookup fails", async () => {
@@ -360,22 +388,11 @@ describe("Finance notification delivery", () => {
       ]),
       getHostNotificationPreferencesForUsers: jest.fn().mockRejectedValue(new Error("Preference lookup failed")),
     };
-    const service = new FinanceNotificationService({
-      financeNotificationRepository: repository,
-      lambdaClient: { send: mockLambdaSend },
-    });
-    const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
-
-    try {
-      await service.send("GUEST_PAYMENT_RECEIVED", { hostId: "host-1", propertyId: "property-1" });
-      expect(mockLambdaSend).not.toHaveBeenCalled();
-      expect(consoleError).toHaveBeenCalledWith(
-        "Finance notification owner preference lookup failed",
-        expect.objectContaining({ hostId: "host-1", propertyId: "property-1" })
-      );
-    } finally {
-      consoleError.mockRestore();
-    }
+    await expectOwnerPreferenceFailureToKeepHostNotified(
+      repository,
+      "Finance notification owner preference lookup failed",
+      { hostId: "host-1", propertyId: "property-1" }
+    );
   });
 
   test("keeps owner delivery suppressed when the saved preference document is invalid", async () => {
@@ -387,22 +404,86 @@ describe("Finance notification delivery", () => {
         { user_id: "owner-user-1", preferences: "{" },
       ]),
     };
+    await expectOwnerPreferenceFailureToKeepHostNotified(
+      repository,
+      "Finance notification owner preference document is invalid",
+      { ownerId: "owner-1" }
+    );
+  });
+
+  test("maps every finance OWNER rule to a preference event key", () => {
+    const ownerRules = FINANCE_NOTIFICATION_MATRIX.filter(({ recipients }) => recipients.includes("OWNER"));
+
+    expect(ownerRules.length).toBeGreaterThan(0);
+    expect(ownerRules.every(({ eventType }) => OWNER_PREFERENCE_EVENT_KEYS[eventType])).toBe(true);
+  });
+
+  test("logs and suppresses owner events without a preference mapping", () => {
     const service = new FinanceNotificationService({
-      financeNotificationRepository: repository,
+      financeNotificationRepository: {},
+      getHostEmailByIdFn: jest.fn(),
       lambdaClient: { send: mockLambdaSend },
     });
-    const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+    const consoleWarn = jest.spyOn(console, "warn").mockImplementation(() => {});
 
     try {
-      await service.send("GUEST_PAYMENT_RECEIVED", { hostId: "host-1", propertyId: "property-1" });
-      expect(mockLambdaSend).not.toHaveBeenCalled();
-      expect(consoleError).toHaveBeenCalledWith(
-        "Finance notification owner preference document is invalid",
-        expect.objectContaining({ ownerId: "owner-1" })
+      expect(service.isOwnerEmailEnabled(
+        { id: "owner-1", owner_user_id: null },
+        "UNMAPPED_OWNER_EVENT",
+        new Map(),
+        false
+      )).toBe(false);
+      expect(consoleWarn).toHaveBeenCalledWith(
+        "Finance notification owner event has no preference mapping",
+        { eventType: "UNMAPPED_OWNER_EVENT" }
       );
     } finally {
-      consoleError.mockRestore();
+      consoleWarn.mockRestore();
     }
+  });
+
+  test("filters empty owner emails and deduplicates host and owner recipients", async () => {
+    const repository = {
+      getActivePropertyOwners: jest.fn().mockResolvedValue([
+        { id: "owner-1", email: "OWNER@example.com", owner_user_id: null },
+        { id: "owner-2", email: "", owner_user_id: null },
+        { id: "owner-3", email: undefined, owner_user_id: null },
+      ]),
+      getActiveTeamMembers: jest.fn().mockResolvedValue([
+        { role: "Financial Manager", member_email: "owner@example.com" },
+      ]),
+    };
+    const service = new FinanceNotificationService({
+      financeNotificationRepository: repository,
+      getHostEmailByIdFn: jest.fn().mockResolvedValue(" owner@example.com "),
+      lambdaClient: { send: mockLambdaSend },
+    });
+
+    const recipients = await service.resolveRecipients("host-1", ["OWNER", "FINANCE"], {
+      eventType: "GUEST_PAYMENT_RECEIVED",
+      propertyId: "property-1",
+    });
+
+    expect(recipients).toEqual(["owner@example.com"]);
+  });
+
+  test("keeps the host notified when a property has no assigned owners", async () => {
+    const repository = {
+      getActivePropertyOwners: jest.fn().mockResolvedValue([]),
+      getHostNotificationPreferencesForUsers: jest.fn(),
+    };
+    const service = new FinanceNotificationService({
+      financeNotificationRepository: repository,
+      getHostEmailByIdFn: jest.fn().mockResolvedValue("host@example.com"),
+      lambdaClient: { send: mockLambdaSend },
+    });
+
+    await service.send("GUEST_PAYMENT_RECEIVED", { hostId: "host-1", propertyId: "property-1" });
+
+    expect(repository.getActivePropertyOwners).toHaveBeenCalledWith("host-1", "property-1");
+    expect(mockLambdaSend).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(mockLambdaSend.mock.calls[0][0].Payload.toString());
+    expect(payload.body.toEmail).toBe("host@example.com");
   });
 
   test("resolves finance and manager roles without including unrelated roles", async () => {
@@ -451,13 +532,7 @@ describe("Finance notification delivery", () => {
     const ownersFind = jest.fn().mockResolvedValue([
       { id: "owner-1", email: "owner@example.com", owner_user_id: "owner-user-1" },
     ]);
-    const dataSource = {
-      getRepository: jest.fn((entity) => {
-        if (entity === "Property_Owner_Property") return { find: assignmentsFind };
-        if (entity === "Property_Owner") return { find: ownersFind };
-        throw new Error("Unexpected repository");
-      }),
-    };
+    const dataSource = createPropertyOwnerDataSource(assignmentsFind, ownersFind);
     mockGetDatabaseInstance.mockResolvedValue(dataSource);
 
     const repository = new FinanceNotificationRepository();
@@ -479,13 +554,7 @@ describe("Finance notification delivery", () => {
   test("does not query owner records when a property has no active ownership assignments", async () => {
     const assignmentsFind = jest.fn().mockResolvedValue([]);
     const ownersFind = jest.fn();
-    const dataSource = {
-      getRepository: jest.fn((entity) => {
-        if (entity === "Property_Owner_Property") return { find: assignmentsFind };
-        if (entity === "Property_Owner") return { find: ownersFind };
-        throw new Error("Unexpected repository");
-      }),
-    };
+    const dataSource = createPropertyOwnerDataSource(assignmentsFind, ownersFind);
     mockGetDatabaseInstance.mockResolvedValue(dataSource);
 
     const repository = new FinanceNotificationRepository();
