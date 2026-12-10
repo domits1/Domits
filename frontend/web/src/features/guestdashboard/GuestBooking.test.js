@@ -6,6 +6,7 @@ import { Auth } from "aws-amplify";
 import GuestBooking from "./GuestBooking";
 import { getGuestBookings } from "./services/bookingAPI";
 import { fetchPropertySummaries } from "./services/propertySummaryService";
+import { toast } from "react-toastify";
 
 jest.mock("aws-amplify", () => ({
   Auth: {
@@ -18,6 +19,7 @@ jest.mock("./services/bookingAPI", () => ({
 jest.mock("./services/propertySummaryService", () => ({
   fetchPropertySummaries: jest.fn(),
 }));
+jest.mock("react-toastify", () => ({ toast: { error: jest.fn() } }));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -87,5 +89,43 @@ describe("GuestBooking inquiry bookings with tabs and search", () => {
     await waitFor(() => expect(screen.queryByText("Bali Villa")).not.toBeInTheDocument());
     expect(screen.queryByText("Requests")).not.toBeInTheDocument();
     expect(screen.getByText("Paris Loft")).toBeInTheDocument();
+  });
+});
+
+describe("GuestBooking when the bookings cannot be loaded", () => {
+  const LOAD_ERROR = "We couldn't load your bookings. Please try again.";
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    Auth.currentUserInfo.mockResolvedValue({ attributes: { sub: "guest-1" } });
+    fetchPropertySummaries.mockResolvedValue(propertySummaries);
+  });
+
+  test("shows the empty message, not an error, when the guest has no bookings (404)", async () => {
+    getGuestBookings.mockRejectedValue(Object.assign(new Error("Fetch failed: 404"), { status: 404 }));
+
+    renderGuestBooking();
+
+    // The page shows the empty message for a moment before it starts loading, so wait for the load to finish.
+    await waitFor(() => expect(getGuestBookings).toHaveBeenCalledWith("guest-1"));
+    await waitFor(() => expect(screen.queryByText("Loading...")).not.toBeInTheDocument());
+    expect(screen.getByText("You do not have any bookings yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  test("shows the error with a toast and a Try again button that loads the bookings", async () => {
+    getGuestBookings.mockRejectedValueOnce(Object.assign(new Error("Fetch failed: 500"), { status: 500 }));
+    getGuestBookings.mockResolvedValueOnce([paidBooking]);
+
+    renderGuestBooking();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(LOAD_ERROR);
+    expect(toast.error).toHaveBeenCalledWith(LOAD_ERROR);
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Paris Loft")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

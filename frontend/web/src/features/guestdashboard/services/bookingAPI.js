@@ -47,7 +47,9 @@ export async function getGuestBookings(guestId) {
 
   if (!response.ok) {
     const responseText = await response.text().catch(() => "");
-    throw new Error(`Fetch failed: ${response.status} ${response.statusText} ${responseText}`.trim());
+    const error = new Error(`Fetch failed: ${response.status} ${response.statusText} ${responseText}`.trim());
+    error.status = response.status;
+    throw error;
   }
 
   return parseJsonResponse(response);
