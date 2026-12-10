@@ -90,6 +90,7 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     DECLINED: "Declined",
     CANCELLED: "Cancelled",
     INQUIRY: "Request",
+    EXPIRED: "Expired",
     CLOSED: "Closed",
   },
   paymentStatus: {
@@ -116,6 +117,10 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     INQUIRY: {
       label: "Request",
       text: "Pending request",
+    },
+    EXPIRED: {
+      label: "Expired",
+      text: "Payment not received in time",
     },
   },
   requestActions: {

@@ -56,6 +56,19 @@ describe("HostReservations status badge", () => {
     expect(screen.getAllByText("Cancelled")).toHaveLength(2);
   });
 
+  test("shows Expired for a booking that was not paid in time", async () => {
+    getReservationsFromToken.mockResolvedValue(buildReservationsResponse(["Expired"]));
+
+    render(
+      <MemoryRouter>
+        <HostReservations />
+      </MemoryRouter>
+    );
+
+    await screen.findByText("Guest 0");
+    expect(screen.getByText("Expired")).toBeInTheDocument();
+  });
+
   test("names a booking that is waiting for payment Reserved, in the badge and the tab", async () => {
     getReservationsFromToken.mockResolvedValue(buildReservationsResponse(["Awaiting Payment"]));
 

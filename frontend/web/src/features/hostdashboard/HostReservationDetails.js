@@ -58,6 +58,7 @@ const STATUS_CLASS = {
   DECLINED: styles.statusFailed,
   CANCELLED: styles.statusFailed,
   INQUIRY: styles.statusAwaiting,
+  EXPIRED: styles.statusFailed,
   CLOSED: styles.statusPaid,
 };
 
@@ -68,6 +69,7 @@ const PAYMENT_BOX_CLASS = {
   DECLINED: styles.paymentBoxFailed,
   CANCELLED: styles.paymentBoxFailed,
   INQUIRY: styles.paymentBoxAwaiting,
+  EXPIRED: styles.paymentBoxFailed,
 };
 
 const RECEIPT_STATUS_LABELS = {
@@ -78,6 +80,7 @@ const RECEIPT_STATUS_LABELS = {
   DECLINED: "Declined",
   CANCELLED: "Cancelled",
   INQUIRY: "Request",
+  EXPIRED: "Expired",
 };
 
 const RECEIPT_PAYMENT_STATUS_LABELS = {
@@ -87,6 +90,7 @@ const RECEIPT_PAYMENT_STATUS_LABELS = {
   DECLINED: "Request declined",
   CANCELLED: "Reservation cancelled",
   INQUIRY: "Pending request",
+  EXPIRED: "Payment not received in time",
 };
 
 const DEFAULT_CHANNEL = "Direct";
@@ -95,7 +99,7 @@ const DEFAULT_PAYMENT_METHOD = "Card";
 const CHANNEL_PAYMENT_STATUS_TEXT = "Collected by the channel";
 const DEFAULT_LAST4 = "****";
 const TOTAL_LABEL_KEYS = { PAID: "totalPaid", AWAITING_PAYMENT: "totalToPay" };
-const UNPAID_STATUSES = new Set(["INQUIRY", "AWAITING_PAYMENT", "DECLINED", "FAILED"]);
+const UNPAID_STATUSES = new Set(["INQUIRY", "AWAITING_PAYMENT", "DECLINED", "FAILED", "EXPIRED"]);
 
 const getStatusConfig = (t) => ({
   PAID: { label: t.status.PAID, icon: <FiCheckCircle /> },
@@ -104,6 +108,7 @@ const getStatusConfig = (t) => ({
   DECLINED: { label: t.status.DECLINED, icon: <FiAlertCircle /> },
   CANCELLED: { label: t.status.CANCELLED, icon: <FiAlertCircle /> },
   INQUIRY: { label: t.status.INQUIRY, icon: <FiClock /> },
+  EXPIRED: { label: t.status.EXPIRED, icon: <FiAlertCircle /> },
   CLOSED: { label: t.status.CLOSED, icon: <FiCheckCircle /> },
 });
 
@@ -140,6 +145,11 @@ const getPaymentStatusConfig = (t) => ({
     label: t.paymentStatus.INQUIRY.label,
     text: t.paymentStatus.INQUIRY.text,
     className: styles.awaiting,
+  },
+  EXPIRED: {
+    label: t.paymentStatus.EXPIRED.label,
+    text: t.paymentStatus.EXPIRED.text,
+    className: styles.failed,
   },
 });
 
