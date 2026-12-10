@@ -186,6 +186,24 @@ describe("website editor after a publish that works", () => {
   });
 });
 
+describe("the status badge in the website editor", () => {
+  it("says DRAFT for a site that is not live, whatever status the draft stored", async () => {
+    fetchWebsiteDraftByPropertyId.mockResolvedValue({ ...draft, status: "PUBLISHED" });
+    await renderEditor();
+
+    expect(screen.getByText("DRAFT")).toBeInTheDocument();
+    expect(screen.queryByText("PUBLISHED")).toBeNull();
+  });
+
+  it("shows no status while the live site cannot be read", async () => {
+    answerSiteReads(new Error("network"));
+    await renderEditor();
+
+    expect(screen.queryByText("DRAFT")).toBeNull();
+    expect(screen.queryByText("PUBLISHED")).toBeNull();
+  });
+});
+
 describe("website editor after a publish that fails", () => {
   it.each([
     [400, LISTING_NOT_ACTIVE],

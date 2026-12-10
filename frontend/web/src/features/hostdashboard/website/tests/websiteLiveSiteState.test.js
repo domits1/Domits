@@ -40,8 +40,16 @@ describe("resolveWebsiteDraftLiveSiteState", () => {
     fetchWebsiteSiteByPropertyId.mockRejectedValue(new Error("network"));
 
     await expect(resolveWebsiteDraftLiveSiteState(DRAFT, LISTING)).resolves.toBeNull();
-    await expect(resolveWebsiteDraftLiveSiteState(DRAFT, null)).resolves.toBeNull();
-    expect(fetchWebsiteSiteByPropertyId).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads whether the site is live also when the listing details are missing", async () => {
+    fetchWebsiteSiteByPropertyId.mockResolvedValue(publishedSummary(LISTING));
+
+    await expect(resolveWebsiteDraftLiveSiteState(DRAFT, null)).resolves.toEqual({
+      isStale: false,
+      isPublished: true,
+      publishedAt: 1757600000000,
+    });
   });
 });
 

@@ -130,7 +130,7 @@ function WebsiteEditorPage() {
   const [isPublishingSite, setIsPublishingSite] = useState(false);
   const [isUnpublishingSite, setIsUnpublishingSite] = useState(false);
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
-  const [siteSummary, setSiteSummary] = useState(null);
+  const [siteSummary, setSiteSummary] = useState();
   const [siteSummaryError, setSiteSummaryError] = useState("");
   const [expandedSections, setExpandedSections] = useState({
     [EDITOR_SECTION_KEYS.common]: false,
@@ -374,6 +374,7 @@ function WebsiteEditorPage() {
   const primarySiteDomain = useMemo(() => getPrimaryWebsiteDomain(siteSummary), [siteSummary]);
   const liveSiteStatusValue = siteSummary?.site?.status || "";
   const hasLiveSite = String(liveSiteStatusValue || "").trim().toUpperCase() === "PUBLISHED";
+  const isLiveSiteKnown = siteSummary !== undefined && !siteSummaryError;
   const liveSiteStatus = formatStatusLabel(liveSiteStatusValue || "PREVIEW");
   const liveLinkStatus = getLiveLinkStatus({
     primarySiteDomain,
@@ -1259,7 +1260,9 @@ function WebsiteEditorPage() {
                   <div className={styles.previewPanelTitleRow}>
                     <h2 className={styles.panelTitle}>Website preview</h2>
                     <span className={styles.metaPill}>{draftTemplateLabel || "Template"}</span>
-                    <span className={styles.metaPill}>{hasLiveSite ? "PUBLISHED" : draftRecord.status || "DRAFT"}</span>
+                    {isLiveSiteKnown ? (
+                      <span className={styles.metaPill}>{hasLiveSite ? "PUBLISHED" : "DRAFT"}</span>
+                    ) : null}
                   </div>
                 </div>
                 <div className={styles.previewViewportControls} role="tablist" aria-label="Preview viewport">

@@ -498,7 +498,7 @@ const buildWebsiteDraftPreviewEntry = async (draft) => {
   const previewModel = buildWebsiteDraftPreviewModel(draft, propertyDetails);
   const liveSiteState = await resolveWebsiteDraftLiveSiteState(draft, propertyDetails);
   const previewCacheKey = getWebsiteDraftPreviewCacheKey(draft);
-  return [propertyId, previewModel, previewCacheKey, liveSiteState];
+  return [propertyId, previewModel, propertyDetails ? previewCacheKey : null, liveSiteState];
 };
 
 function WebsiteDraftDeleteDialog({
@@ -1553,9 +1553,9 @@ function WebsiteBuilderPage() {
                   )}
                 </div>
 
-                <span className={styles.statusPill}>
-                  {draftLiveSiteState?.isPublished ? "PUBLISHED" : draft.status || "DRAFT"}
-                </span>
+                {draftLiveSiteState ? (
+                  <span className={styles.statusPill}>{draftLiveSiteState.isPublished ? "PUBLISHED" : "DRAFT"}</span>
+                ) : null}
               </div>
 
               <WebsiteDomainPanel propertyId={String(draft.propertyId || "")} />

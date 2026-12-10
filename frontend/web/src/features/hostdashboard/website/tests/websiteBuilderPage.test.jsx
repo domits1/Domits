@@ -72,7 +72,14 @@ describe("the status badge of a saved website", () => {
     return within(card);
   };
 
-  it("says PUBLISHED when the website is live", async () => {
+  it.each([
+    ["loads", { title: "Villa Anavaya" }],
+    ["fails", new Error("listing unavailable")],
+  ])("says PUBLISHED when the website is live and its listing preview %s", async (_outcome, listing) => {
+    fetchWebsitePropertyDetails.mockImplementation(async () => {
+      if (listing instanceof Error) throw listing;
+      return listing;
+    });
     fetchWebsiteSiteByPropertyId.mockResolvedValue({ site: { status: "PUBLISHED", publishedAt: 1757600000000 } });
     renderBuilder();
 
@@ -81,9 +88,19 @@ describe("the status badge of a saved website", () => {
     expect(card.queryByText("DRAFT")).toBeNull();
   });
 
+  it("shows no status while the live site cannot be read", async () => {
+    fetchWebsiteSiteByPropertyId.mockRejectedValue(new Error("network"));
+    renderBuilder();
+
+    const card = await badgeAfterTheLiveSiteIsRead();
+    expect(card.queryByText("DRAFT")).toBeNull();
+    expect(card.queryByText("PUBLISHED")).toBeNull();
+  });
+
   it.each([[{ site: { status: "PREVIEW", publishedAt: null } }], [null]])(
     "says DRAFT when the website is not live: %p",
     async (siteSummary) => {
+      fetchWebsiteDrafts.mockResolvedValue([{ ...DRAFT, status: "PUBLISHED" }]);
       fetchWebsiteSiteByPropertyId.mockResolvedValue(siteSummary);
       renderBuilder();
 
