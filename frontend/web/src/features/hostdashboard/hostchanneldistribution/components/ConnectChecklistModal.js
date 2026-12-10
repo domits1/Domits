@@ -1,13 +1,14 @@
 import React, { useId, useState } from "react";
 import PropTypes from "prop-types";
 import ChannexModalShell from "./ChannexModalShell";
-import { describeConnectChecklist } from "../utils/connectChecklist";
+import { describeConnectChecklist, describeConnectNote } from "../utils/connectChecklist";
 
 // First step of connecting an OTA. Nothing is requested from here: Continue only tells the caller
 // that every line was confirmed, so a host who backs out has changed nothing.
 function ConnectChecklistModal({ platform, onContinue, onClose }) {
   const titleId = useId();
   const lines = describeConnectChecklist(platform.otaCode);
+  const connectNote = describeConnectNote(platform.otaCode);
   // Ticked line indexes. Lines are static for the life of the modal, so the index is a stable key.
   const [ticked, setTicked] = useState(() => new Set());
   const allTicked = ticked.size === lines.length;
@@ -33,6 +34,7 @@ function ConnectChecklistModal({ platform, onContinue, onClose }) {
           </li>
         ))}
       </ul>
+      {connectNote && <p className="chdist-modal__note">{connectNote}</p>}
       <div className="chdist-modal__actions">
         <button type="button" className="chdist-btn chdist-btn--secondary" onClick={onClose}>
           Cancel

@@ -1,4 +1,4 @@
-import { describeConnectChecklist } from "./connectChecklist";
+import { describeConnectChecklist, describeConnectNote } from "./connectChecklist";
 
 const DISCONNECT_LINE = "I will disconnect only with the switch on this page";
 
@@ -23,5 +23,17 @@ describe("describeConnectChecklist", () => {
 
   test("an unknown OTA still gets the disconnect line, so it is never skipped", () => {
     expect(describeConnectChecklist("Expedia")).toEqual([DISCONNECT_LINE]);
+  });
+});
+
+describe("describeConnectNote", () => {
+  test("Vrbo tells the host to block the dates of existing Vrbo bookings, since Channex cannot import them", () => {
+    expect(describeConnectNote("Vrbo")).toBe(
+      "Existing Vrbo bookings are not copied to Domits. Block those dates in your Domits calendar before you connect."
+    );
+  });
+
+  test.each(["BookingCom", "Airbnb", "Expedia"])("%s has no note", (otaCode) => {
+    expect(describeConnectNote(otaCode)).toBeNull();
   });
 });

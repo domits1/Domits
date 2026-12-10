@@ -22,6 +22,23 @@ describe("PlatformCard", () => {
     expect(screen.getByRole("switch", { name: "Booking.com distribution" })).toBeChecked();
   });
 
+  test("shows the state's sentence under the name, and none when the state has no sentence", () => {
+    const { rerender } = render(
+      <PlatformCard platform={PLATFORM} state={state({ description: "Prices are in sync." })} onToggle={jest.fn()} />
+    );
+    expect(screen.getByText("Prices are in sync.")).toHaveClass("chdist-card__description");
+
+    rerender(<PlatformCard platform={PLATFORM} state={state({ description: null })} onToggle={jest.fn()} />);
+    expect(document.querySelector(".chdist-card__description")).toBeNull();
+  });
+
+  test("puts the switch at the bottom of the tile, after the sentence", () => {
+    render(<PlatformCard platform={PLATFORM} state={state({ description: "Prices are in sync." })} onToggle={jest.fn()} />);
+
+    const sentence = screen.getByText("Prices are in sync.");
+    expect(sentence.compareDocumentPosition(screen.getByRole("switch")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test.each([
     ["success", "chdist-badge--success"],
     ["error", "chdist-badge--error"],
@@ -51,39 +68,6 @@ describe("PlatformCard", () => {
 
     rerender(<PlatformCard platform={PLATFORM} state={state()} onToggle={jest.fn()} />);
     expect(screen.queryByText("Close your dates yourself.")).not.toBeInTheDocument();
-  });
-
-  describe("the platform's own note", () => {
-    const VRBO = {
-      otaCode: "Vrbo",
-      name: "Vrbo",
-      note: "Existing Vrbo bookings are not imported; only new bookings come in.",
-    };
-
-    test("shows it on a card whose platform has one", () => {
-      render(<PlatformCard platform={VRBO} state={state()} onToggle={jest.fn()} />);
-
-      expect(screen.getByText(VRBO.note)).toBeInTheDocument();
-    });
-
-    test("shows nothing for a platform without one", () => {
-      render(<PlatformCard platform={PLATFORM} state={state()} onToggle={jest.fn()} />);
-
-      expect(screen.queryByText(VRBO.note)).not.toBeInTheDocument();
-    });
-
-    test("shows it next to the state's note without replacing either", () => {
-      render(
-        <PlatformCard
-          platform={VRBO}
-          state={state({ tone: "error", note: "Something needs your attention on Vrbo." })}
-          onToggle={jest.fn()}
-        />
-      );
-
-      expect(screen.getByText("Something needs your attention on Vrbo.")).toBeInTheDocument();
-      expect(screen.getByText(VRBO.note)).toBeInTheDocument();
-    });
   });
 
   test("disables the switch when the state locks it", () => {
