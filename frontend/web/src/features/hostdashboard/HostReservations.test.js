@@ -171,6 +171,32 @@ describe("HostReservations commission", () => {
   });
 });
 
+describe("HostReservations search", () => {
+  test.each(["dbw-abcdefghjk", "DBW-ABCDEFGHJK", "site-ref-id", "SITE-REF-ID", "site guest"])(
+    "finds a website booking by %p",
+    async (query) => {
+      getReservationsFromToken.mockResolvedValue(
+        propertyWith([
+          websiteBooking({
+            id: "SITE-REF-ID",
+            status: "Inquiry",
+            guestname: "Site Guest",
+            public_booking_ref: "DBW-ABCDEFGHJK",
+          }),
+          websiteBooking({ id: "other-booking", status: "Inquiry", guestname: "Other Guest" }),
+        ])
+      );
+      renderReservations();
+      await screen.findByText("Site Guest");
+
+      fireEvent.change(screen.getByPlaceholderText(/^Search guest/), { target: { value: query } });
+
+      expect(screen.getByText("Site Guest")).toBeInTheDocument();
+      expect(screen.queryByText("Other Guest")).toBeNull();
+    }
+  );
+});
+
 const PAYMENT_URL = "https://checkout.stripe.com/c/pay/cs_test_link";
 
 const acceptTheRequest = async () => {

@@ -366,12 +366,10 @@ const HostReservations = () => {
     if (search) {
       const normalizedSearch = search.toLowerCase();
 
-      result = result.filter(
-        (booking) =>
-          booking.title?.toLowerCase().includes(normalizedSearch) ||
-          booking.city?.toLowerCase().includes(normalizedSearch) ||
-          booking.guestname?.toLowerCase().includes(normalizedSearch) ||
-          (booking.id && String(booking.id).includes(normalizedSearch))
+      result = result.filter((booking) =>
+        [booking.title, booking.city, booking.guestname, booking.id, booking.public_booking_ref].some((value) =>
+          String(value ?? "").toLowerCase().includes(normalizedSearch)
+        )
       );
     }
 
@@ -519,7 +517,7 @@ const HostReservations = () => {
             <div className={styles.searchBox}>
               <FiSearch className={styles.searchIcon} />
               <input
-                placeholder="Search guest, property, or reservation ID"
+                placeholder="Search guest, property, reservation ID or website reference"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
