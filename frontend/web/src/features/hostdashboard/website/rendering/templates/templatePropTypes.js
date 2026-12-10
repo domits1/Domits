@@ -137,6 +137,7 @@ export const visibilityPropType = PropTypes.shape({
 
 export const quoteContextPropType = PropTypes.shape({
   siteId: PropTypes.string,
+  buildRequestHref: PropTypes.func,
 });
 
 export const sitePagesPropType = PropTypes.objectOf(

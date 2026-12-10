@@ -41,6 +41,7 @@ export default function QuoteAvailabilitySection({
   propertyTitle = "",
   onSelectTarget = undefined,
   activeTargetId = "",
+  buildRequestHref = null,
 }) {
   const sessionId = useMemo(() => getOrCreateVisitorId(), []);
   const todayKey = useMemo(() => getTodayDateKey(), []);
@@ -245,6 +246,7 @@ export default function QuoteAvailabilitySection({
           onGuestChange={handleGuestChange}
           onSubmitBookingRequest={handleSubmitBookingRequest}
           houseRulesBox={houseRulesBox}
+          buildRequestHref={buildRequestHref}
         />
       </div>
     </div>
@@ -278,4 +280,5 @@ QuoteAvailabilitySection.propTypes = {
   propertyTitle: PropTypes.string,
   onSelectTarget: PropTypes.func,
   activeTargetId: PropTypes.string,
+  buildRequestHref: PropTypes.func,
 };

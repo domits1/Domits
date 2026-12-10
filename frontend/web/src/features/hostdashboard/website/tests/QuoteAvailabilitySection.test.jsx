@@ -134,6 +134,35 @@ describe("QuoteAvailabilitySection", () => {
     expect(screen.queryByRole("button", { name: "Request to book" })).not.toBeInTheDocument();
   });
 
+  it("links the quoted stay to the request page in place of the short form when the site has that page", async () => {
+    requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+    const buildRequestHref = ({ checkIn, checkOut, guests }) => `/request/${checkIn}/${checkOut}/${guests}`;
+    render(
+      <QuoteAvailabilitySection
+        model={MODEL}
+        siteId="site-1"
+        variant="panorama"
+        templateKey="panorama-landing"
+        propertyTitle="Cliff House"
+        buildRequestHref={buildRequestHref}
+      />
+    );
+
+    await selectStay();
+    fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
+
+    expect(await screen.findByRole("link", { name: "Request to book" })).toHaveAttribute(
+      "href",
+      `/request/${QUOTE.checkIn}/${QUOTE.checkOut}/2`
+    );
+    expect(screen.queryByLabelText("Your name")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request to book" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /add a guest/i }));
+
+    expect(screen.queryByRole("link", { name: "Request to book" })).toBeNull();
+  });
+
   it("clears the selection when the server reports the dates as unavailable", async () => {
     requestPublicWebsiteQuote.mockRejectedValue(
       new WebsitePublicQuoteError({ code: "unavailable_dates", message: "Taken.", status: 409, requestId: "req-1" })

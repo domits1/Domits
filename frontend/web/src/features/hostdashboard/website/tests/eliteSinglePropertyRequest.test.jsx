@@ -76,6 +76,14 @@ const callsTo = (ending) => globalThis.fetch.mock.calls.filter(([url]) => String
 const quoteBodies = () => callsTo("/quote").map(([, options]) => JSON.parse(options.body));
 const readHeading = () => document.querySelector("[data-panorama-page-header] h1")?.textContent;
 const readLocation = () => screen.getByTestId("location").textContent;
+const nextMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+const monthLabel = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" }).format(nextMonth);
+const checkStayOnHomePage = async () => {
+  await screen.findByRole("button", { name: "Show next months" }, { timeout: 5000 });
+  fireEvent.click(screen.getByRole("button", { name: `${monthLabel} 1, Available` }));
+  fireEvent.click(screen.getByRole("button", { name: `${monthLabel} 4, Available` }));
+  fireEvent.click(screen.getByRole("button", { name: "Check availability" }));
+};
 const readCrumbs = () => document.querySelector("[data-panorama-page-header] p").textContent;
 const readMenuItems = () =>
   Array.from(document.querySelector(".templateTopBarNav").children).map((item) => [
@@ -193,6 +201,34 @@ describe("the request and sent pages of an Elite website with one property", () 
 
     await screen.findByText("Total");
     expect(readHeading()).toBe("Request to book");
+  });
+
+  it("leads from the quote on the home page to the request page with the quoted stay", async () => {
+    renderSiteAt("/", ELITE_PAYLOAD);
+    await checkStayOnHomePage();
+
+    const requestLink = await screen.findByRole("link", { name: "Request to book" });
+    const { checkIn, checkOut, guests } = quoteBodies()[0];
+    expect(requestLink).toHaveAttribute(
+      "href",
+      `/properties/${SLUG}/request?checkIn=${checkIn}&checkOut=${checkOut}&guests=${guests}`
+    );
+    expect(screen.queryByLabelText("Your name")).toBeNull();
+
+    fireEvent.click(requestLink);
+
+    expect(await screen.findByLabelText("First name")).toBeInTheDocument();
+    expect(readHeading()).toBe("Request to book");
+    expect(quoteBodies().at(-1)).toEqual(expect.objectContaining({ checkIn, checkOut, guests }));
+  });
+
+  it("keeps the short form in the quote panel of a site without its own pages", async () => {
+    renderSiteAt("/", ESSENTIALS_PAYLOAD);
+    await checkStayOnHomePage();
+
+    expect(await screen.findByLabelText("Your name")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Request to book" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Request to book" })).toBeNull();
   });
 
   it("keeps the home page with its availability section, not the overview of properties", async () => {

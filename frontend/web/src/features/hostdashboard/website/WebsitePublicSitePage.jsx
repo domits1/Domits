@@ -22,6 +22,7 @@ import { applyWebsiteDraftThemeOverrides, resolveWebsiteBackgroundColor } from "
 import { MAIN_SITE_PAGE_KEY, resolveSitePageFromPath, resolveSitePageTitle } from "./rendering/websitePages";
 import {
   buildSitePropertyModel,
+  buildSitePropertyRequestHref,
   listRoutableSiteProperties,
   normalizeServedSiteProperties,
   resolveSitePropertyPageTitle,
@@ -488,7 +489,16 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     const publicPreviewCanvasClassName = `${styles.publicPreviewCanvas} ${
       isPanoramaTemplate ? styles.publicPreviewCanvasWide : ""
     } ${isPanoramaTemplate ? styles.publicPreviewCanvasFlush : ""}`.trim();
-    const quoteContext = renderPayload?.site?.id ? { siteId: String(renderPayload.site.id) } : null;
+    const onlySiteProperty = routableSiteProperties.find((entry) => entry.isOnlyProperty);
+    const onlyPropertyRequest = onlySiteProperty
+      ? {
+          buildRequestHref: (stay) =>
+            buildSitePropertyRequestHref(pageBasePath, onlySiteProperty.slug, pageSearch, stay),
+        }
+      : {};
+    const quoteContext = renderPayload?.site?.id
+      ? { siteId: String(renderPayload.site.id), ...onlyPropertyRequest }
+      : null;
     const SitePropertyPage = sitePropertyModel ? SITE_PROPERTY_PAGES[sitePropertyRoute.pageKind] : null;
 
     return (

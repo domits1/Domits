@@ -1381,6 +1381,7 @@ export default function PanoramaLandingTemplate({
         variant="panorama"
         templateKey="panorama-landing"
         propertyTitle={model.site.title}
+        buildRequestHref={quoteContext?.buildRequestHref}
       />
     </Suspense>
   ) : (
