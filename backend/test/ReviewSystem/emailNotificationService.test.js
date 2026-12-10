@@ -28,3 +28,65 @@ test.each([undefined, "<p>HTML invitation</p>"])("preserves successful delivery 
   expect(input.Message.Body.Text.Data).toBe(body.body);
   expect(input.Message.Body.Html?.Data).toBe(htmlBody);
 });
+
+const sentInput = async (extra) => {
+  client().send.mockResolvedValue({});
+  expect((await handler({ body: { ...body, ...extra } })).statusCode).toBe(200);
+  return client().send.mock.calls[0][0].input;
+};
+const PLAIN_ADDRESS = /^[^\s<>"]+@[^\s<>"]+$/;
+const addressOf = (source) => source.match(/<([^<>]+)>$/)?.[1];
+
+test("sends under the site name and lets the guest reply to the host", async () => {
+  const input = await sentInput({ senderName: "Kahani Paradise", replyTo: "host@example.com" });
+  expect(input.Source).toMatch(/^"Kahani Paradise" <[^<>]+>$/);
+  expect(addressOf(input.Source)).toMatch(PLAIN_ADDRESS);
+  expect(input.ReplyToAddresses).toEqual(["host@example.com"]);
+});
+
+test("keeps the plain sender and no reply-to when the caller gives none", async () => {
+  const input = await sentInput({});
+  expect(input.Source).toMatch(PLAIN_ADDRESS);
+  expect(input).not.toHaveProperty("ReplyToAddresses");
+});
+
+test.each([
+  ["a line break", "Villa\r\nBcc: someone@example.com", '"Villa Bcc: someone@example.com"'],
+  ["quotes and a backslash", 'The "Best" \\ Stay', '"The \\"Best\\" \\\\ Stay"'],
+  ["only spaces", "   ", null],
+  ["a number", 42, null],
+])("makes a safe sender name from %s", async (_, senderName, expected) => {
+  const input = await sentInput({ senderName });
+  if (expected === null) {
+    expect(input.Source).toMatch(PLAIN_ADDRESS);
+  } else {
+    expect(input.Source.startsWith(`${expected} <`)).toBe(true);
+    expect(input.Source).not.toMatch(/[\r\n]/);
+  }
+});
+
+test("encodes a sender name with accents as UTF-8 words of at most 75 characters", async () => {
+  const name = "Casa Ébène Côte d'Azur ".repeat(4);
+  const input = await sentInput({ senderName: name });
+  const words = input.Source.replace(/ <[^<>]+>$/, "").split(" ");
+  expect(words.every((word) => /^=\?UTF-8\?B\?[A-Za-z0-9+/=]+\?=$/.test(word) && word.length <= 75)).toBe(true);
+  const decoded = words.map((word) => Buffer.from(word.slice(10, -2), "base64").toString("utf8")).join("");
+  expect(decoded).toBe(name.replace(/\s+/g, " ").trim().slice(0, 64).trim());
+});
+
+test.each([
+  ["no address", "not an email"],
+  ["two addresses", "a@example.com, b@example.com"],
+  ["a header break", "a@example.com\r\nBcc: b@example.com"],
+  ["a list", ["a@example.com"]],
+])("sends without reply-to when it is %s", async (_, replyTo) => {
+  const input = await sentInput({ replyTo });
+  expect(input).not.toHaveProperty("ReplyToAddresses");
+});
+
+test("cuts a long sender name without breaking a character in two", async () => {
+  const input = await sentInput({ senderName: `${"a".repeat(63)}\u{1F3E1} Villa` });
+  const words = input.Source.replace(/ <[^<>]+>$/, "").split(" ");
+  const decoded = words.map((word) => Buffer.from(word.slice(10, -2), "base64").toString("utf8")).join("");
+  expect(decoded).toBe(`${"a".repeat(63)}\u{1F3E1}`);
+});
