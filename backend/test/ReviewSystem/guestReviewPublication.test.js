@@ -33,6 +33,16 @@ describe("Guest review publication", () => {
     service = new ReviewService({ repository, now: () => now });
   });
 
+  it("loads categories from the active database rows", async () => {
+    repository.findActiveCategories = jest.fn().mockResolvedValue([{ key: "live", label: "Live category" }]);
+    await expect(service.getActiveCategories("guest-1")).resolves.toEqual([{ key: "live", label: "Live category" }]);
+    expect(repository.findActiveCategories).toHaveBeenCalledWith("GUEST_TO_PROPERTY");
+  });
+  it("looks up a booking review using the authenticated guest", async () => {
+    repository.findGuestReviewForBooking = jest.fn().mockResolvedValue({ id: "saved", status: "DRAFT" });
+    await expect(service.getBookingReview("guest-1", "booking-1")).resolves.toEqual({ id: "saved", status: "DRAFT" });
+    expect(repository.findGuestReviewForBooking).toHaveBeenCalledWith("booking-1", "guest-1");
+  });
   it("submits an eligible draft for approval without exposing private feedback", async () => {
     const result = await service.publishReview("guest-1", draft.id);
     expect(result).toMatchObject({
@@ -48,6 +58,17 @@ describe("Guest review publication", () => {
     await expect(options.authorize({ ...draft, reviewer_user_id: "other" })).resolves.toBe(false);
   });
 
+  it("acknowledges an approved submission without publishing it", async () => {
+    repository.findById.mockResolvedValue({ ...draft, status: "APPROVED" });
+    await expect(service.publishReview("guest-1", draft.id)).resolves.toMatchObject({ status: "APPROVED" });
+    expect(repository.publishDraft).not.toHaveBeenCalled();
+  });
+  it("recovers approval racing with a lost submission response", async () => {
+    repository.findById.mockResolvedValueOnce({ ...draft }).mockResolvedValueOnce({ ...draft, status: "APPROVED" });
+    repository.publishDraft.mockResolvedValue(null);
+    await expect(service.publishReview("guest-1", draft.id)).resolves.toMatchObject({ status: "APPROVED" });
+    expect(repository.publishDraft).toHaveBeenCalledTimes(1);
+  });
   it("returns an already published review without writing again", async () => {
     repository.findById.mockResolvedValue(published());
     await expect(service.publishReview("guest-1", draft.id))

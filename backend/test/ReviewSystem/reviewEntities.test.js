@@ -420,7 +420,7 @@ describe('Review transactional writes', () => {
       const pending = committed.get(Review).find((item) => item.id === review.id);
       await expect(service.approveReview("staff", "admin", review.id, pending.updated_at))
         .resolves.toMatchObject({ status: "APPROVED", publication_status: "UNPUBLISHED" });
-      await expect(service.publishReview("guest", review.id)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.publishReview("guest", review.id)).resolves.toMatchObject({ status: "APPROVED", publication_status: "UNPUBLISHED" });
       await service.publishReview("staff", review.id, "admin");
     } finally {
       if (previousAllowlist === undefined) delete process.env.PROPERTY_REVIEW_ADMIN_USER_IDS;
