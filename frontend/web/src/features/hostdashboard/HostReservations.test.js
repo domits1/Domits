@@ -172,7 +172,7 @@ describe("HostReservations commission", () => {
 });
 
 describe("HostReservations search", () => {
-  test.each(["dbw-abcdefghjk", "DBW-ABCDEFGHJK", "site-ref-id", "SITE-REF-ID", "site guest"])(
+  test.each(["dbw-abcdefghjk", " DBW-ABCDEFGHJK ", "site-ref-id", "SITE-REF-ID", "site guest"])(
     "finds a website booking by %p",
     async (query) => {
       getReservationsFromToken.mockResolvedValue(
@@ -195,6 +195,25 @@ describe("HostReservations search", () => {
       expect(screen.queryByText("Other Guest")).toBeNull();
     }
   );
+
+  test("shows the match of a search started from the second page", async () => {
+    const references = "ABCDEFGHJKL";
+    getReservationsFromToken.mockResolvedValue(
+      propertyWith(
+        [...references].map((letter, index) =>
+          websiteBooking({ id: `booking-${index}`, guestname: `Guest ${letter}`, public_booking_ref: `DBW-${letter}` })
+        )
+      )
+    );
+    renderReservations();
+    await screen.findByText("Guest A");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("Guest L");
+
+    fireEvent.change(screen.getByPlaceholderText(/^Search guest/), { target: { value: "DBW-A" } });
+
+    expect(screen.getByText("Guest A")).toBeInTheDocument();
+  });
 });
 
 const PAYMENT_URL = "https://checkout.stripe.com/c/pay/cs_test_link";

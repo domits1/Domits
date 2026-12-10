@@ -364,7 +364,7 @@ const HostReservations = () => {
     }
 
     if (search) {
-      const normalizedSearch = search.toLowerCase();
+      const normalizedSearch = search.trim().toLowerCase();
 
       result = result.filter((booking) =>
         [booking.title, booking.city, booking.guestname, booking.id, booking.public_booking_ref].some((value) =>
@@ -519,7 +519,10 @@ const HostReservations = () => {
               <input
                 placeholder="Search guest, property, reservation ID or website reference"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  goToPage(1);
+                }}
               />
             </div>
 
