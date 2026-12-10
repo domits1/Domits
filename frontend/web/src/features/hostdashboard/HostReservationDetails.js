@@ -41,7 +41,12 @@ import { updateInquiryStatus } from "./services/reservationService.js";
 import hostReservationDetailsTranslations from "./translations/hostReservationDetailsTranslations.js";
 import { fetchPropertySummaries } from "../guestdashboard/services/propertySummaryService";
 import { OTA_DISPLAY_NAMES } from "../../utils/otaDisplayName.js";
-import { isChannexBooking, isWebsiteBooking, resolveChannexBookingTotal } from "./utils/reservationCalculations.js";
+import {
+  isChannexBooking,
+  isWebsiteBooking,
+  resolveChannexBookingTotal,
+  resolveWebsiteBookingTotal,
+} from "./utils/reservationCalculations.js";
 import { bookingCurrencyCode, formatBookingAmount } from "./utils/bookingCurrency.js";
 import GuestScreeningCard from "./hostreservations/components/GuestScreeningCard";
 import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
@@ -79,7 +84,7 @@ const RECEIPT_PAYMENT_STATUS_LABELS = {
   PAID: "Payment received",
   AWAITING_PAYMENT: "Awaiting payment",
   FAILED: "Payment failed",
-  DECLINED: "Payment declined",
+  DECLINED: "Request declined",
   CANCELLED: "Reservation cancelled",
   INQUIRY: "Pending request",
 };
@@ -89,6 +94,7 @@ const WEBSITE_CHANNEL = "Your website";
 const DEFAULT_PAYMENT_METHOD = "Card";
 const CHANNEL_PAYMENT_STATUS_TEXT = "Collected by the channel";
 const DEFAULT_LAST4 = "****";
+const TOTAL_LABEL_KEYS = { PAID: "totalPaid", AWAITING_PAYMENT: "totalToPay" };
 
 const getStatusConfig = (t) => ({
   PAID: { label: t.status.PAID, icon: <FiCheckCircle /> },
@@ -544,7 +550,7 @@ const buildReservationDetailsModel = ({ booking, propertyDetails, guestProfile }
     cleaningFee: Number(firstDefined(booking?.cleaningFee, propertyDetails?.pricing?.cleaning, 0)) || 0,
     paymentMethod: buildPaymentMethod(booking),
     isChannelBooking: isChannexBooking(booking),
-    channelTotal: resolveChannexBookingTotal(booking),
+    channelTotal: resolveChannexBookingTotal(booking) ?? resolveWebsiteBookingTotal(booking),
     last4: normalizeStringValue(firstDefined(booking?.last4, booking?.payment?.last4)) || DEFAULT_LAST4,
     reservationId,
     confirmationCode: reservationId ? reservationId.slice(0, 6) : "",
@@ -670,13 +676,18 @@ const buildBookedOnText = (bookedOn, isShellLoading, t) => {
 
 // Next to "Reservation cancelled" the date must be the cancel date. Cancellations from
 // before the cancel time was stored have none; the booking date there would be wrong (#3585).
-const resolvePaymentDate = (reservation) =>
-  reservation.status === "CANCELLED" ? reservation.cancelledAt : reservation.bookedOn;
+const resolvePaymentDate = (reservation) => {
+  if (reservation.status === "CANCELLED") {
+    return reservation.cancelledAt;
+  }
+
+  return reservation.status === "PAID" ? reservation.bookedOn : null;
+};
 const resolvePaymentDateLabel = (reservation, t) =>
   reservation.status === "CANCELLED" ? t.labels.cancelledOn : t.labels.paymentDate;
 
 const buildPaymentDateText = (reservation, isShellLoading, t) => {
-  if (reservation.status === "CANCELLED") {
+  if (reservation.status !== "PAID") {
     return formatShortDate(resolvePaymentDate(reservation));
   }
 
@@ -688,7 +699,7 @@ const buildPaymentDateText = (reservation, isShellLoading, t) => {
   );
 };
 
-const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoading, t }) => {
+const buildReservationViewModel = ({ reservation, isShellLoading, t }) => {
   const statusConfig = getStatusConfig(t);
   const paymentStatusConfig = getPaymentStatusConfig(t);
   const nights = calculateReservationNights(reservation.arrivaldate, reservation.departuredate);
@@ -716,6 +727,7 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
     guestName,
     nights,
     total,
+    totalLabel: t.labels[TOTAL_LABEL_KEYS[reservation.status] || "total"],
     statusMeta,
     paymentMeta,
     refundStatusText,
@@ -735,7 +747,7 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
     ),
     bookedOnText: buildBookedOnText(reservation.bookedOn, isShellLoading, t),
     paymentDateText: buildPaymentDateText(reservation, isShellLoading, t),
-    paymentMethodLabel: hasReservationData ? buildMaskedPaymentMethodLabel(reservation) : t.labels.loadingValue,
+    paymentMethodLabel: reservation.status === "PAID" ? buildMaskedPaymentMethodLabel(reservation) : "",
     reservationIdText: buildLoadingAwareText(
       reservation.reservationId,
       isShellLoading,
@@ -813,7 +825,7 @@ const buildReservationReceiptPayload = (reservation, t) => {
     paymentDateLabel: resolvePaymentDateLabel(reservation, t),
     refundStatusLabel: refundStatus ? t.refundStatus.label : null,
     refundStatusText: refundStatus ? t.refundStatus[refundStatus] : null,
-    paymentMethod: buildMaskedPaymentMethodLabel(reservation),
+    paymentMethod: reservation.status === "PAID" ? buildMaskedPaymentMethodLabel(reservation) : null,
     cancellationType: reservation.cancellationType || "Not specified",
     cancellationPolicy: reservation.cancellationPolicy || "No cancellation policy selected.",
     houseRules: reservation.houseRules?.length > 0 ? reservation.houseRules : ["No house rules specified"],
@@ -857,7 +869,9 @@ const reservationTranslationShape = PropTypes.shape({
     reservationId: PropTypes.string.isRequired,
     confirmation: PropTypes.string.isRequired,
     cleaningFee: PropTypes.string.isRequired,
+    total: PropTypes.string.isRequired,
     totalPaid: PropTypes.string.isRequired,
+    totalToPay: PropTypes.string.isRequired,
     method: PropTypes.string.isRequired,
     propertyImageAlt: PropTypes.string.isRequired,
     guestFallbackName: PropTypes.string.isRequired,
@@ -953,6 +967,7 @@ const viewModelShape = PropTypes.shape({
   confirmationText: PropTypes.string.isRequired,
   guestName: PropTypes.string.isRequired,
   total: PropTypes.number.isRequired,
+  totalLabel: PropTypes.string.isRequired,
   channelText: PropTypes.string.isRequired,
   statusMeta: PropTypes.shape({
     icon: PropTypes.node,
@@ -1396,7 +1411,7 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
         ) : null}
 
         <div className={`${styles.row} ${styles.total}`}>
-          <span>{t.labels.totalPaid}</span>
+          <span>{viewModel.totalLabel}</span>
           <span>{formatBookingAmount(reservation, viewModel.total)}</span>
         </div>
       </div>
@@ -1419,10 +1434,12 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
           </div>
         ) : null}
 
-        <div className={styles.paymentMethod}>
-          <span className={viewModel.paymentMeta.className}>{t.labels.method}</span>
-          <span className={styles.date}>{viewModel.paymentMethodLabel}</span>
-        </div>
+        {viewModel.paymentMethodLabel ? (
+          <div className={styles.paymentMethod}>
+            <span className={viewModel.paymentMeta.className}>{t.labels.method}</span>
+            <span className={styles.date}>{viewModel.paymentMethodLabel}</span>
+          </div>
+        ) : null}
       </div>
     </div>
   </div>
@@ -1639,7 +1656,6 @@ const HostReservationDetails = () => {
   const hasReservationData = Boolean(reservationData);
   const viewModel = buildReservationViewModel({
     reservation,
-    hasReservationData,
     isShellLoading,
     t,
   });

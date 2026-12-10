@@ -57,7 +57,9 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     reservationId: "Reservation ID",
     confirmation: "Confirmation",
     cleaningFee: "Cleaning fee",
+    total: "Total",
     totalPaid: "Total paid",
+    totalToPay: "Total to pay",
     method: "Method",
     bookedVia: "Booked via",
     collectedByChannel: "Collected by the channel",
@@ -105,7 +107,7 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     },
     DECLINED: {
       label: "Declined",
-      text: "Payment declined",
+      text: "Request declined",
     },
     CANCELLED: {
       label: "Cancelled",

@@ -3,14 +3,16 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import HostReservationDetails from "./HostReservationDetails";
 import getReservationsFromToken from "./services/getReservationsFromToken.js";
+import downloadReservationReceiptPdf from "./services/downloadReservationReceiptPdf.js";
 
 jest.mock("../../services/getAccessToken.js", () => ({ getAccessToken: () => "token", getCognitoUserId: () => null }));
 jest.mock("./services/getReservationsFromToken.js", () => jest.fn());
 jest.mock("react-toastify", () => ({ toast: { error: () => {}, success: () => {} } }));
+jest.mock("./services/downloadReservationReceiptPdf.js", () => jest.fn());
 
 const WEBSITE_REQUEST = {
   id: "site-request",
@@ -24,6 +26,7 @@ const WEBSITE_REQUEST = {
   guestid: "dbw-guest",
   guestname: "Site Guest",
   guest_email: "guest@example.test",
+  createdat: Date.UTC(2026, 9, 13, 12),
 };
 const MARKETPLACE_REQUEST = { ...WEBSITE_REQUEST, id: "marketplace-request", booking_source: null, total_price: null };
 const LISTING = {
@@ -96,5 +99,60 @@ describe("the check-in and check-out times on the reservation details", () => {
 
     expect(screen.getAllByText("Check-in: 15:00")).toHaveLength(2);
     expect(screen.queryByText(/Check-out/)).toBeNull();
+  });
+});
+
+describe("the payment of a website request per status", () => {
+  const paymentText = (text) => screen.getAllByText(text).at(-1);
+
+  test.each([
+    ["Inquiry", "Total", "Pending request"],
+    ["Awaiting Payment", "Total to pay", "Awaiting payment"],
+    ["Failed", "Total", "Payment failed"],
+    ["Declined", "Total", "Request declined"],
+  ])(
+    "a %s request shows its stored total as %s, says %s and shows no payment method or date",
+    async (status, totalLabel, text) => {
+      await renderDetailsFor({ ...WEBSITE_REQUEST, status });
+
+      expect(screen.getByText(totalLabel).nextElementSibling.textContent).toBe("€2,450.00");
+      expect(screen.queryByText("Total paid")).toBeNull();
+      expect(screen.queryByText("€200.00")).toBeNull();
+      expect(paymentText(text).nextElementSibling.textContent).toBe("");
+      expect(screen.queryByText("Method")).toBeNull();
+      expect(screen.queryByText("Card")).toBeNull();
+      expect(screen.queryByText("Payment declined")).toBeNull();
+    }
+  );
+
+  test("a paid website request shows Total paid, the payment date and the method", async () => {
+    await renderDetailsFor({ ...WEBSITE_REQUEST, status: "Paid" });
+
+    expect(screen.getByText("Total paid").nextElementSibling.textContent).toBe("€2,450.00");
+    expect(paymentText("Payment received").nextElementSibling.textContent).toBe("13 Oct");
+    expect(screen.getByText("Card")).toBeInTheDocument();
+  });
+
+  test("a marketplace request keeps the total worked out from the listing rate", async () => {
+    await renderDetailsFor({ ...MARKETPLACE_REQUEST, total_price: 2450 });
+
+    expect(screen.getByText("Total").nextElementSibling.textContent).toBe("€200.00");
+  });
+
+  test("the receipt of a request carries no made-up payment method or date", async () => {
+    await renderDetailsFor({ ...WEBSITE_REQUEST, status: "Declined" });
+    fireEvent.click(screen.getByRole("button", { name: /Download receipt/ }));
+
+    await waitFor(() =>
+      expect(downloadReservationReceiptPdf).toHaveBeenCalledWith(
+        expect.objectContaining({
+          total: 2450,
+          showPriceBreakdown: false,
+          paymentStatusLabel: "Request declined",
+          paymentMethod: null,
+          paymentDate: null,
+        })
+      )
+    );
   });
 });
