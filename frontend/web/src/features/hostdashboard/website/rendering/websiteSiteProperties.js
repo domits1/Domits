@@ -224,3 +224,6 @@ export const buildSitePropertyStayQuery = (search, stay) => {
   const query = params.toString();
   return query ? `?${query}` : "";
 };
+
+export const buildSitePropertyRequestHref = (basePath, slug, search, stay) =>
+  buildSitePropertyHref(basePath, slug, SITE_PROPERTY_PAGE_KINDS.request, buildSitePropertyStayQuery(search, stay));

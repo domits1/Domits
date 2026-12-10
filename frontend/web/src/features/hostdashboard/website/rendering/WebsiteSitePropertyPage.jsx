@@ -6,6 +6,7 @@ import { buildSiteHref, buildSitePageHref, normalizeSitePages } from "./websiteP
 import {
   SITE_PROPERTY_PAGE_KINDS,
   buildSitePropertyHref,
+  buildSitePropertyRequestHref,
   buildSitePropertyStayQuery,
   limitSitePropertyStayGuests,
   readSitePropertyStayQuery,
@@ -102,12 +103,7 @@ const buildSitePropertyPage = ({
       : null,
     ...(LIGHT_HEADER_PAGE_KINDS.has(pageKind) ? { headerTone: "light" } : {}),
     buildRequestHref: (requestStay) =>
-      buildSitePropertyHref(
-        pageBasePath,
-        property.slug,
-        SITE_PROPERTY_PAGE_KINDS.request,
-        buildSitePropertyStayQuery(pageSearch, requestStay)
-      ),
+      buildSitePropertyRequestHref(pageBasePath, property.slug, pageSearch, requestStay),
   };
 };
 
