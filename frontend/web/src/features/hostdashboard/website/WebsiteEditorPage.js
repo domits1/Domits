@@ -374,7 +374,7 @@ function WebsiteEditorPage() {
   const primarySiteDomain = useMemo(() => getPrimaryWebsiteDomain(siteSummary), [siteSummary]);
   const liveSiteStatusValue = siteSummary?.site?.status || "";
   const hasLiveSite = String(liveSiteStatusValue || "").trim().toUpperCase() === "PUBLISHED";
-  const isLiveSiteKnown = siteSummary !== undefined && !siteSummaryError;
+  const isLiveSiteKnown = siteSummary !== undefined;
   const liveSiteStatus = formatStatusLabel(liveSiteStatusValue || "PREVIEW");
   const liveLinkStatus = getLiveLinkStatus({
     primarySiteDomain,

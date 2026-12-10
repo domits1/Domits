@@ -221,6 +221,7 @@ describe("website editor after a publish that fails", () => {
     expect(toast.error).toHaveBeenCalledWith(message);
     expect(toast.success).not.toHaveBeenCalled();
     expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByText("PUBLISHED")).toBeInTheDocument();
     expect(siteReadCount()).toBe(readsBeforePublish);
   });
 
