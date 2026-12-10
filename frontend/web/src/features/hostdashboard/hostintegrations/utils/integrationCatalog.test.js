@@ -8,6 +8,7 @@ import {
   INTEGRATION_CATEGORY,
   INTEGRATION_STATUS,
   TALK_TO_SALES_PATH,
+  withDistributionAccess,
 } from "./integrationCatalog";
 
 const LANGUAGES = { en, nl, de, es };
@@ -72,6 +73,22 @@ describe("integration catalog", () => {
     INTEGRATION_CATALOG.filter((integration) => !["airbnb", "bookingcom", "vrbo"].includes(integration.id)).forEach(
       (integration) => expect(integration.link).toBe(TALK_TO_SALES_PATH)
     );
+  });
+
+  test("keeps the booking channels as they are for a host with Distribution access", () => {
+    expect(withDistributionAccess(INTEGRATION_CATALOG, true)).toBe(INTEGRATION_CATALOG);
+  });
+
+  test("sends the booking channels to Sales, with a status that is not Available, for a host without access", () => {
+    const catalog = withDistributionAccess(INTEGRATION_CATALOG, false);
+
+    ["airbnb", "bookingcom", "vrbo"].forEach((id) => {
+      const card = catalog.find((integration) => integration.id === id);
+      expect(card.link).toBe(TALK_TO_SALES_PATH);
+      expect(card.status).toBe(INTEGRATION_STATUS.ON_REQUEST);
+    });
+    expect(catalog).toHaveLength(INTEGRATION_CATALOG.length);
+    expect(catalog.find((integration) => integration.id === "channex").status).toBe(INTEGRATION_STATUS.AVAILABLE);
   });
 
   test("has no logo yet, so the card shows the first letter", () => {

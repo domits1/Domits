@@ -28,6 +28,17 @@ const bookingChannel = ({ id, name }) =>
     link: DISTRIBUTION_PATH,
   });
 
+// Distribution is only open to accounts with Channex access (menu entry and route guard). A host without it is sent to
+// Sales and the card does not say "Available", so nobody lands on "Distribution isn't available for this account."
+export const withDistributionAccess = (catalog, hasAccess) =>
+  hasAccess
+    ? catalog
+    : catalog.map((entry) =>
+        entry.link === DISTRIBUTION_PATH
+          ? Object.freeze({ ...entry, status: INTEGRATION_STATUS.ON_REQUEST, link: TALK_TO_SALES_PATH })
+          : entry
+      );
+
 export const INTEGRATION_CATALOG = Object.freeze([
   integration({
     id: "pricelabs",

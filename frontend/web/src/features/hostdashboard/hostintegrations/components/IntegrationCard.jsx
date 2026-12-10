@@ -1,5 +1,6 @@
 import React from "react";
 import PropTypes from "prop-types";
+import { Link } from "react-router-dom";
 import { INTEGRATION_STATUS, TALK_TO_SALES_PATH } from "../utils/integrationCatalog";
 
 export const WHATSAPP_CONNECTION_ID = "whatsapp-connection";
@@ -33,9 +34,15 @@ export default function IntegrationCard({ integration, texts }) {
       <p className="host-integrations-market-category">{texts.categories[integration.category]}</p>
       <p className="host-integrations-market-description">{texts.descriptions[integration.id]}</p>
 
-      <a className="host-integrations-market-action" href={action.href}>
-        {action.label}
-      </a>
+      {action.href.startsWith("/") ? (
+        <Link className="host-integrations-market-action" to={action.href}>
+          {action.label}
+        </Link>
+      ) : (
+        <a className="host-integrations-market-action" href={action.href}>
+          {action.label}
+        </a>
+      )}
     </article>
   );
 }

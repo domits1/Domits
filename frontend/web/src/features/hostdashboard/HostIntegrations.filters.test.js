@@ -5,9 +5,11 @@
 import React from "react";
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import HostIntegrations from "./HostIntegrations";
 import { LanguageContext } from "../../context/LanguageContext";
 import { getIdToken } from "../../services/getAccessToken";
+import { loadChannexAccess } from "./channexadmin/channexCertificationAccess";
 
 jest.mock("../../services/getAccessToken", () =>
   require("./testUtils/authorizedFetchMocks").createGetAccessTokenMock()
@@ -19,13 +21,17 @@ jest.mock("./hostmessages/context/AuthContext", () =>
 
 jest.mock("./hostmessages/hooks/useAuth", () => require("./testUtils/authorizedFetchMocks").createUseAuthMock());
 
+jest.mock("./channexadmin/channexCertificationAccess", () => ({ loadChannexAccess: jest.fn() }));
+
 const { mockJsonResponse } = require("./testUtils/authorizedFetchMocks");
 
 const renderPage = async (language = "en") => {
   render(
-    <LanguageContext.Provider value={{ language }}>
-      <HostIntegrations />
-    </LanguageContext.Provider>
+    <MemoryRouter>
+      <LanguageContext.Provider value={{ language }}>
+        <HostIntegrations />
+      </LanguageContext.Provider>
+    </MemoryRouter>
   );
   await screen.findByText("Connect your WhatsApp Business");
 };
@@ -47,6 +53,7 @@ describe("HostIntegrations search and filters", () => {
   beforeEach(() => {
     globalThis.fetch = jest.fn().mockResolvedValue(mockJsonResponse([]));
     getIdToken.mockReset().mockResolvedValue("id-token-1");
+    loadChannexAccess.mockReset().mockResolvedValue(true);
   });
 
   test("shows all nine integrations and their count before anything is filtered", async () => {

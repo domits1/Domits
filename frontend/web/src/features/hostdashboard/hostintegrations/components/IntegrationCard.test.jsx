@@ -1,6 +1,7 @@
 import React from "react";
 import "@testing-library/jest-dom";
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import IntegrationCard from "./IntegrationCard";
 import { INTEGRATION_CATALOG } from "../utils/integrationCatalog";
 import en from "../../../../content/en.json";
@@ -8,7 +9,9 @@ import en from "../../../../content/en.json";
 const texts = en.hostIntegrations;
 const renderCard = (id) =>
   render(
-    <IntegrationCard integration={INTEGRATION_CATALOG.find((integration) => integration.id === id)} texts={texts} />
+    <MemoryRouter>
+      <IntegrationCard integration={INTEGRATION_CATALOG.find((integration) => integration.id === id)} texts={texts} />
+    </MemoryRouter>
   );
 
 describe("IntegrationCard", () => {

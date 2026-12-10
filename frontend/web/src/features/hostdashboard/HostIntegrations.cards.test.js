@@ -4,10 +4,12 @@
 
 import React from "react";
 import "@testing-library/jest-dom";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import HostIntegrations from "./HostIntegrations";
 import { LanguageContext } from "../../context/LanguageContext";
 import { getIdToken } from "../../services/getAccessToken";
+import { loadChannexAccess } from "./channexadmin/channexCertificationAccess";
 
 jest.mock("../../services/getAccessToken", () =>
   require("./testUtils/authorizedFetchMocks").createGetAccessTokenMock()
@@ -19,13 +21,17 @@ jest.mock("./hostmessages/context/AuthContext", () =>
 
 jest.mock("./hostmessages/hooks/useAuth", () => require("./testUtils/authorizedFetchMocks").createUseAuthMock());
 
+jest.mock("./channexadmin/channexCertificationAccess", () => ({ loadChannexAccess: jest.fn() }));
+
 const { mockJsonResponse } = require("./testUtils/authorizedFetchMocks");
 
 const renderPage = (language = "en") =>
   render(
-    <LanguageContext.Provider value={{ language }}>
-      <HostIntegrations />
-    </LanguageContext.Provider>
+    <MemoryRouter>
+      <LanguageContext.Provider value={{ language }}>
+        <HostIntegrations />
+      </LanguageContext.Provider>
+    </MemoryRouter>
   );
 
 const cardOf = (name) => screen.getByRole("heading", { name, level: 2 }).closest("article");
@@ -34,6 +40,7 @@ describe("HostIntegrations marketplace cards", () => {
   beforeEach(() => {
     globalThis.fetch = jest.fn().mockResolvedValue(mockJsonResponse([]));
     getIdToken.mockReset().mockResolvedValue("id-token-1");
+    loadChannexAccess.mockReset().mockResolvedValue(true);
   });
 
   test("shows one card per integration with its category, status and description", async () => {
@@ -55,16 +62,39 @@ describe("HostIntegrations marketplace cards", () => {
     await screen.findByText("Connect your WhatsApp Business");
   });
 
-  test("sends the booking channels to the Distribution page", async () => {
+  test("sends the booking channels to the Distribution page for a host with access to it", async () => {
     renderPage();
 
-    ["Airbnb", "Booking.com", "Vrbo"].forEach((name) => {
-      expect(within(cardOf(name)).getByRole("link", { name: "Connect" })).toHaveAttribute(
-        "href",
-        "/hostdashboard/distribution"
-      );
-    });
+    for (const name of ["Airbnb", "Booking.com", "Vrbo"]) {
+      const connect = await within(cardOf(name)).findByRole("link", { name: "Connect" });
+      expect(connect).toHaveAttribute("href", "/hostdashboard/distribution");
+      expect(within(cardOf(name)).getByText("Available")).toBeInTheDocument();
+    }
     await screen.findByText("Connect your WhatsApp Business");
+  });
+
+  test("sends the booking channels to Sales, as On request, for a host without access to Distribution", async () => {
+    loadChannexAccess.mockResolvedValue(false);
+    renderPage();
+
+    for (const name of ["Airbnb", "Booking.com", "Vrbo"]) {
+      const card = within(cardOf(name));
+      expect(card.getByRole("link", { name: "Talk to Sales" })).toHaveAttribute("href", "/contact");
+      expect(card.getByText("On request")).toBeInTheDocument();
+      expect(card.queryByRole("link", { name: "Connect" })).not.toBeInTheDocument();
+    }
+    await screen.findByText("Connect your WhatsApp Business");
+    await waitFor(() => expect(loadChannexAccess).toHaveBeenCalled());
+    expect(within(cardOf("Airbnb")).queryByRole("link", { name: "Connect" })).not.toBeInTheDocument();
+  });
+
+  test("treats a failed access check like no access", async () => {
+    loadChannexAccess.mockRejectedValue(new Error("offline"));
+    renderPage();
+
+    await screen.findByText("Connect your WhatsApp Business");
+    await waitFor(() => expect(loadChannexAccess).toHaveBeenCalled());
+    expect(within(cardOf("Vrbo")).getByRole("link", { name: "Talk to Sales" })).toHaveAttribute("href", "/contact");
   });
 
   test("sends the other tools, except WhatsApp, to the contact page", async () => {
