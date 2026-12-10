@@ -194,6 +194,13 @@ describe("the request and sent pages of an Elite website with one property", () 
     }
   );
 
+  it("serves the request page under the address the host gave the main property", async () => {
+    renderSiteAt(`/properties/villa-main/request?${STAY_QUERY}`, { ...ELITE_PAYLOAD, mainPropertySlug: "villa-main" });
+
+    await screen.findByText("Total");
+    expect(readHeading()).toBe("Request to book");
+  });
+
   it("opens the request path in the live view after the check", async () => {
     renderSiteAt(`${LIVE_BASE}/properties/${SLUG}/request?siteId=${SITE_ID}&${STAY_QUERY}`, {
       ...ELITE_PAYLOAD,

@@ -98,6 +98,13 @@ describe("listRoutableSiteProperties", () => {
     expect(listRoutableSiteProperties(payload)).toEqual([ONLY_PROPERTY]);
   });
 
+  it.each([
+    ["the slug the host gave it", "villa-main", "villa-main"],
+    ["the slug of its title when the host's slug is not usable", "Villa_Main", ONLY_PROPERTY.slug],
+  ])("routes the one property of an Elite site under %s", (_, mainPropertySlug, slug) => {
+    expect(listRoutableSiteProperties({ ...SINGLE_ELITE, mainPropertySlug })).toEqual([{ ...ONLY_PROPERTY, slug }]);
+  });
+
   it("keeps the served list of a site with more properties", () => {
     expect(listRoutableSiteProperties({ ...SINGLE_ELITE, siteProperties: SERVED })).toEqual(SERVED);
   });

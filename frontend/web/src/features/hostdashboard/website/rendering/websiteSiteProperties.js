@@ -88,7 +88,9 @@ export const listRoutableSiteProperties = (renderPayload) => {
     return servedSiteProperties;
   }
 
-  const slug = suggestSitePropertySlug(renderPayload.propertySnapshot?.property?.title);
+  const slug = isSitePropertySlug(renderPayload.mainPropertySlug)
+    ? renderPayload.mainPropertySlug
+    : suggestSitePropertySlug(renderPayload.propertySnapshot?.property?.title);
   return [{ propertyId, slug, isMainProperty: true, isOnlyProperty: true }];
 };
 
