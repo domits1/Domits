@@ -66,14 +66,18 @@ export class WebsiteElitePageSettings {
   }
 
   readSharedPlan(hostId) {
+    const now = Date.now();
     const shared = this.sharedPlanReads.get(hostId);
-    if (shared && shared.expiresAt > Date.now()) {
+    if (shared && shared.expiresAt > now) {
       return shared.read;
     }
 
+    this.sharedPlanReads.forEach(({ expiresAt }, sharedHostId) => {
+      if (expiresAt <= now) this.sharedPlanReads.delete(sharedHostId);
+    });
     const entry = {
       read: this.ratePlanService.getCurrentEntitlements(hostId),
-      expiresAt: Date.now() + WEBSITE_PLAN_CACHE_MS,
+      expiresAt: now + WEBSITE_PLAN_CACHE_MS,
     };
     this.sharedPlanReads.set(hostId, entry);
     entry.read.then(

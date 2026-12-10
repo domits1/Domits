@@ -121,10 +121,26 @@ describe("the plan read of public renders", () => {
     expect(ratePlanRepository.findCurrentByAccountId).toHaveBeenCalledTimes(1);
 
     await jest.advanceTimersByTimeAsync(1);
-    await serve(pageSettings);
-    await serve(pageSettings, "host-2");
+    const planOf = async (accountId) => (accountId === HOST_ID ? PAID_ELITE_ROW : null);
+    ratePlanRepository.findCurrentByAccountId.mockImplementation(planOf);
+    const flags = [];
+    for (const hostId of [HOST_ID, "host-2", HOST_ID, "host-2"]) {
+      flags.push((await serve(pageSettings, hostId)).allowsEliteSiteFeatures);
+    }
 
+    expect(flags).toEqual([true, false, true, false]);
     expect(ratePlanRepository.findCurrentByAccountId.mock.calls).toEqual([[HOST_ID], [HOST_ID], ["host-2"]]);
+  });
+
+  it("drops the expired reads of hosts that do not come back once another host is read", async () => {
+    jest.useFakeTimers();
+    const pageSettings = buildPageSettings(buildRatePlanRepository(PAID_ELITE_ROW));
+
+    await Promise.all([serve(pageSettings, "host-2"), serve(pageSettings, "host-3")]);
+    await jest.advanceTimersByTimeAsync(WEBSITE_PLAN_CACHE_MS);
+    await serve(pageSettings);
+
+    expect([...pageSettings.sharedPlanReads.keys()]).toEqual([HOST_ID]);
   });
 
   it("does not keep a failed read, so the next render reads again", async () => {
