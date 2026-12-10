@@ -1,6 +1,8 @@
 export const SITE_PROPERTIES_OVERRIDE_KEY = "siteProperties";
 export const MAX_SITE_PROPERTIES = 12;
 export const MAX_SITE_PROPERTY_SLUG_LENGTH = 60;
+export const MIN_LISTINGS_FOR_SEARCH = 10;
+export const NO_LISTING_MATCH_MESSAGE = "No listing matches this search.";
 export const SITE_PROPERTY_NOT_LISTED_MESSAGE =
   "One of the properties on your website is no longer one of your listings. Remove it from Properties, then choose Update live site.";
 
@@ -14,6 +16,15 @@ const isPlainObject = (value) => Boolean(value) && typeof value === "object" && 
 const cutSlug = (value, maxLength) => value.slice(0, maxLength).replaceAll(/^-+|-+$/g, "");
 
 export const cleanSitePropertySlug = (value) => (typeof value === "string" ? value.trim().toLowerCase() : "");
+
+const toSearchText = (value) =>
+  String(value ?? "")
+    .normalize("NFKD")
+    .replaceAll(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim();
+
+export const matchesListingSearch = (title, query) => toSearchText(title).includes(toSearchText(query));
 
 export const suggestSitePropertySlug = (title, takenSlugs = []) => {
   const words = String(title ?? "")

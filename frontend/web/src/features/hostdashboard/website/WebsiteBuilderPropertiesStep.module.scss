@@ -43,3 +43,18 @@
   font-size: 0.8rem;
   font-weight: 700;
 }
+
+.searchField {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  font-weight: 600;
+
+  input {
+    padding: 10px 14px;
+    border: 1px solid #d9e3ef;
+    border-radius: 14px;
+    font: inherit;
+    font-weight: 400;
+  }
+}

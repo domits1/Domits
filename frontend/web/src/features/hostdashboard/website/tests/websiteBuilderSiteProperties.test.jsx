@@ -154,6 +154,28 @@ describe("choosing the properties of an Elite website while creating it", () => 
     expect(within(step).getByText("A website can show at most 12 properties.")).toBeInTheDocument();
   });
 
+  it("finds a listing by name in a long list, to add it or remove it", async () => {
+    const others = Array.from({ length: 14 }, (_, index) => listing(`other-${index}`, `Listing ${index}`));
+    fetchHostPropertySelectOptions.mockResolvedValue([VILLA, ...others, listing("sea", "Séa View")]);
+    renderBuilder();
+    const step = await findPropertiesStep();
+    others.slice(0, 11).forEach(({ title }) => click(step, `Add ${title}`));
+    const search = (value) => fireEvent.change(within(step).getByLabelText("Find a listing"), { target: { value } });
+
+    search(" LISTING 1");
+
+    expect(chosenTitles(step)).toEqual(["Villa Anavaya", "Listing 1", "Listing 10"]);
+    expect(within(step).queryByRole("button", { name: "Move Listing 10 up" })).toBeNull();
+    expect(within(step).getByRole("button", { name: "Add Listing 11" })).toBeInTheDocument();
+    expect(within(step).queryByRole("button", { name: "Add Séa View" })).toBeNull();
+    click(step, "Remove Listing 10");
+    search("sea");
+    expect(chosenTitles(step)).toEqual(["Villa Anavaya"]);
+    expect(within(step).getByRole("button", { name: "Add Séa View" })).toBeEnabled();
+    search("zzz");
+    expect(within(step).getByText("No listing matches this search.")).toBeInTheDocument();
+  });
+
   it.each([
     [
       "a chosen listing went offline",

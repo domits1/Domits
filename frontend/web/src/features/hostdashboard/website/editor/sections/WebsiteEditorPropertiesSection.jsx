@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import PropTypes from "prop-types";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { CollapsibleSection, TextField } from "../WebsiteEditorFields";
@@ -7,20 +7,25 @@ import { SITE_PROPERTIES_LISTINGS_STATUS } from "../hooks/useWebsiteEditorSitePr
 import {
   MAX_SITE_PROPERTIES,
   MAX_SITE_PROPERTY_SLUG_LENGTH,
+  MIN_LISTINGS_FOR_SEARCH,
+  NO_LISTING_MATCH_MESSAGE,
   cleanSitePropertySlug,
+  matchesListingSearch,
 } from "../websiteEditorSiteProperties";
 import pageStyles from "../../WebsiteEditorPage.module.scss";
 import styles from "./WebsiteEditorPropertiesSection.module.scss";
 
 const ACTION_CLASS_NAME = `${pageStyles.secondaryButton} ${pageStyles.collectionActionButton}`;
 
-function WebsiteEditorPropertyCard({ entry, index, entryCount, onSlugKeyDown, sitePropertiesEditor }) {
+function WebsiteEditorPropertyCard({ entry, index, entryCount, canMove, onSlugKeyDown, sitePropertiesEditor }) {
   const { isActive, isListed, isMainProperty, propertyId, slug, slugProblem, title } = entry;
   const hasOtherEntries = entryCount > 1;
-  const moves = [
-    ["up", -1, index < 2],
-    ["down", 1, index >= entryCount - 1],
-  ];
+  const moves = canMove
+    ? [
+        ["up", -1, index < 2],
+        ["down", 1, index >= entryCount - 1],
+      ]
+    : [];
 
   return (
     <li className={pageStyles.collectionCard}>
@@ -81,6 +86,11 @@ export function WebsiteEditorPropertiesSection({
   sitePropertiesEditor,
 }) {
   const { addableListings, canAddSiteProperty, entries, listingsStatus } = sitePropertiesEditor;
+  const [query, setQuery] = useState("");
+  const hasSearch = entries.length + addableListings.length > MIN_LISTINGS_FOR_SEARCH;
+  const isShown = ({ title }) => !hasSearch || matchesListingSearch(title, query);
+  const shownListings = addableListings.filter(isShown);
+  const hasMatch = shownListings.length > 0 || entries.some(isShown);
 
   return (
     <CollapsibleSection
@@ -106,19 +116,30 @@ export function WebsiteEditorPropertiesSection({
               ? "Each property gets its own page, in this order. Your main property stays first."
               : "Your website shows one property. Add another listing to give each property its own page."}
           </p>
+          {hasSearch ? (
+            <TextField
+              field={{ key: "site-property-search", label: "Find a listing", component: "input" }}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          ) : null}
+          {hasMatch ? null : <p className={pageStyles.helperText}>{NO_LISTING_MATCH_MESSAGE}</p>}
           <ol className={styles.propertyList}>
-            {entries.map((entry, index) => (
-              <WebsiteEditorPropertyCard
-                key={entry.propertyId}
-                entry={entry}
-                index={index}
-                entryCount={entries.length}
-                onSlugKeyDown={onSlugKeyDown}
-                sitePropertiesEditor={sitePropertiesEditor}
-              />
-            ))}
+            {entries.map((entry, index) =>
+              isShown(entry) ? (
+                <WebsiteEditorPropertyCard
+                  key={entry.propertyId}
+                  entry={entry}
+                  index={index}
+                  entryCount={entries.length}
+                  canMove={!query.trim()}
+                  onSlugKeyDown={onSlugKeyDown}
+                  sitePropertiesEditor={sitePropertiesEditor}
+                />
+              ) : null
+            )}
           </ol>
-          {addableListings.map((listing) => (
+          {shownListings.map((listing) => (
             <div key={listing.propertyId} className={styles.propertyHeader}>
               <p className={styles.propertyTitle}>
                 {listing.title}
@@ -173,6 +194,7 @@ WebsiteEditorPropertyCard.propTypes = {
   }).isRequired,
   index: PropTypes.number.isRequired,
   entryCount: PropTypes.number.isRequired,
+  canMove: PropTypes.bool.isRequired,
 };
 
 WebsiteEditorPropertiesSection.propTypes = {

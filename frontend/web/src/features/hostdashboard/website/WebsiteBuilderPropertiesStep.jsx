@@ -1,14 +1,24 @@
-import React from "react";
+import React, { useState } from "react";
 import PropTypes from "prop-types";
 import styles from "./WebsiteBuilderPage.module.scss";
 import stepStyles from "./WebsiteBuilderPropertiesStep.module.scss";
 import { MAX_OTHER_SITE_PROPERTIES, isLiveListing } from "./websiteBuilderSiteProperties";
+import {
+  MIN_LISTINGS_FOR_SEARCH,
+  NO_LISTING_MATCH_MESSAGE,
+  matchesListingSearch,
+} from "./editor/websiteEditorSiteProperties";
 
 const listingPropType = PropTypes.shape({ value: PropTypes.string.isRequired, title: PropTypes.string });
 
 export default function WebsiteBuilderPropertiesStep({ mainListing, sitePropertiesChoice, isCreating, onCreate }) {
   const { chosenListings, otherListings, canAddMore, problem, addListing, removeListing, moveListing } =
     sitePropertiesChoice;
+  const [query, setQuery] = useState("");
+  const hasSearch = 1 + chosenListings.length + otherListings.length > MIN_LISTINGS_FOR_SEARCH;
+  const isShown = ({ title }) => !hasSearch || matchesListingSearch(title, query);
+  const shownChosen = chosenListings.filter(isShown);
+  const shownOthers = otherListings.filter(isShown);
 
   return (
     <section className={styles.builderStepSection} aria-labelledby="website-builder-properties-title">
@@ -21,31 +31,45 @@ export default function WebsiteBuilderPropertiesStep({ mainListing, siteProperti
         </p>
       </div>
 
+      {hasSearch ? (
+        <label className={stepStyles.searchField}>
+          Find a listing
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+      ) : null}
+      {shownChosen.length + shownOthers.length > 0 ? null : (
+        <p className={styles.previewHelperText}>{NO_LISTING_MATCH_MESSAGE}</p>
+      )}
+
       <ol className={stepStyles.propertyList} aria-label="Properties on your website">
         <li className={stepStyles.propertyRow}>
           <span className={stepStyles.propertyTitle}>{mainListing.title}</span>
           <span className={stepStyles.mainTag}>Main property</span>
         </li>
-        {chosenListings.map((listing, index) => (
+        {shownChosen.map((listing) => (
           <li key={listing.value} className={stepStyles.propertyRow}>
             <span className={stepStyles.propertyTitle}>{listing.title}</span>
             <span className={stepStyles.propertyActions}>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                aria-label={`Move ${listing.title} up`}
-                disabled={isCreating || index === 0}
-                onClick={() => moveListing(listing.value, -1)}>
-                Up
-              </button>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                aria-label={`Move ${listing.title} down`}
-                disabled={isCreating || index === chosenListings.length - 1}
-                onClick={() => moveListing(listing.value, 1)}>
-                Down
-              </button>
+              {query.trim() ? null : (
+                <>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    aria-label={`Move ${listing.title} up`}
+                    disabled={isCreating || listing.value === chosenListings[0].value}
+                    onClick={() => moveListing(listing.value, -1)}>
+                    Up
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    aria-label={`Move ${listing.title} down`}
+                    disabled={isCreating || listing.value === chosenListings.at(-1).value}
+                    onClick={() => moveListing(listing.value, 1)}>
+                    Down
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className={styles.secondaryButton}
@@ -59,9 +83,9 @@ export default function WebsiteBuilderPropertiesStep({ mainListing, siteProperti
         ))}
       </ol>
 
-      {otherListings.length > 0 ? (
+      {shownOthers.length > 0 ? (
         <ul className={stepStyles.propertyList} aria-label="Your other listings">
-          {otherListings.map((listing) => (
+          {shownOthers.map((listing) => (
             <li key={listing.value} className={stepStyles.propertyRow}>
               <span className={stepStyles.propertyTitle}>
                 {listing.title}

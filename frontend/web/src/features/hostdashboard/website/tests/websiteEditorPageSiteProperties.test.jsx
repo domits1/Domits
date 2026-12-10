@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { toast } from "react-toastify";
 import renderPayload from "../../../../../../../backend/prerender/__fixtures__/renderPayload.json";
@@ -273,6 +273,29 @@ describe("the Properties section of an Elite website", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(12);
     expect(screen.getByRole("button", { name: "Add Home 11" })).toBeDisabled();
     expect(screen.getByText("A website can show at most 12 properties.")).toBeInTheDocument();
+  });
+
+  it("finds a listing by name in a long list, to remove it or add it", async () => {
+    const others = [...Array(14).keys()].map((n) => ({ value: `p-${n}`, title: `Home ${n}`, status: "ACTIVE" }));
+    const seaView = { value: "p-sea", title: "Séa View", status: "ACTIVE" };
+    fetchHostPropertySelectOptions.mockResolvedValue([LISTINGS[0], ...others, seaView]);
+    await renderEditor();
+    others.slice(0, 11).forEach(({ title }) => click(`Add ${title}`));
+    const search = (value) => fireEvent.change(screen.getByLabelText("Find a listing"), { target: { value } });
+
+    search(" HOME 1");
+
+    const shownTitles = screen.getAllByRole("listitem").map((item) => within(item).getByText(/^Home \d+$/).textContent);
+    expect(shownTitles).toEqual(["Home 1", "Home 10"]);
+    expect(screen.queryByRole("button", { name: "Move Home 10 up" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add Home 11" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add Séa View" })).toBeNull();
+    click("Remove Home 10");
+    search("sea");
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Add Séa View" })).toBeEnabled();
+    search("zzz");
+    expect(screen.getByText("No listing matches this search.")).toBeInTheDocument();
   });
 
   it("returns the list to the published one on discard", async () => {
