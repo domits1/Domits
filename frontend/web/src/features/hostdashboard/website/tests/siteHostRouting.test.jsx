@@ -238,6 +238,7 @@ describe("the Domits user on a public site", () => {
 
     expect(initializeUserAttributes).not.toHaveBeenCalled();
     expect([...new Set(mockUserLoads)]).toEqual([false]);
+    expect(document.body.textContent).not.toContain("Domits header");
   });
 
   it.each([["Domits", ""], ["a site host", "true"]])("is loaded on the host dashboard of %s", (_name, surface) => {

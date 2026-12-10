@@ -37,7 +37,7 @@ export const isDirectBookingWebsiteHostName = (hostName) => {
 };
 
 export const resolveDirectBookingWebsiteSurface = ({ hostname = "", pathname = "" } = {}) => {
-  const normalizedPathname = String(pathname || "");
+  const normalizedPathname = String(pathname || "").toLowerCase();
   const isPreviewPath = normalizedPathname.startsWith(WEBSITE_PREVIEW_PATH_PREFIX);
   const isLivePath = normalizedPathname.startsWith(WEBSITE_LIVE_PATH_PREFIX);
   const isHost = isDirectBookingWebsiteSurfaceForced() || isDirectBookingWebsiteHostName(hostname);
