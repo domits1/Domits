@@ -46,7 +46,10 @@ test("sends under the site name and lets the guest reply to the host", async () 
 
 test("keeps the plain sender and no reply-to when the caller gives none", async () => {
   const input = await sentInput({});
+  client().send.mockReset();
+  const named = await sentInput({ senderName: "Kahani Paradise" });
   expect(input.Source).toMatch(PLAIN_ADDRESS);
+  expect(input.Source).toBe(addressOf(named.Source));
   expect(input).not.toHaveProperty("ReplyToAddresses");
 });
 
@@ -77,6 +80,8 @@ test.each([
   ["no address", "not an email"],
   ["two addresses", "a@example.com, b@example.com"],
   ["a header break", "a@example.com\r\nBcc: b@example.com"],
+  ["a control character", "a\u0000b@example.com"],
+  ["an address with an accent", "jos\u00e9@example.com"],
 ])("sends without reply-to when it is %s", async (_, replyTo) => {
   const input = await sentInput({ replyTo });
   expect(input).not.toHaveProperty("ReplyToAddresses");

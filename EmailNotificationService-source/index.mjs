@@ -4,7 +4,7 @@ const sesClient = new SESClient({ region: "eu-north-1" });
 const SENDER_ADDRESS = "teamdomits@gmail.com";
 const MAX_SENDER_NAME_LENGTH = 64;
 const MAX_ENCODED_WORD_BYTES = 45;
-const EMAIL_ADDRESS = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
+const EMAIL_ADDRESS = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
 const cleanSenderName = (value) =>
     typeof value === "string"
