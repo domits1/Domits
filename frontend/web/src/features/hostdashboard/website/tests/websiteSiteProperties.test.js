@@ -82,7 +82,8 @@ describe("normalizeServedSiteProperties", () => {
 });
 
 describe("listRoutableSiteProperties", () => {
-  const SINGLE_ELITE = { ...renderPayload, contentOverrides: { sitePages: { gallery: { enabled: true } } } };
+  const PAGES_ON = { sitePages: { gallery: { enabled: true } } };
+  const SINGLE_ELITE = { ...renderPayload, allowsEliteSiteFeatures: true };
   const ONLY_PROPERTY = {
     propertyId: renderPayload.resolution.propertyId,
     slug: "wellness-villa-bisous",
@@ -90,8 +91,11 @@ describe("listRoutableSiteProperties", () => {
     isOnlyProperty: true,
   };
 
-  it("routes the one property of an Elite site under the slug of its title", () => {
-    expect(listRoutableSiteProperties(SINGLE_ELITE)).toEqual([ONLY_PROPERTY]);
+  it.each([
+    ["without its own pages", SINGLE_ELITE],
+    ["with its own pages", { ...SINGLE_ELITE, contentOverrides: PAGES_ON }],
+  ])("routes the one property of an Elite site %s under the slug of its title", (_, payload) => {
+    expect(listRoutableSiteProperties(payload)).toEqual([ONLY_PROPERTY]);
   });
 
   it("keeps the served list of a site with more properties", () => {
@@ -99,8 +103,8 @@ describe("listRoutableSiteProperties", () => {
   });
 
   it.each([
-    ["without its own pages", renderPayload],
-    ["with its pages off", { ...renderPayload, contentOverrides: { sitePages: { gallery: { enabled: false } } } }],
+    ["whose plan is not Elite", renderPayload],
+    ["whose plan is not Elite, with its own pages", { ...renderPayload, contentOverrides: PAGES_ON }],
     ["of another template", { ...SINGLE_ELITE, site: { ...renderPayload.site, templateKey: "trust-signals" } }],
     ["without a main property", { ...SINGLE_ELITE, resolution: { ...renderPayload.resolution, propertyId: " " } }],
   ])("routes no property of a site %s", (_, payload) => {

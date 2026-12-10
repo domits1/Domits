@@ -2,7 +2,7 @@ import { getTodayDateKey } from "./booking/quoteSelection";
 import { buildWebsiteTemplateModel } from "./buildWebsiteTemplateModel";
 import { applyWebsiteDraftContentOverrides } from "./websiteDraftContentOverrides";
 import { applyWebsiteDraftThemeOverrides } from "./websiteDraftThemeOverrides";
-import { buildSiteHref, hasActiveSitePages } from "./websitePages";
+import { buildSiteHref } from "./websitePages";
 import { suggestSitePropertySlug } from "../editor/websiteEditorSiteProperties";
 
 export const SITE_PROPERTY_PATH_SEGMENT = "properties";
@@ -83,7 +83,7 @@ export const listRoutableSiteProperties = (renderPayload) => {
     servedSiteProperties.length === 0 &&
     propertyId !== "" &&
     templateKey === ELITE_TEMPLATE_KEY &&
-    hasActiveSitePages(renderPayload?.contentOverrides?.sitePages);
+    renderPayload.allowsEliteSiteFeatures === true;
   if (!isSinglePropertyEliteSite) {
     return servedSiteProperties;
   }

@@ -25,8 +25,9 @@ const STAY_QUERY = "checkIn=2099-01-10&checkOut=2099-01-14&guests=3";
 const REQUEST_URL = `/properties/${SLUG}/request?${STAY_QUERY}`;
 const LIVE_BASE = `/website-live/${renderPayload.domain.domain}`;
 const ESSENTIALS_PAYLOAD = { ...renderPayload, domain: { ...renderPayload.domain, domain: "localhost" } };
-const ELITE_PAYLOAD = {
-  ...ESSENTIALS_PAYLOAD,
+const ELITE_PAYLOAD = { ...ESSENTIALS_PAYLOAD, allowsEliteSiteFeatures: true };
+const ELITE_WITH_PAGES_PAYLOAD = {
+  ...ELITE_PAYLOAD,
   contentOverrides: { ...renderPayload.contentOverrides, sitePages: { gallery: { enabled: true } } },
 };
 
@@ -203,8 +204,11 @@ describe("the request and sent pages of an Elite website with one property", () 
     expect(readHeading()).toBe("Request to book");
   });
 
-  it("leads from the quote on the home page to the request page with the quoted stay", async () => {
-    renderSiteAt("/", ELITE_PAYLOAD);
+  it.each([
+    ["without", ELITE_PAYLOAD],
+    ["with", ELITE_WITH_PAGES_PAYLOAD],
+  ])("leads from the quote on the home page of a site %s its own pages to the request page", async (_, payload) => {
+    renderSiteAt("/", payload);
     await checkStayOnHomePage();
 
     const requestLink = await screen.findByRole("link", { name: "Request to book" });
@@ -222,7 +226,7 @@ describe("the request and sent pages of an Elite website with one property", () 
     expect(quoteBodies().at(-1)).toEqual(expect.objectContaining({ checkIn, checkOut, guests }));
   });
 
-  it("keeps the short form in the quote panel of a site without its own pages", async () => {
+  it("keeps the short form in the quote panel of a site whose plan is not Elite", async () => {
     renderSiteAt("/", ESSENTIALS_PAYLOAD);
     await checkStayOnHomePage();
 
@@ -238,7 +242,7 @@ describe("the request and sent pages of an Elite website with one property", () 
     expect(screen.queryByRole("heading", { name: "Our properties" })).toBeNull();
   });
 
-  it("shows the home page, not a request page, on the request path of a site without its own pages", async () => {
+  it("shows the home page, not a request page, on the request path of a site whose plan is not Elite", async () => {
     renderSiteAt(REQUEST_URL, ESSENTIALS_PAYLOAD);
 
     expect(await screen.findByRole("region", { name: "Availability" })).toBeInTheDocument();
