@@ -37,6 +37,17 @@
       "title": "Waar je verblijft",
       "disclaimer": "De exacte locatie wordt na boeking verstrekt.",
       "unavailable": "Locatie-informatie is niet beschikbaar."
+    },
+    "cancellationPolicies": {
+      "title": "Annuleringsvoorwaarden",
+      "flexible": "Flexibel (volledige terugbetaling tot 1 dag voor check-in)",
+      "moderate": "Gemiddeld (volledige terugbetaling tot 5 dagen voor check-in)",
+      "limited": "Beperkt (volledige terugbetaling tot 14 dagen voor check-in)",
+      "firm": "Vast (volledige terugbetaling tot 30 dagen voor check-in)",
+      "semiStrict": "Semi-strikt (volledige terugbetaling tot 60 dagen voor check-in)",
+      "strict": "Strikt (volledige terugbetaling tot 90 dagen voor check-in)",
+      "superStrict": "Super-strikt (volledige terugbetaling tot 180 dagen voor check-in)",
+      "nonRefundable": "Niet-restitueerbaar (geen terugbetalingen)"
     }
   },
   "component": {
@@ -138,6 +149,14 @@
       },
       "rightsReserved": {
         "title": "Alle rechten voorbehouden"
+      },
+      "askAi": {
+        "heading": "Stel uw vraag over Domits aan AI",
+        "ariaLabel": "Vraag {name} over Domits (opent in een nieuw tabblad)",
+        "pasteHint": "Gemini en DeepSeek: de vraag is gekopieerd, u hoeft deze alleen te plakken (Ctrl+V / Cmd+V).",
+        "toastCopiedToo": "Vraag ook gekopieerd, voor het geval deze niet is ingevuld.",
+        "toastPaste": "Vraag gekopieerd. U kunt deze plakken in {name}.",
+        "toastCopyFailed": "De vraag kon niet worden gekopieerd."
       }
     }
   },
@@ -1718,28 +1737,30 @@
         "breadcrumb": "Direct Booking-tariefplan",
         "title": "Direct Booking-tariefplan",
         "subtitle": "Prestatiegerichte prijzen voor reserveringen via je Direct Booking-website.",
-        "planName": "Direct Booking",
         "perReservation": "per reservering",
+        "yourRate": "Jouw tarief",
+        "yourPlan": "Jouw plan",
+        "rateLoading": "Je plan wordt geladen...",
+        "rateLoadError": "We konden je websiteplan niet laden, daarom zie je je eigen tarief niet. Laad de pagina opnieuw.",
+        "ratePerPlan": "Tarief per plan",
+        "essentials": "Essentials",
+        "elite": "Elite",
         "commission": "Commissie",
-        "commissionRate": "Hostcommissie",
-        "commissionFormula": "Commissieerbare accommodatie-omzet × 4,9%",
-        "commissionDescription": "De commissie wordt door de host betaald. De gast betaalt €0 Domits-boekingskosten.",
-        "commissionableBase": "De commissiegrondslag sluit schoonmaak, btw, belastingen, overheidskosten, borg en andere doorbelaste kosten uit.",
-        "monthlySubscription": "Maandabonnement",
+        "commissionFormula": "Totaal van de nachten × jouw tarief",
+        "commissionDescription": "De host betaalt de vergoeding. De gast betaalt geen Domits-kosten.",
+        "commissionableBase": "De vergoeding wordt alleen over de nachten berekend. Schoonmaakkosten en belastingen tellen niet mee.",
         "propertyFee": "Woningkosten",
         "guestDomitsFee": "Domits-kosten voor gast",
+        "stripeCosts": "Stripe-kosten",
+        "stripeCostsIncluded": "Inbegrepen",
+        "stripeCostsDescription": "De betaalkosten van Stripe zitten in de vergoeding. Je betaalt niets extra.",
         "noFixedFee": "Geen vaste kosten",
         "paidBy": "Betaald door",
         "host": "HOST",
         "reservationRevenue": "Reserveringsomzet",
-        "reservationRevenueDescription": "De vergoeding wordt berekend over het accommodatiegedeelte van elke in aanmerking komende directe reservering.",
-        "reservationValue": "Reserveringswaarde",
+        "reservationRevenueDescription": "Voorbeelden met jouw tarief, over het totaal van de nachten.",
+        "reservationValue": "Totaal van de nachten",
         "domitsHostFee": "Domits-hostvergoeding",
-        "volumePricing": "Volumetarieven",
-        "volumePricingDescription": "Standaard groeitarieven uit het Direct Booking-tariefplan.",
-        "annualRevenue": "Jaarlijkse omzet uit directe boekingen",
-        "domitsFee": "Domits-kosten",
-        "enterprise": "Aangepast Enterprise",
         "billing": "Facturering",
         "billingDescription": "Commissieregels kunnen aan in aanmerking komende reserveringen worden gekoppeld voor controle en facturering.",
         "billingHistory": "Factuurgeschiedenis",
@@ -1777,6 +1798,7 @@
           "CANCELLED": "Geannuleerd"
         },
         "perMonth": "per maand",
+        "perMonthExclVat": "per maand excl. btw",
         "free": "Gratis",
         "upgrade": "Upgraden naar Elite",
         "restoreElite": "Elite opnieuw activeren",
@@ -2070,6 +2092,9 @@
     "empty": "Je hebt nog geen eigenaren.",
     "allArchived": "Al je eigenaren zijn gearchiveerd. Zet \"Gearchiveerde eigenaren tonen\" aan om ze te zien.",
     "showArchived": "Gearchiveerde eigenaren tonen",
+    "searchLabel": "Eigenaren zoeken",
+    "searchPlaceholder": "Naam, bedrijf, e-mail, telefoon of accommodatie",
+    "noSearchResults": "Geen eigenaren gevonden voor deze zoekopdracht.",
     "retry": "Opnieuw proberen",
     "errorSignedOut": "Je sessie is verlopen. Log opnieuw in.",
     "errorForbidden": "Alleen hosts kunnen eigenaren beheren.",
@@ -2236,7 +2261,8 @@
   "ownerManagementNavigation": {
     "label": "Eigenaarbeheer",
     "owners": "Eigenaren",
-    "statements": "Overzichten"
+    "statements": "Overzichten",
+    "documents": "Documenten"
   },
   "hostOwnerStatements": {
     "title": "Eigenaarsoverzichten",
@@ -2244,5 +2270,89 @@
     "emptyTitle": "Er zijn nog geen overzichten gegenereerd",
     "emptyDescription": "Zodra het genereren van overzichten beschikbaar is, zie je hier per eigenaar de verslagperiode, inkomsten, inhoudingen, netto-opbrengst en het openstaande saldo.",
     "payoutNote": "Een overzicht laat zien welk bedrag een eigenaar tegoed heeft. Het start geen bankoverschrijving en vervangt geen geregistreerde uitbetalingen."
+  },
+  "hostDocuments": {
+    "title": "Documenten",
+    "loading": "Documenten laden…",
+    "empty": "Je hebt nog geen documenten.",
+    "noResults": "Geen documenten gevonden met deze zoekopdracht en filters.",
+    "clearFilters": "Filters wissen",
+    "retry": "Opnieuw proberen",
+    "errorSignedOut": "Je sessie is verlopen. Log opnieuw in.",
+    "errorForbidden": "Alleen hosts kunnen documenten bekijken.",
+    "errorGeneric": "We konden je documenten niet laden. Probeer het opnieuw.",
+    "lookupWarning": "We konden je eigenaren of accommodaties niet laden, daarom tonen sommige documenten \"Onbekende eigenaar\" of \"Onbekende accommodatie\". Laad de pagina opnieuw om het nog eens te proberen.",
+    "searchLabel": "Documenten zoeken",
+    "searchPlaceholder": "Zoek op titel, bestandsnaam, eigenaar of accommodatie",
+    "filtersLabel": "Documenten filteren",
+    "categoryFilter": "Categorie",
+    "ownerFilter": "Eigenaar",
+    "propertyFilter": "Accommodatie",
+    "allCategories": "Alle categorieën",
+    "allOwners": "Alle eigenaren",
+    "allProperties": "Alle accommodaties",
+    "tabsLabel": "Documenten per status",
+    "tabs": {
+      "all": "Alle",
+      "active": "Actief",
+      "expiringSoon": "Verloopt binnenkort",
+      "expired": "Verlopen"
+    },
+    "statuses": {
+      "active": "Actief",
+      "expiringSoon": "Verloopt binnenkort",
+      "expired": "Verlopen"
+    },
+    "categories": {
+      "ownership_property": "Eigendom & accommodatie",
+      "agreements_contracts": "Overeenkomsten & contracten",
+      "financial_documents": "Financiële documenten",
+      "tax_legal": "Belasting & juridisch",
+      "insurance": "Verzekeringen",
+      "maintenance_inspections": "Onderhoud & inspecties",
+      "compliance_safety": "Naleving & veiligheid",
+      "identity_verification": "Identiteit & verificatie",
+      "property_information": "Accommodatie-informatie",
+      "other_documents": "Overige documenten",
+      "unknown": "Onbekende categorie"
+    },
+    "unknownOwner": "Onbekende eigenaar",
+    "unknownProperty": "Onbekende accommodatie",
+    "notLinked": "Niet gekoppeld",
+    "moreLinks": "+{count} meer",
+    "uploadedOn": "Geüpload op {date}",
+    "version": "v{number}"
+  },
+  "guestScreening": {
+    "title": "Gastscreening",
+    "reasonLabel": "Reden van Truvi",
+    "statuses": {
+      "PASSED": {
+        "label": "Screening goedgekeurd",
+        "text": "Truvi heeft deze gast gecontroleerd en goedgekeurd."
+      },
+      "FLAGGED": {
+        "label": "Screening: let op",
+        "text": "Truvi heeft iets gevonden om naar te kijken. Dat hoeft niet te betekenen dat er iets mis is.",
+        "nextStep": "Stuur de gast een bericht om de gegevens te controleren. De boeking wordt niet automatisch geannuleerd."
+      },
+      "FAILED": {
+        "label": "Screening afgekeurd",
+        "text": "Truvi heeft deze gast niet goedgekeurd.",
+        "nextStep": "Stuur de gast eerst een bericht en beslis daarna wat je wilt doen. De boeking wordt niet automatisch geannuleerd."
+      },
+      "PENDING": {
+        "label": "Screening bezig",
+        "text": "Truvi heeft deze gast nog niet gecontroleerd. Je hoeft niets te doen."
+      },
+      "UNAVAILABLE": {
+        "label": "Screening niet beschikbaar",
+        "text": "Er is geen resultaat door een technisch probleem. Dit zegt niets over de gast."
+      },
+      "NOT_SCREENED": {
+        "label": "Niet gescreend",
+        "text": "Truvi kon deze boeking niet controleren. Dit zegt niets over de gast."
+      }
+    }
   }
 }

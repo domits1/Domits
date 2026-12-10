@@ -32,7 +32,6 @@ import {
 } from "./utils/guestDashboardUtils";
 import { normalizeImageUrl, placeholderImage } from "./utils/image";
 import { resolveAccommodationImageUrl, resolvePrimaryAccommodationImageUrl } from "../../utils/accommodationImage";
-import { getActiveCancellationPolicyId } from "../../utils/policyDisplayUtils.js";
 import { isValidDate, startOfDay } from "../../utils/dashboardShared";
 import { fetchPropertySummaries } from "./services/propertySummaryService";
 import AmenitiesSection from "./components/AmenitiesSection";
@@ -243,12 +242,7 @@ const resolveReservationCancellationPolicy = ({ booking, propertyDetails }) => {
     propertyDetails?.reservation?.cancellationPolicy ||
     "";
 
-  if (snapshotPolicy) {
-    return resolveGuestCancellationPolicy(snapshotPolicy);
-  }
-
-  const fallbackPolicyId = getActiveCancellationPolicyId(propertyDetails?.rules || []);
-  return fallbackPolicyId ? resolveGuestCancellationPolicy(fallbackPolicyId) : null;
+  return snapshotPolicy ? resolveGuestCancellationPolicy(snapshotPolicy) : null;
 };
 
 function CancelBookingModal({ isOpen, isSubmitting, error, onClose, onConfirm }) {
@@ -425,10 +419,12 @@ const buildReservationContent = ({
               </div>
             )}
 
-            {normalizeStayStatus(reservation.stay.status) !== "Cancelled" && (
+            {normalizeStayStatus(reservation.stay.status) !== "Cancelled" && !reservation.stay.isClosed && (
               <div className="card cancelBookingCard">
                 <h3>Cancel reservation</h3>
-                <p>Review the cancellation policy above before cancelling this booking.</p>
+                {reservation.cancellationPolicy ? (
+                  <p>Review the cancellation policy above before cancelling this booking.</p>
+                ) : null}
                 <button type="button" className="dangerOutlineBtn" onClick={handleOpenCancelBooking}>
                   Cancel Booking
                 </button>
@@ -519,6 +515,7 @@ const buildReservationViewModel = ({ booking, propertyDetails }) => {
       reservationId: getReservationNumber(booking),
       status: normalizeStayStatus(booking?.status),
       canLeaveReview: canLeaveReview(booking),
+      isClosed: Boolean(booking?.checked_out_at),
       bookedDate: formatDisplayDate(bookedDate),
       checkInDate: formatDisplayDate(arrivalDate),
       checkOutDate: formatDisplayDate(departureDate),

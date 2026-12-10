@@ -11,11 +11,19 @@ export const DOCUMENT_CATEGORIES = Object.freeze([
   "other_documents",
 ]);
 
+export const CATEGORIES_REQUIRING_EXPIRATION_DATE = Object.freeze(["agreements_contracts"]);
+
 export const PROPERTY_ENTITY_TYPE = "property";
 
 export const OWNER_ENTITY_TYPE = "owner";
 
 export const DOCUMENT_ENTITY_TYPES = Object.freeze([PROPERTY_ENTITY_TYPE, OWNER_ENTITY_TYPE]);
+
+export const INLINE_DISPOSITION = "inline";
+
+export const ATTACHMENT_DISPOSITION = "attachment";
+
+export const DOCUMENT_DISPOSITIONS = Object.freeze([INLINE_DISPOSITION, ATTACHMENT_DISPOSITION]);
 
 export const DOCUMENT_CREATED_ACTION = "DOCUMENT_CREATED";
 

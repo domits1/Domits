@@ -37,6 +37,17 @@
       "title": "Wo du sein wirst",
       "disclaimer": "Der genaue Standort wird nach der Buchung mitgeteilt.",
       "unavailable": "Standortinformationen sind nicht verfügbar."
+    },
+    "cancellationPolicies": {
+      "title": "Stornierungsbedingungen",
+      "flexible": "Flexibel (volle Rückerstattung bis 1 Tag vor Check-in)",
+      "moderate": "Moderat (volle Rückerstattung bis 5 Tage vor Check-in)",
+      "limited": "Begrenzt (volle Rückerstattung bis 14 Tage vor Check-in)",
+      "firm": "Fest (volle Rückerstattung bis 30 Tage vor Check-in)",
+      "semiStrict": "Semi-strikt (volle Rückerstattung bis 60 Tage vor Check-in)",
+      "strict": "Strikt (volle Rückerstattung bis 90 Tage vor Check-in)",
+      "superStrict": "Super-strikt (volle Rückerstattung bis 180 Tage vor Check-in)",
+      "nonRefundable": "Nicht erstattbar (keine Rückerstattungen)"
     }
   },
   "component": {
@@ -138,6 +149,14 @@
       },
       "rightsReserved": {
         "title": "Alle Rechte vorbehalten"
+      },
+      "askAi": {
+        "heading": "Fragen Sie eine KI zu Domits",
+        "ariaLabel": "{name} zu Domits fragen (öffnet in einem neuen Tab)",
+        "pasteHint": "Gemini und DeepSeek: Die Frage wurde kopiert, Sie müssen sie nur einfügen (Strg+V / Cmd+V).",
+        "toastCopiedToo": "Frage auch kopiert, falls sie nicht eingetragen wurde.",
+        "toastPaste": "Frage kopiert. Fügen Sie sie in {name} ein.",
+        "toastCopyFailed": "Die Frage konnte nicht kopiert werden."
       }
     }
   },
@@ -1718,28 +1737,30 @@
         "breadcrumb": "Direct-Booking-Tarifplan",
         "title": "Direct-Booking-Tarifplan",
         "subtitle": "Leistungsbasierte Preise für Reservierungen über deine Direct-Booking-Website.",
-        "planName": "Direct Booking",
         "perReservation": "pro Reservierung",
+        "yourRate": "Dein Satz",
+        "yourPlan": "Dein Plan",
+        "rateLoading": "Dein Plan wird geladen...",
+        "rateLoadError": "Wir konnten deinen Website-Plan nicht laden, daher siehst du deinen eigenen Satz nicht. Bitte lade die Seite neu.",
+        "ratePerPlan": "Satz pro Plan",
+        "essentials": "Essentials",
+        "elite": "Elite",
         "commission": "Provision",
-        "commissionRate": "Host-Provision",
-        "commissionFormula": "Provisionsfähiger Unterkunftsumsatz × 4,9%",
-        "commissionDescription": "Die Provision wird vom Host bezahlt. Gäste zahlen €0 Domits-Buchungsgebühr.",
-        "commissionableBase": "Die Provisionsgrundlage schließt Reinigung, MwSt., Steuern, staatliche Gebühren, Kautionen und durchlaufende Kosten aus.",
-        "monthlySubscription": "Monatliches Abonnement",
+        "commissionFormula": "Summe der Übernachtungen × dein Satz",
+        "commissionDescription": "Der Host zahlt die Gebühr. Gäste zahlen keine Domits-Gebühr.",
+        "commissionableBase": "Die Gebühr wird nur auf die Übernachtungen berechnet. Reinigungsgebühr und Steuern zählen nicht dazu.",
         "propertyFee": "Gebühr pro Unterkunft",
         "guestDomitsFee": "Domits-Gebühr für Gäste",
+        "stripeCosts": "Stripe-Kosten",
+        "stripeCostsIncluded": "Inklusive",
+        "stripeCostsDescription": "Die Zahlungskosten von Stripe sind in der Gebühr enthalten. Du zahlst nichts extra.",
         "noFixedFee": "Keine feste Gebühr",
         "paidBy": "Bezahlt von",
         "host": "HOST",
         "reservationRevenue": "Reservierungsumsatz",
-        "reservationRevenueDescription": "Die Gebühr wird auf den Unterkunftsanteil jeder qualifizierten Direktbuchung berechnet.",
-        "reservationValue": "Reservierungswert",
+        "reservationRevenueDescription": "Beispiele mit deinem Satz, auf die Summe der Übernachtungen.",
+        "reservationValue": "Summe der Übernachtungen",
         "domitsHostFee": "Domits-Host-Gebühr",
-        "volumePricing": "Volumenpreise",
-        "volumePricingDescription": "Standard-Wachstumsstufen aus dem Direct-Booking-Tarifplan.",
-        "annualRevenue": "Jährlicher Umsatz aus Direktbuchungen",
-        "domitsFee": "Domits-Gebühr",
-        "enterprise": "Individuelles Enterprise",
         "billing": "Abrechnung",
         "billingDescription": "Provisionsdatensätze können für Abgleich und Abrechnung mit qualifizierten Reservierungen verknüpft werden.",
         "billingHistory": "Abrechnungshistorie",
@@ -1777,6 +1798,7 @@
           "CANCELLED": "Gekündigt"
         },
         "perMonth": "pro Monat",
+        "perMonthExclVat": "pro Monat zzgl. MwSt.",
         "free": "Kostenlos",
         "upgrade": "Auf Elite upgraden",
         "restoreElite": "Elite reaktivieren",
@@ -2070,6 +2092,9 @@
     "empty": "Du hast noch keine Eigentümer.",
     "allArchived": "Alle deine Eigentümer sind archiviert. Aktiviere „Archivierte Eigentümer anzeigen“, um sie zu sehen.",
     "showArchived": "Archivierte Eigentümer anzeigen",
+    "searchLabel": "Eigentümer suchen",
+    "searchPlaceholder": "Name, Unternehmen, E-Mail, Telefon oder Unterkunft",
+    "noSearchResults": "Keine Eigentümer entsprechen deiner Suche.",
     "retry": "Erneut versuchen",
     "errorSignedOut": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
     "errorForbidden": "Nur Hosts können Eigentümer verwalten.",
@@ -2236,7 +2261,8 @@
   "ownerManagementNavigation": {
     "label": "Eigentümerverwaltung",
     "owners": "Eigentümer",
-    "statements": "Abrechnungen"
+    "statements": "Abrechnungen",
+    "documents": "Dokumente"
   },
   "hostOwnerStatements": {
     "title": "Eigentümerabrechnungen",
@@ -2244,5 +2270,89 @@
     "emptyTitle": "Noch keine Abrechnungen erstellt",
     "emptyDescription": "Sobald die Erstellung von Abrechnungen verfügbar ist, werden hier je Eigentümer der Berichtszeitraum, Einnahmen, Abzüge, Nettoerlöse und offene Beträge angezeigt.",
     "payoutNote": "Eine Abrechnung zeigt, welchen Betrag ein Eigentümer erhalten soll. Sie löst keine Banküberweisung aus und ersetzt keine erfassten Auszahlungen."
+  },
+  "hostDocuments": {
+    "title": "Dokumente",
+    "loading": "Dokumente werden geladen…",
+    "empty": "Du hast noch keine Dokumente.",
+    "noResults": "Keine Dokumente passen zu deiner Suche und deinen Filtern.",
+    "clearFilters": "Filter zurücksetzen",
+    "retry": "Erneut versuchen",
+    "errorSignedOut": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+    "errorForbidden": "Nur Hosts können Dokumente ansehen.",
+    "errorGeneric": "Wir konnten deine Dokumente nicht laden. Bitte versuche es erneut.",
+    "lookupWarning": "Wir konnten deine Eigentümer oder Unterkünfte nicht laden, daher zeigen einige Dokumente „Unbekannter Eigentümer“ oder „Unbekannte Unterkunft“. Lade die Seite neu, um es erneut zu versuchen.",
+    "searchLabel": "Dokumente durchsuchen",
+    "searchPlaceholder": "Nach Titel, Dateiname, Eigentümer oder Unterkunft suchen",
+    "filtersLabel": "Dokumente filtern",
+    "categoryFilter": "Kategorie",
+    "ownerFilter": "Eigentümer",
+    "propertyFilter": "Unterkunft",
+    "allCategories": "Alle Kategorien",
+    "allOwners": "Alle Eigentümer",
+    "allProperties": "Alle Unterkünfte",
+    "tabsLabel": "Dokumente nach Status",
+    "tabs": {
+      "all": "Alle",
+      "active": "Aktiv",
+      "expiringSoon": "Läuft bald ab",
+      "expired": "Abgelaufen"
+    },
+    "statuses": {
+      "active": "Aktiv",
+      "expiringSoon": "Läuft bald ab",
+      "expired": "Abgelaufen"
+    },
+    "categories": {
+      "ownership_property": "Eigentum & Unterkunft",
+      "agreements_contracts": "Vereinbarungen & Verträge",
+      "financial_documents": "Finanzdokumente",
+      "tax_legal": "Steuern & Recht",
+      "insurance": "Versicherungen",
+      "maintenance_inspections": "Wartung & Inspektionen",
+      "compliance_safety": "Compliance & Sicherheit",
+      "identity_verification": "Identität & Verifizierung",
+      "property_information": "Unterkunftsinformationen",
+      "other_documents": "Sonstige Dokumente",
+      "unknown": "Unbekannte Kategorie"
+    },
+    "unknownOwner": "Unbekannter Eigentümer",
+    "unknownProperty": "Unbekannte Unterkunft",
+    "notLinked": "Nicht verknüpft",
+    "moreLinks": "+{count} weitere",
+    "uploadedOn": "Hochgeladen am {date}",
+    "version": "v{number}"
+  },
+  "guestScreening": {
+    "title": "Gästeprüfung",
+    "reasonLabel": "Grund von Truvi",
+    "statuses": {
+      "PASSED": {
+        "label": "Prüfung bestanden",
+        "text": "Truvi hat diesen Gast geprüft und bestätigt."
+      },
+      "FLAGGED": {
+        "label": "Prüfung auffällig",
+        "text": "Truvi hat etwas gefunden, das du dir ansehen solltest. Das muss nicht heißen, dass etwas nicht stimmt.",
+        "nextStep": "Schreibe dem Gast, um die Angaben zu prüfen. Die Buchung wird nicht automatisch storniert."
+      },
+      "FAILED": {
+        "label": "Prüfung nicht bestanden",
+        "text": "Truvi hat diesen Gast nicht bestätigt.",
+        "nextStep": "Schreibe zuerst dem Gast und entscheide dann, was du tun möchtest. Die Buchung wird nicht automatisch storniert."
+      },
+      "PENDING": {
+        "label": "Prüfung läuft",
+        "text": "Truvi hat diesen Gast noch nicht geprüft. Du musst nichts tun."
+      },
+      "UNAVAILABLE": {
+        "label": "Prüfung nicht verfügbar",
+        "text": "Wegen eines technischen Problems gibt es kein Ergebnis. Das sagt nichts über den Gast aus."
+      },
+      "NOT_SCREENED": {
+        "label": "Nicht geprüft",
+        "text": "Truvi konnte diese Buchung nicht prüfen. Das sagt nichts über den Gast aus."
+      }
+    }
   }
 }

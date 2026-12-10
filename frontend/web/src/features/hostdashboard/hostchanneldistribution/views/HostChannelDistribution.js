@@ -125,13 +125,15 @@ function HostChannelDistribution() {
             Connect your channel manager to distribute availability, prices and bookings
           </p>
         </div>
-        <button
-          className="chdist-btn chdist-btn--primary"
-          disabled={!canAddChannel}
-          onClick={() => setActiveModal("add")}
-        >
-          + Add channel
-        </button>
+        {showAccountLevel && (
+          <button
+            className="chdist-btn chdist-btn--primary"
+            disabled={!canAddChannel}
+            onClick={() => setActiveModal("add")}
+          >
+            + Add channel
+          </button>
+        )}
       </div>
 
       {MOCK_HOST_DISTRIBUTION_ENABLED && <PlatformCardsSection />}

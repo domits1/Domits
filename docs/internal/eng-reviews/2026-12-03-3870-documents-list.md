@@ -79,6 +79,19 @@ Decisions taken before the code (2026-12-03): no status filter, only `archived_a
 
 Not done yet. After the deploy to acceptance, list as a logged-in host without filters, with `category`, and with `entity_type` and `entity_id` of the property and owner from the [create live check](./2026-12-02-3870-documents-create-route.md#live-check-of-the-create-route-with-links-2026-12-02), and check that `hostId` in the query answers `400`.
 
+## Live check 2026-12-07
+
+Done on 7 Dec 2026 on acceptance, from the browser as a logged-in host with 2 saved documents.
+
+| Check | Expected | Result |
+|---|---|---|
+| `GET ?action=list` | `200` with the host's documents, newest first | `200`, the host's 2 documents, newest first |
+| `current_version` of each document | The saved version | Present on both, `version_number` `1` |
+| `links` of each document | The links that were saved | 2 and 0 links, matching what was saved |
+| `GET ?action=list&hostId=…` | `400` | `400` `Unknown query parameters: hostId.` |
+
+The `category` and `entity_type`/`entity_id` filters were not part of this check.
+
 ## Not in scope
 
 - Pagination: decided against for now; documented with room for `limit` and `offset`.

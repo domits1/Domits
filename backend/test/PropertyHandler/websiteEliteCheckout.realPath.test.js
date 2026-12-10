@@ -15,6 +15,7 @@ jest.mock("stripe", () => {
       customers: [],
       sessions: [],
       subscriptions: [],
+      taxRates: { txr_vat: { id: "txr_vat", active: true, inclusive: false, percentage: 21 } },
       failures: new Map(),
       idempotency: new Map(),
       sequence: 0,
@@ -75,7 +76,14 @@ jest.mock("stripe", () => {
           await step("checkout.sessions.create");
           await holdCreate();
           const key = options?.idempotencyKey;
-          if (key && fake.idempotency.has(key)) return fake.idempotency.get(key);
+          const sent = JSON.stringify(params);
+          const earlier = key && fake.idempotency.get(key);
+          if (earlier && earlier.sent !== sent) {
+            throw Object.assign(new Error("Keys for idempotent requests can only be used with the same parameters."), {
+              type: "StripeIdempotencyError",
+            });
+          }
+          if (earlier) return earlier.session;
           const id = nextId("cs");
           const session = {
             id,
@@ -86,7 +94,7 @@ jest.mock("stripe", () => {
             metadata: params.metadata,
           };
           fake.sessions.push(session);
-          if (key) fake.idempotency.set(key, session);
+          if (key) fake.idempotency.set(key, { sent, session });
           return session;
         }),
         list: jest.fn(async ({ customer, status }) => {
@@ -102,6 +110,12 @@ jest.mock("stripe", () => {
           return session;
         }),
       },
+    },
+    taxRates: {
+      retrieve: jest.fn(async (id) => {
+        await step("taxRates.retrieve");
+        return fake.taxRates[id];
+      }),
     },
     webhooks: { constructEvent: jest.fn() },
   };
@@ -119,6 +133,7 @@ const CHECKOUT_ON = Object.freeze({
   STRIPE_SECRET_KEY: "stripe-secret-for-tests",
   DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS: "4300",
   DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID: "price_elite",
+  DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID: "txr_vat",
   DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL: "https://example.test/plans",
   DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL: "https://example.test/plans",
 });
@@ -164,7 +179,7 @@ const customerOf = (accountId) =>
   Stripe.fake.customers.find((customer) => customer.metadata.domitsWebsiteAccountId === accountId);
 const subscribe = (customer, status) =>
   Stripe.fake.subscriptions.push({ id: `sub_${status}`, customer: customer.id, status, metadata: { plan: "elite" } });
-const ELITE = { accountId: "host-1", plan: "elite" };
+const ELITE = { accountId: "host-1", plan: "elite", taxRateId: "txr_vat" };
 const closeSessions = (status) => Stripe.fake.sessions.forEach((session) => Object.assign(session, { status }));
 
 describe("Elite checkout on the real call path", () => {
@@ -257,6 +272,89 @@ describe("Elite checkout on the real call path", () => {
 
       expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
       expect(Stripe.client.checkout.sessions.create.mock.calls[0][0].payment_method_types).toEqual(["card"]);
+    });
+
+    it("asks Stripe for the VAT tax rate on the Elite line item of the checkout session", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+
+      await startElite();
+
+      expect(Stripe.client.checkout.sessions.create.mock.calls[0][0].line_items).toEqual([
+        { price: "price_elite", quantity: 1, tax_rates: ["txr_vat"] },
+      ]);
+    });
+
+    it.each([
+      ["included in the price", { inclusive: true }],
+      ["archived", { active: false }],
+      ["0%", { percentage: 0 }],
+      ["9% instead of 21%", { percentage: 9 }],
+    ])("refuses with 503 and creates nothing in Stripe when the tax rate is %s", async (_, change) => {
+      const store = buildRatePlanStore({ plans: [planRow()] });
+      Object.assign(Stripe.fake.taxRates.txr_vat, change);
+
+      const response = await startElite();
+
+      expect(response).toEqual({ statusCode: 503, body: "Elite checkout is not fully configured yet." });
+      expect(Stripe.client.customers.create).not.toHaveBeenCalled();
+      expect(Stripe.client.checkout.sessions.create).not.toHaveBeenCalled();
+      expect(store.plans).toEqual([planRow()]);
+    });
+
+    it("never sends the host to an open session made without the VAT tax rate, and expires it", async () => {
+      buildRatePlanStore({ plans: [planRow({ stripe_customer_id: "cus_known" })] });
+      const beforeVat = { accountId: "host-1", plan: "elite" };
+      Stripe.fake.sessions.push({
+        id: "cs_old",
+        url: "cs_old",
+        status: "open",
+        customer: "cus_known",
+        metadata: beforeVat,
+      });
+
+      const response = await startElite();
+
+      expect(response.body.checkoutUrl).not.toBe("cs_old");
+      expect(Stripe.fake.sessions.find((session) => session.id === "cs_old").status).toBe("expired");
+      expect(openSessions().map((session) => session.metadata.taxRateId)).toEqual(["txr_vat"]);
+    });
+
+    it("starts a session with a new tax rate in the same ten minutes as one with the old rate", async () => {
+      buildRatePlanStore({ plans: [planRow()] });
+      Stripe.fake.taxRates.txr_vat_new = { id: "txr_vat_new", active: true, inclusive: false, percentage: 21 };
+      await startElite();
+      process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID = "txr_vat_new";
+
+      const response = await startElite();
+
+      expect(response.statusCode).not.toBe(502);
+      expect(openSessions().map((session) => session.metadata.taxRateId)).toEqual(["txr_vat_new"]);
+      expect(response.body).toMatchObject({ action: "checkout_required", checkoutUrl: openSessions()[0].url });
+      expect(Stripe.fake.sessions.map((session) => session.status)).toEqual(["expired", "open"]);
+    });
+
+    it("answers 502 and makes no second payable session when the session without VAT can't be expired", async () => {
+      const store = buildRatePlanStore({ plans: [planRow({ stripe_customer_id: "cus_known" })] });
+      const beforeVat = { accountId: "host-1", plan: "elite" };
+      Stripe.fake.sessions.push({
+        id: "cs_old",
+        url: "cs_old",
+        status: "open",
+        customer: "cus_known",
+        metadata: beforeVat,
+      });
+      Stripe.fake.failures.set("checkout.sessions.expire", stripeError("Stripe is down"));
+
+      const response = await startElite();
+
+      expect(response).toEqual({ statusCode: 502, body: UNAVAILABLE });
+      expect(Stripe.client.checkout.sessions.create).not.toHaveBeenCalled();
+      expect(openSessions().map((session) => session.id)).toEqual(["cs_old"]);
+      expect(store.plans).toEqual([planRow({ stripe_customer_id: "cus_known" })]);
+      expect(console.error).toHaveBeenCalledWith(
+        "Website Elite checkout: a Stripe call failed.",
+        expect.objectContaining({ accountId: "host-1" })
+      );
     });
 
     it("creates one Stripe customer for the account and finds it again by search the next time", async () => {
@@ -403,6 +501,7 @@ describe("Elite checkout on the real call path", () => {
     });
 
     it.each([
+      ["the tax rate read", "taxRates.retrieve"],
       ["the customer search", "customers.search"],
       ["the customer creation", "customers.create"],
       ["the subscription list", "subscriptions.list"],
@@ -451,15 +550,28 @@ describe("Elite checkout on the real call path", () => {
       );
     });
 
-    it("refuses with 503 before any Stripe call when a return address is missing", async () => {
-      delete process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL;
+    it("shows no Elite upgrade on the plan answer while the VAT tax rate setting is empty", async () => {
+      process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID = " ";
       buildRatePlanStore({ plans: [planRow()] });
 
-      const response = await startElite();
+      const answer = await call("GET", "token-host-1");
 
-      expect(response).toEqual({ statusCode: 503, body: "Elite checkout is not fully configured yet." });
+      expect(answer.body.checkoutEnabled).toBe(false);
       expect(Stripe).not.toHaveBeenCalled();
     });
+
+    it.each(["DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL", "DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID"])(
+      "refuses with 503 before any Stripe call when %s is missing",
+      async (variable) => {
+        delete process.env[variable];
+        buildRatePlanStore({ plans: [planRow()] });
+
+        const response = await startElite();
+
+        expect(response).toEqual({ statusCode: 503, body: "Elite checkout is not fully configured yet." });
+        expect(Stripe).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe("a second subscription in the webhook", () => {

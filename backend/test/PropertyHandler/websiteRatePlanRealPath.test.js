@@ -14,6 +14,7 @@ jest.mock("stripe", () => {
     customers: { search: jest.fn(), create: jest.fn() },
     checkout: { sessions: { create: jest.fn(), list: jest.fn(), expire: jest.fn() } },
     subscriptions: { retrieve: jest.fn(), update: jest.fn(), list: jest.fn() },
+    taxRates: { retrieve: jest.fn() },
     webhooks: { constructEvent: jest.fn() },
   };
   const StripeClient = jest.fn(() => client);
@@ -27,6 +28,7 @@ const CHECKOUT_ON = Object.freeze({
   STRIPE_SECRET_KEY: "stripe-secret-for-tests",
   DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS: "4300",
   DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID: "price_elite",
+  DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID: "txr_vat",
   DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL: "https://example.test/plans",
   DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL: "https://example.test/plans",
   DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS: "*",
@@ -47,6 +49,7 @@ const hostUser = (username) => ({
 const USERS_BY_TOKEN = { "token-host-1": hostUser("host-1"), "token-host-2": hostUser("host-2") };
 
 const stripeMethods = () => [
+  Stripe.client.taxRates.retrieve,
   Stripe.client.customers.search,
   Stripe.client.customers.create,
   Stripe.client.subscriptions.list,
@@ -107,6 +110,12 @@ describe("website plan change on the real call path", () => {
     process.env = { ...originalEnv };
     [...Object.keys(CHECKOUT_ON), SELF_SELECT_VARIABLE].forEach((name) => delete process.env[name]);
     jest.spyOn(console, "error").mockImplementation(() => undefined);
+    Stripe.client.taxRates.retrieve.mockResolvedValue({
+      id: "txr_vat",
+      active: true,
+      inclusive: false,
+      percentage: 21,
+    });
     Stripe.client.checkout.sessions.create.mockResolvedValue({ id: "cs_1", url: "https://checkout.example.test/cs_1" });
     Stripe.client.customers.search.mockResolvedValue({ data: [] });
     Stripe.client.customers.create.mockResolvedValue({ id: "cus_1" });
@@ -149,8 +158,11 @@ describe("website plan change on the real call path", () => {
       });
       expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledTimes(1);
       expect(Stripe.client.checkout.sessions.create).toHaveBeenCalledWith(
-        expect.objectContaining({ client_reference_id: "host-1", metadata: { accountId: "host-1", plan: "elite" } }),
-        { idempotencyKey: expect.stringMatching(/^domits-website-elite-checkout-host-1-\d+$/) }
+        expect.objectContaining({
+          client_reference_id: "host-1",
+          metadata: { accountId: "host-1", plan: "elite", taxRateId: "txr_vat" },
+        }),
+        { idempotencyKey: expect.stringMatching(/^domits-website-elite-checkout-host-1-txr_vat-\d+$/) }
       );
       expect(store.plans).toEqual([planRow(), OTHER_HOST_PLAN]);
       expect(store.transactions).toHaveLength(0);

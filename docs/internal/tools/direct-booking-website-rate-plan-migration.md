@@ -81,6 +81,13 @@ Do this against the **same Stripe mode** (live or test) used by the PropertyHand
 - `DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS` lists the accounts that may start an Elite checkout, separated by commas, spaces or semicolons. `*` opens it to everyone; empty or missing closes it to everyone. It only matters while `DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED` is `true`.
 - When the webhook gets a second subscription for an account whose first one is still current in Stripe, it keeps the first and logs `Website Elite: a second subscription for one account was not activated.` with both subscription ids. Cancel the second one at once in Stripe and refund its invoice, then tell the host.
 
+## VAT on the Elite price
+
+- The Elite price (`DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS`, 4300) is without VAT; 21% Dutch VAT comes on top at the checkout and on every invoice.
+- `DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID` holds the id of a 21% exclusive VAT tax rate in the same Stripe mode as the price. The checkout puts it on the Elite line item, so the subscription keeps it on every renewal invoice. Stripe Tax is not used, because it is account wide and would change the other products on the shared Stripe account.
+- Without it, or when that tax rate is archived, included in the price or 0%, the checkout answers 503 "Elite checkout is not fully configured yet." and creates nothing in Stripe.
+- Create the tax rate in the Stripe Dashboard, Product catalog, Tax rates (in test mode and in live mode, each has its own id): type VAT, display name `VAT`, 21%, exclusive, country Netherlands, description `Dutch VAT on Elite`. Do not change or archive it afterwards. To change the rate, turn the checkout off, make a new tax rate, change the setting, and turn the checkout on again after at least ten minutes, so no checkout key is shared by the two rates. A Stripe page already open with the old rate stays payable until Stripe expires it after 24 hours, or until the host starts the checkout again.
+
 ## Rollback
 
 Use `docs/internal/tools/rollback_direct_booking_website_rate_plan_schemas.sql` only if rollback is approved and the `test` table/indexes were introduced by this migration. It drops only the test-schema objects. **Do not drop or recreate `main.direct_booking_website_rate_plans`**: it may contain real host plans. If a production rollback is needed, assess the main-schema indexes individually and obtain approval before changing them.

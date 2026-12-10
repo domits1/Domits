@@ -4,8 +4,8 @@ import Stripe from "stripe";
 const CUSTOMER_ACCOUNT_KEY = "domitsWebsiteAccountId";
 const quoteForSearch = (value) => String(value).replaceAll("\\", "\\\\").replaceAll("'", "\\'");
 const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
-const idempotencyKeyFor = (purpose, accountId) =>
-  `domits-website-${purpose}-${accountId}-${Math.floor(Date.now() / IDEMPOTENCY_WINDOW_MS)}`;
+const idempotencyKeyFor = (purpose, ...parts) =>
+  `domits-website-${purpose}-${parts.join("-")}-${Math.floor(Date.now() / IDEMPOTENCY_WINDOW_MS)}`;
 
 export class DirectBookingWebsiteStripeRepository {
   stripe = null;
@@ -42,6 +42,10 @@ export class DirectBookingWebsiteStripeRepository {
     );
   }
 
+  async getTaxRate(taxRateId) {
+    return this.getStripeClient().taxRates.retrieve(taxRateId);
+  }
+
   async listSubscriptions(customerId) {
     const subscriptions = [];
     let page;
@@ -67,10 +71,10 @@ export class DirectBookingWebsiteStripeRepository {
     return this.getStripeClient().checkout.sessions.expire(sessionId);
   }
 
-  async createEliteCheckoutSession({ accountId, customerId, priceId, successUrl, cancelUrl }) {
-    if (!priceId || !successUrl || !cancelUrl) {
+  async createEliteCheckoutSession({ accountId, customerId, priceId, taxRateId, successUrl, cancelUrl }) {
+    if (!priceId || !taxRateId || !successUrl || !cancelUrl) {
       const error = new Error(
-        "DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID, DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL and DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL must be configured."
+        "DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID, DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID, DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL and DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL must be configured."
       );
       error.statusCode = 500;
       throw error;
@@ -81,14 +85,14 @@ export class DirectBookingWebsiteStripeRepository {
       payment_method_types: ["card"],
       customer: customerId,
       client_reference_id: accountId,
-      line_items: [{ price: priceId, quantity: 1 }],
-      metadata: { accountId, plan: "elite" },
+      line_items: [{ price: priceId, quantity: 1, tax_rates: [taxRateId] }],
+      metadata: { accountId, plan: "elite", taxRateId },
       subscription_data: { metadata: { accountId, plan: "elite" } },
       success_url: successUrl,
       cancel_url: cancelUrl,
     };
     return this.getStripeClient().checkout.sessions.create(session, {
-      idempotencyKey: idempotencyKeyFor("elite-checkout", accountId),
+      idempotencyKey: idempotencyKeyFor("elite-checkout", accountId, taxRateId),
     });
   }
 

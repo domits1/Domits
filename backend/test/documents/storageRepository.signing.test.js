@@ -1,4 +1,5 @@
 import { UploadService } from "../../functions/documents/business/service/uploadService.js";
+import { StorageRepository } from "../../functions/documents/data/storageRepository.js";
 
 const SIGNING_ENV = Object.freeze({
   AWS_ACCESS_KEY_ID: "AKIAEXAMPLEDOCUMENTS",
@@ -59,6 +60,50 @@ describe("the signed document upload link", () => {
     await expect(new UploadService().createUploadUrl("host-1", "text/html", "4096")).rejects.toMatchObject({
       statusCode: 400,
     });
+  });
+});
+
+describe("the signed document view link", () => {
+  const KEY = "documents/host-1/3f2b6c1e-8a4d-4b7e-9c2f-1a2b3c4d5e6f.pdf";
+
+  beforeEach(() => useEnvironment(SIGNING_ENV));
+
+  const viewUrlOf = async (disposition) =>
+    new URL(await new StorageRepository().createViewUrl(KEY, "Lease 2026.pdf", disposition));
+
+  it("only reads that key from the configured bucket, signing no header but the host, for five minutes", async () => {
+    const url = await viewUrlOf("inline");
+
+    expect(url.hostname).toBe(`${SIGNING_ENV.DOCUMENTS_BUCKET}.s3.${SIGNING_ENV.AWS_REGION}.amazonaws.com`);
+    expect(url.pathname).toBe(`/${KEY}`);
+    expect(url.searchParams.get("X-Amz-SignedHeaders")).toBe("host");
+    expect(url.searchParams.get("X-Amz-Expires")).toBe("300");
+    expect(url.searchParams.get("x-id")).toBe("GetObject");
+  });
+
+  test.each(["inline", "attachment"])(
+    "asks S3 to answer with the %s disposition and the file name",
+    async (disposition) => {
+      const url = await viewUrlOf(disposition);
+
+      expect(url.searchParams.get("response-content-disposition")).toBe(
+        `${disposition}; filename="Lease 2026.pdf"; filename*=UTF-8''Lease%202026.pdf`
+      );
+    }
+  );
+
+  it("carries no checksum parameter", async () => {
+    const url = await viewUrlOf("inline");
+
+    expect([...url.searchParams.keys()].filter((name) => name.toLowerCase().includes("checksum"))).toEqual([]);
+  });
+
+  it("refuses to sign without DOCUMENTS_BUCKET", async () => {
+    useEnvironment(withoutBucket(undefined));
+
+    await expect(new StorageRepository().createViewUrl(KEY, "Lease 2026.pdf", "inline")).rejects.toThrow(
+      "DOCUMENTS_BUCKET is not set"
+    );
   });
 });
 

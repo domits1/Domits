@@ -49,6 +49,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       resumeSubscription: jest.fn(),
       constructWebhookEvent: jest.fn(),
       getSubscription: jest.fn(),
+      getTaxRate: jest.fn().mockResolvedValue({ id: "txr_vat", active: true, inclusive: false, percentage: 21 }),
     };
     service = new DirectBookingWebsiteRatePlanService(repository, stripeRepository);
   });
@@ -56,6 +57,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
   afterEach(() => {
     delete process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS;
     delete process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID;
+    delete process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID;
     delete process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL;
     delete process.env.DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL;
     delete process.env.STRIPE_WEBHOOK_SECRET;
@@ -117,6 +119,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID = "price_elite";
     process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED = "true";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+    process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID = "txr_vat";
     process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS = "host-1";
 
     await expect(service.getCurrentPlan("host-1")).resolves.toMatchObject({
@@ -166,6 +169,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       id: "cs_1", url: "https://checkout.stripe.com/cs_test"
     });
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID = "price_elite";
+    process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID = "txr_vat";
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS = "4300";
     process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL = "https://example.com/success?session_id={CHECKOUT_SESSION_ID}";
     process.env.DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL = "https://example.com/cancel?source=plans#checkout";

@@ -266,3 +266,16 @@ describe("ChannelIntegrationChannelRepository, connected channels", () => {
     expect(write.andWhere).toHaveBeenCalledWith("status = :status", { status: "DISCONNECTED" });
   });
 });
+
+// The host switched off a channel that was already off in Channex: the row is closed. Only a connected or failed row
+// moves; a running switch-off is the worker's.
+describe("ChannelIntegrationChannelRepository.acknowledgeDisconnected", () => {
+  test("closes an ACTIVE or ERROR row as DISCONNECTED", async () => {
+    const { repository, write } = setup({ affected: 1 });
+
+    await expect(repository.acknowledgeDisconnected("row-1", 3000)).resolves.toBe(true);
+    expect(write.set).toHaveBeenCalledWith({ status: "DISCONNECTED", lastErrorCode: null, updatedAt: 3000 });
+    expect(write.where).toHaveBeenCalledWith("id = :id", { id: "row-1" });
+    expect(write.andWhere).toHaveBeenCalledWith("status IN (:...statuses)", { statuses: ["ACTIVE", "ERROR"] });
+  });
+});

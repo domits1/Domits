@@ -1,12 +1,20 @@
 import { RuleMapping } from "../../util/mapping/rule.js";
 import Database from "database";
 import { Property_Rule } from "database/models/Property_Rule";
+import {
+  CANCELLATION_POLICY_RULE_NAMES,
+  isCancellationPolicyRuleName,
+} from "../../util/constant/cancellationPolicies.js";
 
 const RULE_VALUE_TYPE_OVERRIDES = Object.freeze({
   "CancellationPolicy:Firm": "text",
   "CancellationPolicy:Flexible": "text",
+  "CancellationPolicy:Limited": "text",
   "CancellationPolicy:Moderate": "text",
+  "CancellationPolicy:Non-refundable": "text",
+  "CancellationPolicy:Semi-strict": "text",
   "CancellationPolicy:Strict": "text",
+  "CancellationPolicy:Super-strict": "text",
   CheckInFrom: "time",
   CheckInTill: "time",
   CheckOutFrom: "time",
@@ -161,7 +169,7 @@ export class PropertyRuleRepository {
         "getRawMany"
       );
 
-      return new Map(
+      const ruleDefinitionMap = new Map(
         rows.map((row) => [
           String(row.rule),
           {
@@ -170,6 +178,12 @@ export class PropertyRuleRepository {
           },
         ])
       );
+      normalizedRuleNames
+        .filter((ruleName) => !ruleDefinitionMap.has(ruleName) && isCancellationPolicyRuleName(ruleName))
+        .forEach((ruleName) => {
+          ruleDefinitionMap.set(ruleName, { rule: ruleName, value_type: "text" });
+        });
+      return ruleDefinitionMap;
     }
 
     const rows = await Promise.all(normalizedRuleNames.map(async (ruleName) => await this.getRuleById(ruleName)));
@@ -185,6 +199,10 @@ export class PropertyRuleRepository {
         (query) => query.where("rules.rule = :id", { id }),
         "getRawOne"
       );
+
+      if (!row && isCancellationPolicyRuleName(id)) {
+        return { rule: id, value_type: "text" };
+      }
 
       return row
         ? {
@@ -278,6 +296,18 @@ export class PropertyRuleRepository {
 
     await client.createQueryBuilder().insert().into(Property_Rule).values(valuesToInsert).execute();
     return await this.getRuleByPropertyIdAndRule(rule.property_id, rule.rule, transactionManager);
+  }
+
+  async setActiveCancellationPolicy(propertyId, ruleName) {
+    const client = await Database.getInstance();
+    await client.transaction(async (transactionManager) => {
+      await this.upsertRuleByPropertyId(propertyId, ruleName, true, transactionManager);
+      await Promise.all(
+        CANCELLATION_POLICY_RULE_NAMES.filter((otherRuleName) => otherRuleName !== ruleName).map((otherRuleName) =>
+          this.upsertRuleByPropertyId(propertyId, otherRuleName, false, transactionManager)
+        )
+      );
+    });
   }
 
   async upsertRuleByPropertyId(propertyId, ruleName, rawValue, transactionManager = null) {
