@@ -365,3 +365,16 @@ select.chdist-modal__input {
 .chdist-history__date { color: #888; min-width: 9.5rem; }
 .chdist-history__kind { font-weight: 600; color: var(--chdist-dark); }
 .chdist-history__counts { color: #888; font-size: .85rem; }
+
+/* Connect guide page: one column of steps, a picture under each step, readable on a phone. */
+.host-chdist-guide { max-width: 50rem; }
+.host-chdist-guide__section { margin-top: 2rem; scroll-margin-top: 6rem; }
+.host-chdist-guide__section-title { margin: 0 0 1rem; font-size: 1.3rem; font-weight: 600; color: var(--chdist-dark); }
+.host-chdist-guide__steps { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: column; gap: 1.75rem; }
+.host-chdist-guide__step::marker { font-weight: 700; color: var(--chdist-primary); }
+.host-chdist-guide__text { margin: 0 0 .75rem; font-size: 1rem; line-height: 1.55; color: #333; }
+.host-chdist-guide__image { display: block; max-width: 100%; height: auto; border: 1px solid var(--chdist-border); border-radius: 8px; }
+
+/* "How do I do this?" and "How to connect in this screen": a plain green link, on its own line. */
+.chdist-modal__guide-link { display: inline-block; margin: 0 0 1rem; font-size: .9rem; font-weight: 600; color: var(--chdist-primary-hover); }
+.chdist-modal__guide-link:hover { text-decoration: underline; }
