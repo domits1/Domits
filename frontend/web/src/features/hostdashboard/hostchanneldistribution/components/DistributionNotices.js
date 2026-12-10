@@ -1,14 +1,16 @@
 import React from "react";
 import PropTypes from "prop-types";
+import { Link } from "react-router-dom";
 
 // Shown instead of the OTA cards when the listing cannot turn on distribution yet (D3).
+// Each line links to the page where the host fixes it, so they don't have to find it themselves.
 export function NotReadyNotice({ items }) {
   return (
     <div className="host-chdist__empty">
       <ul className="chdist-notice__list">
         {items.map((item) => (
-          <li key={item} className="host-chdist__empty-text">
-            {item}
+          <li key={item.text} className="host-chdist__empty-text">
+            <Link to={item.href}>{item.text}</Link>
           </li>
         ))}
       </ul>
@@ -17,7 +19,8 @@ export function NotReadyNotice({ items }) {
 }
 
 NotReadyNotice.propTypes = {
-  items: PropTypes.arrayOf(PropTypes.string).isRequired,
+  items: PropTypes.arrayOf(PropTypes.shape({ text: PropTypes.string.isRequired, href: PropTypes.string.isRequired }))
+    .isRequired,
 };
 
 export const SETTING_UP_MESSAGE = "Setting up your listing…";

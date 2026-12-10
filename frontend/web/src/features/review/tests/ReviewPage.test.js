@@ -8,6 +8,8 @@ jest.mock("../../guestdashboard/services/propertySummaryService", () => ({ build
 import { getGuestBookings } from "../../guestdashboard/services/bookingAPI";
 import GuestReviews from "../views/GuestReviews";
 import {
+  getActiveReviewCategories,
+  getBookingReview,
   createReview,
   publishReview,
   requestReview,
@@ -57,7 +59,7 @@ it("retries publication without creating another draft", async () => {
   await screen.findByRole("heading", { name: "Your review is saved" });
   expect(screen.getByRole("alert")).toHaveTextContent("Publication unavailable");
   fireEvent.click(screen.getByRole("button", { name: "Retry publication" }));
-  await screen.findByRole("heading", { name: "Your review is published" });
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
   expect(createReview).toHaveBeenCalledTimes(1);
   expect(publishReview).toHaveBeenCalledTimes(2);
   expect(publishReview).toHaveBeenLastCalledWith("review-1");
@@ -99,7 +101,7 @@ it.each([
   global.fetch = jest.fn().mockResolvedValue({ ok, text: async () => JSON.stringify(payload) });
   try {
     const result = api.publishReview("review/1");
-    if (ok && ["PUBLISHED", "PENDING_APPROVAL"].includes(payload.status)) await expect(result).resolves.toEqual(payload);
+    if (ok && ["PUBLISHED", "PENDING_APPROVAL", "APPROVED"].includes(payload.status)) await expect(result).resolves.toEqual(payload);
     else await expect(result).rejects.toThrow();
     expect(global.fetch).toHaveBeenCalledWith(
       `${api.API_REVIEW_BASE}/reviews/review%2F1/publish`,
@@ -123,6 +125,8 @@ jest.mock("../../guestdashboard/services/bookingAPI", () => ({
   getGuestBookings: jest.fn(),
 }));
 jest.mock("../services/reviewAPI", () => ({
+  getActiveReviewCategories: jest.fn(),
+  getBookingReview: jest.fn(),
   createReview: jest.fn(),
   publishReview: jest.fn(),
   requestReview: jest.fn(),
@@ -239,12 +243,14 @@ it.each([true, false])("renders plain text and gates the edit action: %s", async
 
 beforeEach(() => {
   jest.clearAllMocks();
+  getBookingReview.mockResolvedValue(null);
+  getActiveReviewCategories.mockResolvedValue(["Cleanliness", "Communication", "Location", "Check-in", "Comfort", "Amenities", "Value", "Accuracy"].map(label => ({ label, key: label === "Check-in" ? "checkIn" : label.toLowerCase() })));
   buildPropertySummary.mockResolvedValue({});
   mockSearch = "?bookingId=reservation-1";
   Auth.currentUserInfo.mockResolvedValue({ attributes: { sub: booking.guestid } });
   getGuestBookings.mockResolvedValue([{ ...booking }]);
   createReview.mockResolvedValue({ id: "review-1" });
-  publishReview.mockResolvedValue({ status: "PUBLISHED", publication_status: "PUBLISHED" });
+  publishReview.mockResolvedValue({ status: "PENDING_APPROVAL", publication_status: "UNPUBLISHED" });
 });
 
 it("hides the form while eligibility is being checked", () => {
@@ -304,7 +310,7 @@ const submitReview = async () => {
 
 it("submits the reservation and shows confirmation", async () => {
   await submitReview();
-  await screen.findByRole("heading", { name: "Your review is published" });
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
   expect(createReview).toHaveBeenCalledWith({
     categoryRatings: { cleanliness: 4, communication: 4, location: 4, checkIn: 4,
       comfort: 4, amenities: 4, value: 4, accuracy: 4 },
@@ -454,14 +460,14 @@ it.each(["GET", "PATCH"])("uses the supported review route for editing: %s", asy
 it("keeps legacy reservationId links compatible", async () => {
   mockSearch = `?reservationId=${booking.id}`;
   await submitReview();
-  await screen.findByRole("heading", { name: "Your review is published" });
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
   expect(createReview).toHaveBeenCalledWith(expect.objectContaining({ bookingId: booking.id }));
 });
 
 it("gives bookingId precedence over the legacy parameter", async () => {
   mockSearch = `?bookingId=${booking.id}&reservationId=wrong`;
   await submitReview();
-  await screen.findByRole("heading", { name: "Your review is published" });
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
   expect(createReview).toHaveBeenCalledWith(expect.objectContaining({ bookingId: booking.id }));
 });
 
@@ -727,7 +733,7 @@ it("does not clear a newer submission's busy state when an old publication finis
   expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
   expect(written).toHaveValue("New reservation review");
   await act(async () => { finishNew({ id: "new-review" }); await newCreation; });
-  await screen.findByRole("heading", { name: "Your review is published" });
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
   expect(publishReview).toHaveBeenLastCalledWith("new-review");
 });
 
@@ -753,4 +759,94 @@ it.each([false, true])("ignores a stale edit response after switching to a reser
   expect(written).toHaveValue("Current booking draft");
   expect(screen.getByRole("button", { name: "Submit review" })).toBeEnabled();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("recovers a saved draft on reopening the booking", async () => {
+  getBookingReview.mockResolvedValue({ id: "saved-draft", status: "DRAFT" });
+  render(<ReviewPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Retry publication" }));
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
+  expect(createReview).not.toHaveBeenCalled();
+  expect(publishReview).toHaveBeenCalledWith("saved-draft");
+});
+it("recovers a draft after a create conflict", async () => {
+  getBookingReview.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "saved-draft", status: "DRAFT" });
+  createReview.mockRejectedValueOnce(Object.assign(new Error("Already exists"), { status: 409 }));
+  await submitReview();
+  fireEvent.click(await screen.findByRole("button", { name: "Retry publication" }));
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
+  expect(publishReview).toHaveBeenCalledWith("saved-draft");
+  expect(createReview).toHaveBeenCalledTimes(1);
+});
+it.each(["PENDING_APPROVAL", "APPROVED", "PUBLISHED"])("restores %s without duplicate writes", async status => {
+  getBookingReview.mockResolvedValue({ id: "review-1", status });
+  render(<ReviewPage />);
+  await screen.findByRole("heading", { name: status === "PUBLISHED" ? "Your review is published" : "Your review is awaiting approval" });
+  expect(createReview).not.toHaveBeenCalled();
+  expect(publishReview).not.toHaveBeenCalled();
+});
+it("uses categories returned by the API", async () => {
+  getActiveReviewCategories.mockResolvedValue([{ key: "live_category", label: "Hospitality" }]);
+  await submitReview();
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
+  expect(createReview).toHaveBeenCalledWith(expect.objectContaining({ categoryRatings: { live_category: 4 } }));
+});
+it("blocks submission when category loading fails", async () => {
+  getActiveReviewCategories.mockRejectedValueOnce(new Error("Unavailable"));
+  render(<ReviewPage />);
+  await screen.findByRole("heading", { name: "Review unavailable" });
+  expect(createReview).not.toHaveBeenCalled();
+});
+
+it("accepts approval completed before publication retry", async () => {
+  publishReview.mockRejectedValueOnce(new Error("Response lost"))
+    .mockResolvedValueOnce({ status: "APPROVED", publication_status: "UNPUBLISHED" });
+  await submitReview();
+  fireEvent.click(await screen.findByRole("button", { name: "Retry publication" }));
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(createReview).toHaveBeenCalledTimes(1);
+});
+it("accepts an approved publication response from the API", async () => {
+  const api = jest.requireActual("../services/reviewAPI");
+  const originalFetch = global.fetch;
+  const payload = { status: "APPROVED", publication_status: "UNPUBLISHED" };
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify(payload) });
+  try { await expect(api.publishReview("saved")).resolves.toEqual(payload); }
+  finally { global.fetch = originalFetch; }
+});
+
+it("can submit when there are no active category rows", async () => {
+  getActiveReviewCategories.mockResolvedValue([]);
+  await submitReview();
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
+  expect(createReview).toHaveBeenCalledWith(expect.not.objectContaining({ categoryRatings: expect.anything() }));
+});
+it("recovers a draft even when category loading is unavailable", async () => {
+  getBookingReview.mockResolvedValue({ id: "saved-draft", status: "DRAFT" });
+  getActiveReviewCategories.mockRejectedValue(new Error("Offline"));
+  render(<ReviewPage />);
+  await screen.findByRole("button", { name: "Retry publication" });
+  expect(getActiveReviewCategories).not.toHaveBeenCalled();
+});
+
+(process.env.REVIEW_PREVIEW_DIR ? it : it.skip)("exports review screenshots from rendered components", async () => {
+  const fs = require("fs");
+  const path = require("path");
+  const css = fs.readFileSync(path.join(__dirname, "../styles/ReviewPage.module.css"), "utf8");
+  const save = name => fs.writeFileSync(path.join(process.env.REVIEW_PREVIEW_DIR, `${name}.html`),
+    `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;padding:24px;font-family:Arial,sans-serif;background:#fff}${css}</style>${document.querySelector("main").outerHTML}`);
+  const { unmount } = render(<ReviewPage />);
+  await screen.findByLabelText(/Written review.*\(required\)/);
+  save("review-form");
+  unmount();
+  getBookingReview.mockResolvedValue({ id: "saved", status: "DRAFT" });
+  const draftView = render(<ReviewPage />);
+  await screen.findByRole("button", { name: "Retry publication" });
+  save("review-retry");
+  draftView.unmount();
+  getBookingReview.mockResolvedValue({ id: "saved", status: "PENDING_APPROVAL" });
+  render(<ReviewPage />);
+  await screen.findByRole("heading", { name: "Your review is awaiting approval" });
+  save("review-pending");
 });

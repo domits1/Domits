@@ -31,7 +31,11 @@ const BOOKING_STATUS_AWAITING_PAYMENT = "Awaiting Payment";
 const BOOKING_STATUS_INQUIRY = "Inquiry";
 const BOOKING_STATUS_PAID = "Paid";
 const BOOKING_STATUS_CANCELLED = "Cancelled";
+const BOOKING_STATUS_EXPIRED = "Expired";
 const PLACEHOLDER_PAYMENT_ID_PREFIX = "FAILED";
+const RESERVED_HOLD_MS = 24 * 60 * 60 * 1000;
+const EXPIRY_PAGE_SIZE = 100;
+const PAYMENT_STATUSES_THAT_KEEP_THE_BOOKING = new Set(["succeeded", "processing"]);
 
 const isUnreadablePaymentId = (paymentId) => {
   const normalized = String(paymentId ?? "")
@@ -216,6 +220,13 @@ class BookingService {
     }
     const paymentIntent = await this.stripeRepository.getPaymentIntentByPaymentId(paymentid);
     if (paymentIntent.status === "succeeded") {
+      if (booking.status === BOOKING_STATUS_EXPIRED) {
+        console.error("A payment succeeded on an expired booking; it was not marked paid and needs a refund.", {
+          bookingId: booking.id,
+          paymentId: paymentid,
+        });
+        return { paymentConfirmed: false, newlyPaid: false, notificationContext };
+      }
       const newlyPaid = await this.reservationRepository.markBookingPaidWithOutbox(booking.id);
       return { paymentConfirmed: true, newlyPaid: newlyPaid === true, notificationContext };
     }
@@ -245,6 +256,55 @@ class BookingService {
       return { paymentConfirmed: true, paymentFailed: true, notificationContext };
     }
     return { paymentConfirmed: false, paymentFailed: false, notificationContext };
+  }
+
+  async expireOverdueBookings(now = Date.now()) {
+    const result = { expired: 0, skipped: 0, failed: 0 };
+    let after = null;
+    let page;
+    do {
+      page = await this.reservationRepository.findOverdueAwaitingPaymentBookings(now - RESERVED_HOLD_MS, {
+        limit: EXPIRY_PAGE_SIZE,
+        after,
+      });
+      for (const booking of page) {
+        await this.expireOverdueBooking(booking, result);
+      }
+      const last = page.at(-1);
+      after = last ? { createdat: last.createdat, id: last.id } : null;
+    } while (page.length === EXPIRY_PAGE_SIZE);
+    return result;
+  }
+
+  async expireOverdueBooking(booking, result) {
+    try {
+      const expired = await this.expireBooking(booking);
+      result[expired ? "expired" : "skipped"] += 1;
+      if (expired) {
+        await this.priceLabsBookingNotifier.notifyBookingChange(booking.hostid, "booking_cancelled");
+      }
+    } catch (error) {
+      result.failed += 1;
+      console.error("Expiring an unpaid booking failed; the next run tries again.", {
+        bookingId: booking.id,
+        code: error?.code || error?.type || error?.name || "BOOKING_EXPIRY_FAILED",
+      });
+    }
+  }
+
+  async expireBooking(booking) {
+    if (!isUnreadablePaymentId(booking.paymentid)) {
+      const paymentIntent = await this.stripeRepository.getPaymentIntentByPaymentId(booking.paymentid);
+      if (PAYMENT_STATUSES_THAT_KEEP_THE_BOOKING.has(paymentIntent?.status)) return false;
+      if (paymentIntent?.status !== "canceled") {
+        await this.stripeRepository.cancelPaymentIntent(booking.paymentid);
+      }
+    }
+    const channexChange = bookingAvailabilityChange(booking.property_id, ARI_CHANGE_SOURCE.BOOKING, {
+      arrivalMs: Number(booking.arrivaldate),
+      departureMs: Number(booking.departuredate),
+    });
+    return this.reservationRepository.expireAwaitingPaymentBooking(booking.id, booking.paymentid, [channexChange]);
   }
 
   async read(event) {

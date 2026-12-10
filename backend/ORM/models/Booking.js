@@ -150,6 +150,15 @@ export const Booking = new EntitySchema({
       name: "idempotency_key",
       nullable: true,
     },
+    awaiting_payment_since: {
+      type: "bigint",
+      name: "awaiting_payment_since",
+      transformer: {
+        from: (value) => value !== null && value !== undefined ? Number(value) : null,
+        to: (value) => value,
+      },
+      nullable: true,
+    },
     checked_out_at: {
       type: "bigint",
       name: "checked_out_at",

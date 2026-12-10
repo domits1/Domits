@@ -9,7 +9,7 @@ export const httpsUrl = value => {
   } catch { return null; }
 };
 
-// Local assets and links are opt-in and must never weaken production validation.
+// HTTP localhost assets and links require an explicit opt-in in development only.
 export const reviewEmailUrl = value => {
   const secure = httpsUrl(value);
   if (secure) return secure;
