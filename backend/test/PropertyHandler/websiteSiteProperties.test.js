@@ -37,6 +37,10 @@ describe("the property list of a website", () => {
     expect(() => normalizeSiteProperties(value, MAIN)).toThrow(new RegExp(`^siteProperties ${message}`));
   });
 
+  it("holds up to 100 properties, the main one included", () => {
+    expect(MAX_SITE_PROPERTIES).toBe(100);
+  });
+
   it(`refuses more than ${MAX_SITE_PROPERTIES} properties, the main one included`, () => {
     const full = Array.from({ length: MAX_SITE_PROPERTIES }, (_, index) =>
       entry(index === 0 ? MAIN : `property-${index}`, `p${index}`)
@@ -44,7 +48,7 @@ describe("the property list of a website", () => {
 
     expect(normalizeSiteProperties(full, MAIN)).toHaveLength(MAX_SITE_PROPERTIES);
     expect(() => normalizeSiteProperties([...full, entry("property-extra", "extra")], MAIN)).toThrow(
-      /^siteProperties can hold at most 12 properties/
+      new RegExp(`^siteProperties can hold at most ${MAX_SITE_PROPERTIES} properties`)
     );
   });
 

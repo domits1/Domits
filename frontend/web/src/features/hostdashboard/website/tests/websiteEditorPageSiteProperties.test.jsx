@@ -263,16 +263,17 @@ describe("the Properties section of an Elite website", () => {
     expect(await savedWith(2)).toEqual(upsertWebsiteDraft.mock.calls[0][0]);
   });
 
-  it("stops adding at 12 properties", async () => {
-    const others = [...Array(12).keys()].map((n) => ({ value: `p-${n}`, title: `Home ${n}`, status: "ACTIVE" }));
+  it("stops adding at 100 properties", async () => {
+    const others = [...Array(100).keys()].map((n) => ({ value: `p-${n}`, title: `Home ${n}`, status: "ACTIVE" }));
     fetchHostPropertySelectOptions.mockResolvedValue([LISTINGS[0], ...others]);
-    await renderEditor();
+    const stored = others.slice(0, 98).map(({ value }) => ({ propertyId: value, slug: value }));
+    await renderEditor(buildDraft([MAIN, ...stored]));
 
-    others.slice(0, 11).forEach(({ title }) => click(`Add ${title}`));
+    click("Add Home 98");
 
-    expect(screen.getAllByRole("listitem")).toHaveLength(12);
-    expect(screen.getByRole("button", { name: "Add Home 11" })).toBeDisabled();
-    expect(screen.getByText("A website can show at most 12 properties.")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(100);
+    expect(screen.getByRole("button", { name: "Add Home 99" })).toBeDisabled();
+    expect(screen.getByText("A website can show at most 100 properties.")).toBeInTheDocument();
   });
 
   it("finds a listing by name in a long list, to remove it or add it", async () => {

@@ -1,5 +1,5 @@
 export const SITE_PROPERTIES_OVERRIDE_KEY = "siteProperties";
-export const MAX_SITE_PROPERTIES = 12;
+export const MAX_SITE_PROPERTIES = 100;
 export const MAX_SITE_PROPERTY_SLUG_LENGTH = 60;
 export const MIN_LISTINGS_FOR_SEARCH = 10;
 export const NO_LISTING_MATCH_MESSAGE = "No listing matches this search.";

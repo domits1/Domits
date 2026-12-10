@@ -23,7 +23,6 @@ import { StaticPageReconciler } from "../business/service/staticPageReconciler.j
 import { DirectBookingWebsiteRatePlanService } from "../business/service/directBookingWebsiteRatePlanService.js";
 import { WebsiteElitePageSettings } from "../business/service/websiteElitePageSettings.js";
 import {
-    MAX_SITE_PROPERTIES,
     SITE_PROPERTIES_OVERRIDE_KEY,
     listNewSitePropertyIds,
     withNormalizedSiteProperties,
@@ -107,9 +106,10 @@ const WEBSITE_QUOTE_CONFLICT_ERROR_CODES = new Set(["unavailable_dates", "stay_r
 const WEBSITE_QUOTE_PROPERTY_NOT_FOUND_MESSAGE = "No property was found for this website.";
 const WEBSITE_QUOTE_SLOW_MESSAGE = "Live pricing and availability could not be checked. Please try again.";
 export const WEBSITE_QUOTE_BATCH_TIMEOUT_MS = 12000;
+export const MAX_WEBSITE_QUOTE_PROPERTY_IDS = 12;
 const isNonEmptyText = (value) => typeof value === "string" && value.trim() !== "";
 const parseWebsiteQuotePropertyIds = (value) => {
-    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_SITE_PROPERTIES || !value.every(isNonEmptyText)) {
+    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_WEBSITE_QUOTE_PROPERTY_IDS || !value.every(isNonEmptyText)) {
         return null;
     }
     const propertyIds = value.map((propertyId) => propertyId.trim());
@@ -3393,7 +3393,7 @@ export class PropertyController {
             const requestedPropertyIds = requestBody.propertyIds ?? null;
             const batchPropertyIds = requestedPropertyIds === null ? null : parseWebsiteQuotePropertyIds(requestedPropertyIds);
             if (requestedPropertyIds !== null && (requestedPropertyId !== null || batchPropertyIds === null)) {
-                const message = `propertyIds must list 1 to ${MAX_SITE_PROPERTIES} different property ids, without propertyId.`;
+                const message = `propertyIds must list 1 to ${MAX_WEBSITE_QUOTE_PROPERTY_IDS} different property ids, without propertyId.`;
                 return this.websiteQuoteErrorResponse(400, "invalid_request", message, requestId);
             }
 

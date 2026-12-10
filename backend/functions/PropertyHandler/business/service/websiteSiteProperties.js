@@ -1,5 +1,5 @@
 export const SITE_PROPERTIES_OVERRIDE_KEY = "siteProperties";
-export const MAX_SITE_PROPERTIES = 12;
+export const MAX_SITE_PROPERTIES = 100;
 export const MAX_SITE_PROPERTY_SLUG_LENGTH = 60;
 
 const SITE_PROPERTY_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

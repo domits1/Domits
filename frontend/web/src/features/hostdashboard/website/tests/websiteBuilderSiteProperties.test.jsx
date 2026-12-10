@@ -141,17 +141,17 @@ describe("choosing the properties of an Elite website while creating it", () => 
     expect(screen.queryByRole("heading", { name: "Choose your properties" })).toBeNull();
   });
 
-  it("stops adding at eleven more properties", async () => {
-    const others = Array.from({ length: 12 }, (_, index) => listing(`other-${index}`, `Listing ${index}`));
+  it("stops adding at 99 more properties", async () => {
+    const others = Array.from({ length: 100 }, (_, index) => listing(`other-${index}`, `Listing ${index}`));
     fetchHostPropertySelectOptions.mockResolvedValue([VILLA, ...others]);
     renderBuilder();
     const step = await findPropertiesStep();
 
-    others.slice(0, 11).forEach(({ title }) => click(step, `Add ${title}`));
+    others.slice(0, 99).forEach(({ title }) => fireEvent.click(within(step).getByLabelText(`Add ${title}`)));
 
-    expect(chosenTitles(step)).toHaveLength(12);
-    expect(within(step).getByRole("button", { name: "Add Listing 11" })).toBeDisabled();
-    expect(within(step).getByText("A website can show at most 12 properties.")).toBeInTheDocument();
+    expect(chosenTitles(step)).toHaveLength(100);
+    expect(within(step).getByRole("button", { name: "Add Listing 99" })).toBeDisabled();
+    expect(within(step).getByText("A website can show at most 100 properties.")).toBeInTheDocument();
   });
 
   it("finds a listing by name in a long list, to add it or remove it", async () => {
