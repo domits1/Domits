@@ -1,6 +1,6 @@
 # feat(documents-web): Open and Download on the document cards
 
-Pull request: (to be opened)
+Pull request: #4236
 Issue: #3870, split PR b1 of the web client, on top of a2b ([2026-12-07-3870-documents-web-page.md](./2026-12-07-3870-documents-web-page.md), #4212)
 Reviewed: working tree on `3870-documents-web-open`, against `3870-documents-web-route` `cb04486c6`, untracked files included
 Result: 0 blocking; 5 P4 accepted, 2 in the appendix
