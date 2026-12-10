@@ -1,6 +1,6 @@
 # fix(distribution): polish the Distribution tab after the first production check (#506)
 
-Pull request: #TBD
+Pull request: #4237
 Issue: #506
 Reviewed commits: `b1fb6e981` … `429f0f751` on `fix/506-distribution-tab-polish` (9 commits, 18 files), each step reviewed before its commit
 Result: no blocking findings; two P2 and one P3 found on the way, all decided below
