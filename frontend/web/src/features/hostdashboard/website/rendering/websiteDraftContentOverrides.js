@@ -335,14 +335,6 @@ const buildResidenceSectionOverrides = ({
       ),
 });
 
-const buildDefaultCalendarDescription = (model, templateKey = "") =>
-  getDefaultWebsiteCalendarDescription({
-    templateKey,
-    propertyTitle: model?.site?.title,
-    blockedDateCount: model?.availability?.blockedDateCount,
-    availabilityCallout: model?.availability?.callout,
-  });
-
 const buildCalendarSectionOverrides = ({
   model,
   templateKey,
@@ -359,7 +351,7 @@ const buildCalendarSectionOverrides = ({
   description:
     calendarDescription ||
     model?.calendarSection?.description ||
-    buildDefaultCalendarDescription(model, templateKey),
+    getDefaultWebsiteCalendarDescription({ locale: model?.source?.locale }),
   showPanel:
     calendarShowPanelOverride === null
       ? model?.calendarSection?.showPanel !== false
@@ -385,7 +377,7 @@ export const createEmptyWebsiteDraftEditorValues = (templateKey = "") => ({
   },
   calendar: {
     title: getDefaultWebsiteCalendarTitle(templateKey),
-    description: getDefaultWebsiteCalendarDescription({ templateKey }),
+    description: getDefaultWebsiteCalendarDescription(),
     showPanel: true,
     panelColor: getDefaultWebsiteCalendarPanelColor(templateKey),
   },
@@ -630,13 +622,7 @@ export const buildWebsiteDraftEditorValues = (model, templateKey = "") => {
         model?.calendarSection?.title || getDefaultWebsiteCalendarTitle(templateKey)
       ),
       description: String(
-        model?.calendarSection?.description ||
-          getDefaultWebsiteCalendarDescription({
-            templateKey,
-            propertyTitle: model?.site?.title,
-            blockedDateCount: model?.availability?.blockedDateCount,
-            availabilityCallout: model?.availability?.callout,
-          })
+        model?.calendarSection?.description || getDefaultWebsiteCalendarDescription({ locale: model?.source?.locale })
       ),
       showPanel: model?.calendarSection?.showPanel !== false,
       panelColor: resolveWebsiteCalendarPanelColor(
@@ -782,14 +768,9 @@ const TEXT_OVERRIDE_FIELDS = Object.freeze([
   {
     patchKey: "calendarDescription",
     editorValue: (editorValues) => editorValues?.calendar?.description,
-    baseValue: (baseModel, templateKey) =>
+    baseValue: (baseModel) =>
       baseModel?.calendarSection?.description ||
-      getDefaultWebsiteCalendarDescription({
-        templateKey,
-        propertyTitle: baseModel?.site?.title,
-        blockedDateCount: baseModel?.availability?.blockedDateCount,
-        availabilityCallout: baseModel?.availability?.callout,
-      }),
+      getDefaultWebsiteCalendarDescription({ locale: baseModel?.source?.locale }),
   },
   {
     patchKey: "galleryTitle",

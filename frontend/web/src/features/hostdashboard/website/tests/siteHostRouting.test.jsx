@@ -411,6 +411,20 @@ describe("marketplace routing for site paths", () => {
     expect(fetchPublicWebsiteRenderModel).toHaveBeenCalledWith({ siteId: SITE_ID, domain: SITE_DOMAIN });
   });
 
+  it("writes the calendar text in the language of the site", async () => {
+    fetchPublicWebsiteRenderModel.mockResolvedValue({
+      ...renderPayload,
+      site: { ...renderPayload.site, primaryLocale: "nl" },
+    });
+
+    renderAppAt(`/website-live/${SITE_DOMAIN}?siteId=${SITE_ID}`);
+    await readSiteHtml();
+
+    expect(lastTemplateProps().model.calendarSection.description).toBe(
+      "Kies je data om de beschikbaarheid en de prijs van je verblijf te zien."
+    );
+  });
+
   it.each(["unknown", "gallery/photos", "contact", "main", "%2F", "%2Fgallery"])(
     "shows the not found page under the live view on %s",
     (sitePath) => {

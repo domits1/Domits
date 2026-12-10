@@ -23,6 +23,7 @@ import {
   getDefaultWebsiteCalendarDescription,
   getDefaultWebsiteCalendarTitle,
   normalizeWebsiteCalendarPanelColorOverride,
+  resolveWebsiteSiteLocale,
 } from "../config/websiteCalendarSectionConfig";
 import {
   getDefaultWebsiteGalleryPanelColor,
@@ -36,7 +37,6 @@ import { DEFAULT_WEBSITE_HERO_CONTENT_ALIGNMENT } from "../config/websiteHeroSec
 import { normalizeWebsiteImageRotationSettings } from "./websiteImageSlotUtils";
 import { formatClockTime } from "./formatClockTime";
 
-const DEFAULT_LOCALE = "en";
 const MAX_FEATURED_POLICIES = 3;
 const MAX_FEATURED_GALLERY_IMAGES = 6;
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -504,14 +504,15 @@ const buildCalendarAvailability = (calendarAvailability) => {
     lastSyncLabel,
     nextBlockedDate,
     nextBlockedLabel,
-    callout:
-      hasExternalCalendarSync || allBlockedDates.length > 0
-        ? "Imported external bookings and PMS blocked or booked dates are shown below. Live quote requests still validate current availability before a guest can continue."
-        : "No external bookings or PMS blocked or booked dates have been imported yet. Live quote requests still validate current availability before a guest can continue.",
   };
 };
 
-export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = null, imageVariant = "web" }) => {
+export const buildWebsiteTemplateModel = ({
+  propertyDetails,
+  summaryProperty = null,
+  imageVariant = "web",
+  locale = "en",
+}) => {
   const property = propertyDetails?.property || {};
   const generalDetails = Array.isArray(propertyDetails?.generalDetails) ? propertyDetails.generalDetails : [];
   const availabilityRestrictions = buildRestrictionValueMap(propertyDetails?.availabilityRestrictions);
@@ -555,7 +556,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
     source: {
       propertyId: cleanText(property.id || summaryProperty?.value),
       status: cleanText(property.status || summaryProperty?.status || "INACTIVE"),
-      locale: DEFAULT_LOCALE,
+      locale: resolveWebsiteSiteLocale(locale),
     },
     host,
     site: {
@@ -690,9 +691,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
     },
     calendarSection: {
       title: getDefaultWebsiteCalendarTitle(),
-      description: getDefaultWebsiteCalendarDescription({
-        availabilityCallout: availabilitySnapshot?.callout,
-      }),
+      description: getDefaultWebsiteCalendarDescription({ locale }),
       showPanel: true,
       panelColor: normalizeWebsiteCalendarPanelColorOverride(""),
     },

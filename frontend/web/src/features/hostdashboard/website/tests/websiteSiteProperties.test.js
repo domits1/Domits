@@ -196,6 +196,13 @@ describe("buildSitePropertyModel", () => {
     );
   });
 
+  it("writes the calendar text of another property in the language of the site", () => {
+    const siteModel = buildWebsiteTemplateModel({ propertyDetails: renderPayload.propertySnapshot, locale: "de" });
+
+    expect(buildVillaB(siteModel).calendarSection.description).toBe(siteModel.calendarSection.description);
+    expect(buildVillaB(siteModel).source.locale).toBe("de");
+  });
+
   it("builds another property from its own snapshot under the site's title and host", () => {
     const siteModel = buildSiteModel();
     const villaB = buildVillaB(siteModel);

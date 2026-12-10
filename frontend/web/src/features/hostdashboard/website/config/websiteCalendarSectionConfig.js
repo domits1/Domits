@@ -22,29 +22,23 @@ export const getDefaultWebsiteCalendarTitle = (templateKey = "") =>
   DEFAULT_WEBSITE_CALENDAR_TITLES[String(templateKey || "").trim()] ||
   DEFAULT_WEBSITE_CALENDAR_TITLES.default;
 
-export const getDefaultWebsiteCalendarDescription = ({
-  templateKey = "",
-  propertyTitle = "",
-  blockedDateCount = 0,
-  availabilityCallout = "",
-} = {}) => {
-  if (String(templateKey || "").trim() === "panorama-landing") {
-    const normalizedTitle = String(propertyTitle || "").trim() || "This stay";
+const DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS = Object.freeze({
+  en: "Select your dates to see availability and the price of your stay.",
+  nl: "Kies je data om de beschikbaarheid en de prijs van je verblijf te zien.",
+  de: "Wähle deine Reisedaten, um Verfügbarkeit und Preis deines Aufenthalts zu sehen.",
+  es: "Elige tus fechas para ver la disponibilidad y el precio de tu estancia.",
+});
 
-    if (Number(blockedDateCount) > 0) {
-      return `${normalizedTitle} already has reserved dates across the next two months. Use the calendar below to spot open nights quickly.`;
-    }
-
-    return `${normalizedTitle} is currently open across the next two months. Use the calendar below to plan the stay.`;
-  }
-
-  const normalizedAvailabilityCallout = String(availabilityCallout || "").trim();
-  if (normalizedAvailabilityCallout) {
-    return normalizedAvailabilityCallout;
-  }
-
-  return "Live quote requests still validate current availability before a guest can continue.";
+export const resolveWebsiteSiteLocale = (locale) => {
+  const language = String(locale || "")
+    .trim()
+    .toLowerCase()
+    .split(/[-_]/)[0];
+  return Object.hasOwn(DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS, language) ? language : "en";
 };
+
+export const getDefaultWebsiteCalendarDescription = ({ locale = "en" } = {}) =>
+  DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS[resolveWebsiteSiteLocale(locale)];
 
 export const resolveWebsiteCalendarPanelColor = (value, templateKey = "") => {
   return resolveWebsiteSectionPanelColor(

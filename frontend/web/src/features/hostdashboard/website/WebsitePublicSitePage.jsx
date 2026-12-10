@@ -202,6 +202,7 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     const baseModel = buildWebsiteTemplateModel({
       propertyDetails: renderPayload.propertySnapshot,
       summaryProperty: null,
+      locale: renderPayload.site?.primaryLocale || resolution?.primaryLocale,
     });
     const themedModel = applyWebsiteDraftThemeOverrides(baseModel, renderPayload.themeOverrides || {});
 
@@ -210,7 +211,7 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
       renderPayload.contentOverrides || {},
       renderPayload?.site?.templateKey || resolution?.templateKey || ""
     );
-  }, [renderPayload, resolution?.templateKey]);
+  }, [renderPayload, resolution?.primaryLocale, resolution?.templateKey]);
   const servedSiteProperties = useMemo(
     () => normalizeServedSiteProperties(renderPayload?.siteProperties),
     [renderPayload?.siteProperties]

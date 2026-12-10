@@ -127,7 +127,11 @@ export const buildSitePropertyModel = ({ siteModel, property, contentOverrides, 
   );
   const propertyModel = applyWebsiteDraftContentOverrides(
     applyWebsiteDraftThemeOverrides(
-      buildWebsiteTemplateModel({ propertyDetails: property.propertySnapshot, summaryProperty: null }),
+      buildWebsiteTemplateModel({
+        propertyDetails: property.propertySnapshot,
+        summaryProperty: null,
+        locale: siteModel.source?.locale,
+      }),
       isPlainObject(themeOverrides) ? themeOverrides : {}
     ),
     { ...siteContentOverrides, siteTitle: siteModel.site.title },

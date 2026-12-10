@@ -79,7 +79,6 @@ const availabilityPropType = PropTypes.shape({
   blockedDateSummary: PropTypes.string,
   lastSyncLabel: PropTypes.string,
   nextBlockedLabel: PropTypes.string,
-  callout: PropTypes.string,
 });
 
 const selectionPropType = PropTypes.shape({
@@ -169,22 +168,9 @@ const useAvailabilityDateKeySets = (availability) => {
   };
 };
 
-const resolveCalendarCopy = ({
-  calendarSection,
-  templateKey = "",
-  propertyTitle = "",
-  blockedDateCount = 0,
-  availabilityCallout = "",
-}) => ({
+const resolveCalendarCopy = ({ calendarSection, templateKey = "" }) => ({
   title: String(calendarSection?.title || "").trim() || getDefaultWebsiteCalendarTitle(templateKey),
-  description:
-    String(calendarSection?.description || "").trim() ||
-    getDefaultWebsiteCalendarDescription({
-      templateKey,
-      propertyTitle,
-      blockedDateCount,
-      availabilityCallout,
-    }),
+  description: String(calendarSection?.description || "").trim() || getDefaultWebsiteCalendarDescription(),
 });
 
 function CalendarMonthNavigation({
@@ -333,11 +319,7 @@ function LegacyAvailabilityCalendar({
   const monthLabel = useMemo(() => formatMonthLabel(viewMonth), [viewMonth]);
   const showPanel = panelSettings?.showPanel !== false;
   const resolvedPanelColor = normalizeWebsiteCalendarPanelColorOverride(panelSettings?.panelColor);
-  const { title, description } = resolveCalendarCopy({
-    calendarSection,
-    templateKey,
-    availabilityCallout: availability?.callout,
-  });
+  const { title, description } = resolveCalendarCopy({ calendarSection, templateKey });
   const { className: legacyTitleTargetClassName, targetProps: legacyTitleTargetProps } =
     splitInteractiveTargetProps(titleInteractiveTargetProps);
   const { className: legacyDescriptionTargetClassName, targetProps: legacyDescriptionTargetProps } =
@@ -505,14 +487,6 @@ function PanoramaAvailabilityCalendar({
   }, []);
   const [{ minOffset, maxOffset }] = useState(() => getCalendarOffsetBounds(2));
   const [monthOffset, setMonthOffset] = useState(0);
-  const blockedDateCount = useMemo(() => {
-    const normalizedBlockedDateCount = Number(availability?.blockedDateCount);
-    if (Number.isFinite(normalizedBlockedDateCount)) {
-      return Math.max(0, normalizedBlockedDateCount);
-    }
-
-    return new Set([...externalBlockedDateKeySet, ...unavailableDateKeySet]).size;
-  }, [availability?.blockedDateCount, externalBlockedDateKeySet, unavailableDateKeySet]);
   const monthViews = useMemo(
     () =>
       [addMonths(baseMonth, monthOffset), addMonths(baseMonth, monthOffset + 1)].map((viewMonth) => ({
@@ -526,13 +500,7 @@ function PanoramaAvailabilityCalendar({
   );
   const showPanel = panelSettings?.showPanel !== false;
   const resolvedPanelColor = normalizeWebsiteCalendarPanelColorOverride(panelSettings?.panelColor);
-  const { title, description } = resolveCalendarCopy({
-    calendarSection,
-    templateKey,
-    propertyTitle,
-    blockedDateCount,
-    availabilityCallout: availability?.callout,
-  });
+  const { title, description } = resolveCalendarCopy({ calendarSection, templateKey });
   const { className: panoramaTitleTargetClassName, targetProps: panoramaTitleTargetProps } =
     splitInteractiveTargetProps(titleInteractiveTargetProps);
   const { className: panoramaDescriptionTargetClassName, targetProps: panoramaDescriptionTargetProps } =
