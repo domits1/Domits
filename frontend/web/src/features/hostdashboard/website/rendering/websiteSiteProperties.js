@@ -2,7 +2,8 @@ import { getTodayDateKey } from "./booking/quoteSelection";
 import { buildWebsiteTemplateModel } from "./buildWebsiteTemplateModel";
 import { applyWebsiteDraftContentOverrides } from "./websiteDraftContentOverrides";
 import { applyWebsiteDraftThemeOverrides } from "./websiteDraftThemeOverrides";
-import { buildSiteHref } from "./websitePages";
+import { buildSiteHref, hasActiveSitePages } from "./websitePages";
+import { suggestSitePropertySlug } from "../editor/websiteEditorSiteProperties";
 
 export const SITE_PROPERTY_PATH_SEGMENT = "properties";
 export const MAX_SITE_PROPERTY_SLUG_LENGTH = 60;
@@ -36,6 +37,8 @@ const PAGE_KIND_BY_SEGMENT = new Map([
   [SITE_PROPERTY_PAGE_KINDS.sent, SITE_PROPERTY_PAGE_KINDS.sent],
 ]);
 const SITE_PROPERTY_NOT_FOUND = Object.freeze({ isFound: false, property: null, pageKind: "" });
+const ELITE_TEMPLATE_KEY = "panorama-landing";
+const ONLY_PROPERTY_PAGE_KINDS = new Set([SITE_PROPERTY_PAGE_KINDS.request, SITE_PROPERTY_PAGE_KINDS.sent]);
 
 const isPlainObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
@@ -72,6 +75,23 @@ export const normalizeServedSiteProperties = (value) => {
   return entries.length < 2 ? [] : entries;
 };
 
+export const listRoutableSiteProperties = (renderPayload) => {
+  const servedSiteProperties = normalizeServedSiteProperties(renderPayload?.siteProperties);
+  const propertyId = String(renderPayload?.resolution?.propertyId ?? "").trim();
+  const templateKey = renderPayload?.site?.templateKey || renderPayload?.resolution?.templateKey;
+  const isSinglePropertyEliteSite =
+    servedSiteProperties.length === 0 &&
+    propertyId !== "" &&
+    templateKey === ELITE_TEMPLATE_KEY &&
+    hasActiveSitePages(renderPayload?.contentOverrides?.sitePages);
+  if (!isSinglePropertyEliteSite) {
+    return servedSiteProperties;
+  }
+
+  const slug = suggestSitePropertySlug(renderPayload.propertySnapshot?.property?.title);
+  return [{ propertyId, slug, isMainProperty: true, isOnlyProperty: true }];
+};
+
 const splitSitePropertyPath = (sitePath) => {
   if (typeof sitePath !== "string") {
     return null;
@@ -103,7 +123,8 @@ export const resolveSitePropertyRoute = (sitePath, siteProperties) => {
 
   const path = parseSitePropertyPath(sitePath);
   const property = path ? siteProperties.find((entry) => entry.slug === path.slug) : undefined;
-  return property ? { isFound: true, property, pageKind: path.pageKind } : SITE_PROPERTY_NOT_FOUND;
+  const isServedPage = Boolean(property) && (!property.isOnlyProperty || ONLY_PROPERTY_PAGE_KINDS.has(path.pageKind));
+  return isServedPage ? { isFound: true, property, pageKind: path.pageKind } : SITE_PROPERTY_NOT_FOUND;
 };
 
 export const buildSitePropertyHref = (basePath, slug, pageKind = SITE_PROPERTY_PAGE_KINDS.property, search = "") => {

@@ -22,6 +22,7 @@ import { applyWebsiteDraftThemeOverrides, resolveWebsiteBackgroundColor } from "
 import { MAIN_SITE_PAGE_KEY, resolveSitePageFromPath, resolveSitePageTitle } from "./rendering/websitePages";
 import {
   buildSitePropertyModel,
+  listRoutableSiteProperties,
   normalizeServedSiteProperties,
   resolveSitePropertyPageTitle,
   resolveSitePropertyRoute,
@@ -215,11 +216,15 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     () => normalizeServedSiteProperties(renderPayload?.siteProperties),
     [renderPayload?.siteProperties]
   );
+  const routableSiteProperties = useMemo(() => listRoutableSiteProperties(renderPayload), [renderPayload]);
 
   const templateId = renderPayload?.site?.templateKey || resolution?.templateKey || "";
   const isCurrentRequestSettled = settledRequestKeyRef.current === requestKey;
   const activePageKey = resolveSitePageFromPath(routeSitePath, isCurrentRequestSettled ? publicModel?.sitePages : null);
-  const sitePropertyRoute = resolveSitePropertyRoute(routeSitePath, isCurrentRequestSettled ? servedSiteProperties : []);
+  const sitePropertyRoute = resolveSitePropertyRoute(
+    routeSitePath,
+    isCurrentRequestSettled ? routableSiteProperties : []
+  );
   const activeSiteProperty = sitePropertyRoute?.property || null;
   const sitePropertyModel = useMemo(
     () =>
@@ -327,9 +332,9 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
 
   useEffect(() => {
     if (onSitePagesLoaded && !isLoading && isCurrentRequestSettled) {
-      onSitePagesLoaded(publicModel?.sitePages, servedSiteProperties);
+      onSitePagesLoaded(publicModel?.sitePages, routableSiteProperties);
     }
-  }, [isCurrentRequestSettled, isLoading, onSitePagesLoaded, publicModel, servedSiteProperties]);
+  }, [isCurrentRequestSettled, isLoading, onSitePagesLoaded, publicModel, routableSiteProperties]);
 
   const clearRefreshRetryWindow = useCallback(() => {
     if (refreshRetryIntervalRef.current) {

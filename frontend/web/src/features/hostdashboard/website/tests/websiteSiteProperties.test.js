@@ -6,6 +6,7 @@ import {
   buildSitePropertyModel,
   buildSitePropertyStayQuery,
   isSitePropertyPath,
+  listRoutableSiteProperties,
   normalizeServedSiteProperties,
   parseSitePropertyPath,
   limitSitePropertyStayGuests,
@@ -77,6 +78,44 @@ describe("normalizeServedSiteProperties", () => {
 
     expect(main).toEqual(MAIN_ENTRY);
     expect(villaB).toEqual(VILLA_B_ENTRY);
+  });
+});
+
+describe("listRoutableSiteProperties", () => {
+  const SINGLE_ELITE = { ...renderPayload, contentOverrides: { sitePages: { gallery: { enabled: true } } } };
+  const ONLY_PROPERTY = {
+    propertyId: renderPayload.resolution.propertyId,
+    slug: "wellness-villa-bisous",
+    isMainProperty: true,
+    isOnlyProperty: true,
+  };
+
+  it("routes the one property of an Elite site under the slug of its title", () => {
+    expect(listRoutableSiteProperties(SINGLE_ELITE)).toEqual([ONLY_PROPERTY]);
+  });
+
+  it("keeps the served list of a site with more properties", () => {
+    expect(listRoutableSiteProperties({ ...SINGLE_ELITE, siteProperties: SERVED })).toEqual(SERVED);
+  });
+
+  it.each([
+    ["without its own pages", renderPayload],
+    ["with its pages off", { ...renderPayload, contentOverrides: { sitePages: { gallery: { enabled: false } } } }],
+    ["of another template", { ...SINGLE_ELITE, site: { ...renderPayload.site, templateKey: "trust-signals" } }],
+    ["without a main property", { ...SINGLE_ELITE, resolution: { ...renderPayload.resolution, propertyId: " " } }],
+  ])("routes no property of a site %s", (_, payload) => {
+    expect(listRoutableSiteProperties(payload)).toEqual([]);
+  });
+
+  it.each([
+    ["request", true],
+    ["sent", true],
+    ["", false],
+    ["photos", false],
+  ])("finds the %p page of the one property: %p", (pageKind, isFound) => {
+    const sitePath = ["properties", "wellness-villa-bisous", pageKind].filter(Boolean).join("/");
+
+    expect(resolveSitePropertyRoute(sitePath, [ONLY_PROPERTY]).isFound).toBe(isFound);
   });
 });
 

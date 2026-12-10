@@ -19,6 +19,7 @@ const GALLERY_PAGE_KEY = "gallery";
 const CONTACT_PAGE_KEY = "contact";
 const PANORAMA_TEMPLATE_ID = "panorama-landing";
 const OVERVIEW_NAV_LABEL = "Our properties";
+const AVAILABILITY_ANCHOR = "#availability";
 const LIGHT_HEADER_PAGE_KINDS = new Set([SITE_PROPERTY_PAGE_KINDS.request, SITE_PROPERTY_PAGE_KINDS.sent]);
 
 const buildAccommodationPageModel = (model, property) => ({
@@ -66,13 +67,16 @@ const buildSitePropertyPage = ({
   const staySearch = buildSitePropertyStayQuery(pageSearch, stay);
   const overviewHref = buildSiteHref(pageBasePath, [], pageSearch);
   const hasContactPage = normalizeSitePages(model.sitePages)[CONTACT_PAGE_KEY].enabled;
+  const propertyHref = property.isOnlyProperty
+    ? `${overviewHref}${AVAILABILITY_ANCHOR}`
+    : buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.property, staySearch);
 
   return {
     kind: pageKind,
     pageKey: pageKind === SITE_PROPERTY_PAGE_KINDS.photos ? GALLERY_PAGE_KEY : ACCOMMODATION_PAGE_KEY,
     title: model.hero.title,
     overviewHref,
-    propertyHref: buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.property, staySearch),
+    propertyHref,
     photosHref: buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.photos, staySearch),
     sentHref: buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.sent, pageSearch),
     contactHref: hasContactPage ? buildSitePageHref(pageBasePath, CONTACT_PAGE_KEY, pageSearch) : "",
