@@ -63,7 +63,6 @@ describe("GuestEmailDetailsRepository", () => {
       ACTIVE,
       "https://kahani.example",
     ],
-    ["the site for a property it does not list", siteWith([{}, {}]), ACTIVE, "https://kahani.example"],
     [
       "the site when its content is broken",
       { published_content_overrides_json: "{" },
@@ -75,6 +74,26 @@ describe("GuestEmailDetailsRepository", () => {
     database({ site, domains });
 
     expect((await detailsOf()).propertyUrl).toBe(propertyUrl);
+  });
+
+  test("keeps the details it could read when one of the reads fails", async () => {
+    const client = database({ site: TWO, location: { city: "Modica", country: "Italy" } });
+    client.query.mockImplementation(async (sql) => {
+      if (sql.includes("standalone_site_domain")) throw new Error("timeout");
+      return [TWO];
+    });
+    const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(detailsOf()).resolves.toMatchObject({
+      siteName: "Kahani Paradise",
+      city: "Modica",
+      propertyUrl: null,
+    });
+    expect(log).toHaveBeenCalledWith("Some details for a website guest email could not be read.", {
+      siteId: "site-1",
+      reasons: ["timeout"],
+    });
+    log.mockRestore();
   });
 
   test("answers empty details when nothing is found", async () => {

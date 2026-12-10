@@ -5,7 +5,6 @@ const REQUEST_STEPS = [
   "If accepted, you get an email with a secure link to pay.",
   "After payment your stay is confirmed.",
 ];
-const REPLY_LINE = "Questions? Just reply to this email and the host will answer.";
 const UNPAID_LINE = "If you do not pay in time, the dates become free again and nothing is charged.";
 
 export const guestEmailPayload = (toEmail, { subject, text, html }, { siteName, hostEmail } = {}) => ({
@@ -63,7 +62,7 @@ export const requestReceivedEmail = (request) => {
   const intro = `Thank you for your request for ${property}${place ? ` in ${place}` : ""}. The host will check it and get back to you.`;
   const [stay, reference] = [stayRows(request).slice(0, 3), stayRows(request).slice(3)];
   const prices = priceRows(request);
-  const footer = [REPLY_LINE, poweredBy(site)];
+  const footer = [poweredBy(site)];
   const text = [
     `Hello ${guest},`,
     `${intro} You have not paid anything yet.`,
@@ -98,8 +97,7 @@ export const paymentLinkGuestEmail = (accepted) => {
   const { property, site, eyebrow, guest } = namesOf(accepted);
   const amount = layout.money(accepted.total, accepted.currency);
   const deadline = `Link valid until ${layout.validUntil(accepted.expiresAt)}`;
-  const range = layout.stayRange(accepted.checkIn, accepted.checkOut);
-  const intro = `The host of ${property} accepted your request for ${range}. Pay before the link expires to confirm your stay. Until then the dates are held for you.`;
+  const intro = `The host of ${property} accepted your request. Pay before the link expires to confirm your stay. Until then the dates are held for you.`;
   const rows = stayRows(accepted);
   const footer = [UNPAID_LINE, poweredBy(site)];
   const text = [

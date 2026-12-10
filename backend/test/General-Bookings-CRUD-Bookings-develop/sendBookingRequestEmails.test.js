@@ -73,11 +73,17 @@ describe("sendBookingRequestEmails", () => {
       { lambdaClient }
     );
     await sendBookingRequestEmails(
+      { hostEmail: "host@example.com", guestEmail: "guest@example.com", bookingInfo: BOOKING_INFO },
+      { lambdaClient }
+    );
+    await sendBookingRequestEmails(
       { hostEmail: null, guestEmail: "guest@example.com", bookingInfo: BOOKING_INFO },
       { lambdaClient }
     );
 
-    const [guestWithNote, hostEmail, guestWithoutNote] = sentPayloads(lambdaClient);
+    const [guestWithNote, hostEmail, guestWithoutNote, , guestWithoutHost] = sentPayloads(lambdaClient);
+    expect(guestWithoutHost.body).toBe(guestWithNote.body);
+    expect(guestWithoutHost).not.toHaveProperty("replyTo");
     expect(hostEmail).toEqual({
       toEmail: "host@example.com",
       subject: "New Booking Request",

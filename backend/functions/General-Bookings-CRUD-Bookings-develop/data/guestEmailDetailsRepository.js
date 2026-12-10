@@ -37,7 +37,7 @@ const propertyUrlOf = (siteUrl, siteProperties, propertyId) => {
 class GuestEmailDetailsRepository {
   async getDetails({ siteId, propertyId }) {
     const client = await Database.getInstance();
-    const [sites, domains, location, checkIn, image] = await Promise.all([
+    const results = await Promise.allSettled([
       client.query(
         `SELECT site_name, published_content_overrides_json FROM ${qualifyTableName(client, "standalone_site")}
          WHERE id = $1 LIMIT 1`,
@@ -70,6 +70,11 @@ class GuestEmailDetailsRepository {
         .limit(1)
         .getRawOne(),
     ]);
+    const [sites, domains, location, checkIn, image] = results.map((result) => result.value ?? null);
+    const reasons = results.filter((result) => result.status === "rejected").map((result) => result.reason?.message);
+    if (reasons.length > 0) {
+      console.error("Some details for a website guest email could not be read.", { siteId, reasons });
+    }
     const site = Array.isArray(sites) ? sites[0] : null;
     return {
       siteName: site?.site_name || null,

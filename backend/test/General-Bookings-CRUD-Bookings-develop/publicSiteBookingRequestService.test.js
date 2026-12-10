@@ -70,15 +70,7 @@ const REQUEST = {
 const uniqueViolation = (constraint) => Object.assign(new Error("duplicate key"), { code: "23505", constraint });
 const serializationFailure = () => Object.assign(new Error("transaction conflict (OC000)"), { code: "40001" });
 
-const EMAIL_DETAILS = {
-  siteName: "Kahani Paradise",
-  city: "Modica",
-  country: "Italy",
-  checkInFrom: "15:00:00",
-  checkOutFrom: "10:00:00",
-  photoUrl: "https://accommodation.s3.eu-north-1.amazonaws.com/p1/web.jpg",
-  propertyUrl: "https://kahani.example",
-};
+const EMAIL_DETAILS = { siteName: "Kahani Paradise", city: "Modica", checkInFrom: "15:00:00", propertyUrl: "https://k.example" };
 
 const buildDeps = (overrides = {}) => ({
   guestEmailDetailsRepository: { getDetails: jest.fn().mockResolvedValue(EMAIL_DETAILS) },

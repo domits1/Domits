@@ -42,17 +42,6 @@ export const stayDate = (value) => {
   return part ? `${part.weekday} ${part.day} ${part.month} ${part.year}` : "";
 };
 
-export const stayRange = (checkIn, checkOut) => {
-  const start = dateParts(checkIn);
-  const end = dateParts(checkOut);
-  if (!start || !end) {
-    return "";
-  }
-  const sameYear = start.year === end.year;
-  const startText = [start.day, sameYear && start.month === end.month ? "" : start.month, sameYear ? "" : start.year];
-  return `${startText.filter(Boolean).join(" ")} to ${end.day} ${end.month} ${end.year}`;
-};
-
 export const validUntil = (value) => {
   const part = dateParts(Date.parse(value), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return part ? `${part.day} ${part.month} ${part.year}, ${part.hour}:${part.minute} UTC` : "";
@@ -116,10 +105,11 @@ export const steps = (title, items) => {
 };
 
 export const button = (href, label, { block = false } = {}) => {
-  const display = block ? "display:block;text-align:center;" : "display:inline-block;";
-  const style = `${display}background:#1c1b19;color:#ffffff;text-decoration:none;font-size:15px;padding:14px 26px;border-radius:999px;`;
   const [hrefHtml, labelHtml] = [escapeHtml(href), escapeHtml(label)];
-  return `<a href="${hrefHtml}" style="${style}">${labelHtml}</a>`;
+  const link = "display:inline-block;color:#ffffff;text-decoration:none;font-size:15px;";
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"${block ? ' width="100%"' : ""}><tr>
+<td align="center" bgcolor="#1c1b19" style="border-radius:999px;padding:14px 26px;"><a href="${hrefHtml}" style="${link}">${labelHtml}</a></td>
+</tr></table>`;
 };
 
 export const amountBox = ({ label, note, amount, href, action, smallPrint }) => {

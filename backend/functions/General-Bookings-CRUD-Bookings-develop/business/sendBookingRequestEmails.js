@@ -4,7 +4,10 @@ import { guestEmailPayload, requestReceivedEmail } from "./guestEmails.js";
 const defaultLambdaClient = new LambdaClient({ region: "eu-north-1" });
 
 const buildGuestPayload = (guestEmail, bookingInfo, hostEmail) => ({
-  body: guestEmailPayload(guestEmail, requestReceivedEmail(bookingInfo), { siteName: bookingInfo.siteName, hostEmail }),
+  body: guestEmailPayload(guestEmail, requestReceivedEmail(bookingInfo), {
+    siteName: bookingInfo.siteName,
+    hostEmail,
+  }),
 });
 
 const quoteGuestMessage = (message) =>

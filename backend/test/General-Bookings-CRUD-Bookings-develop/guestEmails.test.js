@@ -59,7 +59,6 @@ What happens next
 
 View the property: https://kahani.example/properties/al-monumento
 
-Questions? Just reply to this email and the host will answer.
 ${SIGNATURE}`);
     expect(email.html).toMatch(/^<!DOCTYPE html>/);
     expect(email.html).not.toMatch(/<style|class=/);
@@ -91,7 +90,14 @@ ${SIGNATURE}`);
   test("leaves out what it does not know and never links to anything but https", () => {
     const email = requestReceivedEmail({
       ...REQUEST,
-      ...{ siteName: null, city: null, country: null, checkInFrom: null, checkOutFrom: "", guests: 1 },
+      ...{
+        siteName: null,
+        city: null,
+        country: null,
+        checkInFrom: null,
+        checkOutFrom: "",
+        guests: 1,
+      },
       ...{ photoUrl: "http://images.example/a.jpg", propertyUrl: "javascript:alert(1)", priceBreakdown: null },
     });
 
@@ -101,7 +107,7 @@ ${SIGNATURE}`);
       "Arrival: Monday 11 January 2027\nDeparture: Monday 18 January 2027\nGuests: 1 guest\nTotal"
     );
     expect(email.text).not.toMatch(/View the property|nights/);
-    expect(email.text).toContain("Al Monumento · booked through");
+    expect(email.text).toMatch(/\n\nAl Monumento · booked through[^\n]+$/);
   });
 
   test("shows the nights total without a price per night when the nights cost different amounts", () => {
@@ -120,7 +126,7 @@ describe("request accepted email", () => {
     expect(email.subject).toBe("Your request for Al Monumento was accepted: please pay to book");
     expect(email.text).toBe(`Hello John,
 
-The host of Al Monumento accepted your request for 11 to 18 January 2027. Pay before the link expires to confirm your stay. Until then the dates are held for you.
+The host of Al Monumento accepted your request. Pay before the link expires to confirm your stay. Until then the dates are held for you.
 
 Amount to pay: €2,450.00
 Pay securely: https://checkout.stripe.com/c/pay/cs_1#a&b
@@ -134,16 +140,10 @@ ${SIGNATURE}`);
     [
       'href="https://checkout.stripe.com/c/pay/cs_1#a&amp;b"',
       ">Pay securely</a>",
+      '<td align="center" bgcolor="#1c1b19"',
       "Link valid until 13 December 2026, 11:30 UTC",
       "Good news, John. Your stay is almost booked.",
     ].forEach((part) => expect(email.html).toContain(part));
-  });
-
-  test.each([
-    [Date.UTC(2027, 0, 28), Date.UTC(2027, 1, 4), "28 January to 4 February 2027"],
-    [Date.UTC(2026, 11, 28), Date.UTC(2027, 0, 4), "28 December 2026 to 4 January 2027"],
-  ])("writes the stay dates in short", (checkIn, checkOut, range) => {
-    expect(paymentLinkGuestEmail({ ...ACCEPTED, checkIn, checkOut }).text).toContain(`request for ${range}.`);
   });
 
   test("escapes the guest name and refuses a payment link that is not https", () => {
