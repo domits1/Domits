@@ -12,7 +12,7 @@ export const formatSiteMoney = (amountMinor, currency = DEFAULT_CURRENCY) => {
   if (typeof amountMinor !== "number" || !Number.isFinite(amountMinor)) {
     return "";
   }
-  const currencyCode = String(currency || DEFAULT_CURRENCY).toUpperCase();
+  const currencyCode = String(currency || "").trim().toUpperCase() || DEFAULT_CURRENCY;
   const { maximumFractionDigits } = new Intl.NumberFormat("en-GB", {
     style: "currency",
     currency: currencyCode,

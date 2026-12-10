@@ -24,6 +24,7 @@ describe("the money format of the public site", () => {
     [2733, "JPY", "JP¥2,733"],
     [273300, "eur", "€2,733"],
     [273300, "", "€2,733"],
+    [273300, " eur ", "€2,733"],
   ])("shows %p in %p as %p", (amount, currency, expected) => {
     expect(formatSiteMoney(amount, currency)).toBe(expected);
   });
