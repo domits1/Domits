@@ -3,6 +3,8 @@ import { PROPERTY_API_BASE } from "../../hostproperty/constants";
 const PUBLIC_WEBSITE_QUOTE_URL = `${PROPERTY_API_BASE}/website/public/quote`;
 const QUOTE_SESSION_SOURCE = "standalone_site";
 const QUOTE_CURRENCY = "EUR";
+export const WEBSITE_QUOTE_BATCH_SIZE = 12;
+export const WEBSITE_QUOTE_PARALLEL_REQUESTS = 3;
 
 export const WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES = Object.freeze({
   NETWORK_ERROR: "network_error",
@@ -182,5 +184,51 @@ const readQuoteAnswers = (payload, siteId) => {
   return answers;
 };
 
-export const requestPublicWebsiteQuotes = (request) =>
-  postPublicWebsiteQuote(request, (payload) => readQuoteAnswers(payload, request.siteId));
+const requestQuoteBatch = async (request) => {
+  const answers = await postPublicWebsiteQuote(request, (payload) => readQuoteAnswers(payload, request.siteId));
+  return [...answers].filter(([propertyId]) => request.propertyIds.includes(propertyId));
+};
+
+const toFailedAnswers = (propertyIds, error) =>
+  propertyIds.map((propertyId) => [
+    propertyId,
+    {
+      error: {
+        code: readText(error?.code) || WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.UNEXPECTED_RESPONSE,
+        message: readText(error?.message),
+      },
+    },
+  ]);
+
+export const requestPublicWebsiteQuotes = async ({ propertyIds, ...request }) => {
+  const batches = [];
+  for (let start = 0; start < propertyIds.length; start += WEBSITE_QUOTE_BATCH_SIZE) {
+    batches.push(propertyIds.slice(start, start + WEBSITE_QUOTE_BATCH_SIZE));
+  }
+
+  const outcomes = [];
+  let nextIndex = 0;
+  const requestWaitingBatches = async () => {
+    while (nextIndex < batches.length) {
+      const batchIds = batches[nextIndex];
+      nextIndex += 1;
+      try {
+        outcomes.push({ answers: await requestQuoteBatch({ ...request, propertyIds: batchIds }) });
+      } catch (error) {
+        if (error?.name === "AbortError") {
+          throw error;
+        }
+        outcomes.push({ error, answers: toFailedAnswers(batchIds, error) });
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(WEBSITE_QUOTE_PARALLEL_REQUESTS, batches.length) }, requestWaitingBatches)
+  );
+
+  const failures = outcomes.filter((outcome) => outcome.error);
+  if (failures.length > 0 && failures.length === outcomes.length) {
+    throw failures[0].error;
+  }
+  return new Map(outcomes.flatMap((outcome) => outcome.answers));
+};
