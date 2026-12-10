@@ -22,3 +22,11 @@ export const bookingCurrencyPrefix = (booking) => {
     return `${code} `;
   }
 };
+
+const MISSING_AMOUNT = "-";
+const AMOUNT_FORMAT = new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export const formatBookingAmount = (booking, amount) => {
+  const isMissing = amount === null || amount === undefined || amount === "" || !Number.isFinite(Number(amount));
+  return isMissing ? MISSING_AMOUNT : `${bookingCurrencyPrefix(booking)}${AMOUNT_FORMAT.format(Number(amount))}`;
+};

@@ -20,7 +20,7 @@ import {
   resolveWebsiteBookingCommission,
   resolveWebsiteBookingTotal,
 } from "./utils/reservationCalculations.js";
-import { bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
+import { formatBookingAmount } from "./utils/bookingCurrency.js";
 import GuestScreeningBadge from "./hostreservations/components/GuestScreeningBadge";
 import screeningStyles from "./hostreservations/styles/GuestScreening.module.scss";
 import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
@@ -189,15 +189,16 @@ TabButton.propTypes = {
 
 const NO_COMMISSION = "–";
 
-const describeMarketplaceCommission = (total) => `€${(total * 0.1).toFixed(2)}`;
+const describeMarketplaceCommission = (booking, total) => formatBookingAmount(booking, total * 0.1);
 
 const describeWebsiteCommission = (booking) => {
   if (booking.status === "FAILED") return NO_COMMISSION;
   const commission = resolveWebsiteBookingCommission(booking);
-  if (commission !== null) return `${bookingCurrencyPrefix(booking)}${commission.toFixed(2)}`;
+  if (commission !== null) return formatBookingAmount(booking, commission);
   if (booking.status === "INQUIRY") return "Set on accept";
   if (booking.status === "DECLINED") return NO_COMMISSION;
   return describeMarketplaceCommission(
+    booking,
     calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate)
   );
 };
@@ -205,7 +206,7 @@ const describeWebsiteCommission = (booking) => {
 const describeCommission = (booking, total) => {
   if (isChannexBooking(booking)) return NO_COMMISSION;
   if (isWebsiteBooking(booking)) return describeWebsiteCommission(booking);
-  return describeMarketplaceCommission(total);
+  return describeMarketplaceCommission(booking, total);
 };
 
 const commissionFixedOnAccept = (result) => {
@@ -669,10 +670,7 @@ const HostReservations = () => {
                                 {labelMap[toDisplayStatus(booking)]}
                               </span>
                             </td>
-                            <td data-label="Total">
-                              {bookingCurrencyPrefix(booking)}
-                              {total}
-                            </td>
+                            <td data-label="Total">{formatBookingAmount(booking, total)}</td>
                             <td data-label="Commission">{commission}</td>
                             <td data-label="Policy">{renderPolicyDisplay(booking.cancellationType)}</td>
                             <td data-label="Reservation">{booking.id}</td>

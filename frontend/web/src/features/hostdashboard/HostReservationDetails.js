@@ -42,7 +42,7 @@ import hostReservationDetailsTranslations from "./translations/hostReservationDe
 import { fetchPropertySummaries } from "../guestdashboard/services/propertySummaryService";
 import { OTA_DISPLAY_NAMES } from "../../utils/otaDisplayName.js";
 import { isChannexBooking, resolveChannexBookingTotal } from "./utils/reservationCalculations.js";
-import { bookingCurrencyCode, bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
+import { bookingCurrencyCode, formatBookingAmount } from "./utils/bookingCurrency.js";
 import GuestScreeningCard from "./hostreservations/components/GuestScreeningCard";
 import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
 
@@ -595,15 +595,6 @@ const EMPTY_RESERVATION_DETAILS = Object.freeze({
   cancellationPolicy: "",
   cancellationType: "",
 });
-
-const formatCurrency = (value) => {
-  const numericValue = Number(value);
-  if (!Number.isFinite(numericValue)) {
-    return "0.00";
-  }
-
-  return numericValue.toFixed(2);
-};
 
 const formatShortDate = (dateValue) => {
   if (!dateValue) return "";
@@ -1388,21 +1379,14 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
           <>
             <div className={styles.row}>
               <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.pricePerNight)} x {viewModel.nightCountText}
+                {formatBookingAmount(reservation, reservation.pricePerNight)} x {viewModel.nightCountText}
               </span>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.pricePerNight * viewModel.nights)}
-              </span>
+              <span>{formatBookingAmount(reservation, reservation.pricePerNight * viewModel.nights)}</span>
             </div>
 
             <div className={styles.row}>
               <span>{t.labels.cleaningFee}</span>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.cleaningFee)}
-              </span>
+              <span>{formatBookingAmount(reservation, reservation.cleaningFee)}</span>
             </div>
 
             <div className={styles.divider}></div>
@@ -1411,10 +1395,7 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
 
         <div className={`${styles.row} ${styles.total}`}>
           <span>{t.labels.totalPaid}</span>
-          <span>
-            {bookingCurrencyPrefix(reservation)}
-            {formatCurrency(viewModel.total)}
-          </span>
+          <span>{formatBookingAmount(reservation, viewModel.total)}</span>
         </div>
       </div>
 

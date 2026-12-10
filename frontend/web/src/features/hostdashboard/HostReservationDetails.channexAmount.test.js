@@ -84,6 +84,13 @@ describe("HostReservationDetails payment of a Channex booking (#3483)", () => {
     expect(screen.queryByText("€250.00")).toBeNull();
   });
 
+  test("shows the total with a thousands separator, like the reservations list", async () => {
+    renderDetailsFor({ ...channexBooking, total_price: 19131 });
+
+    await screen.findAllByText("Test Apartment");
+    expect(screen.getByText("€19,131.00")).toBeTruthy();
+  });
+
   test("the receipt carries the currency of the total", async () => {
     renderDetailsFor({ ...channexBooking, total_price: 250, currency: "GBP" });
 

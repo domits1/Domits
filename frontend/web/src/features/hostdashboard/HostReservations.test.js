@@ -150,13 +150,13 @@ describe("HostReservations commission", () => {
 
     const siteRow = (await screen.findByText("Site Guest")).closest("tr");
     expect(within(siteRow).getByText("€110.25")).toBeInTheDocument();
-    expect(within(siteRow).getByText("€2450")).toBeInTheDocument();
+    expect(within(siteRow).getByText("€2,450.00")).toBeInTheDocument();
     const requestRow = screen.getByText("Request Guest").closest("tr");
     expect(within(requestRow).getByText("Set on accept")).toBeInTheDocument();
     expect(within(requestRow).queryByText("€245.00")).toBeNull();
     const marketplaceRow = screen.getByText("Marketplace Guest").closest("tr");
     expect(within(marketplaceRow).getByText("€20.00")).toBeInTheDocument();
-    expect(within(marketplaceRow).getByText("€200")).toBeInTheDocument();
+    expect(within(marketplaceRow).getByText("€200.00")).toBeInTheDocument();
   });
 
   test("shows no commission for a website booking whose payment link expired, as nothing was charged", async () => {
