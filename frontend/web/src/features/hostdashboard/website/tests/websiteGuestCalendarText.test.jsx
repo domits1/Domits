@@ -74,6 +74,7 @@ describe("the text above the calendar of a public site", () => {
     "Imported external bookings and PMS blocked or booked dates are shown below. Live quote requests still validate current availability before a guest can continue.",
     "No external bookings or PMS blocked or booked dates have been imported yet. Live quote requests still validate current availability before a guest can continue.",
     "  No external bookings or PMS blocked or booked dates have been imported yet.\n Live quote requests still validate current availability before a guest can continue. ",
+    "Live quote requests still validate current availability before a guest can continue.",
   ])("is the guest text when the saved description is the old developer text %#", async (savedText) => {
     const { container } = renderLiveSite(buildSiteModel({ calendarDescription: savedText }));
 

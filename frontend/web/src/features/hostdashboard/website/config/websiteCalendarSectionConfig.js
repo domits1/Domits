@@ -32,6 +32,7 @@ const DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS = Object.freeze({
 const OLD_DEVELOPER_CALENDAR_DESCRIPTIONS = new Set([
   "Imported external bookings and PMS blocked or booked dates are shown below. Live quote requests still validate current availability before a guest can continue.",
   "No external bookings or PMS blocked or booked dates have been imported yet. Live quote requests still validate current availability before a guest can continue.",
+  "Live quote requests still validate current availability before a guest can continue.",
 ]);
 
 export const resolveWebsiteSiteLocale = (locale) => {
