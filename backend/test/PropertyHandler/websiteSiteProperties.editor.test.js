@@ -455,6 +455,7 @@ describe("serving the properties of a live website", () => {
     expect(rendered.statusCode).toBe(200);
     expect(flow.store.sitePropertySnapshots).toHaveLength(1);
     expect(JSON.parse(rendered.body)).not.toHaveProperty("siteProperties");
+    expect(JSON.parse(rendered.body)).not.toHaveProperty("mainPropertySlug");
   });
 
   it("stops serving a property deactivated after publish, and the site falls back to one property", async () => {
@@ -467,6 +468,7 @@ describe("serving the properties of a live website", () => {
 
     expect(rendered.statusCode).toBe(200);
     expect(JSON.parse(rendered.body)).not.toHaveProperty("siteProperties");
+    expect(JSON.parse(rendered.body)).toMatchObject({ allowsEliteSiteFeatures: true, mainPropertySlug: "villa-main" });
   });
 
   it("refuses to publish while a listed property is not active, and keeps the last published version", async () => {
@@ -506,6 +508,7 @@ describe("serving the properties of a live website", () => {
     expect(rendered.statusCode).toBe(200);
     expect(servedOverrides(rendered)).toEqual({ heroTitle: "Villa" });
     expect(JSON.parse(rendered.body)).not.toHaveProperty("siteProperties");
+    expect(JSON.parse(rendered.body)).not.toHaveProperty("mainPropertySlug");
   });
 });
 

@@ -25,6 +25,7 @@ import { WebsiteElitePageSettings } from "../business/service/websiteElitePageSe
 import {
     MAX_SITE_PROPERTIES,
     SITE_PROPERTIES_OVERRIDE_KEY,
+    findMainSitePropertySlug,
     listNewSitePropertyIds,
     withNormalizedSiteProperties,
 } from "../business/service/websiteSiteProperties.js";
@@ -1820,6 +1821,7 @@ export class PropertyController {
             return null;
         }
 
+        const mainPropertySlug = findMainSitePropertySlug(contentOverrides, site.propertyId);
         const publicContentOverrides = Object.fromEntries(
             Object.entries(contentOverrides || {}).filter(([key]) => key !== SITE_PROPERTIES_OVERRIDE_KEY)
         );
@@ -1842,6 +1844,7 @@ export class PropertyController {
             ...payload,
             ...(siteProperties.length > 0 ? { siteProperties } : {}),
             ...(allowsEliteSiteFeatures ? { allowsEliteSiteFeatures: true } : {}),
+            ...(mainPropertySlug ? { mainPropertySlug } : {}),
         };
     }
 
