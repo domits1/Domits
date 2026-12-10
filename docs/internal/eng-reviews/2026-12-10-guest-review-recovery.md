@@ -12,9 +12,11 @@ The scheduler error and localhost comment describe the HTTPS rule and developmen
 
 The ReviewPage suite passes 95 tests, including reload recovery, recovery after a create conflict, active categories with unrelated keys, zero active categories, failed category loading, recovery independent of categories, and retry after approval. The 29 backend review suites were checked; the two suites with old permission-error expectations were updated and rerun successfully (220 tests). Backend tests cover authenticated lookup, category routing, approval races, and preserving approver-only publication.
 
+The quality-gate cleanup removes committed HTML copies, consolidates CSS selectors, and uses native output elements for submission status. All functions in ReviewPage.js pass Sonar's local cognitive-complexity limit of 15. The updated text/background pairs meet 4.5:1 contrast. After refactoring, both affected frontend suites pass (105 tests). A new hosted Sonar analysis is required to confirm the PR duplication percentage.
+
 ## Screenshots
 
-These are local component previews rendered from the actual React test DOM and ReviewPage CSS, using mocked booking/API data. They show the review content area without the surrounding application shell, production fonts, or live accommodation data. The HTML fixtures are included alongside the images. Set REVIEW_PREVIEW_DIR to an absolute output directory when running ReviewPage.test.js to regenerate the fixtures.
+These are local component previews rendered from the actual React test DOM and ReviewPage CSS, using mocked booking/API data. They show the review content area without the surrounding application shell, production fonts, or live accommodation data. HTML fixtures are generated locally and are not committed. Set REVIEW_PREVIEW_DIR to an absolute temporary output directory when running ReviewPage.test.js to regenerate the fixtures. Keep only the rendered PNG screenshots in the repository.
 
 - [Desktop form, 1440px](assets/guest-review-recovery/review-desktop.png)
 - [Mobile layout, 600px](assets/guest-review-recovery/review-mobile.png)

@@ -35,369 +35,55 @@ const REVIEW_MAX_LENGTH = 500;
 // eslint-disable-next-line no-control-regex -- Deliberately reject controls while allowing tabs and line breaks.
 const INVALID_TEXT_CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
-const ReviewForm = () => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  // Keep existing emailed/bookmarked reservation links working during the URL transition.
-  const bookingId = searchParams.get("bookingId") ?? searchParams.get("reservationId") ?? "";
-  const reviewId = searchParams.get("reviewId") || "";
-  const targetId = reviewId || bookingId;
-  const submissionGeneration = useRef(0);
-  const [editingReview, setEditingReview] = useState(null);
-  const [stay, setStay] = useState(null);
-  const [categories, setCategories] = useState([]);
-  const [categoryRatings, setCategoryRatings] = useState({});
-  const [hoveredCategories, setHoveredCategories] = useState({});
-  const [categoryError, setCategoryError] = useState("");
+const normalizeReviewText = value => value.replace(/\r\n?/g, "\n").trim();
 
-  const propertyTitle = location.state?.propertyTitle || "your stay";
+const validateWrittenReview = value => {
+  const text = normalizeReviewText(value);
+  if (text.length < REVIEW_MIN_LENGTH) return "Please describe your stay before submitting your review.";
+  if (text.length > REVIEW_MAX_LENGTH) return `Your written review must be ${REVIEW_MAX_LENGTH} characters or fewer.`;
+  if (INVALID_TEXT_CONTROLS.test(value)) return "Please remove unsupported control characters from your review.";
+  return "";
+};
 
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [isCheckingSession, setIsCheckingSession] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const [awaitingApproval, setAwaitingApproval] = useState(false);
-  const [pendingPublicationId, setPendingPublicationId] = useState("");
-  const [checkedBookingId, setCheckedBookingId] = useState("");
-  const [eligibilityError, setEligibilityError] = useState("");
-  const [ratingError, setRatingError] = useState("");
-  const [hoveredRating, setHoveredRating] = useState(0);
-  const displayedRating = hoveredRating || Number(form.rating);
-  const [reviewError, setReviewError] = useState("");
+const validateReviewForm = ({ form, reviewId, categories, categoryRatings }) => {
+  if (!/^[1-5]$/.test(form.rating)) {
+    return { field: "rating", message: "Please select an overall experience rating from 1 to 5 stars.", selector: 'input[name="stars"]' };
+  }
+  if (!reviewId && (!form.title.trim() || form.title.trim().length > 120)) {
+    return { field: "submit", message: "Please add a review title of up to 120 characters." };
+  }
+  const message = validateWrittenReview(form.publicReview);
+  if (message) return { field: "review", message, selector: "#publicReview" };
+  if (reviewId) return null;
+  const missing = categories.find(category => ![1, 2, 3, 4, 5].includes(categoryRatings[category.key]));
+  if (missing) return { field: "category", message: "Please rate every category before submitting your review.", selector: `input[name="category-${missing.key}"]` };
+  return null;
+};
 
-  const restoreSavedReview = useCallback(review => {
-    if (review.status === "DRAFT") {
-      setPendingPublicationId(review.id);
-    } else if (["PENDING_APPROVAL", "APPROVED", "PUBLISHED"].includes(review.status)) {
-      setAwaitingApproval(review.status !== "PUBLISHED");
-      setIsSubmitted(true);
-    } else {
-      setEligibilityError("This reservation already has a review. Check your review history for its status.");
-    }
-  }, []);
-
-
-  useEffect(() => {
-    let active = true;
-    submissionGeneration.current += 1;
-
-    setIsCheckingSession(true);
-    setEligibilityError("");
-    setIsSubmitted(false);
-    setIsSubmitting(false);
-    setAwaitingApproval(false);
-    setPendingPublicationId("");
-    setSubmitError("");
-    setForm(INITIAL_FORM);
-    setEditingReview(null);
-    setStay(null);
-    setCategoryRatings({});
-    setCategories([]);
-    setHoveredCategories({});
-    setCategoryError("");
-    setRatingError("");
-    setHoveredRating(0);
-    setReviewError("");
-
-    const checkEligibility = async () => {
-      try {
-        const user = await Auth.currentUserInfo().catch(() => null);
-        if (!active) return;
-
-        const guestId = user?.attributes?.sub;
-        if (!guestId) {
-          setEligibilityError("Please log in before leaving a review.");
-          navigate("/login", { replace: true, state: { returnTo: `${location.pathname}${location.search}` } });
-          return;
-        }
-
-
-        if (reviewId) {
-          const review = await getEditableReview(reviewId);
-          if (!active) return;
-          setEditingReview(review);
-          setForm({ title: "", rating: String(review.overall_rating), publicReview: review.public_review || "", privateFeedback: "" });
-          return;
-        }
-        if (!bookingId) {
-
-          setEligibilityError("Open a completed reservation first to leave a review.");
-          return;
-        }
-
-        const response = await getGuestBookings(guestId);
-        if (!active) return;
-
-        const booking = normalizeGuestBookingsResponse(response).find(
-          (item) =>
-            String(getCanonicalBookingId(item)) === bookingId &&
-            String(item.guestid ?? item.guestId) === String(guestId)
-        );
-
-        setStay(booking || null);
-        if (!booking || !canLeaveReview(booking)) {
-          setEligibilityError("You can only review your own completed reservations.");
-          return;
-        }
-        const existingReview = await getBookingReview(bookingId);
-        if (!active) return;
-        if (existingReview) {
-          restoreSavedReview(existingReview);
-          return;
-        }
-        const activeCategories = await getActiveReviewCategories();
-        if (!active) return;
-        setCategories(activeCategories);
-        const propertyId = getPropertyId(booking);
-        if (propertyId) {
-          // Reservation responses may only include the property ID, so resolve the listing title.
-          void buildPropertySummary(propertyId).then(summary => {
-            if (active) setStay(current => ({
-              ...current,
-              title: summary.title,
-              propertyImage: summary.imageUrl || current?.propertyImage,
-              city: summary.city || current?.city,
-              country: summary.country || current?.country,
-              hostName: summary.hostName || current?.hostName,
-              propertyId,
-            }));
-          }).catch(() => {});
-        }
-      } catch (error) {
-        if (active) {
-          setEligibilityError(reviewId ? error.message : "Could not verify this reservation. Please try again later.");
-        }
-      } finally {
-        if (active) {
-
-          setCheckedBookingId(targetId);
-
-          setIsCheckingSession(false);
-        }
-      }
-    };
-
-    void checkEligibility();
-
-    return () => {
-      active = false;
-      submissionGeneration.current += 1;
-    };
-
-  }, [navigate, bookingId, reviewId, targetId, location.pathname, location.search, restoreSavedReview]);
-
-
-  const updateField = (field) => (event) => {
-    const value = event.target.value;
-    if (field === "rating") {
-      if (!/^[1-5]$/.test(value)) return;
-      setRatingError("");
-    }
-    setForm((current) => ({ ...current, [field]: value }));
-    if (field === "publicReview") setReviewError("");
-  };
-
-  // Server writes may finish after navigation; only the current attempt may update this form.
-  const publishSavedReview = async (id, generation = ++submissionGeneration.current) => {
-    if (submissionGeneration.current !== generation) return;
-    setIsSubmitting(true);
-    setSubmitError("");
-    try {
-      const result = await publishReview(id);
-      if (submissionGeneration.current !== generation) return;
-      setAwaitingApproval(result.status !== "PUBLISHED");
-      setPendingPublicationId("");
-      setForm(INITIAL_FORM);
-      setIsSubmitted(true);
-    } catch (error) {
-      if (submissionGeneration.current === generation) {
-        setSubmitError(error.message || "Could not publish your saved review. Please try again.");
-      }
-    } finally {
-      if (submissionGeneration.current === generation) setIsSubmitting(false);
-    }
-  };
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-
-
-    if (!targetId || checkedBookingId !== targetId || eligibilityError || (reviewId && !editingReview)) {
-      setSubmitError("This review is unavailable.");
-
-      return;
-    }
-
-    if (!/^[1-5]$/.test(form.rating)) {
-      setRatingError("Please select an overall experience rating from 1 to 5 stars.");
-      event.currentTarget.querySelector('input[name="stars"]')?.focus();
-      return;
-    }
-
-    if (!reviewId && (!form.title.trim() || form.title.trim().length > 120)) {
-      setSubmitError("Please add a review title of up to 120 characters.");
-      return;
-    }
-
-    const publicReview = form.publicReview.replace(/\r\n?/g, "\n").trim();
-    let validationMessage = "";
-    if (publicReview.length < REVIEW_MIN_LENGTH) {
-      validationMessage = "Please describe your stay before submitting your review.";
-    } else if (publicReview.length > REVIEW_MAX_LENGTH) {
-      validationMessage = `Your written review must be ${REVIEW_MAX_LENGTH} characters or fewer.`;
-    } else if (INVALID_TEXT_CONTROLS.test(form.publicReview)) {
-      validationMessage = "Please remove unsupported control characters from your review.";
-    }
-    if (validationMessage) {
-      setReviewError(validationMessage);
-      event.currentTarget.querySelector("#publicReview")?.focus();
-      return;
-    }
-
-    const missingCategory = !reviewId && categories.find(category => ![1, 2, 3, 4, 5].includes(categoryRatings[category.key]));
-    if (missingCategory) {
-      setCategoryError("Please rate every category before submitting your review.");
-      event.currentTarget.querySelector(`input[name="category-${missingCategory.key}"]`)?.focus();
-      return;
-    }
-
-    const generation = ++submissionGeneration.current;
-    setIsSubmitting(true);
-    setSubmitError("");
-
-    try {
-
-      if (reviewId) {
-        await updateReview({ reviewId, rating: Number(form.rating), publicReview, updatedAt: editingReview.updated_at });
-      } else {
-        const draft = await createReview({
-          bookingId,
-          title: form.title.trim(),
-          rating: Number(form.rating),
-          publicReview,
-          privateFeedback: form.privateFeedback.trim(),
-          ...(Object.keys(categoryRatings).length ? { categoryRatings } : {}),
-        });
-        if (submissionGeneration.current !== generation) return;
-        if (typeof draft?.id !== "string" || !draft.id.trim()) {
-          setEligibilityError("We could not confirm your saved review. Check your review history before submitting again.");
-          return;
-        }
-        setPendingPublicationId(draft.id);
-        await publishSavedReview(draft.id, generation);
-        return;
-      }
-
-      if (submissionGeneration.current !== generation) return;
-      setForm(INITIAL_FORM);
-      setIsSubmitted(true);
-    } catch (error) {
-      if (submissionGeneration.current !== generation) return;
-      if (!reviewId && error.status === 409) {
-        try {
-          const existing = await getBookingReview(bookingId);
-          if (submissionGeneration.current !== generation) return;
-          if (existing) { restoreSavedReview(existing); return; }
-        } catch { /* Preserve the original submission error when recovery fails. */ }
-      }
-      if (submissionGeneration.current === generation) setSubmitError(error.message);
-    } finally {
-      if (submissionGeneration.current === generation) setIsSubmitting(false);
-    }
-  };
-
-  const renderRatingInput = (value) => (
-    <label key={value} onMouseEnter={() => !isSubmitting && setHoveredRating(value)}>
-      <input
-        type="radio"
-        name="stars"
-        value={value}
-        checked={form.rating === String(value)}
-        onChange={updateField("rating")}
-        disabled={isSubmitting}
-        required
-        aria-label={`${value} ${value === 1 ? "star" : "stars"}: ${RATING_LABELS[value]}`}
-        aria-describedby={`rating-description${ratingError ? " rating-error" : ""}`}
-      />
-      <span className={styles.icon} data-filled={value <= displayedRating} aria-hidden="true">
-        {value <= displayedRating ? "★" : "☆"}
-      </span>
-    </label>
-  );
-
-
+const ReviewStayCard = ({ stay, propertyTitle, bookingId }) => {
   const stayHostName = stay?.hostName || stay?.hostname;
-  const stayTitle = stay?.title || stay?.Title || stay?.property?.title || stay?.property?.name || propertyTitle;
+  const stayTitle = [stay?.title, stay?.Title, stay?.property?.title, stay?.property?.name, propertyTitle].find(Boolean);
   const propertyId = getPropertyId(stay);
   const propertyUrl = propertyId ? `/listingdetails?ID=${encodeURIComponent(propertyId)}` : "";
   const stayPicture = normalizeImageUrl(stay?.propertyImage || stay?.image);
+  const stayCity = stay?.city || stay?.location?.city;
   const stayPictureContent = stayPicture ? <img src={stayPicture} alt={stayTitle} /> : <House size={38} aria-hidden="true" />;
 
-  const idleSubmitLabel = reviewId ? "Save changes" : "Submit review";
-  const submitLabel = isSubmitting ? "Saving..." : idleSubmitLabel;
+  return (<section className={styles.stayCard} aria-label="Your reservation">
+        {propertyUrl ? <Link className={styles.stayImage} to={propertyUrl} aria-label={`View ${stayTitle}`}>{stayPictureContent}</Link> : <div className={styles.stayImage}>{stayPictureContent}</div>}
+        <div className={styles.stayDetails}><h2>{propertyUrl ? <Link className={styles.propertyTitleLink} to={propertyUrl}>{stayTitle}</Link> : stayTitle}</h2>
+          {stayCity && <p>{stayCity}{stay.country ? `, ${stay.country}` : ""}</p>}
+          <span className={styles.verified}><ShieldCheck size={14} aria-hidden="true" /> Verified stay</span>
+          <p>{[getArrivalDate(stay), getDepartureDate(stay)].filter(Boolean).map(date => date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })).join(" – ")} <span> | Reservation #{bookingId}</span></p>
+        </div>
+        <div className={styles.stayHost}>{stayHostName && <p>Hosted by<br />{stayHostName}</p>}
+        </div>
+      </section>);
+};
 
-  if (isCheckingSession || checkedBookingId !== targetId) {
-
-    return (
-      <main className={`${styles.main} ${styles.publicationPage}`}>
-        <h1>Loading review form...</h1>
-      </main>
-    );
-  }
-
-
-  if (eligibilityError || !targetId) {
-
-    return (
-      <main className={`${styles.main} ${styles.publicationPage}`}>
-        <h1>Review unavailable</h1>
-        <p role="alert">{eligibilityError}</p>
-        <button type="button" onClick={() => navigate("/guestdashboard/bookings")}>
-          Back to reservations
-        </button>
-      </main>
-    );
-  }
-
-  if (pendingPublicationId) {
-    return (
-      <main className={`${styles.main} ${styles.publicationPage}`}>
-        <section className={styles.statusCard} aria-busy={isSubmitting}>
-          <span className={styles.eyebrow}>YOUR EXPERIENCE</span>
-          <h1>{isSubmitting ? "Publishing your review" : "Your review is saved"}</h1>
-          <p role="status">{isSubmitting ? "Sending your experience for approval."
-            : "Submission has not completed yet. Retry to send your saved review for approval."}</p>
-          {submitError && <p role="alert">{submitError}</p>}
-          <button type="button" disabled={isSubmitting}
-            onClick={() => publishSavedReview(pendingPublicationId)}>
-            {isSubmitting ? "Publishing..." : "Retry publication"}
-          </button>
-        </section>
-      </main>
-    );
-  }
-
-  const successTitle = reviewId ? "Review updated" : "Your review is published";
-  const successDescription = reviewId ? "Your changes have been saved as a draft for review."
-    : "Your experience can now help future guests choose their next stay.";
-
-  if (isSubmitted) {
-    return (
-      <main className={`${styles.main} ${styles.publicationPage}`}>
-        <section className={styles.statusCard}>
-          <span className={styles.eyebrow}>THANK YOU FOR SHARING</span>
-          <h1>{awaitingApproval ? "Your review is awaiting approval" : successTitle}</h1>
-          <p role="status">{awaitingApproval ? "Your review has been submitted and will appear after approval." : successDescription}</p>
-          <button type="button" onClick={() => navigate("/guestdashboard/reviews")}>
-            View my reviews
-          </button>
-        </section>
-      </main>
-    );
-  }
-
+const ReviewFormContent = ({
+  navigate, reviewId, stay, propertyTitle, bookingId, handleSubmit, isSubmitting, displayedRating, setHoveredRating, renderRatingInput, ratingError, categories, hoveredCategories, setHoveredCategories, categoryRatings, setCategoryRatings, setCategoryError, categoryError, form, updateField, reviewError, submitError, submitLabel
+}) => {
   return (
     <main className={`${styles.main} ${styles.publicationPage}`}>
       <button className={styles.backLink} type="button" onClick={() => navigate("/guestdashboard/reviews")}>
@@ -412,16 +98,7 @@ const ReviewForm = () => {
       </header>
       <div className={styles.formLayout}>
       <div className={styles.formColumn}>
-      {!reviewId && <section className={styles.stayCard} aria-label="Your reservation">
-        {propertyUrl ? <Link className={styles.stayImage} to={propertyUrl} aria-label={`View ${stayTitle}`}>{stayPictureContent}</Link> : <div className={styles.stayImage}>{stayPictureContent}</div>}
-        <div className={styles.stayDetails}><h2>{propertyUrl ? <Link className={styles.propertyTitleLink} to={propertyUrl}>{stayTitle}</Link> : stayTitle}</h2>
-          {(stay?.city || stay?.location?.city) && <p>{stay.city || stay.location.city}{stay.country ? `, ${stay.country}` : ""}</p>}
-          <span className={styles.verified}><ShieldCheck size={14} aria-hidden="true" /> Verified stay</span>
-          <p>{[getArrivalDate(stay), getDepartureDate(stay)].filter(Boolean).map(date => date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })).join(" – ")} <span> | Reservation #{bookingId}</span></p>
-        </div>
-        <div className={styles.stayHost}>{stayHostName && <p>Hosted by<br />{stayHostName}</p>}
-        </div>
-      </section>}
+      {!reviewId && <ReviewStayCard stay={stay} propertyTitle={propertyTitle} bookingId={bookingId} />}
       <form className={styles.reviewForm} onSubmit={handleSubmit} noValidate>
 
         <fieldset className={styles.rating} data-rating={displayedRating} disabled={isSubmitting}>
@@ -513,6 +190,380 @@ const ReviewForm = () => {
       </div>
     </main>
   );
+};
+
+const PublicationRetryCard = ({ isSubmitting, submitError, onRetry }) => {
+  return (
+      <main className={`${styles.main} ${styles.publicationPage}`}>
+        <section className={styles.statusCard} aria-busy={isSubmitting}>
+          <span className={styles.eyebrow}>YOUR EXPERIENCE</span>
+          <h1>{isSubmitting ? "Publishing your review" : "Your review is saved"}</h1>
+          <output className={styles.statusMessage}>{isSubmitting ? "Sending your experience for approval."
+            : "Submission has not completed yet. Retry to send your saved review for approval."}</output>
+          {submitError && <p role="alert">{submitError}</p>}
+          <button type="button" disabled={isSubmitting}
+            onClick={onRetry}>
+            {isSubmitting ? "Publishing..." : "Retry publication"}
+          </button>
+        </section>
+      </main>
+    );
+};
+
+const ReviewForm = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  // Keep existing emailed/bookmarked reservation links working during the URL transition.
+  const bookingId = searchParams.get("bookingId") ?? searchParams.get("reservationId") ?? "";
+  const reviewId = searchParams.get("reviewId") || "";
+  const targetId = reviewId || bookingId;
+  const submissionGeneration = useRef(0);
+  const [editingReview, setEditingReview] = useState(null);
+  const [stay, setStay] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [categoryRatings, setCategoryRatings] = useState({});
+  const [hoveredCategories, setHoveredCategories] = useState({});
+  const [categoryError, setCategoryError] = useState("");
+
+  const propertyTitle = location.state?.propertyTitle || "your stay";
+
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [awaitingApproval, setAwaitingApproval] = useState(false);
+  const [pendingPublicationId, setPendingPublicationId] = useState("");
+  const [checkedBookingId, setCheckedBookingId] = useState("");
+  const [eligibilityError, setEligibilityError] = useState("");
+  const [ratingError, setRatingError] = useState("");
+  const [hoveredRating, setHoveredRating] = useState(0);
+  const displayedRating = hoveredRating || Number(form.rating);
+  const [reviewError, setReviewError] = useState("");
+
+  const restoreSavedReview = useCallback(review => {
+    if (review.status === "DRAFT") {
+      setPendingPublicationId(review.id);
+    } else if (["PENDING_APPROVAL", "APPROVED", "PUBLISHED"].includes(review.status)) {
+      setAwaitingApproval(review.status !== "PUBLISHED");
+      setIsSubmitted(true);
+    } else {
+      setEligibilityError("This reservation already has a review. Check your review history for its status.");
+    }
+  }, []);
+
+
+  useEffect(() => {
+    let active = true;
+    submissionGeneration.current += 1;
+
+    setIsCheckingSession(true);
+    setEligibilityError("");
+    setIsSubmitted(false);
+    setIsSubmitting(false);
+    setAwaitingApproval(false);
+    setPendingPublicationId("");
+    setSubmitError("");
+    setForm(INITIAL_FORM);
+    setEditingReview(null);
+    setStay(null);
+    setCategoryRatings({});
+    setCategories([]);
+    setHoveredCategories({});
+    setCategoryError("");
+    setRatingError("");
+    setHoveredRating(0);
+    setReviewError("");
+
+    const enrichStay = booking => {
+      const propertyId = getPropertyId(booking);
+      if (!propertyId) return;
+      // Reservation responses may only include the property ID, so resolve the listing title.
+      void buildPropertySummary(propertyId).then(summary => {
+        if (active) setStay(current => ({
+          ...current,
+          title: summary.title,
+          propertyImage: summary.imageUrl || current?.propertyImage,
+          city: summary.city || current?.city,
+          country: summary.country || current?.country,
+          hostName: summary.hostName || current?.hostName,
+          propertyId,
+        }));
+      }).catch(() => {});
+    };
+
+    const loadBookingReview = async guestId => {
+      const response = await getGuestBookings(guestId);
+      if (!active) return;
+      const booking = normalizeGuestBookingsResponse(response).find(
+        item => String(getCanonicalBookingId(item)) === bookingId &&
+          String(item.guestid ?? item.guestId) === String(guestId)
+      );
+      setStay(booking || null);
+      if (!booking || !canLeaveReview(booking)) {
+        setEligibilityError("You can only review your own completed reservations.");
+        return;
+      }
+      const existingReview = await getBookingReview(bookingId);
+      if (!active) return;
+      if (existingReview) {
+        restoreSavedReview(existingReview);
+        return;
+      }
+      const activeCategories = await getActiveReviewCategories();
+      if (!active) return;
+      setCategories(activeCategories);
+      enrichStay(booking);
+    };
+
+    const checkEligibility = async () => {
+      try {
+        const user = await Auth.currentUserInfo().catch(() => null);
+        if (!active) return;
+
+        const guestId = user?.attributes?.sub;
+        if (!guestId) {
+          setEligibilityError("Please log in before leaving a review.");
+          navigate("/login", { replace: true, state: { returnTo: `${location.pathname}${location.search}` } });
+          return;
+        }
+
+
+        if (reviewId) {
+          const review = await getEditableReview(reviewId);
+          if (!active) return;
+          setEditingReview(review);
+          setForm({ title: "", rating: String(review.overall_rating), publicReview: review.public_review || "", privateFeedback: "" });
+          return;
+        }
+        if (!bookingId) {
+
+          setEligibilityError("Open a completed reservation first to leave a review.");
+          return;
+        }
+
+        await loadBookingReview(guestId);
+      } catch (error) {
+        if (active) {
+          setEligibilityError(reviewId ? error.message : "Could not verify this reservation. Please try again later.");
+        }
+      } finally {
+        if (active) {
+
+          setCheckedBookingId(targetId);
+
+          setIsCheckingSession(false);
+        }
+      }
+    };
+
+    void checkEligibility();
+
+    return () => {
+      active = false;
+      submissionGeneration.current += 1;
+    };
+
+  }, [navigate, bookingId, reviewId, targetId, location.pathname, location.search, restoreSavedReview]);
+
+
+  const updateField = (field) => (event) => {
+    const value = event.target.value;
+    if (field === "rating") {
+      if (!/^[1-5]$/.test(value)) return;
+      setRatingError("");
+    }
+    setForm((current) => ({ ...current, [field]: value }));
+    if (field === "publicReview") setReviewError("");
+  };
+
+  // Server writes may finish after navigation; only the current attempt may update this form.
+  const publishSavedReview = async (id, generation = ++submissionGeneration.current) => {
+    if (submissionGeneration.current !== generation) return;
+    setIsSubmitting(true);
+    setSubmitError("");
+    try {
+      const result = await publishReview(id);
+      if (submissionGeneration.current !== generation) return;
+      setAwaitingApproval(result.status !== "PUBLISHED");
+      setPendingPublicationId("");
+      setForm(INITIAL_FORM);
+      setIsSubmitted(true);
+    } catch (error) {
+      if (submissionGeneration.current === generation) {
+        setSubmitError(error.message || "Could not publish your saved review. Please try again.");
+      }
+    } finally {
+      if (submissionGeneration.current === generation) setIsSubmitting(false);
+    }
+  };
+
+  const createAndPublish = async (publicReview, generation) => {
+    const draft = await createReview({
+      bookingId,
+      title: form.title.trim(),
+      rating: Number(form.rating),
+      publicReview,
+      privateFeedback: form.privateFeedback.trim(),
+      ...(Object.keys(categoryRatings).length ? { categoryRatings } : {}),
+    });
+    if (submissionGeneration.current !== generation) return;
+    if (typeof draft?.id !== "string" || !draft.id.trim()) {
+      setEligibilityError("We could not confirm your saved review. Check your review history before submitting again.");
+      return;
+    }
+    setPendingPublicationId(draft.id);
+    await publishSavedReview(draft.id, generation);
+  };
+
+
+  const recoverSubmission = async (error, generation) => {
+    if (submissionGeneration.current !== generation) return;
+    if (!reviewId && error.status === 409) {
+      try {
+        const existing = await getBookingReview(bookingId);
+        if (submissionGeneration.current !== generation) return;
+        if (existing) { restoreSavedReview(existing); return; }
+      } catch { /* Preserve the original submission error when recovery fails. */ }
+    }
+    if (submissionGeneration.current === generation) setSubmitError(error.message);
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    if (!targetId || checkedBookingId !== targetId || eligibilityError || (reviewId && !editingReview)) {
+      setSubmitError("This review is unavailable.");
+      return;
+    }
+
+    const validation = validateReviewForm({ form, reviewId, categories, categoryRatings });
+    if (validation) {
+      const setters = { rating: setRatingError, review: setReviewError, category: setCategoryError, submit: setSubmitError };
+      setters[validation.field](validation.message);
+      if (validation.selector) event.currentTarget.querySelector(validation.selector)?.focus();
+      return;
+    }
+    const publicReview = normalizeReviewText(form.publicReview);
+
+    const generation = ++submissionGeneration.current;
+    setIsSubmitting(true);
+    setSubmitError("");
+
+    try {
+      if (reviewId) {
+        await updateReview({ reviewId, rating: Number(form.rating), publicReview, updatedAt: editingReview.updated_at });
+      } else {
+        await createAndPublish(publicReview, generation);
+        return;
+      }
+
+      if (submissionGeneration.current !== generation) return;
+      setForm(INITIAL_FORM);
+      setIsSubmitted(true);
+    } catch (error) {
+      await recoverSubmission(error, generation);
+    } finally {
+      if (submissionGeneration.current === generation) setIsSubmitting(false);
+    }
+  };
+
+  const renderRatingInput = (value) => (
+    <label key={value} onMouseEnter={() => !isSubmitting && setHoveredRating(value)}>
+      <input
+        type="radio"
+        name="stars"
+        value={value}
+        checked={form.rating === String(value)}
+        onChange={updateField("rating")}
+        disabled={isSubmitting}
+        required
+        aria-label={`${value} ${value === 1 ? "star" : "stars"}: ${RATING_LABELS[value]}`}
+        aria-describedby={`rating-description${ratingError ? " rating-error" : ""}`}
+      />
+      <span className={styles.icon} data-filled={value <= displayedRating} aria-hidden="true">
+        {value <= displayedRating ? "★" : "☆"}
+      </span>
+    </label>
+  );
+
+
+  const idleSubmitLabel = reviewId ? "Save changes" : "Submit review";
+  const submitLabel = isSubmitting ? "Saving..." : idleSubmitLabel;
+
+  if (isCheckingSession || checkedBookingId !== targetId) {
+
+    return (
+      <main className={`${styles.main} ${styles.publicationPage}`}>
+        <h1>Loading review form...</h1>
+      </main>
+    );
+  }
+
+
+  if (eligibilityError || !targetId) {
+
+    return (
+      <main className={`${styles.main} ${styles.publicationPage}`}>
+        <h1>Review unavailable</h1>
+        <p role="alert">{eligibilityError}</p>
+        <button type="button" onClick={() => navigate("/guestdashboard/bookings")}>
+          Back to reservations
+        </button>
+      </main>
+    );
+  }
+
+  if (pendingPublicationId) {
+    return <PublicationRetryCard isSubmitting={isSubmitting} submitError={submitError}
+      onRetry={() => publishSavedReview(pendingPublicationId)} />;
+  }
+
+  const successTitle = reviewId ? "Review updated" : "Your review is published";
+  const successDescription = reviewId ? "Your changes have been saved as a draft for review."
+    : "Your experience can now help future guests choose their next stay.";
+
+  if (isSubmitted) {
+    return (
+      <main className={`${styles.main} ${styles.publicationPage}`}>
+        <section className={styles.statusCard}>
+          <span className={styles.eyebrow}>THANK YOU FOR SHARING</span>
+          <h1>{awaitingApproval ? "Your review is awaiting approval" : successTitle}</h1>
+          <output className={styles.statusMessage}>{awaitingApproval ? "Your review has been submitted and will appear after approval." : successDescription}</output>
+          <button type="button" onClick={() => navigate("/guestdashboard/reviews")}>
+            View my reviews
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  return <ReviewFormContent
+    navigate={navigate}
+    reviewId={reviewId}
+    stay={stay}
+    propertyTitle={propertyTitle}
+    bookingId={bookingId}
+    handleSubmit={handleSubmit}
+    isSubmitting={isSubmitting}
+    displayedRating={displayedRating}
+    setHoveredRating={setHoveredRating}
+    renderRatingInput={renderRatingInput}
+    ratingError={ratingError}
+    categories={categories}
+    hoveredCategories={hoveredCategories}
+    setHoveredCategories={setHoveredCategories}
+    categoryRatings={categoryRatings}
+    setCategoryRatings={setCategoryRatings}
+    setCategoryError={setCategoryError}
+    categoryError={categoryError}
+    form={form}
+    updateField={updateField}
+    reviewError={reviewError}
+    submitError={submitError}
+    submitLabel={submitLabel}
+  />;
 };
 
 export default function ReviewPage() {

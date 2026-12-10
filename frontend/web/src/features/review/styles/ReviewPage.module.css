@@ -16,7 +16,8 @@
   font-size: 30px;
   line-height: 1.2;
 }
-.publicationPage p {
+.publicationPage p,
+.statusMessage {
   line-height: 1.6;
 }
 .pageHeader {
@@ -24,12 +25,12 @@
 }
 .pageHeader p {
   margin: 0;
-  color: #7c819d;
+  color: #62677e;
 }
 .eyebrow {
   font-size: 10px;
   letter-spacing: 0.15em;
-  color: #009b16;
+  color: #007a12;
   font-weight: 700;
 }
 .formLayout {
@@ -60,7 +61,7 @@
   display: grid;
   place-items: center;
   background: #eef5ef;
-  color: #6f9782;
+  color: #4d705d;
 }
 .stayImage img {
   width: 100%;
@@ -79,7 +80,7 @@
 .stayDetails p,
 .stayHost p {
   margin: 3px 0;
-  color: #7c819d;
+  color: #62677e;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -88,7 +89,7 @@
   align-items: center;
   gap: 5px;
   background: #e3f5e5;
-  color: #009c13;
+  color: #007a12;
   border-radius: 20px;
   padding: 3px 9px;
   margin: 6px 0;
@@ -158,7 +159,7 @@
   min-width: 36px;
   height: 38px;
   font-size: 36px;
-  color: #85849f;
+  color: #656479;
   line-height: 1;
 }
 .icon[data-filled="true"],
@@ -168,7 +169,7 @@
 .rating p {
   display: inline-block;
   margin: 0 0 0 30px;
-  color: #7c819d;
+  color: #62677e;
   font-size: 12px;
   vertical-align: middle;
 }
@@ -205,7 +206,8 @@
   gap: 2px;
 }
 .category span {
-  color: #85849f;
+  transition: transform 160ms ease, color 160ms ease;
+  color: #656479;
   font-size: 21px;
   line-height: 1.2;
 }
@@ -243,7 +245,7 @@
   text-align: right;
   margin: 0;
   font-size: 12px;
-  color: #85849f;
+  color: #656479;
 }
 .srOnly {
   position: absolute;
@@ -274,7 +276,7 @@
   cursor: pointer;
 }
 .publicationPage button:hover {
-  background: #008d12;
+  background: #006e0e;
 }
 .publicationPage button:disabled {
   opacity: 0.6;
@@ -283,16 +285,20 @@
 .buttonBox button[type="button"] {
   background: white;
   border-color: #e0e7ec;
-  color: #009b16;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  color: #007a12;
 }
 .publicationPage .backLink {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 0;
+  padding: 8px 12px;
   min-height: 20px;
-  background: transparent;
-  color: #009b16;
+  border: 1px solid #d4ead8;
+  border-radius: 8px;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  background: #eef8f0;
+  color: #007a12;
   font-size: 11px;
 }
 .guidance {
@@ -310,7 +316,7 @@
   height: 46px;
   flex-shrink: 0;
   border-radius: 12px;
-  color: #009b16;
+  color: #007a12;
   background: #d9efda;
 }
 .guidance h2 {
@@ -320,7 +326,7 @@
   color: #073e42;
 }
 .guidance > p {
-  color: #567e78;
+  color: #42645e;
   font-size: 15px;
 }
 .tip {
@@ -336,7 +342,7 @@
 .tip p {
   margin: 0;
   font-size: 13px;
-  color: #567e78;
+  color: #42645e;
 }
 .guidance .guidanceFooter {
   margin: 26px 0 0;
@@ -359,7 +365,7 @@
 .publicationPage a:focus-visible,
 .rating input:focus-visible + span,
 .category input:focus-visible + span {
-  outline: 2px solid #009b16;
+  outline: 2px solid #007a12;
   outline-offset: 3px;
 }
 @media (max-width: 1250px) {
@@ -448,9 +454,6 @@
   text-decoration: underline;
 }
 
-.buttonBox button[type="button"] {
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
-}
 .buttonBox button[type="button"]:hover:not(:disabled) {
   background: #fee2e2;
   border-color: #ef4444;
@@ -462,9 +465,6 @@
   }
 }
 
-.category span {
-  transition: transform 160ms ease, color 160ms ease;
-}
 @media (hover: hover) {
   .category label:hover input:not(:disabled) + span {
     transform: translateY(-2px) scale(1.1);
@@ -475,14 +475,6 @@
   .category label:hover input:not(:disabled) + span { transform: none; }
 }
 
-.publicationPage .backLink {
-  padding: 8px 12px;
-  border: 1px solid #d4ead8;
-  border-radius: 8px;
-  background: #eef8f0;
-  color: #009b16;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
-}
 .publicationPage .backLink:hover {
   background: #dcefe0;
   border-color: #b4d8bc;
@@ -490,4 +482,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .publicationPage .backLink { transition: none; }
+}
+
+.statusMessage {
+  display: block;
+  margin: 14px 0;
 }
