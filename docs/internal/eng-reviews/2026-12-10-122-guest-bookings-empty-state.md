@@ -1,6 +1,6 @@
 # fix(guest-bookings): show an empty state when there are no bookings, and a toast with a retry on a real error (#122)
 
-Pull request: #
+Pull request: #4242
 Issue: #122
 Reviewed commit: 83fc4f975
 Result: no blocking findings
