@@ -170,3 +170,22 @@ describe("the confirmation of a website request", () => {
     expect(screen.getByText("Confirmation: site-r")).toBeInTheDocument();
   });
 });
+
+describe("the requests the reservation details make", () => {
+  const requested = (fragment) => global.fetch.mock.calls.some(([url]) => String(url).includes(fragment));
+
+  test("ask no guest profile for a website guest and show the guest stored on the booking", async () => {
+    await renderDetailsFor({ ...WEBSITE_REQUEST, guest_phone: "+31 6 12345678" });
+
+    expect(requested("GetUserInfo")).toBe(false);
+    expect(screen.getByText("Site Guest")).toBeInTheDocument();
+    expect(screen.getByText("guest@example.test")).toBeInTheDocument();
+    expect(screen.getByText("+31 6 12345678")).toBeInTheDocument();
+  });
+
+  test("still ask the guest profile of a Domits guest", async () => {
+    await renderDetailsFor({ ...MARKETPLACE_REQUEST, guestid: "guest-1" });
+
+    expect(requested("GetUserInfo")).toBe(true);
+  });
+});

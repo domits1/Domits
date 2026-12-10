@@ -1,6 +1,8 @@
 const GET_USER_INFO_API =
   "https://gernw0crt3.execute-api.eu-north-1.amazonaws.com/default/GetUserInfo";
 
+const WEBSITE_GUEST_ID_PREFIX = "dbw-";
+
 const EMPTY_USER_PROFILE = {
   givenName: null,
   userId: null,
@@ -48,7 +50,7 @@ export const getEmptyUserProfile = (userId = null) => ({
 });
 
 export async function fetchUserProfileById(targetUserId) {
-  if (!targetUserId) {
+  if (!targetUserId || String(targetUserId).startsWith(WEBSITE_GUEST_ID_PREFIX)) {
     return getEmptyUserProfile(targetUserId);
   }
 
