@@ -1368,7 +1368,6 @@ export default function PanoramaLandingTemplate({
       model={model}
       variant="panorama"
       templateKey="panorama-landing"
-      propertyTitle={model.site.title}
       onSelectTarget={onSelectTarget}
       activeTargetId={activeTargetId}
     />
@@ -1380,7 +1379,6 @@ export default function PanoramaLandingTemplate({
         siteId={quotePanelSiteId}
         variant="panorama"
         templateKey="panorama-landing"
-        propertyTitle={model.site.title}
       />
     </Suspense>
   ) : (

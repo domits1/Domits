@@ -70,7 +70,6 @@ const renderSection = (model = MODEL) =>
       siteId="site-1"
       variant="panorama"
       templateKey="panorama-landing"
-      propertyTitle="Cliff House"
     />
   );
 
@@ -417,7 +416,6 @@ describe("QuoteAvailabilitySection", () => {
             siteId="site-1"
             variant="panorama"
             templateKey="panorama-landing"
-            propertyTitle="Cliff House"
           />
         );
 

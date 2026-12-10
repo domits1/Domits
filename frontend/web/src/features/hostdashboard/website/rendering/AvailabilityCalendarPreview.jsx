@@ -470,7 +470,6 @@ LegacyAvailabilityCalendar.propTypes = {
 function PanoramaAvailabilityCalendar({
   availability,
   calendarSection,
-  propertyTitle = "",
   rootInteractiveProps,
   interactiveClassName,
   panelSettings,
@@ -619,7 +618,6 @@ function PanoramaAvailabilityCalendar({
 
 PanoramaAvailabilityCalendar.propTypes = {
   availability: availabilityPropType.isRequired,
-  propertyTitle: PropTypes.string,
   rootInteractiveProps: interactiveTargetPropType,
   interactiveClassName: PropTypes.string.isRequired,
   panelSettings: calendarPanelSettingsPropType,
@@ -637,7 +635,6 @@ export default function AvailabilityCalendarPreview({
   interactiveTargetProps = {},
   titleInteractiveTargetProps = {},
   variant = "default",
-  propertyTitle = "",
   templateKey = "",
   selection = null,
 }) {
@@ -650,7 +647,6 @@ export default function AvailabilityCalendarPreview({
         calendarSection={calendarSection}
         descriptionInteractiveTargetProps={descriptionInteractiveTargetProps}
         panelSettings={calendarSection}
-        propertyTitle={propertyTitle}
         rootInteractiveProps={rootInteractiveProps}
         interactiveClassName={interactiveClassName}
         templateKey={templateKey}
@@ -682,6 +678,5 @@ AvailabilityCalendarPreview.propTypes = {
   interactiveTargetProps: interactiveTargetPropType,
   titleInteractiveTargetProps: interactiveTargetPropType,
   variant: PropTypes.oneOf(["default", "panorama"]),
-  propertyTitle: PropTypes.string,
   templateKey: PropTypes.string,
 };

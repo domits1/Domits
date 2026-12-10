@@ -38,7 +38,6 @@ export default function QuoteAvailabilitySection({
   siteId,
   variant = "default",
   templateKey = "",
-  propertyTitle = "",
   onSelectTarget = undefined,
   activeTargetId = "",
 }) {
@@ -223,7 +222,6 @@ export default function QuoteAvailabilitySection({
           model={model}
           variant={variant}
           templateKey={templateKey}
-          propertyTitle={propertyTitle}
           onSelectTarget={onSelectTarget}
           activeTargetId={activeTargetId}
           selection={selection}
@@ -275,7 +273,6 @@ QuoteAvailabilitySection.propTypes = {
   siteId: PropTypes.string.isRequired,
   variant: PropTypes.oneOf(["default", "panorama"]),
   templateKey: PropTypes.string,
-  propertyTitle: PropTypes.string,
   onSelectTarget: PropTypes.func,
   activeTargetId: PropTypes.string,
 };

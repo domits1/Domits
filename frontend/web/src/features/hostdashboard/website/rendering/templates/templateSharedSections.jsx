@@ -280,7 +280,6 @@ export function TemplateAvailabilityCalendar({
   onSelectTarget = undefined,
   activeTargetId = "",
   variant = "default",
-  propertyTitle = "",
   templateKey = "",
   selection = null,
 }) {
@@ -309,7 +308,6 @@ export function TemplateAvailabilityCalendar({
         descriptionInteractiveTargetProps={descriptionInteractiveTargetProps}
         templateKey={templateKey}
         variant={variant}
-        propertyTitle={propertyTitle}
         selection={selection}
         interactiveTargetProps={getInteractiveTargetProps(styles.availabilityCalendarTarget, onSelectTarget, {
           sectionId: "calendar",
@@ -335,7 +333,6 @@ TemplateAvailabilityCalendar.propTypes = {
   onSelectTarget: PropTypes.func,
   activeTargetId: PropTypes.string,
   variant: PropTypes.oneOf(["default", "panorama"]),
-  propertyTitle: PropTypes.string,
   templateKey: PropTypes.string,
 };
 
