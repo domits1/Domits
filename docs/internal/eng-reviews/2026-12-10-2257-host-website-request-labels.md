@@ -42,6 +42,9 @@ Website requests are bookings with `booking_source` "STANDALONE_SITE", a guest i
 | Should fix (round 2) | HostReservations.js | The list still asked the public summary for website rows | Fixed in 1da9db73f |
 | Should fix (round 2) | WebsiteEditorPage.js | A failed save hid PUBLISHED on a live site | Fixed in a67772716 |
 | Should fix (round 2) | WebsiteEditorPageSupport.jsx | Another property could show the previous one's status | Fixed in c54f23120 |
+| Should fix (round 3) | WebsiteEditorPage.js:920 | A late status answer or a publish that ends after a property switch can set the wrong badge | Not taken over: a narrow race with a cosmetic result; the next load shows the right status |
+| Should fix (round 3) | WebsiteBuilderPage.js:1557 | "Open live site" rereads the status but the card keeps PUBLISHED after an unpublish in another tab | Not taken over: the next visit of the page shows the right badge |
+| Should fix (round 3) | HostReservationDetails.js:1417 | A GBP channel booking without a stored total shows the listing's euro amounts with a pound sign | Not taken over: the page did this before this branch too |
 | P3 (7/10) | HostReservationDetails.js:561 | `channelTotal` also holds the stored website total; the name says channel | Accepted: a rename is a separate refactor |
 | P3 (7/10) | HostReservationDetails.js:804 | The receipt still works a missing rate out as EUR 0.00 | Not done: outside the list and page that point 7 named, and the diff stays under its size limit |
 | P3 (6/10) | HostReservationDetails.js:1112 | Until the host details answer, the image is the placeholder | Accepted: the page waits for those details anyway |
