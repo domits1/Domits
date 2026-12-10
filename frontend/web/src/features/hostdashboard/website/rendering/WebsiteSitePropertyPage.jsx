@@ -71,7 +71,7 @@ const buildSitePropertyPage = ({
   const hasContactPage = normalizeSitePages(model.sitePages)[CONTACT_PAGE_KEY].enabled;
   const overviewLabel = property.isOnlyProperty ? HOME_NAV_LABEL : OVERVIEW_NAV_LABEL;
   const propertyHref = property.isOnlyProperty
-    ? `${overviewHref}${AVAILABILITY_ANCHOR}`
+    ? `${buildSiteHref(pageBasePath, [], staySearch)}${AVAILABILITY_ANCHOR}`
     : buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.property, staySearch);
 
   return {

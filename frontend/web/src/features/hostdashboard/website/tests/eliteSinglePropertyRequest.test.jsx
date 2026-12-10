@@ -148,11 +148,20 @@ describe("the request and sent pages of an Elite website with one property", () 
     );
   });
 
-  it("links the stay back to the availability section of the home page", async () => {
+  it("takes the stay back to the quote panel of the home page, which quotes it again", async () => {
     renderSiteAt(REQUEST_URL, ELITE_PAYLOAD);
-
     await screen.findByText("Total");
-    expect(screen.getByRole("link", { name: "Change dates or guests" })).toHaveAttribute("href", "/#availability");
+    globalThis.scrollTo.mockClear();
+
+    fireEvent.click(screen.getByRole("link", { name: "Change dates or guests" }));
+
+    expect(readLocation()).toBe(`/?${STAY_QUERY}#availability`);
+    expect(await screen.findByRole("link", { name: "Request to book" })).toHaveAttribute("href", REQUEST_URL);
+    expect(quoteBodies()).toHaveLength(2);
+    expect(quoteBodies()[1]).toEqual(
+      expect.objectContaining({ checkIn: "2099-01-10", checkOut: "2099-01-14", guests: 3 })
+    );
+    expect(globalThis.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: expect.any(String) }));
   });
 
   it("names the home page in the menu and the path of the request page", async () => {
@@ -168,7 +177,10 @@ describe("the request and sent pages of an Elite website with one property", () 
     renderSiteAt(REQUEST_URL, ELITE_PAYLOAD);
 
     expect(await screen.findByText("This property can't be booked on this website right now.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: `Back to ${TITLE}` })).toHaveAttribute("href", "/#availability");
+    expect(screen.getByRole("link", { name: `Back to ${TITLE}` })).toHaveAttribute(
+      "href",
+      `/?${STAY_QUERY}#availability`
+    );
     expect(screen.queryByRole("link", { name: "See our other properties" })).toBeNull();
   });
 

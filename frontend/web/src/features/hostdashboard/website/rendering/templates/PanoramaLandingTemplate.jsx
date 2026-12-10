@@ -1303,7 +1303,8 @@ export default function PanoramaLandingTemplate({
   const quotePanelSiteId = resolveQuotePanelSiteId({ quoteContext, model, onSelectTarget });
   const canOpenGalleryBrowser = !isInteractivePreview;
   const isInRouter = useInRouterContext();
-  const canScrollAfterPageChange = Boolean(pageState) && isInRouter && !isInteractivePreview;
+  const hasOtherPages = Boolean(pageState) || Boolean(quoteContext?.buildRequestHref);
+  const canScrollAfterPageChange = hasOtherPages && isInRouter && !isInteractivePreview;
   const shouldDeferBelowFoldSections = !isInteractivePreview;
   const { heroSectionRef, isTopBarSolid } = usePanoramaTopBarSolidState(viewState.showTopBar, currentPageKey);
   const navItems =
@@ -1382,6 +1383,7 @@ export default function PanoramaLandingTemplate({
         templateKey="panorama-landing"
         propertyTitle={model.site.title}
         buildRequestHref={quoteContext?.buildRequestHref}
+        initialStay={quoteContext?.initialStay}
       />
     </Suspense>
   ) : (
@@ -1538,7 +1540,9 @@ export default function PanoramaLandingTemplate({
           : null}
         {elitePageKey ? null : <EliteFooter title={model.site.title} location={resolveEliteLocation(model)} />}
       </article>
-      {canScrollAfterPageChange ? <PanoramaAvailabilityScrollAfterPageChange pageKey={currentPageKey} /> : null}
+      {canScrollAfterPageChange ? (
+        <PanoramaAvailabilityScrollAfterPageChange pageKey={currentPageKey || MAIN_SITE_PAGE_KEY} />
+      ) : null}
 
       {isGalleryBrowserOpen ? (
         <Suspense fallback={null}>

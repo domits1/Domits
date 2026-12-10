@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { recordPublicWebsiteAnalyticsEventSafely } from "./analytics/websiteAnalyticsService";
 import {
   WEBSITE_ANALYTICS_SURFACE_LIVE,
@@ -23,12 +23,15 @@ import { MAIN_SITE_PAGE_KEY, resolveSitePageFromPath, resolveSitePageTitle } fro
 import {
   buildSitePropertyModel,
   buildSitePropertyRequestHref,
+  limitSitePropertyStayGuests,
   listRoutableSiteProperties,
   normalizeServedSiteProperties,
+  readSitePropertyStayQuery,
   resolveSitePropertyPageTitle,
   resolveSitePropertyRoute,
 } from "./rendering/websiteSiteProperties";
 import { SITE_PROPERTY_PAGES, buildSiteBookingHref } from "./rendering/WebsiteSitePropertyPage";
+import { resolveGuestCapacity } from "./rendering/booking/quoteModel";
 import EliteSitePropertiesHome from "./rendering/templates/elite/EliteSitePropertiesHome";
 import PageNotFound from "../../../utils/error/404NotFound";
 import { enrichWebsitePropertyDetails } from "./services/websitePropertyService";
@@ -110,6 +113,7 @@ const resolveUnavailableWebsiteTitle = ({ renderPayload, resolution, requestedDo
 
 function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = false }) {
   const { domain: routeDomain = "", "*": routeSitePath = "" } = useParams();
+  const { search: locationSearch } = useLocation();
   const [resolution, setResolution] = useState(null);
   const [renderPayload, setRenderPayload] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -494,6 +498,10 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
       ? {
           buildRequestHref: (stay) =>
             buildSitePropertyRequestHref(pageBasePath, onlySiteProperty.slug, pageSearch, stay),
+          initialStay: limitSitePropertyStayGuests(
+            readSitePropertyStayQuery(locationSearch),
+            resolveGuestCapacity(publicModel)
+          ),
         }
       : {};
     const quoteContext = renderPayload?.site?.id

@@ -135,9 +135,16 @@ export const visibilityPropType = PropTypes.shape({
   quotePanel: PropTypes.bool,
 });
 
+export const stayPropType = PropTypes.shape({
+  checkIn: PropTypes.string,
+  checkOut: PropTypes.string,
+  guests: PropTypes.number,
+});
+
 export const quoteContextPropType = PropTypes.shape({
   siteId: PropTypes.string,
   buildRequestHref: PropTypes.func,
+  initialStay: stayPropType,
 });
 
 export const sitePagesPropType = PropTypes.objectOf(
