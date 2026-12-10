@@ -15,7 +15,6 @@ export const UserProvider = ({ children, loadsUser = true }) => {
 
     useEffect(() => {
         if (!loadsUser) {
-            setIsLoading(false);
             return;
         }
         const initialize = async () => {
@@ -51,8 +50,8 @@ export const UserProvider = ({ children, loadsUser = true }) => {
     const hasRole = (allowedRoles) => allowedRoles.includes(role);
 
     const contextValue = useMemo(
-        () => ({ user, role, isPOM, memberships, isLoading, hasRole }),
-        [user, role, isPOM, memberships, isLoading]
+        () => ({ user, role, isPOM, memberships, isLoading: loadsUser && isLoading, hasRole }),
+        [user, role, isPOM, memberships, isLoading, loadsUser]
     );
 
     return (

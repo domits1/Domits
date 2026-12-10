@@ -39,4 +39,20 @@ describe("UserProvider", () => {
     expect(await screen.findByText("no user")).toBeInTheDocument();
     expect(Auth.currentAuthenticatedUser).not.toHaveBeenCalled();
   });
+
+  it("is loading at once when loading the user becomes allowed", async () => {
+    Auth.currentAuthenticatedUser.mockResolvedValue({ attributes: { "custom:group": "Host" } });
+    const renderWith = (loadsUser) => (
+      <UserProvider loadsUser={loadsUser}>
+        <UserState />
+      </UserProvider>
+    );
+    const { rerender } = render(renderWith(false));
+    await screen.findByText("no user");
+
+    rerender(renderWith(true));
+
+    expect(screen.getByText("loading")).toBeInTheDocument();
+    expect(await screen.findByText("Host")).toBeInTheDocument();
+  });
 });

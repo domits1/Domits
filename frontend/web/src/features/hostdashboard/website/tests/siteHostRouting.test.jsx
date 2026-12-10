@@ -230,6 +230,7 @@ describe("the Domits user on a public site", () => {
   it.each([
     ["a site host", "/", "true"],
     ["the live view", `/website-live/${SITE_DOMAIN}`, ""],
+    ["the live view written in mixed case", `/Website-Live/${SITE_DOMAIN}`, ""],
   ])("is not loaded on %s", async (_name, url, surface) => {
     process.env.REACT_APP_DIRECT_BOOKING_WEBSITE_SURFACE = surface;
     renderAppAt(url);
@@ -239,11 +240,21 @@ describe("the Domits user on a public site", () => {
     expect([...new Set(mockUserLoads)]).toEqual([false]);
   });
 
-  it("is loaded on the host dashboard", () => {
+  it.each([["Domits", ""], ["a site host", "true"]])("is loaded on the host dashboard of %s", (_name, surface) => {
+    process.env.REACT_APP_DIRECT_BOOKING_WEBSITE_SURFACE = surface;
     renderAppAt("/hostdashboard");
 
     expect(initializeUserAttributes).toHaveBeenCalledTimes(1);
     expect([...new Set(mockUserLoads)]).toEqual([true]);
+  });
+
+  it("is loaded when the live view moves on to the host dashboard", async () => {
+    renderAppAt(`/website-live/${SITE_DOMAIN}`);
+    await screen.findByTestId("quote-availability");
+    await moveTo("/hostdashboard");
+
+    expect(initializeUserAttributes).toHaveBeenCalledTimes(1);
+    expect(mockUserLoads.at(-1)).toBe(true);
   });
 });
 

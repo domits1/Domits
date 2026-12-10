@@ -49,3 +49,12 @@ export const resolveDirectBookingWebsiteSurface = ({ hostname = "", pathname = "
     isSurface: isHost || isPreviewPath || isLivePath,
   };
 };
+
+const SITE_PATH_PATTERN = /^\/website-(live|preview)(\/|$)/i;
+const USER_PATH_PATTERN = /^\/(hostdashboard|guestdashboard|login|register|employeechat|team\/accept)(\/|$)/i;
+
+export const isPublicWebsitePage = ({ hostname = "", pathname = "" } = {}) =>
+  !USER_PATH_PATTERN.test(pathname) &&
+  (SITE_PATH_PATTERN.test(pathname) ||
+    isDirectBookingWebsiteSurfaceForced() ||
+    isDirectBookingWebsiteHostName(hostname));
