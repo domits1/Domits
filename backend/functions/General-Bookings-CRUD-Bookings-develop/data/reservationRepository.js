@@ -537,6 +537,7 @@ class ReservationRepository {
       .createQueryBuilder("booking")
       .where("booking.status = :status", { status: AWAITING_PAYMENT_STATUS })
       .andWhere("booking.latepayment = false")
+      .andWhere("(booking.booking_source IS NULL OR booking.booking_source <> :site)", { site: "STANDALONE_SITE" })
       .andWhere("COALESCE(booking.awaiting_payment_since, booking.createdat) <= :cutoffMs", { cutoffMs });
     if (after) {
       query.andWhere(

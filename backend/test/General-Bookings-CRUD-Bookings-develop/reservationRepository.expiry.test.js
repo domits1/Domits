@@ -66,6 +66,10 @@ describe("ReservationRepository booking expiry", () => {
     expect(select.where).toHaveBeenCalledWith("booking.status = :status", { status: "Awaiting Payment" });
     expect(select.andWhere).toHaveBeenCalledWith("booking.latepayment = false");
     expect(select.andWhere).toHaveBeenCalledWith(
+      "(booking.booking_source IS NULL OR booking.booking_source <> :site)",
+      { site: "STANDALONE_SITE" }
+    );
+    expect(select.andWhere).toHaveBeenCalledWith(
       "COALESCE(booking.awaiting_payment_since, booking.createdat) <= :cutoffMs",
       { cutoffMs: 5000 }
     );
