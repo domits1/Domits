@@ -3,11 +3,12 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { LanguageContext } from "../../../../context/LanguageContext";
 import en from "../../../../content/en.json";
 import nl from "../../../../content/nl.json";
-import { DocumentApiError, listDocuments } from "../services/documentService";
+import { DocumentApiError, getViewUrl, listDocuments } from "../services/documentService";
 import { listOwners } from "../../hostowners/services/ownerService";
 import { fetchHostPropertySelectOptions } from "../../services/hostTaskPropertyService";
 import { DAY_MS, todayUtc } from "../../hostowners/utils/utcDate";
 import { utcDateFormatter } from "../../hostowners/components/SetSharesModal";
+import { DOCUMENT_DISPOSITIONS } from "../utils/documentConstants";
 import HostDocuments from "./HostDocuments";
 
 jest.mock("aws-amplify", () => ({
@@ -19,7 +20,7 @@ jest.mock("aws-amplify", () => ({
 
 jest.mock("../services/documentService", () => {
   const actual = jest.requireActual("../services/documentService");
-  return { DocumentApiError: actual.DocumentApiError, listDocuments: jest.fn() };
+  return { DocumentApiError: actual.DocumentApiError, getViewUrl: jest.fn(), listDocuments: jest.fn() };
 });
 
 jest.mock("../../hostowners/services/ownerService", () => ({ listOwners: jest.fn() }));
@@ -66,6 +67,7 @@ const POLICY = documentWith({
 const NOTES = documentWith({ id: "notes", title: "House notes" });
 
 const DOCUMENTS = [LEASE, POLICY, NOTES];
+const POLICY_VIEW_URL = "https://documents-bucket.s3.eu-north-1.amazonaws.com/policy.pdf";
 
 const apiError = (status) =>
   new DocumentApiError("raw server message", { status, serverMessage: "raw server message" });
@@ -264,5 +266,29 @@ describe("HostDocuments", () => {
     expect(screen.getByRole("heading", { level: 2, name: nl.hostDocuments.title })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Verloopt binnenkort 1" })).toBeTruthy();
     expect(screen.getAllByText(/^Geüpload op .+ · v1$/)).toHaveLength(3);
+  });
+
+  test("Download on one card asks for that document's link and leaves the other cards idle", async () => {
+    const originalLocation = window.location;
+    delete window.location;
+    window.location = { assign: jest.fn() };
+    const pending = deferred();
+    getViewUrl.mockReturnValue(pending.promise);
+    try {
+      await renderLoaded();
+
+      fireEvent.click(screen.getByRole("button", { name: "Download Fire insurance" }));
+
+      expect(getViewUrl).toHaveBeenCalledTimes(1);
+      expect(getViewUrl).toHaveBeenCalledWith(POLICY.id, DOCUMENT_DISPOSITIONS.ATTACHMENT);
+      expect(screen.getByRole("button", { name: "Download Fire insurance" })).toHaveTextContent(t.downloading);
+      expect(screen.getByRole("button", { name: "Download Lease 2026" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Open House notes" })).toBeEnabled();
+
+      pending.resolve(POLICY_VIEW_URL);
+      await waitFor(() => expect(window.location.assign).toHaveBeenCalledWith(POLICY_VIEW_URL));
+    } finally {
+      window.location = originalLocation;
+    }
   });
 });

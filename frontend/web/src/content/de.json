@@ -2321,7 +2321,17 @@
     "notLinked": "Nicht verknüpft",
     "moreLinks": "+{count} weitere",
     "uploadedOn": "Hochgeladen am {date}",
-    "version": "v{number}"
+    "version": "v{number}",
+    "fileNotFound": "Diese Datei ist nicht mehr verfügbar. Lade die Seite neu, um deine aktuellen Dokumente zu sehen.",
+    "fileError": "Wir konnten diese Datei nicht abrufen. Bitte versuche es erneut.",
+    "open": "Öffnen",
+    "download": "Herunterladen",
+    "opening": "Wird geöffnet…",
+    "downloading": "Wird heruntergeladen…",
+    "noFile": "Keine Datei hochgeladen",
+    "popupBlocked": "Dein Browser hat den neuen Tab blockiert. Erlaube Pop-ups für diese Website oder nutze Herunterladen.",
+    "openLabel": "{title} öffnen",
+    "downloadLabel": "{title} herunterladen"
   },
   "guestScreening": {
     "title": "Gästeprüfung",

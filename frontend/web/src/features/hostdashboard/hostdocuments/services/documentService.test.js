@@ -1,5 +1,6 @@
 import { Auth } from "aws-amplify";
-import { DocumentApiError, listDocuments } from "./documentService";
+import { DocumentApiError, getViewUrl, listDocuments } from "./documentService";
+import { DOCUMENT_DISPOSITIONS } from "../utils/documentConstants";
 import { LambdaApiError } from "../../services/lambdaApiRequest";
 
 jest.mock("aws-amplify", () => ({
@@ -126,6 +127,76 @@ describe("listDocuments", () => {
     delete process.env.REACT_APP_DOCUMENTS_API_URL;
 
     await expect(listDocuments()).rejects.toThrow(/REACT_APP_DOCUMENTS_API_URL is not set/);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("getViewUrl", () => {
+  const DOCUMENT_ID = "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
+  const VIEW_URL = "https://documents-bucket.s3.eu-north-1.amazonaws.com/file.pdf?X-Amz-Expires=300";
+
+  beforeEach(() => {
+    global.fetch = jest.fn(async () => jsonResponse(200, { url: VIEW_URL }));
+  });
+
+  test.each([
+    ["inline", DOCUMENT_DISPOSITIONS.INLINE],
+    ["attachment", DOCUMENT_DISPOSITIONS.ATTACHMENT],
+  ])("sends GET ?action=view-url with the id and %s and returns the url", async (_label, disposition) => {
+    await expect(getViewUrl(DOCUMENT_ID, disposition)).resolves.toBe(VIEW_URL);
+
+    const [url, options] = global.fetch.mock.calls[0];
+    expect(url).toBe(`${BASE_URL}?action=view-url&id=${DOCUMENT_ID}&disposition=${disposition}`);
+    expect(options).toEqual({ method: "GET", headers: { Authorization: TOKEN } });
+  });
+
+  test("encodes the id", async () => {
+    await getViewUrl("a b&c", DOCUMENT_DISPOSITIONS.INLINE);
+
+    expect(requestedUrl()).toBe(`${BASE_URL}?action=view-url&id=a%20b%26c&disposition=inline`);
+  });
+
+  test("throws a DocumentApiError that keeps the status and the server message", async () => {
+    const message = "This document has no file to open.";
+    global.fetch.mockResolvedValueOnce(jsonResponse(404, { message }));
+
+    const failure = getViewUrl(DOCUMENT_ID, DOCUMENT_DISPOSITIONS.INLINE);
+
+    await expect(failure).rejects.toBeInstanceOf(DocumentApiError);
+    await expect(failure).rejects.toMatchObject({ status: 404, serverMessage: message, message });
+  });
+
+  test.each([
+    ["no url field", {}],
+    ["a url that is not a string", { url: 42 }],
+    ["an http url", { url: "http://documents-bucket.s3.amazonaws.com/file.pdf" }],
+    ["a javascript: url", { url: "javascript:alert(1)" }],
+  ])("throws an unreadable response for %s", async (_label, payload) => {
+    global.fetch.mockResolvedValueOnce(jsonResponse(200, payload));
+
+    const failure = getViewUrl(DOCUMENT_ID, DOCUMENT_DISPOSITIONS.ATTACHMENT);
+
+    await expect(failure).rejects.toBeInstanceOf(DocumentApiError);
+    await expect(failure).rejects.toMatchObject({
+      status: null,
+      serverMessage: null,
+      message: "The documents service returned an unreadable response.",
+    });
+  });
+
+  test("refuses to call the API without a signed-in session", async () => {
+    Auth.currentSession.mockRejectedValue("No current user");
+
+    await expect(getViewUrl(DOCUMENT_ID, DOCUMENT_DISPOSITIONS.INLINE)).rejects.toMatchObject({ status: 401 });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test("rejects with the configuration error when the API URL is missing", async () => {
+    delete process.env.REACT_APP_DOCUMENTS_API_URL;
+
+    await expect(getViewUrl(DOCUMENT_ID, DOCUMENT_DISPOSITIONS.INLINE)).rejects.toThrow(
+      /REACT_APP_DOCUMENTS_API_URL is not set/
+    );
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });
