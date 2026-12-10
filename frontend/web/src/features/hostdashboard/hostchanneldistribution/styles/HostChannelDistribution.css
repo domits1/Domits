@@ -199,13 +199,13 @@ select.chdist-modal__input {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 420px;
+  max-width: 30rem;
   max-height: 100%;
   overflow-y: auto;
   box-sizing: border-box;
   padding: 1.5rem;
   background: #fff;
-  border-radius: 12px;
+  border-radius: 16px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, .2);
 }
 /* Pinned to the top while the popup scrolls (the Channex screen is taller than most windows), so
@@ -222,7 +222,10 @@ select.chdist-modal__input {
   padding: 1.5rem 1.5rem .5rem;
   background: #fff;
 }
-.chdist-modal__title { font-size: 1.15rem; font-weight: 700; color: var(--chdist-dark); margin: 0; }
+.chdist-modal__heading { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; }
+.chdist-modal__title { font-size: 1.4rem; font-weight: 600; color: var(--chdist-dark); margin: 0; }
+.chdist-modal__logo { width: 40px; height: 40px; object-fit: contain; }
+.chdist-modal__subtitle { margin: -.5rem 0 1rem; font-size: .95rem; color: #666; }
 .chdist-modal__close {
   padding: 0;
   width: 28px;
@@ -337,9 +340,12 @@ select.chdist-modal__input {
 .chdist-modal--wide { max-width: min(45rem, 100%); }
 .chdist-iframe { display: block; width: 100%; height: clamp(22.5rem, 65vh, 40rem); margin-bottom: 1rem; border: 1px solid var(--chdist-border); border-radius: 8px; }
 
-.chdist-checklist { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
-.chdist-checklist__item { display: flex; align-items: flex-start; gap: .6rem; font-size: .9rem; color: #333; line-height: 1.4; cursor: pointer; }
-.chdist-checklist__item input { margin-top: .2rem; }
+/* One row per line, with a line above, between and below the rows. */
+.chdist-checklist { list-style: none; margin: 0 0 1.25rem; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--chdist-border); }
+.chdist-checklist__row { padding: .9rem 0; border-bottom: 1px solid var(--chdist-border); }
+.chdist-checklist__item { display: flex; align-items: flex-start; gap: .75rem; font-size: .95rem; color: #333; line-height: 1.4; cursor: pointer; }
+/* A bigger, green box: easier to hit and to see when ticked. */
+.chdist-checklist__item input { width: 1.25rem; height: 1.25rem; margin: 0; flex-shrink: 0; accent-color: var(--chdist-primary); cursor: pointer; }
 
 .chdist-history { list-style: none; margin: .75rem 0 0; padding: 0; }
 .chdist-history__item { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .9rem; padding: .6rem 0; border-top: 1px solid #eee; font-size: .9rem; }
