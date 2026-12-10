@@ -355,26 +355,30 @@ const resolveGuestProfileImage = ({ booking, guestProfile }) => {
   return imageCandidate ? normalizeImageUrl(imageCandidate) : "";
 };
 
+const toClockTime = (value) => {
+  const time = normalizeStringValue(value);
+  const match = /^(\d{1,2}):(\d{2})(:\d{2})?$/.exec(time);
+  return match ? `${match[1].padStart(2, "0")}:${match[2]}` : time;
+};
+
 const buildCheckInInstructions = ({ booking, propertyDetails }) => {
   const checkInData = propertyDetails?.checkIn || booking?.checkIn || {};
   const checkInWindow = checkInData?.checkIn || {};
-  const from = normalizeStringValue(
+  const from = toClockTime(
     firstDefined(checkInWindow?.from, checkInData?.from, booking?.checkinFrom, booking?.checkin_from)
   );
-  const till = normalizeStringValue(
+  const till = toClockTime(
     firstDefined(checkInWindow?.till, checkInData?.till, booking?.checkinTill, booking?.checkin_till)
   );
 
-  if (from && till) {
+  if (from && till && from !== till) {
     return `${from} - ${till}`;
   }
 
-  if (from || till) {
-    return from || till;
-  }
-
-  return "";
+  return from || till;
 };
+
+const buildCheckOutTime = (propertyDetails) => toClockTime(propertyDetails?.checkIn?.checkOut?.from);
 
 const buildHouseRuleLabels = (propertyDetails) => {
   const parsedRules = parseHouseRules(propertyDetails?.rules || [], propertyDetails?.property || {});
@@ -458,22 +462,6 @@ const fetchHostPropertyDetails = async (propertyId, token) => {
   return response.json();
 };
 
-const hasCheckInInstructionsData = ({ booking, propertyDetails }) =>
-  Boolean(
-    normalizeStringValue(
-      firstDefined(
-        propertyDetails?.checkIn?.checkIn?.from,
-        propertyDetails?.checkIn?.from,
-        booking?.checkinFrom,
-        booking?.checkin_from,
-        propertyDetails?.checkIn?.checkIn?.till,
-        propertyDetails?.checkIn?.till,
-        booking?.checkinTill,
-        booking?.checkin_till
-      )
-    )
-  );
-
 const resolvePropertyLocation = (propertyDetails, bookingProperty, booking) => {
   const location =
     propertyDetails?.location ||
@@ -511,7 +499,6 @@ const buildReservationDetailsModel = ({ booking, propertyDetails, guestProfile }
     booking,
     propertyDetails,
   });
-  const checkInAvailable = hasCheckInInstructionsData({ booking, propertyDetails });
   const bookingGuestEmail = firstDefined(booking?.guestemail, booking?.guestEmail, booking?.guest_email);
   const bookingGuestPhone = firstDefined(booking?.guestphone, booking?.guestPhone);
   const isGuestProfilePending = guestProfile === null;
@@ -561,7 +548,8 @@ const buildReservationDetailsModel = ({ booking, propertyDetails, guestProfile }
     last4: normalizeStringValue(firstDefined(booking?.last4, booking?.payment?.last4)) || DEFAULT_LAST4,
     reservationId,
     confirmationCode: reservationId ? reservationId.slice(0, 6) : "",
-    checkinInstructions: checkInAvailable ? buildCheckInInstructions({ booking, propertyDetails }) : "",
+    checkinInstructions: buildCheckInInstructions({ booking, propertyDetails }),
+    checkoutTime: buildCheckOutTime(propertyDetails),
     houseRules: resolveHouseRules(booking, propertyDetails),
     cancellationPolicy: cancellationPolicy.summary,
     cancellationType: cancellationPolicy.type,
@@ -596,6 +584,7 @@ const EMPTY_RESERVATION_DETAILS = Object.freeze({
   reservationId: "",
   confirmationCode: "",
   checkinInstructions: "",
+  checkoutTime: "",
   houseRules: [],
   cancellationPolicy: "",
   cancellationType: "",
@@ -647,6 +636,14 @@ const formatTemplate = (template, values) =>
   );
 
 const hasDisplayValue = (value) => normalizeStringValue(value) !== "";
+
+const buildStayTimeLines = (reservation, t) =>
+  [
+    hasDisplayValue(reservation.checkinInstructions) ? `${t.labels.checkIn}: ${reservation.checkinInstructions}` : "",
+    hasDisplayValue(reservation.checkoutTime)
+      ? `${t.labels.checkOut}: ${t.labels.checkOutBy} ${reservation.checkoutTime}`
+      : "",
+  ].filter(Boolean);
 
 const buildLoadingAwareText = (value, isLoading, loadingValue, emptyValue) => {
   if (hasDisplayValue(value)) {
@@ -796,7 +793,7 @@ const buildReservationReceiptPayload = (reservation, t) => {
     arrivalDate: reservation.arrivaldate,
     departureDate: reservation.departuredate,
     guestCountLabel: buildCountLabel(reservation.guests, "guest", "guests"),
-    checkinInstructions: reservation.checkinInstructions || "No check-in instructions",
+    checkinInstructions: buildStayTimeLines(reservation, t).join(", ") || "No check-in instructions",
     guestName: reservation.guestname || "Guest",
     guestEmail: reservation.guestemail || "unavailable",
     guestPhone: reservation.guestphone || "unavailable",
@@ -852,6 +849,8 @@ const reservationTranslationShape = PropTypes.shape({
     bookedVia: PropTypes.string.isRequired,
     collectedByChannel: PropTypes.string.isRequired,
     checkIn: PropTypes.string.isRequired,
+    checkOut: PropTypes.string.isRequired,
+    checkOutBy: PropTypes.string.isRequired,
     bookedOn: PropTypes.string.isRequired,
     paymentDate: PropTypes.string.isRequired,
     cancelledOn: PropTypes.string.isRequired,
@@ -921,6 +920,7 @@ const reservationTranslationShape = PropTypes.shape({
 const reservationShape = PropTypes.shape({
   image: PropTypes.string,
   checkinInstructions: PropTypes.string,
+  checkoutTime: PropTypes.string,
   houseRules: PropTypes.arrayOf(PropTypes.string),
   cancellationType: PropTypes.string,
   cancellationPolicy: PropTypes.string,
@@ -1165,13 +1165,10 @@ InlineTextOrLoader.propTypes = {
   emptyText: PropTypes.oneOfType([PropTypes.string, PropTypes.node]).isRequired,
 };
 
-const PropertyCheckInSummary = ({ checkinInstructions, isLoading, t }) => {
-  if (hasDisplayValue(checkinInstructions)) {
-    return (
-      <p>
-        {t.labels.checkIn}: {checkinInstructions}
-      </p>
-    );
+const PropertyCheckInSummary = ({ reservation, isLoading, t }) => {
+  const stayTimeLines = buildStayTimeLines(reservation, t);
+  if (stayTimeLines.length > 0) {
+    return stayTimeLines.map((line) => <p key={line}>{line}</p>);
   }
 
   if (isLoading) {
@@ -1182,7 +1179,7 @@ const PropertyCheckInSummary = ({ checkinInstructions, isLoading, t }) => {
 };
 
 PropertyCheckInSummary.propTypes = {
-  checkinInstructions: PropTypes.string,
+  reservation: reservationShape.isRequired,
   isLoading: PropTypes.bool.isRequired,
   t: reservationTranslationShape.isRequired,
 };
@@ -1276,7 +1273,7 @@ const PropertyCard = ({ reservation, viewModel, loading, t }) => (
           {viewModel.arrivalLabel} {"\u2192"} {viewModel.departureLabel}
         </p>
 
-        <PropertyCheckInSummary checkinInstructions={reservation.checkinInstructions} isLoading={loading} t={t} />
+        <PropertyCheckInSummary reservation={reservation} isLoading={loading} t={t} />
 
         <div className={styles.metaLine}>
           <span>{viewModel.nightCountText}</span>
@@ -1550,7 +1547,7 @@ const ReservationInfoCard = ({ reservation, loading, t }) => (
 
       <div className={styles.grayBox}>
         <InlineTextOrLoader
-          value={reservation.checkinInstructions}
+          value={buildStayTimeLines(reservation, t).join(", ")}
           isLoading={loading}
           loadingMessage={t.loading.checkInInstructions}
           emptyText={t.empty.noCheckInInstructions}

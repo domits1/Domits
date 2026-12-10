@@ -73,3 +73,28 @@ describe("the reservation details of a request from the host's website", () => {
     expect(screen.getByText("Booked via Inquiry")).toBeInTheDocument();
   });
 });
+
+describe("the check-in and check-out times on the reservation details", () => {
+  const withTimes = (checkIn, checkOut) => ({ ...LISTING, checkIn: { checkIn, checkOut } });
+
+  test("shows the check-in window and the check-out time without seconds", async () => {
+    await renderDetailsFor(
+      WEBSITE_REQUEST,
+      withTimes({ from: "15:00:00", till: "22:00:00" }, { from: "11:00:00", till: "12:00:00" })
+    );
+
+    expect(screen.getByText("Check-in: 15:00 - 22:00")).toBeInTheDocument();
+    expect(screen.getByText("Check-out: by 11:00")).toBeInTheDocument();
+    expect(screen.queryByText(/:00:00/)).toBeNull();
+  });
+
+  test("shows one check-in time when the window has no end, and no check-out line without a time", async () => {
+    await renderDetailsFor(
+      WEBSITE_REQUEST,
+      withTimes({ from: "15:00:00", till: "15:00:00" }, { from: null, till: null })
+    );
+
+    expect(screen.getAllByText("Check-in: 15:00")).toHaveLength(2);
+    expect(screen.queryByText(/Check-out/)).toBeNull();
+  });
+});

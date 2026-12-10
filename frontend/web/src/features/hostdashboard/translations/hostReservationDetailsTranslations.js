@@ -51,6 +51,8 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     guest: "guest",
     guests: "guests",
     checkIn: "Check-in",
+    checkOut: "Check-out",
+    checkOutBy: "by",
     propertyImageAlt: "Property image",
     reservationId: "Reservation ID",
     confirmation: "Confirmation",
