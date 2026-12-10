@@ -182,7 +182,7 @@ describe("describePlatformCard", () => {
 
   describe("the sentence under the platform name", () => {
     test.each([
-      ["not connected", listing(), "Your listing must already exist on Booking.com."],
+      ["not connected", listing(), "Turn on to sync prices, availability and bookings with Booking.com."],
       ["live", listing({ channels: [channel("BookingCom", "LIVE")] }), "Prices, availability and bookings are in sync."],
       [
         "syncing",
@@ -194,8 +194,10 @@ describe("describePlatformCard", () => {
       expect(booking(input).description).toBe(description);
     });
 
-    test("names the platform the listing must already exist on", () => {
-      expect(describePlatformCard(listing(), "Vrbo").description).toBe("Your listing must already exist on Vrbo.");
+    test("a not-connected tile says what turning on does, naming the platform", () => {
+      expect(describePlatformCard(listing(), "Vrbo").description).toBe(
+        "Turn on to sync prices, availability and bookings with Vrbo."
+      );
     });
 
     test.each(["NEEDS_ATTENTION", "DISCONNECTING", "UNKNOWN"])(

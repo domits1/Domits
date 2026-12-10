@@ -93,7 +93,9 @@ const STATE_DESCRIPTIONS = new Map([
   [CHANNEL_STATES.SYNCING, "Sending your prices and availability. This can take a few minutes."],
   [CHANNEL_STATES.DISCONNECTED, "Turn the switch on to connect again."],
 ]);
-const describeNotConnected = (platformName) => `Your listing must already exist on ${platformName}.`;
+// What the switch does. "Your listing must already exist on …" is said once, in the connect popup.
+const describeNotConnected = (platformName) =>
+  `Turn on to sync prices, availability and bookings with ${platformName}.`;
 // Airbnb does not stay closed after a disconnect: the listing reopens with Airbnb's own prices and
 // calendar (see the Airbnb turn-off confirm), so "closing your dates" would be untrue there.
 const AIRBNB_TURNING_OFF = "Turning off Airbnb. Your listing will reopen there with Airbnb's own prices and calendar.";
