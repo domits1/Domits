@@ -125,11 +125,12 @@ describe("the payment of a website request per status", () => {
     }
   );
 
-  test("a paid website request shows Total paid, the payment date and the method", async () => {
+  test("a paid website request shows Total paid and the method, but no payment date it does not know", async () => {
     await renderDetailsFor({ ...WEBSITE_REQUEST, status: "Paid" });
 
     expect(screen.getByText("Total paid").nextElementSibling.textContent).toBe("€2,450.00");
-    expect(paymentText("Payment received").nextElementSibling.textContent).toBe("13 Oct");
+    expect(paymentText("Payment received").nextElementSibling.textContent).toBe("");
+    expect(screen.getByText("Booked on 13 Oct")).toBeInTheDocument();
     expect(screen.getByText("Card")).toBeInTheDocument();
   });
 

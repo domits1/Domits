@@ -684,13 +684,13 @@ const resolvePaymentDate = (reservation) => {
     return reservation.cancelledAt;
   }
 
-  return hasPaymentDetails(reservation) ? reservation.bookedOn : null;
+  return hasPaymentDetails(reservation) && !isWebsiteBooking(reservation) ? reservation.bookedOn : null;
 };
 const resolvePaymentDateLabel = (reservation, t) =>
   reservation.status === "CANCELLED" ? t.labels.cancelledOn : t.labels.paymentDate;
 
 const buildPaymentDateText = (reservation, isShellLoading, t) => {
-  if (reservation.status !== "PAID") {
+  if (reservation.status !== "PAID" || isWebsiteBooking(reservation)) {
     return formatShortDate(resolvePaymentDate(reservation));
   }
 
