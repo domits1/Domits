@@ -3,6 +3,8 @@ import { getDocumentApiUrl } from "./documentApiConfig";
 
 const LIST_ACTION = "list";
 const VIEW_URL_ACTION = "view-url";
+const UPLOAD_URL_ACTION = "upload-url";
+const CREATE_ACTION = "create";
 const UNREADABLE_MESSAGE = "The documents service returned an unreadable response.";
 
 export class DocumentApiError extends LambdaApiError {
@@ -20,6 +22,10 @@ const request = createLambdaApiRequest({
 });
 
 const isGiven = (value) => value !== undefined && value !== null && value !== "";
+
+const isNonEmptyString = (value) => typeof value === "string" && value !== "";
+
+const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 const listQuery = (filters) =>
   Object.fromEntries(
@@ -45,4 +51,32 @@ export const getViewUrl = async (id, disposition) => {
     throw new DocumentApiError(UNREADABLE_MESSAGE, { status: null, serverMessage: null });
   }
   return payload.url;
+};
+
+export const getUploadUrl = async (fileType, fileSize) => {
+  const payload = await request({ method: "GET", query: { action: UPLOAD_URL_ACTION, fileType, fileSize } });
+  const isReadable =
+    typeof payload?.uploadUrl === "string" && isHttpsUrl(payload.uploadUrl) && isNonEmptyString(payload.key);
+  if (!isReadable) {
+    throw new DocumentApiError(UNREADABLE_MESSAGE, { status: null, serverMessage: null });
+  }
+  return { uploadUrl: payload.uploadUrl, key: payload.key };
+};
+
+export const uploadFile = async (uploadUrl, file, fileType) => {
+  const response = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": fileType }, body: file });
+  if (!response.ok) {
+    throw new DocumentApiError(`The file upload failed with status ${response.status}.`, {
+      status: response.status,
+      serverMessage: null,
+    });
+  }
+};
+
+export const createDocument = async (payload) => {
+  const created = await request({ method: "POST", query: { action: CREATE_ACTION }, body: payload });
+  if (!isPlainObject(created?.document) || !isNonEmptyString(created.document.id)) {
+    throw new DocumentApiError(UNREADABLE_MESSAGE, { status: null, serverMessage: null });
+  }
+  return created.document;
 };
