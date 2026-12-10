@@ -774,7 +774,7 @@ class ReservationRepository {
       await manager
         .createQueryBuilder()
         .update(Booking)
-        .set({ status: AWAITING_PAYMENT_STATUS, awaiting_payment_since: Date.now() })
+        .set({ ...acceptedValues, status: AWAITING_PAYMENT_STATUS, awaiting_payment_since: Date.now() })
         .where("id = :id", { id: bookingId })
         .execute();
 
