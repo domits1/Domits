@@ -23,6 +23,7 @@ import {
   normalizeUiErrorMessage,
 } from "./websiteEditorUtils";
 import { resolveWebsiteHeroContentAlignment } from "../config/websiteHeroSectionConfig";
+import { readWebsiteCalendarDescriptionOverride } from "../config/websiteCalendarSectionConfig";
 
 const PANORAMA_TEMPLATE_KEY = "panorama-landing";
 const TRUST_SIGNALS_TEMPLATE_KEY = "trust-signals";
@@ -75,7 +76,8 @@ const buildWebsiteDraftBootstrapValues = (draft) => {
       ...bootstrapValues.calendar,
       title: getCleanText(contentOverrides.calendarTitle) || bootstrapValues.calendar.title,
       description:
-        getCleanText(contentOverrides.calendarDescription) || bootstrapValues.calendar.description,
+        readWebsiteCalendarDescriptionOverride(contentOverrides.calendarDescription) ||
+        bootstrapValues.calendar.description,
       showPanel:
         typeof contentOverrides.calendarShowPanel === "boolean"
           ? contentOverrides.calendarShowPanel

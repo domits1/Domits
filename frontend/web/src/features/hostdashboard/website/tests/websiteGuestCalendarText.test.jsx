@@ -71,6 +71,17 @@ describe("the text above the calendar of a public site", () => {
   });
 
   it.each([
+    "Imported external bookings and PMS blocked or booked dates are shown below. Live quote requests still validate current availability before a guest can continue.",
+    "No external bookings or PMS blocked or booked dates have been imported yet. Live quote requests still validate current availability before a guest can continue.",
+    "  No external bookings or PMS blocked or booked dates have been imported yet.\n Live quote requests still validate current availability before a guest can continue. ",
+  ])("is the guest text when the saved description is the old developer text %#", async (savedText) => {
+    const { container } = renderLiveSite(buildSiteModel({ calendarDescription: savedText }));
+
+    expect(await screen.findByText(GUEST_TEXT.en)).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(DEVELOPER_TEXT);
+  });
+
+  it.each([
     ["en", GUEST_TEXT.en],
     ["nl", GUEST_TEXT.nl],
     ["de", GUEST_TEXT.de],

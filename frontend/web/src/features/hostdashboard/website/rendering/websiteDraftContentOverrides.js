@@ -28,6 +28,7 @@ import {
   getDefaultWebsiteCalendarTitle,
   getDefaultWebsiteCalendarPanelColor,
   normalizeWebsiteCalendarPanelColorOverride,
+  readWebsiteCalendarDescriptionOverride,
   resolveWebsiteCalendarPanelColor,
 } from "../config/websiteCalendarSectionConfig";
 import {
@@ -431,7 +432,7 @@ export const applyWebsiteDraftContentOverrides = (model, overrides = {}, templat
     typeof overrides.calendarShowPanel === "boolean" ? overrides.calendarShowPanel : null;
   const calendarPanelColorOverride = cleanText(overrides.calendarPanelColor);
   const calendarTitle = cleanText(overrides.calendarTitle);
-  const calendarDescription = cleanText(overrides.calendarDescription);
+  const calendarDescription = cleanText(readWebsiteCalendarDescriptionOverride(overrides.calendarDescription));
   const galleryTitle = cleanText(overrides.galleryTitle);
   const galleryDescription = cleanText(overrides.galleryDescription);
   const galleryBrowseLabel = cleanText(overrides.galleryBrowseLabel);
