@@ -1,6 +1,6 @@
 import React from "react";
 import PropTypes from "prop-types";
-import { INTEGRATION_STATUS } from "../utils/integrationCatalog";
+import { INTEGRATION_STATUS, TALK_TO_SALES_PATH } from "../utils/integrationCatalog";
 
 export const WHATSAPP_CONNECTION_ID = "whatsapp-connection";
 
@@ -13,7 +13,7 @@ const STATUS_TONE = Object.freeze({
 const actionFor = (integration, texts) =>
   integration.id === "whatsapp"
     ? { href: `#${WHATSAPP_CONNECTION_ID}`, label: texts.setUpWhatsApp }
-    : { href: integration.link, label: texts.talkToSales };
+    : { href: integration.link, label: integration.link === TALK_TO_SALES_PATH ? texts.talkToSales : texts.connect };
 
 export default function IntegrationCard({ integration, texts }) {
   const action = actionFor(integration, texts);
@@ -50,6 +50,7 @@ IntegrationCard.propTypes = {
   }).isRequired,
   texts: PropTypes.shape({
     talkToSales: PropTypes.string.isRequired,
+    connect: PropTypes.string.isRequired,
     setUpWhatsApp: PropTypes.string.isRequired,
     statuses: PropTypes.object.isRequired,
     categories: PropTypes.object.isRequired,
