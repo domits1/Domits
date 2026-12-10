@@ -4,7 +4,7 @@ Pull request: #3685
 Issue: #90
 Reviewed commit: baf92d136
 Comparison: origin/acceptance (397fd4d50)...HEAD
-Result: 2 P2 findings; recipient safeguard finding resolved by removing the one-off script following user decision A. Stale submission response finding also fixed following user decision A; all 83 ReviewPage tests passed across the full and focused runs. No remaining blocking findings. Follow-up changes are uncommitted.
+Result: 2 P2 findings; recipient safeguard finding resolved by removing the one-off script following user decision A. Stale submission response finding also fixed following user decision A; all 83 ReviewPage tests passed across the full and focused runs. No remaining blocking findings. Initial fixes committed in c157d9c99.
 
 ## Findings
 
@@ -126,3 +126,13 @@ User selected A: remove the personal sender script from this PR. Deleted backend
 User selected A: scope callbacks to the active target/request generation. The generation changes when eligibility/target effects start or clean up, and when a submission or retry begins. Each asynchronous create/edit/publish callback checks its generation before setting state; stale create results do not initiate publication. Target changes reset busy and approval state. Older catch/finally handlers cannot change a newer submission's errors or busy state. A server write already in progress may still complete; ignoring its response does not imply server cancellation or rollback.
 
 Regression coverage exercises delayed creation, publication and publication-retry success/failure after changing reservation; a newer submission remaining busy after an old publication completes; and delayed edit success/failure after switching back to booking creation. Independent follow-up inspection confirmed both fixes with no remaining blocker. Validation: the full ReviewPage run passed 80 tests; the subsequent focused run passed the 3 additional tests (83 distinct tests passed). git diff --check passed. No live server write or email send was performed.
+
+## Follow-up: URL policy and PR feedback
+
+- Base conflicts: fetched acceptance and confirmed it is an ancestor of this branch; GitHub reported PR #3685 mergeable. No new merge needed.
+- Dev sender: backend/send-test-review-invite.mjs was already removed in c157d9c99.
+- Credentials: the reviewed helper already rejected URL username/password fields; this part of the feedback was stale. Added explicit credential regression coverage anyway.
+- Valid URL-policy concern: restored httpsUrl to strict credential-free HTTPS. Email frontend, image and logo URLs share reviewEmailUrl, which permits HTTP only for the exact localhost hostname when NODE_ENV=development and ALLOW_LOCAL_REVIEW_EMAIL_URLS=true. Production ignores the opt-in flag; arbitrary HTTP and credential-bearing URLs remain rejected even in development. The notifier image-base validation and scheduler pre-claim frontend validation use the same policy, so rejected HTTP/credential configurations fail before selection or claiming.
+- Local usage: set both NODE_ENV=development and ALLOW_LOCAL_REVIEW_EMAIL_URLS=true; do not enable these in deployment configuration. No environment/config files changed.
+- Eng-review checkbox: GitHub already showed it checked, with this report linked. The review was performed after PR creation, as recorded in chat; no claim of an earlier review is established by this check.
+- Validation: invitation, notifier, scheduler and review service suites passed (4 suites / 290 tests); git diff --check passed. Implemented in the URL-validation follow-up commit. No real email send, database access or AWS invocation performed.

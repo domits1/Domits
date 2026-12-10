@@ -1,5 +1,6 @@
 import { MAX_REVIEW_REQUEST_ATTEMPTS } from "../../util/constant/reviewRequest.js";
 import { ReviewRequestNotifier } from "./reviewRequestNotifier.js";
+import { reviewEmailUrl } from "./reviewInvitationEmail.js";
 import { randomUUID } from "node:crypto";
 import { ReviewRepository } from "../../data/reviewRepository.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
@@ -196,8 +197,9 @@ export class ReviewService {
   reviewRequestFrontendUrl() {
     try {
       const configured = process.env.FRONTEND_URL || "https://domits.com";
-      const url = new URL(configured);
-      if (/['"]/.test(configured) || !/^https?:\/\//i.test(configured)
+      const validated = reviewEmailUrl(configured);
+      const url = new URL(validated);
+      if (!validated || /['"]/.test(configured) || !/^https?:\/\//i.test(configured)
         || !["http:", "https:"].includes(url.protocol)) throw new Error();
       return url;
     } catch {

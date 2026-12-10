@@ -1,4 +1,4 @@
-import { buildReviewInvitationEmail } from "../../functions/ReviewSystem/business/service/reviewInvitationEmail.js";
+import { buildReviewInvitationEmail, httpsUrl } from "../../functions/ReviewSystem/business/service/reviewInvitationEmail.js";
 
 const input = { booking: { id: "booking & one", guestname: "Puok", arrivaldate: Date.UTC(2026, 9, 18),
   departuredate: Date.UTC(2026, 9, 20) }, propertyTitle: "Amsterdam Apartment", city: "Amsterdam",
@@ -36,19 +36,50 @@ test("omits missing details and unsafe image URLs", () => {
   expect(email.html).not.toMatch(/undefined|Invalid Date|NaN/);
 });
 
-test("supports the local development frontend", () => {
-  expect(buildReviewInvitationEmail({ ...input, frontendUrl: "http://localhost:3000" }).text)
-    .toContain("http://localhost:3000/review?bookingId=");
+const originalNodeEnv = process.env.NODE_ENV;
+const originalLocalFlag = process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS;
+beforeEach(() => {
+  process.env.NODE_ENV = "test";
+  delete process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS;
+});
+afterEach(() => {
+  if (originalNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = originalNodeEnv;
+  if (originalLocalFlag === undefined) delete process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS;
+  else process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS = originalLocalFlag;
 });
 
-test.each(["javascript:alert(1)", undefined, "https://user:password@example.com"])(
-
-  "rejects invalid frontend URL %s", frontendUrl => {
+test.each(["http://example.com", "http://localhost:3000", "javascript:alert(1)", undefined,
+  "https://user:password@example.com", "https://user@example.com", "https://:password@example.com"])(
+  "rejects non-HTTPS or credential-bearing frontend URL %s by default", frontendUrl => {
+    expect(httpsUrl(frontendUrl)).toBeNull();
     expect(() => buildReviewInvitationEmail({ ...input, frontendUrl })).toThrow("HTTPS");
   });
 
+test.each(["test", "production", "development"])("requires both development mode and an explicit flag: %s", mode => {
+  process.env.NODE_ENV = mode;
+  if (mode !== "development") process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS = "true";
+  expect(() => buildReviewInvitationEmail({ ...input, frontendUrl: "http://localhost:3000" })).toThrow("HTTPS");
+  const email = buildReviewInvitationEmail({ ...input, logoUrl: "http://localhost:3000/logo.png",
+    propertyImageUrl: "http://localhost:3000/photo.jpg" });
+  expect(email.html).not.toContain("<img");
+});
 
-test("preserves supported local HTTP frontend URLs", () => {
-  const email = buildReviewInvitationEmail({ ...input, frontendUrl: "http://localhost:3000" });
+test("allows local frontend and assets only with explicit development opt-in", () => {
+  process.env.NODE_ENV = "development";
+  process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS = "true";
+  const email = buildReviewInvitationEmail({ ...input, frontendUrl: "http://localhost:3000",
+    logoUrl: "http://localhost:3000/logo.png", propertyImageUrl: "http://localhost:3000/photo.jpg" });
   expect(email.text).toContain("http://localhost:3000/review?bookingId=booking+%26+one");
+  expect(email.html).toContain("http://localhost:3000/logo.png");
+  expect(email.html).toContain("http://localhost:3000/photo.jpg");
+  expect(httpsUrl("http://localhost:3000")).toBeNull();
+});
+
+test.each(["http://example.com", "http://localhost.example.com", "http://user:password@localhost:3000",
+  "https://user:password@example.com"])("development opt-in still rejects unsafe URLs: %s", url => {
+  process.env.NODE_ENV = "development";
+  process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS = "true";
+  expect(() => buildReviewInvitationEmail({ ...input, frontendUrl: url })).toThrow("HTTPS");
+  const email = buildReviewInvitationEmail({ ...input, logoUrl: url, propertyImageUrl: url });
+  expect(email.html).not.toContain("<img");
 });
