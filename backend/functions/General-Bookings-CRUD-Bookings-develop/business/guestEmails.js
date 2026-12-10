@@ -2,7 +2,7 @@ import * as layout from "./guestEmailLayout.js";
 
 const REQUEST_STEPS = [
   "The host checks your request and accepts or declines it.",
-  "If accepted, you get an email with a secure link to pay.",
+  "If the host accepts, you will hear how to pay.",
   "After payment your stay is confirmed.",
 ];
 const UNPAID_LINE = "If you do not pay in time, the dates become free again and nothing is charged.";

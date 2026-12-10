@@ -54,7 +54,7 @@ Booking reference: DBW-RHCUYHUAUX
 
 What happens next
 1. The host checks your request and accepts or declines it.
-2. If accepted, you get an email with a secure link to pay.
+2. If the host accepts, you will hear how to pay.
 3. After payment your stay is confirmed.
 
 View the property: https://kahani.example/properties/al-monumento

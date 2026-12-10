@@ -20,10 +20,9 @@ const sitePropertiesOf = (json) => {
 const photoUrlOf = (key) =>
   key ? `${PROPERTY_IMAGE_BASE_URL}/${String(key).split("/").map(encodeURIComponent).join("/")}` : null;
 
-const servedSiteUrl = (domains) => {
-  const rows = Array.isArray(domains) ? domains : [];
-  const served = rows.find((row) => row.status === "ACTIVE") ?? rows.find((row) => row.domain_type === "FALLBACK");
-  return served?.domain ? `https://${served.domain}` : null;
+const activeSiteUrl = (domains) => {
+  const domain = Array.isArray(domains) ? domains.find((row) => row.status === "ACTIVE")?.domain : null;
+  return domain ? `https://${domain}` : null;
 };
 
 const propertyUrlOf = (siteUrl, siteProperties, propertyId) => {
@@ -83,11 +82,9 @@ class GuestEmailDetailsRepository {
       checkInFrom: checkIn?.checkInFrom || null,
       checkOutFrom: checkIn?.checkOutFrom || null,
       photoUrl: photoUrlOf(image?.s3_key),
-      propertyUrl: propertyUrlOf(
-        servedSiteUrl(domains),
-        sitePropertiesOf(site?.published_content_overrides_json),
-        propertyId
-      ),
+      propertyUrl: site
+        ? propertyUrlOf(activeSiteUrl(domains), sitePropertiesOf(site.published_content_overrides_json), propertyId)
+        : null,
     };
   }
 }

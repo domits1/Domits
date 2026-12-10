@@ -9,6 +9,7 @@ const BOOKING_INFO = {
   guests: 2,
   checkIn: "2026-10-01",
   checkOut: "2026-10-05",
+  total: 81000,
 };
 
 const sentPayloads = (lambdaClient) =>
@@ -37,6 +38,7 @@ describe("sendBookingRequestEmails", () => {
     expect(guestEmail.body).toContain("Arrival: Thursday 1 October 2026");
     expect(guestEmail.body).toContain("Departure: Monday 5 October 2026");
     expect(guestEmail.body).toContain("You have not paid anything yet.");
+    expect(guestEmail.body).toContain("Guests: 2 guests\nTotal: €810.00");
     expect(guestEmail.body).not.toMatch(/confirmed!/);
     expect(guestEmail.htmlBody).toContain("DBW-ABCDEFGHJK");
     expect(guestEmail).toMatchObject({ senderName: "Kahani Paradise", replyTo: "host@example.com" });

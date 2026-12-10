@@ -13,6 +13,7 @@ const booking = {
   total_price_minor: "245000",
   guest_email: "guest@example.test",
   guestname: "Guest One",
+  guests: 3,
   public_booking_ref: "DBW-ABCDEFGHJK",
 };
 
@@ -111,6 +112,7 @@ describe("website checkout emails", () => {
     expect(email.body).toContain("Link valid until 9 December 2026, 11:00 UTC");
     expect(email.body).toContain("Booking reference: DBW-ABCDEFGHJK");
     expect(email.body).toContain("Amount to pay: €2,450.00");
+    expect(email.body).toContain("Guests: 3 guests");
     expect(email.htmlBody).toContain('href="https://checkout.stripe.test/c/pay/cs_1"');
     expect(email).not.toHaveProperty("senderName");
     expect(email).not.toHaveProperty("replyTo");

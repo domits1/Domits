@@ -69,7 +69,7 @@ describe("GuestEmailDetailsRepository", () => {
       ACTIVE,
       "https://kahani.example",
     ],
-    ["the fallback domain until a domain is active", TWO, FALLBACK, "https://k.domits.site/properties/sea-view"],
+    ["nothing while the only domain is a pending fallback", TWO, FALLBACK, null],
   ])("links to %s", async (_, site, domains, propertyUrl) => {
     database({ site, domains });
 
@@ -79,16 +79,12 @@ describe("GuestEmailDetailsRepository", () => {
   test("keeps the details it could read when one of the reads fails", async () => {
     const client = database({ site: TWO, location: { city: "Modica", country: "Italy" } });
     client.query.mockImplementation(async (sql) => {
-      if (sql.includes("standalone_site_domain")) throw new Error("timeout");
-      return [TWO];
+      if (!sql.includes("standalone_site_domain")) throw new Error("timeout");
+      return ACTIVE;
     });
     const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
 
-    await expect(detailsOf()).resolves.toMatchObject({
-      siteName: "Kahani Paradise",
-      city: "Modica",
-      propertyUrl: null,
-    });
+    await expect(detailsOf()).resolves.toMatchObject({ siteName: null, city: "Modica", propertyUrl: null });
     expect(log).toHaveBeenCalledWith("Some details for a website guest email could not be read.", {
       siteId: "site-1",
       reasons: ["timeout"],
