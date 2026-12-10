@@ -1,6 +1,6 @@
 # #3099 Guest fixes on the host websites (B2 to B6)
 
-Branch: `3099-elite-site-guest-fixes`, base `acceptance`. Issue: #3099. Reviewed commits: 0b24928ab to e8ba719fa, then bdff31152 to 12b44e303 after a second review that asked for eight changes, each before it was made. Result: no blocking findings left open. The static page bundle (`backend/prerender`) still produces its golden page and is 103 KB, against 102 KB on the base.
+Branch: `3099-elite-site-guest-fixes`, base `acceptance`. Issue: #3099. Reviewed commits: 0b24928ab to e8ba719fa, then bdff31152 to fd2f03312 after a second review in two rounds, each before it was made. Result: no blocking findings left open. The static page bundle (`backend/prerender`) still produces its golden page and is 103 KB, against 102 KB on the base.
 
 ## What changed
 
@@ -38,6 +38,10 @@ Branch: `3099-elite-site-guest-fixes`, base `acceptance`. Issue: #3099. Reviewed
 | P2 (9/10) | eliteSitePropertyRequestDetails.js:80 | The fingerprint covers `till \|\| from`, the guest reads `from`: a change of `from` alone is not detected | Accepted until the backend fingerprint uses the shown time (`websiteGuestHouseRules.js:43`), a backend follow-up; 12b44e303 names what the test proves |
 | Second review | WebsiteEditorPageSupport.jsx:79, :464 | The editor builds its model without the site's `primaryLocale` | Not done: the site summary loads in parallel and is awaited only after the base model is built, so it needs a rebuild; no non-English site exists yet |
 | P3 | directBookingWebsiteSurface.js, buildWebsiteTemplateModel.js, QuotePanel.jsx | The user routes are a hand list; `stay.checkOutLabel` (fingerprint, structured data) sits next to `stay.checkOutTime`; a breakdown can mix "€190" and "€50.50" | Accepted: only site hosts use the list; rename is a follow-up; the agreed rule |
+| Second review, round 2 | directBookingWebsiteSurface.js:40 | A mixed-case live path still mounted the Domits header, whose mount effect asks Auth for the user | Fixed in fd2f03312: the surface check lower-cases the path |
+| Not taken over | directBookingWebsiteSurface.js | Raw paths such as `/login/help` or a percent-encoded `/%68ostdashboard` | Paths nobody uses |
+| Not taken over | UserContext.js | Stale user state after a dashboard, site, dashboard round trip | The user was loaded once per app start before this branch too |
+| Not taken over | websiteCalendarSectionConfig.js | A host text equal to the exact default sentence is swapped for the read-only text | That text is the default |
 | Not taken over | siteStayTimes.js | A late-only `till` shows as "Check-out by" when `from` is empty | Legacy edge case, and the rule the backend signs |
 | Not taken over | buildWebsiteTemplateModel.js | Cents of a fractional base rate are cut before formatting | Existing truncation; the pricing schema stores integers |
 | Not taken over | formatSiteMoney.js | KWD shows three decimals | Correct for that currency; sites quote in EUR only today |
@@ -46,5 +50,5 @@ Branch: `3099-elite-site-guest-fixes`, base `acceptance`. Issue: #3099. Reviewed
 
 ## Not in scope
 
-- Backend, database and AWS changes; the header and footer decision of `resolveDirectBookingWebsiteSurface`, which is layout, not the user.
+- Backend, database and AWS changes; reading the header and footer decision (`resolveDirectBookingWebsiteSurface`) again on in-app moves, it is read once when App renders.
 - The legend and status pills of the older calendar layout (Trust Signals, Experience Journey), and the host-side money formats in `website/kpis`.
