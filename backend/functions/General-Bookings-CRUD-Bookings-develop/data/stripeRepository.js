@@ -10,6 +10,7 @@ import { Booking } from "database/models/Booking";
 import { Stripe_Connected_Accounts } from "database/models/Stripe_Connected_Accounts";
 
 const systemManagerRepository = new SystemManagerRepository();
+const AWAITING_PAYMENT_STATUS = "Awaiting Payment";
 const STRIPE_MODES = new Set(["live", "test"]);
 const STRIPE_MODE = String(process.env.STRIPE_MODE || "live")
   .trim()
@@ -216,6 +217,7 @@ class StripeRepository {
     const parameters = {
       id: bookingId,
       stripePaymentId,
+      awaitingPaymentStatus: AWAITING_PAYMENT_STATUS,
     };
     if (expectedPaymentId) {
       parameters.expectedPaymentId = expectedPaymentId;
@@ -230,7 +232,7 @@ class StripeRepository {
       .where("id = :id", { id: bookingId });
 
     if (typeof updateQuery.andWhere === "function") {
-      updateQuery.andWhere("(" + allowedPaymentIds.join(" OR ") + ")", parameters);
+      updateQuery.andWhere("status = :awaitingPaymentStatus AND (" + allowedPaymentIds.join(" OR ") + ")", parameters);
     }
 
     const result = await updateQuery.execute();

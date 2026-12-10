@@ -1,5 +1,6 @@
 import SiteCheckoutNotifier, {
   paymentExpiredEmail,
+  paymentLinkEmail,
   paymentReceivedEmails,
 } from "../../functions/General-Bookings-CRUD-Bookings-develop/business/siteCheckoutEmails.js";
 
@@ -93,5 +94,20 @@ describe("website checkout emails", () => {
     const notifier = buildNotifier({ send: jest.fn(async () => response) });
 
     await expect(notifier.expired(booking)).rejects.toThrow("The email could not be sent.");
+  });
+
+  test("sends the guest the Stripe payment link with its deadline", () => {
+    const email = paymentLinkEmail(booking, {
+      propertyName: "Al Monumento",
+      url: "https://checkout.stripe.test/c/pay/cs_1",
+      expiresAt: "2026-12-09T11:00:00.000Z",
+    });
+
+    expect(email.toEmail).toBe("guest@example.test");
+    expect(email.subject).toBe("Your request for Al Monumento was accepted: please pay to book");
+    expect(email.body).toContain("https://checkout.stripe.test/c/pay/cs_1");
+    expect(email.body).toContain("2026-12-09 11:00 UTC");
+    expect(email.body).toContain("DBW-ABCDEFGHJK");
+    expect(email.body).toContain("EUR 2450.00");
   });
 });

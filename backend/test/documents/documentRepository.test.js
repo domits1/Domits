@@ -472,3 +472,69 @@ describe("DocumentRepository.findDocuments", () => {
     await expect(new DocumentRepository().findDocuments(listRequest())).rejects.toBe(failure);
   });
 });
+
+describe("DocumentRepository.findDocumentWithCurrentVersion", () => {
+  const { IsNull } = require("typeorm");
+  const OPEN_DOCUMENT = Object.freeze({ id: DOCUMENT_ID, host_id: HOST, current_version_id: VERSION_ID });
+  const CURRENT_VERSION = Object.freeze({
+    id: VERSION_ID,
+    document_id: DOCUMENT_ID,
+    storage_key: "documents/host-1/a.pdf",
+  });
+
+  const createViewSource = ({ document = OPEN_DOCUMENT, version = CURRENT_VERSION } = {}) => {
+    const repositories = new Map([
+      [Document, { findOne: jest.fn(async () => document) }],
+      [Document_Version, { findOne: jest.fn(async () => version) }],
+    ]);
+    Database.getInstance.mockResolvedValue({ getRepository: jest.fn((entity) => repositories.get(entity)) });
+    return { findOneOf: (entity) => repositories.get(entity).findOne };
+  };
+
+  const viewRequest = { hostId: HOST, documentId: DOCUMENT_ID };
+
+  it("reads the caller's open document by id, then its current version of the same host", async () => {
+    const { findOneOf } = createViewSource();
+
+    await expect(new DocumentRepository().findDocumentWithCurrentVersion(viewRequest)).resolves.toEqual({
+      document: OPEN_DOCUMENT,
+      version: CURRENT_VERSION,
+    });
+    expect(findOneOf(Document)).toHaveBeenCalledWith({
+      where: { id: DOCUMENT_ID, host_id: HOST, archived_at: IsNull(), deleted_at: IsNull() },
+    });
+    expect(findOneOf(Document_Version)).toHaveBeenCalledWith({
+      where: { id: VERSION_ID, document_id: DOCUMENT_ID, host_id: HOST },
+    });
+  });
+
+  it("reads no version when the caller has no such open document", async () => {
+    const { findOneOf } = createViewSource({ document: null });
+
+    await expect(new DocumentRepository().findDocumentWithCurrentVersion(viewRequest)).resolves.toEqual({
+      document: null,
+      version: null,
+    });
+    expect(findOneOf(Document_Version)).not.toHaveBeenCalled();
+  });
+
+  it("reads no version when the document has no current version", async () => {
+    const document = { ...OPEN_DOCUMENT, current_version_id: null };
+    const { findOneOf } = createViewSource({ document });
+
+    await expect(new DocumentRepository().findDocumentWithCurrentVersion(viewRequest)).resolves.toEqual({
+      document,
+      version: null,
+    });
+    expect(findOneOf(Document_Version)).not.toHaveBeenCalled();
+  });
+
+  it("returns no version when the current version row is missing", async () => {
+    createViewSource({ version: null });
+
+    await expect(new DocumentRepository().findDocumentWithCurrentVersion(viewRequest)).resolves.toEqual({
+      document: OPEN_DOCUMENT,
+      version: null,
+    });
+  });
+});

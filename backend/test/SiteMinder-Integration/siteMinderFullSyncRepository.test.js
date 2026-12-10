@@ -28,6 +28,23 @@ describe("SiteMinderFullSyncRepository", () => {
     });
   });
 
+  test("links the room type before it queues the nights, in one transaction, so a failed queue leaves the villa unlinked", async () => {
+    const manager = {};
+    mockClient.transaction = jest.fn((work) => work(manager));
+    const roomTypes = { upsert: jest.fn(async () => ({})) };
+    const writer = { enqueueAriChange: jest.fn(async () => Promise.reject(new Error("database down"))) };
+    const roomType = { integrationAccountId: "sm-account", domitsPropertyId: "villa-1", externalPropertyId: "HOTEL-1", externalRoomTypeId: "ROOM-1", status: "ACTIVE" };
+
+    await expect(
+      new SiteMinderFullSyncRepository({ writer, roomTypes }).linkAndAdd(roomType, { dateFrom: "2027-03-01", dateTo: "2029-03-19" })
+    ).rejects.toThrow("database down");
+
+    expect(mockClient.transaction).toHaveBeenCalledTimes(1);
+    expect(roomTypes.upsert).toHaveBeenCalledWith(roomType, { manager });
+    expect(writer.enqueueAriChange).toHaveBeenCalledWith(manager, expect.objectContaining({ domitsPropertyId: "villa-1", source: "GO_LIVE" }));
+    expect(roomTypes.upsert.mock.invocationCallOrder[0]).toBeLessThan(writer.enqueueAriChange.mock.invocationCallOrder[0]);
+  });
+
   test("lists every villa with an active SiteMinder room type once", async () => {
     const builder = {
       select: jest.fn().mockReturnThis(),
