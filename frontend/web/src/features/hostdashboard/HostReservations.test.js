@@ -9,12 +9,15 @@ import { MemoryRouter } from "react-router-dom";
 import HostReservations from "./HostReservations";
 import getReservationsFromToken from "./services/getReservationsFromToken.js";
 import { updateInquiryStatus } from "./services/reservationService.js";
+import { fetchPropertySummaries } from "../guestdashboard/services/propertySummaryService";
 
 jest.mock("./services/getReservationsFromToken.js", () => jest.fn());
 jest.mock("../../services/getAccessToken.js", () => ({ getAccessToken: () => "token" }));
-jest.mock("../guestdashboard/services/propertySummaryService", () => ({ fetchPropertySummaries: async () => ({}) }));
+jest.mock("../guestdashboard/services/propertySummaryService", () => ({ fetchPropertySummaries: jest.fn() }));
 jest.mock("react-toastify", () => ({ toast: { error: jest.fn(), success: jest.fn(), warning: jest.fn() } }));
 jest.mock("./services/reservationService.js", () => ({ updateInquiryStatus: jest.fn() }));
+
+beforeEach(() => fetchPropertySummaries.mockResolvedValue({}));
 
 const buildReservationsResponse = (statuses) => ({
   response: [
@@ -213,6 +216,22 @@ describe("HostReservations search", () => {
     fireEvent.change(screen.getByPlaceholderText(/^Search guest/), { target: { value: "DBW-A" } });
 
     expect(screen.getByText("Guest A")).toBeInTheDocument();
+  });
+});
+
+describe("HostReservations public listing summaries", () => {
+  test("are not asked for a website booking", async () => {
+    await renderWebsiteBookingRow({ id: "site", status: "Inquiry", guestname: "Site Guest" });
+
+    expect(fetchPropertySummaries).not.toHaveBeenCalled();
+  });
+
+  test("are still asked for a marketplace booking without an image", async () => {
+    const marketplaceBooking = { ...websiteBooking({}), booking_source: null, guestname: "A" };
+    getReservationsFromToken.mockResolvedValue(propertyWith([marketplaceBooking]));
+    renderReservations();
+
+    await waitFor(() => expect(fetchPropertySummaries).toHaveBeenCalledWith(["property-1"]));
   });
 });
 

@@ -334,7 +334,7 @@ const HostReservations = () => {
                   const hasCity = Boolean(b.city || prop?.city || prop?.location?.city);
 
                   // fetch summaries when images, title or city are missing
-                  return (!hasPropImages || !hasTitle || !hasCity) && b.property_id;
+                  return (!hasPropImages || !hasTitle || !hasCity) && b.property_id && !isWebsiteBooking(b);
                 })
                 .map((b) => b.property_id)
                 .filter(Boolean)
