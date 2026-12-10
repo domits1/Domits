@@ -2,7 +2,7 @@ import Database from "database";
 import { Booking } from "database/models/Booking";
 import { buildBlockedDateKeys } from "../../util/calendarAvailability.js";
 
-const NON_BLOCKING_BOOKING_STATUSES = ["Failed", "Declined", "Inquiry", "Cancelled", "Canceled"];
+const NON_BLOCKING_BOOKING_STATUSES = ["Failed", "Declined", "Inquiry", "Cancelled", "Canceled", "Expired"];
 
 export class BookingRepository {
 
