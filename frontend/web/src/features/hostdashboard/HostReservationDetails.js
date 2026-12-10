@@ -41,7 +41,7 @@ import { updateInquiryStatus } from "./services/reservationService.js";
 import hostReservationDetailsTranslations from "./translations/hostReservationDetailsTranslations.js";
 import { fetchPropertySummaries } from "../guestdashboard/services/propertySummaryService";
 import { OTA_DISPLAY_NAMES } from "../../utils/otaDisplayName.js";
-import { isChannexBooking, resolveChannexBookingTotal } from "./utils/reservationCalculations.js";
+import { isChannexBooking, isWebsiteBooking, resolveChannexBookingTotal } from "./utils/reservationCalculations.js";
 import { bookingCurrencyCode, formatBookingAmount } from "./utils/bookingCurrency.js";
 import GuestScreeningCard from "./hostreservations/components/GuestScreeningCard";
 import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
@@ -85,6 +85,7 @@ const RECEIPT_PAYMENT_STATUS_LABELS = {
 };
 
 const DEFAULT_CHANNEL = "Direct";
+const WEBSITE_CHANNEL = "Your website";
 const DEFAULT_PAYMENT_METHOD = "Card";
 const CHANNEL_PAYMENT_STATUS_TEXT = "Collected by the channel";
 const DEFAULT_LAST4 = "****";
@@ -281,6 +282,10 @@ const getGuestId = (booking) =>
   normalizeStringValue(firstDefined(booking?.guestid, booking?.guestId, booking?.guest_id, booking?.GuestID));
 
 const buildChannelLabel = (booking) => {
+  if (isWebsiteBooking(booking)) {
+    return WEBSITE_CHANNEL;
+  }
+
   const rawChannel = normalizeStringValue(
     firstDefined(booking?.channel, booking?.bookingtype, booking?.bookingType, DEFAULT_CHANNEL)
   );
