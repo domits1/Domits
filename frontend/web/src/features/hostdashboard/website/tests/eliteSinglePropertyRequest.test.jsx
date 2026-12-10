@@ -146,6 +146,7 @@ describe("the request and sent pages of an Elite website with one property", () 
         acceptsHouseRules: true,
       })
     );
+    expect(JSON.parse(sendOptions.body)).not.toHaveProperty("propertyId");
   });
 
   it("takes the stay back to the quote panel of the home page, which quotes it again", async () => {
@@ -242,7 +243,8 @@ describe("the request and sent pages of an Elite website with one property", () 
 
     expect(await screen.findByLabelText("First name")).toBeInTheDocument();
     expect(readHeading()).toBe("Request to book");
-    expect(quoteBodies().at(-1)).toEqual(expect.objectContaining({ checkIn, checkOut, guests }));
+    expect(quoteBodies()).toHaveLength(2);
+    expect(quoteBodies()[1]).toEqual(expect.objectContaining({ checkIn, checkOut, guests }));
   });
 
   it("keeps the short form in the quote panel of a site whose plan is not Elite", async () => {
