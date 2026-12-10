@@ -90,9 +90,10 @@ const selectionPropType = PropTypes.shape({
 });
 
 const resolveCellSelectionState = (cell, selection, blockedDateKeys) => {
-  if (!selection?.selectable || !cell.isCurrentMonth) {
+  if (!selection || !cell.isCurrentMonth) {
     return null;
   }
+  const isFrozen = !selection.selectable;
   const checkIn = selection.checkIn || null;
   const checkOut = selection.checkOut || null;
   const isPast = Boolean(selection.todayKey) && cell.id < selection.todayKey;
@@ -102,7 +103,7 @@ const resolveCellSelectionState = (cell, selection, blockedDateKeys) => {
   return {
     isPast,
     isReserved,
-    isDisabled: isPast || (isReserved && !canServeAsCheckOut),
+    isDisabled: isFrozen || isPast || (isReserved && !canServeAsCheckOut),
     isCheckIn: cell.id === checkIn,
     isCheckOut: cell.id === checkOut,
     isInRange: Boolean(checkIn && checkOut) && cell.id > checkIn && cell.id < checkOut,

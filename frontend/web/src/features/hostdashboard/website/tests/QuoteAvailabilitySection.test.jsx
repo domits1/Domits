@@ -462,6 +462,59 @@ describe("QuoteAvailabilitySection", () => {
       expect(screen.getByRole("button", { name: /^check availability$/i })).toBeEnabled();
     });
 
+    describe("past and reserved days while a request is sent", () => {
+      const PAST_DAY = "November 2026 3, Available";
+      const RESERVED_DAY = "December 2026 10, Reserved";
+
+      beforeEach(() => {
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date(2026, 10, 15, 10));
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      const expectPastDayGreyAndReservedDayMarked = () => {
+        expect(screen.getByRole("button", { name: PAST_DAY })).toBeDisabled();
+        expect(screen.getByRole("button", { name: PAST_DAY })).toHaveClass("panoramaCalendarCellPast");
+        expect(screen.getByRole("button", { name: RESERVED_DAY })).toBeDisabled();
+        expect(screen.getByRole("button", { name: RESERVED_DAY })).toHaveClass("panoramaCalendarCellReserved");
+      };
+
+      it("keeps past days disabled and grey before, during and after sending", async () => {
+        let resolveBooking;
+        requestPublicWebsiteQuote.mockResolvedValue({ ...QUOTE, checkIn: "2026-12-01", checkOut: "2026-12-04" });
+        requestPublicSiteBooking.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              resolveBooking = resolve;
+            })
+        );
+        renderSection({ ...MODEL, availability: { ...MODEL.availability, unavailableDateKeys: ["2026-12-10"] } });
+
+        await waitForCalendar();
+        expectPastDayGreyAndReservedDayMarked();
+
+        fireEvent.click(screen.getByRole("button", { name: "December 2026 1, Available" }));
+        fireEvent.click(screen.getByRole("button", { name: "December 2026 4, Available" }));
+        fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
+        await screen.findByText(/^€620/);
+        fillContact();
+        submitRequest();
+
+        expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled();
+        expectPastDayGreyAndReservedDayMarked();
+
+        await act(async () => {
+          resolveBooking({ ...RESULT, checkIn: "2026-12-01", checkOut: "2026-12-04" });
+        });
+
+        expect(await screen.findByText("Request sent")).toBeInTheDocument();
+        expectPastDayGreyAndReservedDayMarked();
+      });
+    });
+
     it("freezes the calendar while the request is in flight and reports the booked dates", async () => {
       let resolveBooking;
       requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
@@ -478,7 +531,7 @@ describe("QuoteAvailabilitySection", () => {
       submitRequest();
 
       expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled();
-      expect(screen.queryByRole("button", { name: new RegExp(`^${monthLabel} 8,`) })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: new RegExp(`^${monthLabel} 8,`) })).toBeDisabled();
       expect(screen.getByText("3 nights")).toBeInTheDocument();
 
       await act(async () => {
@@ -489,7 +542,7 @@ describe("QuoteAvailabilitySection", () => {
       expect(
         screen.getByText(`${formatStayDate(RESULT.checkIn)} → ${formatStayDate(RESULT.checkOut)}`)
       ).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: new RegExp(`^${monthLabel} 8,`) })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: new RegExp(`^${monthLabel} 8,`) })).toBeDisabled();
     });
   });
 });
