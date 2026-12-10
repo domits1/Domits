@@ -48,7 +48,7 @@ const renderDetailsFor = async (booking, listing = LISTING) => {
     },
   ]);
   global.fetch = jest.fn(async (url) =>
-    String(url).includes("hostDashboard/single")
+    String(url).includes("hostDashboard/single") && listing
       ? { ok: true, status: 200, json: async () => listing }
       : { ok: false, status: 404, json: async () => ({}) }
   );
@@ -181,6 +181,20 @@ describe("the requests the reservation details make", () => {
     expect(screen.getByText("Site Guest")).toBeInTheDocument();
     expect(screen.getByText("guest@example.test")).toBeInTheDocument();
     expect(screen.getByText("+31 6 12345678")).toBeInTheDocument();
+  });
+
+  test("ask no public listing summary when the host's own listing details load, and still show the property", async () => {
+    await renderDetailsFor(WEBSITE_REQUEST, { ...LISTING, images: ["https://images.test/apartment.jpg"] });
+
+    expect(requested("listingDetails")).toBe(false);
+    expect(screen.getByAltText("Test Apartment").getAttribute("src")).toBe("https://images.test/apartment.jpg");
+    expect(screen.getByText("Amsterdam, Netherlands")).toBeInTheDocument();
+  });
+
+  test("fall back to the public listing summary when the host's listing details do not load", async () => {
+    await renderDetailsFor(WEBSITE_REQUEST, null);
+
+    expect(requested("listingDetails")).toBe(true);
   });
 
   test("still ask the guest profile of a Domits guest", async () => {

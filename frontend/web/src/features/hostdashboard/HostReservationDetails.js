@@ -1093,8 +1093,6 @@ const useReservationDetailsData = (reservationId, initialBooking) => {
           authToken,
         });
 
-        booking = await attemptBookingEnrichment(booking);
-
         const propertyId = getPropertyId(booking);
         const guestId = getGuestId(booking);
         const baseReservationModel = buildReservationDetailsModel({
@@ -1112,6 +1110,10 @@ const useReservationDetailsData = (reservationId, initialBooking) => {
           propertyId,
           guestId,
         });
+
+        if (!propertyDetails) {
+          booking = await attemptBookingEnrichment(booking);
+        }
 
         if (!isMounted) {
           return;
