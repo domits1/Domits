@@ -19,6 +19,7 @@ const { fetchPublicWebsiteRenderModel } = jest.requireMock("../services/websiteP
 
 const SITE_ID = renderPayload.site.id;
 const SLUG = "wellness-villa-bisous";
+const TITLE = "Wellness Villa Bisous";
 const NOT_FOUND_TEXT = "The page you were looking for does not exist or has been removed";
 const STAY_QUERY = "checkIn=2099-01-10&checkOut=2099-01-14&guests=3";
 const REQUEST_URL = `/properties/${SLUG}/request?${STAY_QUERY}`;
@@ -75,6 +76,12 @@ const callsTo = (ending) => globalThis.fetch.mock.calls.filter(([url]) => String
 const quoteBodies = () => callsTo("/quote").map(([, options]) => JSON.parse(options.body));
 const readHeading = () => document.querySelector("[data-panorama-page-header] h1")?.textContent;
 const readLocation = () => screen.getByTestId("location").textContent;
+const readCrumbs = () => document.querySelector("[data-panorama-page-header] p").textContent;
+const readMenuItems = () =>
+  Array.from(document.querySelector(".templateTopBarNav").children).map((item) => [
+    item.textContent,
+    item.getAttribute("href"),
+  ]);
 const fillIn = (fields) =>
   Object.entries(fields).forEach(([label, value]) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -119,6 +126,7 @@ describe("the request and sent pages of an Elite website with one property", () 
     expect(await screen.findByText("DBW-7KQ2M")).toBeInTheDocument();
     expect(readHeading()).toBe("Your request has been sent");
     expect(readLocation()).toBe(`/properties/${SLUG}/sent`);
+    expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
     const [[sendUrl, sendOptions]] = callsTo("/bookings");
     expect(sendUrl).toContain(`/public/sites/${SITE_ID}/bookings`);
     expect(JSON.parse(sendOptions.body)).toEqual(
@@ -138,12 +146,32 @@ describe("the request and sent pages of an Elite website with one property", () 
     expect(screen.getByRole("link", { name: "Change dates or guests" })).toHaveAttribute("href", "/#availability");
   });
 
+  it("names the home page in the menu and the path of the request page", async () => {
+    renderSiteAt(REQUEST_URL, ELITE_PAYLOAD);
+
+    await screen.findByText("Total");
+    expect(readMenuItems()).toEqual([["Home", "/"]]);
+    expect(readCrumbs()).toBe(`Home / ${TITLE}`);
+  });
+
+  it("leads back to the home page alone when the property cannot be booked", async () => {
+    globalThis.fetch = jest.fn(async () => answer(404, { error: { code: "property_not_found", message: "" } }));
+    renderSiteAt(REQUEST_URL, ELITE_PAYLOAD);
+
+    expect(await screen.findByText("This property can't be booked on this website right now.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: `Back to ${TITLE}` })).toHaveAttribute("href", "/#availability");
+    expect(screen.queryByRole("link", { name: "See our other properties" })).toBeNull();
+  });
+
   it("says there is no request to show on the sent path opened directly", async () => {
     renderSiteAt(`/properties/${SLUG}/sent`, ELITE_PAYLOAD);
 
     expect(await screen.findByText(/only right after you send it/)).toBeInTheDocument();
     expect(readHeading()).toBe("No request to show");
+    expect(readCrumbs()).toBe(`Home / ${TITLE}`);
     expect(screen.queryByText("DBW-7KQ2M")).toBeNull();
+    expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: `Back to ${TITLE}` })).toHaveAttribute("href", "/#availability");
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
