@@ -1,6 +1,7 @@
 import { SITE_PROPERTIES_OVERRIDE_KEY, listOtherSitePropertyIds } from "./websiteSiteProperties.js";
 import { toPublicWebsitePropertySnapshotView } from "../../util/websitePropertySnapshotView.js";
 import { withinTimeLimit } from "../../util/timeLimit.js";
+import { Forbidden } from "../../util/exception/Forbidden.js";
 import {
   MAX_SITE_PROPERTY_SNAPSHOTS_JSON_BYTES,
   encodeSitePropertySnapshots,
@@ -87,6 +88,19 @@ export class WebsiteSitePropertySnapshots {
         : [];
     });
     return served.length < 2 ? [] : served;
+  }
+
+  async assertOwnedByHost({ hostId, propertyIds }) {
+    const states = await this.siteRepository.getSitePropertyStates(propertyIds);
+    const hostIds = new Map(states.map((state) => [state.id, state.hostId]));
+    const refusedId = propertyIds.find((propertyId) => hostIds.get(propertyId) !== hostId);
+    if (refusedId === undefined) {
+      return;
+    }
+    if (!hostIds.has(refusedId)) {
+      throw new TypeError("siteProperties lists a property that does not exist.");
+    }
+    throw new Forbidden("You must be the owner of the property to access it.");
   }
 
   async listServedOtherProperties({ site, propertyIds }) {

@@ -1535,21 +1535,11 @@ export class PropertyController {
         );
     }
 
-    async authorizeSitePropertyOwners(accessToken, mainPropertyId, overridesList, storedOverridesList = []) {
+    async authorizeSitePropertyOwners(hostId, mainPropertyId, overridesList, storedOverridesList = []) {
         const sitePropertyIds = new Set(
             overridesList.flatMap((overrides) => listNewSitePropertyIds(overrides, mainPropertyId, storedOverridesList))
         );
-        const ownerChecks = await Promise.allSettled(
-            [...sitePropertyIds].map((sitePropertyId) => this.authManager.authorizeOwnerRequest(accessToken, sitePropertyId))
-        );
-        const refusal = ownerChecks.find((ownerCheck) => ownerCheck.status === "rejected");
-        if (!refusal) {
-            return;
-        }
-        if (refusal.reason instanceof NotFoundException) {
-            throw new TypeError("siteProperties lists a property that does not exist.");
-        }
-        throw refusal.reason;
+        await this.getWebsiteSitePropertySnapshots().assertOwnedByHost({ hostId, propertyIds: [...sitePropertyIds] });
     }
 
     parseWebsiteOverridePayload(payload, fieldName) {
@@ -2953,7 +2943,7 @@ export class PropertyController {
             await this.authManager.authorizeOwnerRequest(accessToken, propertyId);
             const existingDraft = await this.directBookingWebsiteDraftRepository.getDraftByPropertyIdAndHostId(propertyId, hostId);
             await this.authorizeSitePropertyOwners(
-                accessToken,
+                hostId,
                 propertyId,
                 [checkedContentOverrides, checkedPublishedContentOverrides],
                 [existingDraft?.contentOverrides, existingDraft?.publishedContentOverrides]
@@ -3166,7 +3156,7 @@ export class PropertyController {
                 overrides: draft.publishedContentOverrides,
             });
             if (sitePropertyIds) {
-                await this.authorizeSitePropertyOwners(accessToken, propertyId, [draft.publishedContentOverrides]);
+                await this.authorizeSitePropertyOwners(hostId, propertyId, [draft.publishedContentOverrides]);
             }
             const siteSummary = await this.publishDirectBookingWebsiteForDraft({
                 draft,
