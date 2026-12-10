@@ -37,6 +37,17 @@
       "title": "Dónde estarás",
       "disclaimer": "La ubicación exacta se facilita tras la reserva.",
       "unavailable": "La información de ubicación no está disponible."
+    },
+    "cancellationPolicies": {
+      "title": "Política de cancelación",
+      "flexible": "Flexible (reembolso completo hasta 1 día antes del check-in)",
+      "moderate": "Moderada (reembolso completo hasta 5 días antes del check-in)",
+      "limited": "Limitada (reembolso completo hasta 14 días antes del check-in)",
+      "firm": "Firme (reembolso completo hasta 30 días antes del check-in)",
+      "semiStrict": "Semiestricta (reembolso completo hasta 60 días antes del check-in)",
+      "strict": "Estricta (reembolso completo hasta 90 días antes del check-in)",
+      "superStrict": "Superestricta (reembolso completo hasta 180 días antes del check-in)",
+      "nonRefundable": "No reembolsable (sin reembolsos)"
     }
   },
   "component": {
@@ -1726,28 +1737,30 @@
         "breadcrumb": "Plan tarifario de Direct Booking",
         "title": "Plan tarifario de Direct Booking",
         "subtitle": "Precios basados en el rendimiento para reservas realizadas mediante tu sitio de Direct Booking.",
-        "planName": "Direct Booking",
         "perReservation": "por reserva",
+        "yourRate": "Tu tarifa",
+        "yourPlan": "Tu plan",
+        "rateLoading": "Cargando tu plan...",
+        "rateLoadError": "No pudimos cargar el plan de tu sitio web, por eso no se muestra tu propia tarifa. Vuelve a cargar la página.",
+        "ratePerPlan": "Tarifa por plan",
+        "essentials": "Essentials",
+        "elite": "Elite",
         "commission": "Comisión",
-        "commissionRate": "Comisión del host",
-        "commissionFormula": "Ingresos de alojamiento sujetos a comisión × 4,9%",
-        "commissionDescription": "La comisión la paga el host. El huésped paga €0 de comisión de reserva de Domits.",
-        "commissionableBase": "La base de comisión excluye limpieza, IVA, impuestos, tasas gubernamentales, depósitos y otros cargos repercutidos.",
-        "monthlySubscription": "Suscripción mensual",
+        "commissionFormula": "Total de las noches × tu tarifa",
+        "commissionDescription": "El host paga la comisión. El huésped no paga ninguna comisión de Domits.",
+        "commissionableBase": "La comisión se calcula solo sobre las noches. La tarifa de limpieza y los impuestos no se incluyen.",
         "propertyFee": "Cuota por propiedad",
         "guestDomitsFee": "Comisión Domits del huésped",
+        "stripeCosts": "Costes de Stripe",
+        "stripeCostsIncluded": "Incluidos",
+        "stripeCostsDescription": "Los costes de pago de Stripe están incluidos en la comisión. No pagas nada extra.",
         "noFixedFee": "Sin cuota fija",
         "paidBy": "Pagado por",
         "host": "HOST",
         "reservationRevenue": "Ingresos por reservas",
-        "reservationRevenueDescription": "La comisión se calcula sobre la parte de alojamiento de cada reserva directa elegible.",
-        "reservationValue": "Valor de la reserva",
+        "reservationRevenueDescription": "Ejemplos con tu tarifa, sobre el total de las noches.",
+        "reservationValue": "Total de las noches",
         "domitsHostFee": "Comisión Domits del host",
-        "volumePricing": "Precios por volumen",
-        "volumePricingDescription": "Tramos de crecimiento predeterminados del plan Direct Booking.",
-        "annualRevenue": "Ingresos anuales por reservas directas",
-        "domitsFee": "Comisión Domits",
-        "enterprise": "Enterprise personalizado",
         "billing": "Facturación",
         "billingDescription": "Los registros de comisión pueden vincularse a reservas elegibles para conciliación y facturación.",
         "billingHistory": "Historial de facturación",
@@ -2308,7 +2321,17 @@
     "notLinked": "Sin vincular",
     "moreLinks": "+{count} más",
     "uploadedOn": "Subido el {date}",
-    "version": "v{number}"
+    "version": "v{number}",
+    "fileNotFound": "Este archivo ya no está disponible. Recarga la página para ver tus documentos actuales.",
+    "fileError": "No pudimos obtener este archivo. Inténtalo de nuevo.",
+    "open": "Abrir",
+    "download": "Descargar",
+    "opening": "Abriendo…",
+    "downloading": "Descargando…",
+    "noFile": "No se ha subido ningún archivo",
+    "popupBlocked": "Tu navegador bloqueó la nueva pestaña. Permite las ventanas emergentes para este sitio o usa Descargar.",
+    "openLabel": "Abrir {title}",
+    "downloadLabel": "Descargar {title}"
   },
   "guestScreening": {
     "title": "Verificación del huésped",
@@ -2338,7 +2361,7 @@
       },
       "NOT_SCREENED": {
         "label": "Sin verificar",
-        "text": "No se ha podido verificar a este huésped porque faltan datos. Esto no dice nada sobre el huésped."
+        "text": "Truvi no ha podido verificar esta reserva. Esto no dice nada sobre el huésped."
       }
     }
   }

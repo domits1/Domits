@@ -122,7 +122,7 @@ export class SiteMinderMappingService {
   }
 
   async #linkRoomType(base, room) {
-    const link = { ...base, externalRoomTypeId: room.roomTypeCode };
+    const link = { ...base, externalRoomTypeId: room.roomTypeCode, externalRoomTypeName: room.roomTypeName, status: ACTIVE };
     const alreadyLinked = (await this.roomTypes.listByAccountId(base.integrationAccountId)).some(
       (row) =>
         row.domitsPropertyId === base.domitsPropertyId &&
@@ -130,16 +130,11 @@ export class SiteMinderMappingService {
         row.externalRoomTypeId === room.roomTypeCode &&
         isActive(row)
     );
-    await this.roomTypes.upsert({ ...link, externalRoomTypeName: room.roomTypeName, status: ACTIVE });
     if (alreadyLinked) {
+      await this.roomTypes.upsert(link);
       return false;
     }
-    try {
-      return await this.fullSync.queueVilla(base.domitsPropertyId);
-    } catch (error) {
-      await this.roomTypes.upsert({ ...link, status: INACTIVE });
-      throw error;
-    }
+    return this.fullSync.linkVilla(link);
   }
 
   async #checkHotelIsFree(hotelCode, accountId) {

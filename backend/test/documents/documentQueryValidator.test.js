@@ -1,4 +1,7 @@
-import { validateListDocumentsQuery } from "../../functions/documents/business/validation/documentQueryValidator.js";
+import {
+  validateListDocumentsQuery,
+  validateViewUrlQuery,
+} from "../../functions/documents/business/validation/documentQueryValidator.js";
 import { DOCUMENT_CATEGORIES } from "../../functions/documents/util/constant/documentConstants.js";
 import { BadRequestException } from "../../functions/documents/util/exception/badRequestException.js";
 
@@ -88,5 +91,60 @@ describe("validateListDocumentsQuery", () => {
 
   it.each([[null], ["action=list"], [["list"]]])("refuses %p as query parameters", (query) => {
     expect(refusalOf(query)).toBe("Document list query parameters are invalid.");
+  });
+});
+
+describe("validateViewUrlQuery", () => {
+  const DOCUMENT_ID = "0f1e2d3c-4b5a-4968-8776-655443322110";
+  const ID_MESSAGE = "id must be the id of a document, in lower case.";
+  const DISPOSITION_MESSAGE = "disposition must be inline or attachment.";
+
+  const viewQuery = (fields = {}) => ({ action: "view-url", id: DOCUMENT_ID, ...fields });
+
+  const viewRefusalOf = (query) => {
+    try {
+      validateViewUrlQuery(query);
+    } catch (error) {
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect(error.statusCode).toBe(400);
+      return error.message;
+    }
+    throw new Error(`Expected ${JSON.stringify(query)} to be refused`);
+  };
+
+  it("returns the document id and opens the file inline by default", () => {
+    expect(validateViewUrlQuery(viewQuery())).toEqual({ documentId: DOCUMENT_ID, disposition: "inline" });
+  });
+
+  it.each(["inline", "attachment"])("accepts the disposition %s", (disposition) => {
+    expect(validateViewUrlQuery(viewQuery({ disposition }))).toEqual({ documentId: DOCUMENT_ID, disposition });
+  });
+
+  it.each(["", "Inline", "ATTACHMENT", "download", " inline"])("refuses the disposition %p", (disposition) => {
+    expect(viewRefusalOf(viewQuery({ disposition }))).toBe(DISPOSITION_MESSAGE);
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["in upper case", DOCUMENT_ID.toUpperCase()],
+    ["not a UUID", "document-1"],
+    ["a UUID with spaces", ` ${DOCUMENT_ID}`],
+  ])("refuses an id that is %s", (_label, id) => {
+    expect(viewRefusalOf(viewQuery({ id }))).toBe(ID_MESSAGE);
+  });
+
+  it("refuses unknown parameters, naming them", () => {
+    expect(viewRefusalOf(viewQuery({ hostId: "other-host", key: "documents/other-host/a.pdf" }))).toBe(
+      "Unknown query parameters: hostId, key."
+    );
+  });
+
+  it.each([null, [], "view-url"])("refuses the query %p", (query) => {
+    expect(viewRefusalOf(query)).toBe("Document view query parameters are invalid.");
+  });
+
+  it("refuses another action", () => {
+    expect(viewRefusalOf(viewQuery({ action: "list" }))).toBe("action must be view-url.");
   });
 });

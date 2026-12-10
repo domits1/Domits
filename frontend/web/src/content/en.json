@@ -37,6 +37,17 @@
       "title": "Where you'll be",
       "disclaimer": "Exact location is provided after booking.",
       "unavailable": "Location information is not available."
+    },
+    "cancellationPolicies": {
+      "title": "Cancellation Policy",
+      "flexible": "Flexible (Full refund until 1 day before check-in)",
+      "moderate": "Moderate (Full refund until 5 days before check-in)",
+      "limited": "Limited (Full refund until 14 days before check-in)",
+      "firm": "Firm (Full refund until 30 days before check-in)",
+      "semiStrict": "Semi-strict (Full refund until 60 days before check-in)",
+      "strict": "Strict (Full refund until 90 days before check-in)",
+      "superStrict": "Super-strict (Full refund until 180 days before check-in)",
+      "nonRefundable": "Non-refundable (No refunds provided)"
     }
   },
   "component": {
@@ -1725,28 +1736,30 @@
         "breadcrumb": "Direct Booking Rate Plan",
         "title": "Direct Booking Rate Plan",
         "subtitle": "Performance-based pricing for reservations made through your Direct Booking website.",
-        "planName": "Direct Booking",
         "perReservation": "per reservation",
+        "yourRate": "Your rate",
+        "yourPlan": "Your plan",
+        "rateLoading": "Loading your plan...",
+        "rateLoadError": "We couldn't load your website plan, so your own rate is not shown. Please reload the page.",
+        "ratePerPlan": "Rate per plan",
+        "essentials": "Essentials",
+        "elite": "Elite",
         "commission": "Commission",
-        "commissionRate": "Host commission",
-        "commissionFormula": "Commissionable accommodation revenue × 4.9%",
-        "commissionDescription": "The commission is paid by the Host. The Guest pays €0 Domits booking fee.",
-        "commissionableBase": "The commissionable amount excludes cleaning, VAT, taxes, government fees, security or refundable deposits, and other pass-through charges.",
-        "monthlySubscription": "Monthly Subscription",
+        "commissionFormula": "Nights total × your rate",
+        "commissionDescription": "The host pays the fee. The guest pays no Domits fee.",
+        "commissionableBase": "The fee is calculated only over the nights. The cleaning fee and taxes are not included.",
         "propertyFee": "Property Fee",
         "guestDomitsFee": "Guest Domits Fee",
+        "stripeCosts": "Stripe costs",
+        "stripeCostsIncluded": "Included",
+        "stripeCostsDescription": "Stripe payment costs are included in the fee. You pay nothing extra.",
         "noFixedFee": "No fixed fee",
         "paidBy": "Paid by",
         "host": "HOST",
         "reservationRevenue": "Reservation Revenue",
-        "reservationRevenueDescription": "The fee is calculated from the accommodation portion of each eligible direct reservation.",
-        "reservationValue": "Reservation value",
+        "reservationRevenueDescription": "Examples at your rate, over the total of the nights.",
+        "reservationValue": "Nights total",
         "domitsHostFee": "Domits Host Fee",
-        "volumePricing": "Volume Pricing",
-        "volumePricingDescription": "Default growth tiers from the Direct Booking pricing plan.",
-        "annualRevenue": "Annual direct booking revenue",
-        "domitsFee": "Domits fee",
-        "enterprise": "Custom Enterprise",
         "billing": "Billing",
         "billingDescription": "Commission records can be linked to eligible reservations for reconciliation and billing.",
         "billingHistory": "Billing History",
@@ -2307,7 +2320,17 @@
     "notLinked": "Not linked",
     "moreLinks": "+{count} more",
     "uploadedOn": "Uploaded {date}",
-    "version": "v{number}"
+    "version": "v{number}",
+    "fileNotFound": "This file is no longer available. Reload the page to see your current documents.",
+    "fileError": "We could not get this file. Please try again.",
+    "open": "Open",
+    "download": "Download",
+    "opening": "Opening…",
+    "downloading": "Downloading…",
+    "noFile": "No file uploaded",
+    "popupBlocked": "Your browser blocked the new tab. Allow pop-ups for this site, or use Download.",
+    "openLabel": "Open {title}",
+    "downloadLabel": "Download {title}"
   },
   "guestScreening": {
     "title": "Guest screening",
@@ -2337,7 +2360,7 @@
       },
       "NOT_SCREENED": {
         "label": "Not screened",
-        "text": "This guest could not be checked because some details are missing. This says nothing about the guest."
+        "text": "Truvi could not check this booking. This says nothing about the guest."
       }
     }
   }

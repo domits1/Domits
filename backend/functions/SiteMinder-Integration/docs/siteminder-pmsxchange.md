@@ -146,7 +146,7 @@ Availability for a linked room type must be sent as 1 or 0 per date, taken from 
 4. Reads Rooms and Rates from SiteMinder. A room type that SiteMinder does not have gives `SITEMINDER_ROOM_TYPE_NOT_FOUND` and nothing is stored.
 5. Stores the hotel and the rate plans as `ACTIVE` for this Domits property.
 6. Sets everything else of this Domits property in this hotel to `INACTIVE`: the room it was linked to before, and rate plans SiteMinder no longer returns.
-7. Stores the room type as `ACTIVE` and, if it was not linked yet, queues a full sync of the villa (`fullSyncQueued` in the answer). When queueing fails the room type goes back to `INACTIVE`, so linking again queues it after all.
+7. Stores the room type as `ACTIVE` and, if it was not linked yet, queues a full sync of the villa (`fullSyncQueued` in the answer). A new link and its full sync are written in one transaction: when queueing fails, the room type is not stored either, so linking again queues it after all.
 
 Linking the same room again is safe and queues no second full sync. SiteMinder keeps the last availability of a room type that is no longer linked; close it in SiteMinder.
 

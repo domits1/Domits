@@ -54,43 +54,46 @@ describe("HostSettingsPrivacySecurity page", () => {
         jest.restoreAllMocks();
     });
 
-    test("renders the Authentication, Password and PIN sections", async () => {
+    test("renders the Authentication and Password sections without the PIN section", async () => {
         renderPage();
 
         expect(screen.getByRole("heading", { level: 1, name: "Privacy & Security" })).toBeInTheDocument();
         expect(screen.getByRole("heading", { level: 2, name: "Authentication" })).toBeInTheDocument();
-        expect(screen.getByRole("heading", { level: 2, name: "PIN" })).toBeInTheDocument();
-        expect(screen.getByText("Coming soon.")).toBeInTheDocument();
+        expect(screen.queryByRole("heading", { level: 2, name: "PIN" })).not.toBeInTheDocument();
+        expect(screen.queryByText("Coming soon.")).not.toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Change Password" })).toBeInTheDocument();
 
         await waitFor(() => expect(screen.getByText("Active")).toBeInTheDocument());
     });
 
-    test("shows the email status once loaded and the coming-soon note for SMS", async () => {
+    test("shows the email status and the authenticator app row without the SMS row or its note", async () => {
         renderPage();
 
         await waitFor(() => expect(screen.getByText("Active")).toBeInTheDocument());
         expect(screen.getByText("Verified")).toBeInTheDocument();
-        expect(screen.getByText("Coming soon: SMS sign-in.")).toBeInTheDocument();
+        expect(screen.getByRole("group", { name: "Authenticator app" })).toBeInTheDocument();
+        expect(screen.queryByText("SMS")).not.toBeInTheDocument();
+        expect(screen.queryByText("Coming soon: SMS sign-in.")).not.toBeInTheDocument();
     });
 
-    test("shows the error state for every row when the whole profile fetch fails", async () => {
+    test("shows the error state for every visible row when the whole profile fetch fails", async () => {
         Auth.currentAuthenticatedUser.mockRejectedValue(new Error("Not signed in"));
         renderPage();
 
         await waitFor(() =>
             expect(screen.getByText("We couldn't load your authentication status. Please refresh the page.")).toBeInTheDocument()
         );
-        expect(screen.getAllByText("Unavailable")).toHaveLength(3);
+        expect(screen.getAllByText("Unavailable")).toHaveLength(2);
     });
 
-    test("keeps the email status when only the MFA lookup fails", async () => {
+    test("keeps the email status and shows the error text when only the MFA lookup fails", async () => {
         Auth.getPreferredMFA.mockRejectedValue(new Error("MFA lookup failed"));
         renderPage();
 
         await waitFor(() => expect(screen.getByText("Active")).toBeInTheDocument());
         expect(screen.getByText("Verified")).toBeInTheDocument();
-        expect(screen.getAllByText("Unavailable")).toHaveLength(2);
+        expect(screen.getAllByText("Unavailable")).toHaveLength(1);
+        expect(screen.getByText("We couldn't load your authentication status. Please refresh the page.")).toBeInTheDocument();
     });
 
     test(

@@ -132,15 +132,19 @@ export class SiteMinderAvailabilityWorker {
         return { outcome: "skipped" };
       }
       if (roomType.integrationAccountId !== lockedAccountId) {
-        const now = this.now();
-        await this.queue.retryLater(idsOf(rows), { now, reason: "LINK_CHANGED", nextAttemptAt: now });
-        return { outcome: "busy" };
+        return await this.#giveBack(rows, "LINK_CHANGED");
       }
       return await this.#send(roomType, villaId, rows);
     } catch (error) {
-      if (isDsqlConflict(error)) throw error;
+      if (isDsqlConflict(error)) return this.#giveBack(rows, "DSQL_CONFLICT");
       return this.#recordFailure(villaId, rows, error);
     }
+  }
+
+  async #giveBack(rows, reason) {
+    const now = this.now();
+    await this.queue.retryLater(idsOf(rows), { now, reason, nextAttemptAt: now });
+    return { outcome: "busy" };
   }
 
   async #send(roomType, villaId, rows) {
@@ -154,7 +158,12 @@ export class SiteMinderAvailabilityWorker {
       hotelCode: roomType.externalPropertyId,
       items: toAvailabilityItems(roomType.externalRoomTypeId, nights),
     });
-    await withDsqlRetry(() => this.queue.markProcessed(idsOf(rows), { now: this.now() }));
+    try {
+      await withDsqlRetry(() => this.queue.markProcessed(idsOf(rows), { now: this.now() }));
+    } catch (error) {
+      if (isDsqlConflict(error)) return { outcome: "busy" };
+      throw error;
+    }
     return { outcome: "sent" };
   }
 

@@ -150,6 +150,15 @@ export const Booking = new EntitySchema({
       name: "idempotency_key",
       nullable: true,
     },
+    awaiting_payment_since: {
+      type: "bigint",
+      name: "awaiting_payment_since",
+      transformer: {
+        from: (value) => value !== null && value !== undefined ? Number(value) : null,
+        to: (value) => value,
+      },
+      nullable: true,
+    },
     checked_out_at: {
       type: "bigint",
       name: "checked_out_at",
@@ -181,6 +190,31 @@ export const Booking = new EntitySchema({
       nullable: true,
       select: false,
       insert: false,
+    },
+    commissionable_accommodation_cents: {
+      type: "bigint",
+      name: "commissionable_accommodation_cents",
+      nullable: true,
+      transformer: {
+        from: (value) => value === null || value === undefined ? null : String(value),
+        to: (value) => value,
+      },
+    },
+    commission_rate: {
+      type: "numeric",
+      name: "commission_rate",
+      precision: 5,
+      scale: 4,
+      nullable: true,
+    },
+    commission_amount_cents: {
+      type: "bigint",
+      name: "commission_amount_cents",
+      nullable: true,
+      transformer: {
+        from: (value) => value === null || value === undefined ? null : String(value),
+        to: (value) => value,
+      },
     },
     cancelled_at: {
       type: "bigint",

@@ -297,6 +297,16 @@ export const submitReviewForApproval = async (reviewId) => {
   return payload;
 };
 
+const getReviewFormData = async query => {
+  const response = await requestReview("GET", query);
+  const payload = await parseResponse(response);
+  if (!response.ok) throw new Error(payload?.message || "Could not load review details. Please try again.");
+  return payload;
+};
+
+export const getActiveReviewCategories = () => getReviewFormData({ scope: "active-categories" });
+export const getBookingReview = bookingId => getReviewFormData({ scope: "booking-review", bookingId });
+
 // Create a new review
 export const createReview = async ({
   bookingId,
@@ -304,6 +314,7 @@ export const createReview = async ({
   title,
   publicReview,
   privateFeedback,
+  categoryRatings,
 }) => {
   const token = await getIdToken();
 
@@ -319,13 +330,14 @@ export const createReview = async ({
       title,
       public_review: publicReview,
       private_feedback: privateFeedback,
+      ...(categoryRatings ? { category_ratings: categoryRatings } : {}),
     }),
   });
 
   const payload = await parseResponse(response);
 
   if (!response.ok) {
-    throw new Error(getReviewErrorMessage(response.status, payload));
+    throw Object.assign(new Error(getReviewErrorMessage(response.status, payload)), { status: response.status });
   }
 
   return payload;
@@ -343,3 +355,18 @@ export async function reviewSchedule(propertyId, settings, signal) {
   if (!response.ok) throw new Error(payload?.message || "Could not save review preferences.");
   return payload;
 }
+
+export const publishReview = async (reviewId) => {
+  const response = await fetch(
+    `${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}/publish`,
+    { method: "POST", headers: { Authorization: await getIdToken() } }
+  );
+  const payload = await parseResponse(response);
+  if (!response.ok) throw new Error(payload?.message || "Could not publish your review. Please try again.");
+  const published = payload?.status === "PUBLISHED" && payload?.publication_status === "PUBLISHED";
+  const pending = ["PENDING_APPROVAL", "APPROVED"].includes(payload?.status) && payload?.publication_status === "UNPUBLISHED";
+  if (!published && !pending) {
+    throw new Error("Publication could not be confirmed. Please retry.");
+  }
+  return payload;
+};

@@ -20,6 +20,8 @@ const ms = (isoDate) => Date.parse(`${isoDate}T00:00:00.000Z`);
 const OPEN_WINDOW = { availableStartDate: 20270301, availableEndDate: 20270331 };
 const booking = (arrival, departure, status = "Paid") => ({ arrivaldate: ms(arrival), departuredate: ms(departure), status });
 
+const stopSellOn = (overrides, isoDate) => overrides.some(({ date, stopSell }) => date === Number(isoDate.replaceAll("-", "")) && stopSell === true);
+
 const isOpen = (date, { windows = [OPEN_WINDOW], overrides = [], bookings = [] } = {}) =>
   villaNights({ dates: [date], windows, overrides, bookings })[0].isOpen;
 
@@ -59,12 +61,12 @@ describe("villaNights", () => {
     expect(isOpen(date, input)).toBe(expected);
   });
 
-  test("never differs from what Channex gets for the same villa", () => {
+  test("is what Channex gets for the same villa, where a stop sell, which Channex gets as a restriction, closes the night", () => {
     const dates = Array.from({ length: 12 }, (_, index) => `2027-03-${String(index + 1).padStart(2, "0")}`);
     const day = fc.integer({ min: 1, max: 12 });
     const dateInt = day.map((value) => 20270300 + value);
     const windows = fc.array(fc.record({ availableStartDate: dateInt, availableEndDate: dateInt }), { maxLength: 3 });
-    const overrides = fc.uniqueArray(fc.record({ date: dateInt, isAvailable: fc.constantFrom(true, false, null) }), {
+    const overrides = fc.uniqueArray(fc.record({ date: dateInt, isAvailable: fc.constantFrom(true, false, null), stopSell: fc.constantFrom(true, false, null) }), {
       selector: (override) => override.date,
       maxLength: 6,
     });
@@ -90,7 +92,7 @@ describe("villaNights", () => {
           normalizedDomitsPropertyId: "villa-1",
           normalizedRestrictions: [],
           activeCountsByNight: countActiveBookingsByNight(villaBookings, dates),
-        }).availabilityPreview.map(({ date, availability }) => ({ date, isOpen: availability }));
+        }).availabilityPreview.map(({ date, availability }) => ({ date, isOpen: availability && !stopSellOn(villaOverrides, date) }));
 
         expect(villaNights({ dates, windows: villaWindows, overrides: villaOverrides, bookings: villaBookings })).toEqual(channex);
       })

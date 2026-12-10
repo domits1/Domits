@@ -7,7 +7,7 @@
 export const PLATFORMS = [
   { otaCode: "BookingCom", name: "Booking.com" },
   { otaCode: "Airbnb", name: "Airbnb" },
-  { otaCode: "Vrbo", name: "Vrbo", note: "Existing Vrbo bookings are not imported; only new bookings come in." },
+  { otaCode: "Vrbo", name: "Vrbo" },
 ];
 
 export const LISTING_VIEW = {
@@ -22,14 +22,19 @@ export const DISTRIBUTION_STATUS = {
   READY: "READY",
 };
 
-const MISSING_ITEM_SENTENCES = {
-  NOT_PUBLISHED: "Publish your listing first",
-  MISSING_ADDRESS: "Add the address",
-  MISSING_GUESTS: "Add the maximum number of guests",
-  MISSING_PRICE: "Add a price",
+// Publishing lives on the Listings page (its action checks Stripe first); the rest is fixed in
+// the listing's own editor.
+const LISTINGS_PAGE = "/hostdashboard/listings";
+const EDITOR = "editor";
+
+const MISSING_ITEMS = {
+  NOT_PUBLISHED: { text: "Publish your listing first", page: LISTINGS_PAGE },
+  MISSING_ADDRESS: { text: "Add the address", page: EDITOR },
+  MISSING_GUESTS: { text: "Add the maximum number of guests", page: EDITOR },
+  MISSING_PRICE: { text: "Add a price", page: EDITOR },
 };
 
-const GENERIC_MISSING_SENTENCE = "Complete your listing first";
+const GENERIC_MISSING_ITEM = { text: "Complete your listing first", page: EDITOR };
 
 const NOT_CONNECTED = { label: "Not connected", tone: "neutral", switchOn: false, switchDisabled: false };
 
@@ -61,9 +66,11 @@ export function describeListingView(listing) {
   return LISTING_VIEW.CARDS;
 }
 
-export function describeMissingItems(missingCodes = []) {
-  const sentences = missingCodes.map((code) => MISSING_ITEM_SENTENCES[code]).filter(Boolean);
-  return sentences.length > 0 ? sentences : [GENERIC_MISSING_SENTENCE];
+export function describeMissingItems(missingCodes = [], propertyId = "") {
+  const editorPath = `/hostdashboard/property?ID=${encodeURIComponent(propertyId)}`;
+  const toLink = ({ text, page }) => ({ text, href: page === EDITOR ? editorPath : page });
+  const known = missingCodes.map((code) => MISSING_ITEMS[code]).filter(Boolean);
+  return (known.length > 0 ? known : [GENERIC_MISSING_ITEM]).map(toLink);
 }
 
 const describeGenericAttentionNote = (platformName) => `Something needs your attention on ${platformName}.`;
@@ -79,19 +86,36 @@ const ATTENTION_NOTES = new Map([
 const describeAttentionNote = (platformName, attentionReason) =>
   (ATTENTION_NOTES.get(attentionReason) ?? describeGenericAttentionNote)(platformName);
 
+// The sentence under the platform name on the tile. States with a note have none: the note already
+// says what is going on, and a second sentence would repeat it.
+const STATE_DESCRIPTIONS = new Map([
+  [CHANNEL_STATES.LIVE, "Prices, availability and bookings are in sync."],
+  [CHANNEL_STATES.SYNCING, "Sending your prices and availability. This can take a few minutes."],
+  [CHANNEL_STATES.DISCONNECTED, "Turn the switch on to connect again."],
+]);
+// What the switch does. "Your listing must already exist on …" is said once, in the connect popup.
+const describeNotConnected = (platformName) =>
+  `Turn on to sync prices, availability and bookings with ${platformName}.`;
+// Airbnb does not stay closed after a disconnect: the listing reopens with Airbnb's own prices and
+// calendar (see the Airbnb turn-off confirm), so "closing your dates" would be untrue there.
+const AIRBNB_TURNING_OFF = "Turning off Airbnb. Your listing will reopen there with Airbnb's own prices and calendar.";
+const describeTurningOff = (otaCode, platformName) =>
+  otaCode === "Airbnb" ? AIRBNB_TURNING_OFF : `Closing your dates on ${platformName} before disconnecting.`;
+
 export function describePlatformCard(listing, otaCode, { turningOff = false } = {}) {
   const platformName = PLATFORMS.find((platform) => platform.otaCode === otaCode)?.name ?? otaCode;
 
-  if (turningOff) return { ...TURNING_OFF, note: null };
+  if (turningOff) return { ...TURNING_OFF, note: null, description: describeTurningOff(otaCode, platformName) };
 
   const channel = listing.channels?.find((candidate) => candidate.otaCode === otaCode);
-  if (!channel) return { ...NOT_CONNECTED, note: null };
+  if (!channel) return { ...NOT_CONNECTED, note: null, description: describeNotConnected(platformName) };
 
   // hasOwn: a label such as "constructor" must not find a function on the prototype.
   const state = Object.hasOwn(CHANNEL_STATES, channel.label) ? CHANNEL_STATES[channel.label] : UNKNOWN_CHANNEL_STATE;
+  const description = STATE_DESCRIPTIONS.get(state) ?? null;
   if (state === CHANNEL_STATES.NEEDS_ATTENTION)
-    return { ...state, note: describeAttentionNote(platformName, channel.attentionReason) };
-  if (state === CHANNEL_STATES.DISCONNECTING) return { ...state, note: DISCONNECTING_HINT };
-  if (state === CHANNEL_STATES.UNKNOWN) return { ...state, note: UNKNOWN_NOTE };
-  return { ...state, note: null };
+    return { ...state, note: describeAttentionNote(platformName, channel.attentionReason), description };
+  if (state === CHANNEL_STATES.DISCONNECTING) return { ...state, note: DISCONNECTING_HINT, description };
+  if (state === CHANNEL_STATES.UNKNOWN) return { ...state, note: UNKNOWN_NOTE, description };
+  return { ...state, note: null, description };
 }

@@ -37,6 +37,17 @@
       "title": "Wo du sein wirst",
       "disclaimer": "Der genaue Standort wird nach der Buchung mitgeteilt.",
       "unavailable": "Standortinformationen sind nicht verfügbar."
+    },
+    "cancellationPolicies": {
+      "title": "Stornierungsbedingungen",
+      "flexible": "Flexibel (volle Rückerstattung bis 1 Tag vor Check-in)",
+      "moderate": "Moderat (volle Rückerstattung bis 5 Tage vor Check-in)",
+      "limited": "Begrenzt (volle Rückerstattung bis 14 Tage vor Check-in)",
+      "firm": "Fest (volle Rückerstattung bis 30 Tage vor Check-in)",
+      "semiStrict": "Semi-strikt (volle Rückerstattung bis 60 Tage vor Check-in)",
+      "strict": "Strikt (volle Rückerstattung bis 90 Tage vor Check-in)",
+      "superStrict": "Super-strikt (volle Rückerstattung bis 180 Tage vor Check-in)",
+      "nonRefundable": "Nicht erstattbar (keine Rückerstattungen)"
     }
   },
   "component": {
@@ -1726,28 +1737,30 @@
         "breadcrumb": "Direct-Booking-Tarifplan",
         "title": "Direct-Booking-Tarifplan",
         "subtitle": "Leistungsbasierte Preise für Reservierungen über deine Direct-Booking-Website.",
-        "planName": "Direct Booking",
         "perReservation": "pro Reservierung",
+        "yourRate": "Dein Satz",
+        "yourPlan": "Dein Plan",
+        "rateLoading": "Dein Plan wird geladen...",
+        "rateLoadError": "Wir konnten deinen Website-Plan nicht laden, daher siehst du deinen eigenen Satz nicht. Bitte lade die Seite neu.",
+        "ratePerPlan": "Satz pro Plan",
+        "essentials": "Essentials",
+        "elite": "Elite",
         "commission": "Provision",
-        "commissionRate": "Host-Provision",
-        "commissionFormula": "Provisionsfähiger Unterkunftsumsatz × 4,9%",
-        "commissionDescription": "Die Provision wird vom Host bezahlt. Gäste zahlen €0 Domits-Buchungsgebühr.",
-        "commissionableBase": "Die Provisionsgrundlage schließt Reinigung, MwSt., Steuern, staatliche Gebühren, Kautionen und durchlaufende Kosten aus.",
-        "monthlySubscription": "Monatliches Abonnement",
+        "commissionFormula": "Summe der Übernachtungen × dein Satz",
+        "commissionDescription": "Der Host zahlt die Gebühr. Gäste zahlen keine Domits-Gebühr.",
+        "commissionableBase": "Die Gebühr wird nur auf die Übernachtungen berechnet. Reinigungsgebühr und Steuern zählen nicht dazu.",
         "propertyFee": "Gebühr pro Unterkunft",
         "guestDomitsFee": "Domits-Gebühr für Gäste",
+        "stripeCosts": "Stripe-Kosten",
+        "stripeCostsIncluded": "Inklusive",
+        "stripeCostsDescription": "Die Zahlungskosten von Stripe sind in der Gebühr enthalten. Du zahlst nichts extra.",
         "noFixedFee": "Keine feste Gebühr",
         "paidBy": "Bezahlt von",
         "host": "HOST",
         "reservationRevenue": "Reservierungsumsatz",
-        "reservationRevenueDescription": "Die Gebühr wird auf den Unterkunftsanteil jeder qualifizierten Direktbuchung berechnet.",
-        "reservationValue": "Reservierungswert",
+        "reservationRevenueDescription": "Beispiele mit deinem Satz, auf die Summe der Übernachtungen.",
+        "reservationValue": "Summe der Übernachtungen",
         "domitsHostFee": "Domits-Host-Gebühr",
-        "volumePricing": "Volumenpreise",
-        "volumePricingDescription": "Standard-Wachstumsstufen aus dem Direct-Booking-Tarifplan.",
-        "annualRevenue": "Jährlicher Umsatz aus Direktbuchungen",
-        "domitsFee": "Domits-Gebühr",
-        "enterprise": "Individuelles Enterprise",
         "billing": "Abrechnung",
         "billingDescription": "Provisionsdatensätze können für Abgleich und Abrechnung mit qualifizierten Reservierungen verknüpft werden.",
         "billingHistory": "Abrechnungshistorie",
@@ -2308,7 +2321,17 @@
     "notLinked": "Nicht verknüpft",
     "moreLinks": "+{count} weitere",
     "uploadedOn": "Hochgeladen am {date}",
-    "version": "v{number}"
+    "version": "v{number}",
+    "fileNotFound": "Diese Datei ist nicht mehr verfügbar. Lade die Seite neu, um deine aktuellen Dokumente zu sehen.",
+    "fileError": "Wir konnten diese Datei nicht abrufen. Bitte versuche es erneut.",
+    "open": "Öffnen",
+    "download": "Herunterladen",
+    "opening": "Wird geöffnet…",
+    "downloading": "Wird heruntergeladen…",
+    "noFile": "Keine Datei hochgeladen",
+    "popupBlocked": "Dein Browser hat den neuen Tab blockiert. Erlaube Pop-ups für diese Website oder nutze Herunterladen.",
+    "openLabel": "{title} öffnen",
+    "downloadLabel": "{title} herunterladen"
   },
   "guestScreening": {
     "title": "Gästeprüfung",
@@ -2338,7 +2361,7 @@
       },
       "NOT_SCREENED": {
         "label": "Nicht geprüft",
-        "text": "Dieser Gast konnte nicht geprüft werden, weil Angaben fehlen. Das sagt nichts über den Gast aus."
+        "text": "Truvi konnte diese Buchung nicht prüfen. Das sagt nichts über den Gast aus."
       }
     }
   }

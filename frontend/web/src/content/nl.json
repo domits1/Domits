@@ -37,6 +37,17 @@
       "title": "Waar je verblijft",
       "disclaimer": "De exacte locatie wordt na boeking verstrekt.",
       "unavailable": "Locatie-informatie is niet beschikbaar."
+    },
+    "cancellationPolicies": {
+      "title": "Annuleringsvoorwaarden",
+      "flexible": "Flexibel (volledige terugbetaling tot 1 dag voor check-in)",
+      "moderate": "Gemiddeld (volledige terugbetaling tot 5 dagen voor check-in)",
+      "limited": "Beperkt (volledige terugbetaling tot 14 dagen voor check-in)",
+      "firm": "Vast (volledige terugbetaling tot 30 dagen voor check-in)",
+      "semiStrict": "Semi-strikt (volledige terugbetaling tot 60 dagen voor check-in)",
+      "strict": "Strikt (volledige terugbetaling tot 90 dagen voor check-in)",
+      "superStrict": "Super-strikt (volledige terugbetaling tot 180 dagen voor check-in)",
+      "nonRefundable": "Niet-restitueerbaar (geen terugbetalingen)"
     }
   },
   "component": {
@@ -1726,28 +1737,30 @@
         "breadcrumb": "Direct Booking-tariefplan",
         "title": "Direct Booking-tariefplan",
         "subtitle": "Prestatiegerichte prijzen voor reserveringen via je Direct Booking-website.",
-        "planName": "Direct Booking",
         "perReservation": "per reservering",
+        "yourRate": "Jouw tarief",
+        "yourPlan": "Jouw plan",
+        "rateLoading": "Je plan wordt geladen...",
+        "rateLoadError": "We konden je websiteplan niet laden, daarom zie je je eigen tarief niet. Laad de pagina opnieuw.",
+        "ratePerPlan": "Tarief per plan",
+        "essentials": "Essentials",
+        "elite": "Elite",
         "commission": "Commissie",
-        "commissionRate": "Hostcommissie",
-        "commissionFormula": "Commissieerbare accommodatie-omzet × 4,9%",
-        "commissionDescription": "De commissie wordt door de host betaald. De gast betaalt €0 Domits-boekingskosten.",
-        "commissionableBase": "De commissiegrondslag sluit schoonmaak, btw, belastingen, overheidskosten, borg en andere doorbelaste kosten uit.",
-        "monthlySubscription": "Maandabonnement",
+        "commissionFormula": "Totaal van de nachten × jouw tarief",
+        "commissionDescription": "De host betaalt de vergoeding. De gast betaalt geen Domits-kosten.",
+        "commissionableBase": "De vergoeding wordt alleen over de nachten berekend. Schoonmaakkosten en belastingen tellen niet mee.",
         "propertyFee": "Woningkosten",
         "guestDomitsFee": "Domits-kosten voor gast",
+        "stripeCosts": "Stripe-kosten",
+        "stripeCostsIncluded": "Inbegrepen",
+        "stripeCostsDescription": "De betaalkosten van Stripe zitten in de vergoeding. Je betaalt niets extra.",
         "noFixedFee": "Geen vaste kosten",
         "paidBy": "Betaald door",
         "host": "HOST",
         "reservationRevenue": "Reserveringsomzet",
-        "reservationRevenueDescription": "De vergoeding wordt berekend over het accommodatiegedeelte van elke in aanmerking komende directe reservering.",
-        "reservationValue": "Reserveringswaarde",
+        "reservationRevenueDescription": "Voorbeelden met jouw tarief, over het totaal van de nachten.",
+        "reservationValue": "Totaal van de nachten",
         "domitsHostFee": "Domits-hostvergoeding",
-        "volumePricing": "Volumetarieven",
-        "volumePricingDescription": "Standaard groeitarieven uit het Direct Booking-tariefplan.",
-        "annualRevenue": "Jaarlijkse omzet uit directe boekingen",
-        "domitsFee": "Domits-kosten",
-        "enterprise": "Aangepast Enterprise",
         "billing": "Facturering",
         "billingDescription": "Commissieregels kunnen aan in aanmerking komende reserveringen worden gekoppeld voor controle en facturering.",
         "billingHistory": "Factuurgeschiedenis",
@@ -2308,7 +2321,17 @@
     "notLinked": "Niet gekoppeld",
     "moreLinks": "+{count} meer",
     "uploadedOn": "Geüpload op {date}",
-    "version": "v{number}"
+    "version": "v{number}",
+    "fileNotFound": "Dit bestand is niet meer beschikbaar. Laad de pagina opnieuw om je huidige documenten te zien.",
+    "fileError": "We konden dit bestand niet ophalen. Probeer het opnieuw.",
+    "open": "Openen",
+    "download": "Downloaden",
+    "opening": "Openen…",
+    "downloading": "Downloaden…",
+    "noFile": "Geen bestand geüpload",
+    "popupBlocked": "Je browser heeft het nieuwe tabblad geblokkeerd. Sta pop-ups toe voor deze site, of gebruik Downloaden.",
+    "openLabel": "{title} openen",
+    "downloadLabel": "{title} downloaden"
   },
   "guestScreening": {
     "title": "Gastscreening",
@@ -2338,7 +2361,7 @@
       },
       "NOT_SCREENED": {
         "label": "Niet gescreend",
-        "text": "Deze gast kon niet worden gecontroleerd omdat er gegevens ontbreken. Dit zegt niets over de gast."
+        "text": "Truvi kon deze boeking niet controleren. Dit zegt niets over de gast."
       }
     }
   }

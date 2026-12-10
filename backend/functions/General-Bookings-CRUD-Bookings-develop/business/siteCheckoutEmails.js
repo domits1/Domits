@@ -54,6 +54,24 @@ ${SIGN_OFF}`,
   return emails;
 };
 
+const deadline = (expiresAt) => `${new Date(expiresAt).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+export const paymentLinkEmail = (booking, { propertyName, url, expiresAt }) => ({
+  toEmail: booking.guest_email,
+  subject: `Your request for ${propertyName} was accepted: please pay to book`,
+  body: `Hello ${booking.guestname},
+
+The host accepted your request for "${propertyName}". Pay before ${deadline(expiresAt)} to book your stay:
+
+${url}
+
+The payment page is Stripe's. If you do not pay in time, the dates are released and nothing is charged.
+
+${stayDetails(booking, propertyName)}
+
+${SIGN_OFF}`,
+});
+
 export const paymentExpiredEmail = (booking, { propertyName }) => ({
   toEmail: booking.guest_email,
   subject: `Your payment link for ${propertyName} has expired`,
@@ -80,6 +98,10 @@ export default class SiteCheckoutNotifier {
   async paid(booking) {
     const [propertyName, hostEmail] = await Promise.all([this.propertyName(booking), this.hostEmail(booking)]);
     await this.send(paymentReceivedEmails(booking, { propertyName, hostEmail }));
+  }
+
+  async paymentLink(booking, { url, expiresAt }) {
+    await this.send([paymentLinkEmail(booking, { propertyName: await this.propertyName(booking), url, expiresAt })]);
   }
 
   async expired(booking) {

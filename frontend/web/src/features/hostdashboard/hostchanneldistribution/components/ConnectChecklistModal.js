@@ -1,13 +1,15 @@
 import React, { useId, useState } from "react";
 import PropTypes from "prop-types";
 import ChannexModalShell from "./ChannexModalShell";
-import { describeConnectChecklist } from "../utils/connectChecklist";
+import { describeConnectChecklist, describeConnectNote } from "../utils/connectChecklist";
+import { PLATFORM_LOGOS } from "../utils/platformLogos";
 
 // First step of connecting an OTA. Nothing is requested from here: Continue only tells the caller
 // that every line was confirmed, so a host who backs out has changed nothing.
 function ConnectChecklistModal({ platform, onContinue, onClose }) {
   const titleId = useId();
   const lines = describeConnectChecklist(platform.otaCode);
+  const connectNote = describeConnectNote(platform.otaCode);
   // Ticked line indexes. Lines are static for the life of the modal, so the index is a stable key.
   const [ticked, setTicked] = useState(() => new Set());
   const allTicked = ticked.size === lines.length;
@@ -20,12 +22,15 @@ function ConnectChecklistModal({ platform, onContinue, onClose }) {
       return next;
     });
 
+  // Decorative: the title next to it already names the platform.
+  const logo = <img className="chdist-modal__logo" src={PLATFORM_LOGOS[platform.otaCode]} alt="" />;
+
   return (
-    <ChannexModalShell titleId={titleId} title={`Connect ${platform.name}`} onClose={onClose}>
-      <p className="chdist-modal__note">Confirm each line before you continue.</p>
+    <ChannexModalShell titleId={titleId} title={`Connect ${platform.name}`} onClose={onClose} icon={logo}>
+      <p className="chdist-modal__subtitle">Your listing must already exist on {platform.name}.</p>
       <ul className="chdist-checklist">
         {lines.map((line, index) => (
-          <li key={line}>
+          <li key={line} className="chdist-checklist__row">
             <label className="chdist-checklist__item">
               <input type="checkbox" checked={ticked.has(index)} onChange={() => toggle(index)} />
               <span>{line}</span>
@@ -33,6 +38,7 @@ function ConnectChecklistModal({ platform, onContinue, onClose }) {
           </li>
         ))}
       </ul>
+      {connectNote && <p className="chdist-modal__note">{connectNote}</p>}
       <div className="chdist-modal__actions">
         <button type="button" className="chdist-btn chdist-btn--secondary" onClick={onClose}>
           Cancel
