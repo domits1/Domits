@@ -141,6 +141,15 @@ describe("the payment of a website request per status", () => {
     expect(screen.getByText("Total").nextElementSibling.textContent).toBe("€200.00");
   });
 
+  test.each([
+    [null, "-"],
+    [0, "€0.00"],
+  ])("a marketplace request on a listing with rate %p shows the total as %s", async (rate, expected) => {
+    await renderDetailsFor({ ...MARKETPLACE_REQUEST, rate });
+
+    expect(screen.getByText("Total").nextElementSibling.textContent).toBe(expected);
+  });
+
   test("the receipt of a request carries no made-up payment method or date", async () => {
     await renderDetailsFor({ ...WEBSITE_REQUEST, status: "Declined" });
     fireEvent.click(screen.getByRole("button", { name: /Download receipt/ }));

@@ -548,6 +548,13 @@ const buildReservationDetailsModel = ({ booking, propertyDetails, guestProfile }
           0
         )
       ) || 0,
+    hasNightlyRate:
+      firstDefined(
+        booking?.pricePerNight,
+        booking?.rate,
+        propertyDetails?.pricing?.roomRate,
+        propertyDetails?.pricing?.roomrate
+      ) !== undefined,
     cleaningFee: Number(firstDefined(booking?.cleaningFee, propertyDetails?.pricing?.cleaning, 0)) || 0,
     paymentMethod: buildPaymentMethod(booking),
     isChannelBooking: isChannexBooking(booking),
@@ -706,7 +713,8 @@ const buildReservationViewModel = ({ reservation, isShellLoading, t }) => {
   const statusConfig = getStatusConfig(t);
   const paymentStatusConfig = getPaymentStatusConfig(t);
   const nights = calculateReservationNights(reservation.arrivaldate, reservation.departuredate);
-  const total = reservation.channelTotal ?? reservation.pricePerNight * nights + reservation.cleaningFee;
+  const rateTotal = reservation.hasNightlyRate ? reservation.pricePerNight * nights + reservation.cleaningFee : null;
+  const total = reservation.channelTotal ?? rateTotal;
   const statusMeta = statusConfig[toDisplayStatus(reservation)] || {
     label: isShellLoading ? t.loading.status : t.empty.reservation,
     icon: null,
@@ -946,6 +954,7 @@ const reservationShape = PropTypes.shape({
   guestphone: PropTypes.string,
   specialRequest: PropTypes.string,
   pricePerNight: PropTypes.number,
+  hasNightlyRate: PropTypes.bool,
   cleaningFee: PropTypes.number,
   status: PropTypes.string,
   reservationId: PropTypes.string,
@@ -969,7 +978,7 @@ const viewModelShape = PropTypes.shape({
   reservationIdText: PropTypes.string.isRequired,
   confirmationText: PropTypes.string.isRequired,
   guestName: PropTypes.string.isRequired,
-  total: PropTypes.number.isRequired,
+  total: PropTypes.number,
   totalLabel: PropTypes.string.isRequired,
   channelText: PropTypes.string.isRequired,
   statusMeta: PropTypes.shape({
@@ -1397,7 +1406,7 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
     <div className={styles.paymentWrapper}>
       <div className={styles.payment}>
         {/* The OTA sends only its total; the Domits nightly price and cleaning fee would not add up to it. */}
-        {reservation.channelTotal === null ? (
+        {reservation.channelTotal === null && reservation.hasNightlyRate ? (
           <>
             <div className={styles.row}>
               <span>

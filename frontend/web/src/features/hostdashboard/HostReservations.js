@@ -189,7 +189,13 @@ TabButton.propTypes = {
 
 const NO_COMMISSION = "–";
 
-const describeMarketplaceCommission = (booking, total) => formatBookingAmount(booking, total * 0.1);
+const calculateListingRateTotal = (booking) =>
+  booking.rate === null || booking.rate === undefined || booking.rate === ""
+    ? null
+    : calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate);
+
+const describeMarketplaceCommission = (booking, total) =>
+  formatBookingAmount(booking, total === null ? null : total * 0.1);
 
 const describeWebsiteCommission = (booking) => {
   if (booking.status === "FAILED") return NO_COMMISSION;
@@ -197,10 +203,7 @@ const describeWebsiteCommission = (booking) => {
   if (commission !== null) return formatBookingAmount(booking, commission);
   if (booking.status === "INQUIRY") return "Set on accept";
   if (booking.status === "DECLINED") return NO_COMMISSION;
-  return describeMarketplaceCommission(
-    booking,
-    calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate)
-  );
+  return describeMarketplaceCommission(booking, calculateListingRateTotal(booking));
 };
 
 const describeCommission = (booking, total) => {
@@ -627,7 +630,7 @@ const HostReservations = () => {
                         const total =
                           resolveChannexBookingTotal(booking) ??
                           resolveWebsiteBookingTotal(booking) ??
-                          calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate);
+                          calculateListingRateTotal(booking);
                         const commission = describeCommission(booking, total);
                         const isInquiryPending = inquiryLoading[booking.id] || false;
 
