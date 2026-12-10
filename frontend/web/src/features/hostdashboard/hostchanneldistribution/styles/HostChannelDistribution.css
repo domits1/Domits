@@ -226,6 +226,19 @@ select.chdist-modal__input {
 .chdist-modal__title { font-size: 1.4rem; font-weight: 600; color: var(--chdist-dark); margin: 0; }
 .chdist-modal__logo { width: 40px; height: 40px; object-fit: contain; }
 .chdist-modal__subtitle { margin: -.5rem 0 1rem; font-size: .95rem; color: #666; }
+.chdist-modal__text { margin: 0 0 .75rem; font-size: .95rem; line-height: 1.55; color: #555; }
+.chdist-modal__warning-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: var(--chdist-error-bg);
+  color: var(--chdist-danger);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
 .chdist-modal__close {
   padding: 0;
   width: 28px;
