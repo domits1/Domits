@@ -36,6 +36,7 @@ import {
 import { DEFAULT_WEBSITE_HERO_CONTENT_ALIGNMENT } from "../config/websiteHeroSectionConfig";
 import { normalizeWebsiteImageRotationSettings } from "./websiteImageSlotUtils";
 import { readSiteStayTimes } from "./siteStayTimes";
+import { formatSiteMoney } from "./formatSiteMoney";
 
 const MAX_FEATURED_POLICIES = 3;
 const MAX_FEATURED_GALLERY_IMAGES = 6;
@@ -127,7 +128,7 @@ const formatNightlyRateLabel = (nightlyRate) => {
     return "";
   }
 
-  return `EUR ${normalizedNightlyRate} / night`;
+  return `${formatSiteMoney(normalizedNightlyRate * 100)} / night`;
 };
 
 const buildRestrictionValueMap = (availabilityRestrictions) =>

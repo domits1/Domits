@@ -2,7 +2,6 @@ import {
   EMPTY_STAY_RANGE,
   buildStayNightKeys,
   countStayNights,
-  formatMinorUnits,
   hasBlockedNight,
   quoteMatchesSelection,
   selectStayDate,
@@ -118,17 +117,7 @@ describe("selectStayDate", () => {
   });
 });
 
-describe("formatMinorUnits / toLocalDateKey", () => {
-  it("formats cents as a currency string", () => {
-    expect(formatMinorUnits(81000)).toBe("€810.00");
-    expect(formatMinorUnits(1)).toBe("€0.01");
-  });
-
-  it("falls back to an empty string for non-numeric input", () => {
-    expect(formatMinorUnits(null)).toBe("");
-    expect(formatMinorUnits("abc")).toBe("");
-  });
-
+describe("toLocalDateKey", () => {
   it("builds local date keys with zero padding", () => {
     expect(toLocalDateKey(new Date(2026, 0, 5))).toBe("2026-01-05");
   });

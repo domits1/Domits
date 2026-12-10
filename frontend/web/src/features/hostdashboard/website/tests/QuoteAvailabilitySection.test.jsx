@@ -97,7 +97,7 @@ describe("QuoteAvailabilitySection", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
 
-    expect(await screen.findByText("€620.00")).toBeInTheDocument();
+    expect(await screen.findByText("€620")).toBeInTheDocument();
     expect(requestPublicWebsiteQuote).toHaveBeenCalledWith(
       expect.objectContaining({
         siteId: "site-1",
@@ -115,7 +115,7 @@ describe("QuoteAvailabilitySection", () => {
 
     await selectStay();
     fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
-    await screen.findByText("€620.00");
+    await screen.findByText("€620");
 
     fireEvent.click(screen.getByRole("button", { name: /add a guest/i }));
 
@@ -237,7 +237,7 @@ describe("QuoteAvailabilitySection", () => {
     const getQuote = async () => {
       await selectStay();
       fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
-      await screen.findByText("€620.00");
+      await screen.findByText("€620");
     };
 
     const fillContact = () => {
@@ -297,7 +297,7 @@ describe("QuoteAvailabilitySection", () => {
       fillContact();
       submitRequest();
 
-      expect(await screen.findByText("€650.00")).toBeInTheDocument();
+      expect(await screen.findByText("€650")).toBeInTheDocument();
       expect(screen.getByText(/price changed/i)).toBeInTheDocument();
       expect(requestPublicWebsiteQuote).toHaveBeenCalledTimes(2);
       expect(screen.getByLabelText("Your name")).toHaveValue("Guest Name");

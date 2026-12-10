@@ -13,7 +13,8 @@ import {
   resolveBookingRequestErrorPresentation,
 } from "./bookingRequestErrorCopy";
 import { EMPTY_BOOKING_GUEST } from "./bookingRequestContact";
-import { countStayNights, formatMinorUnits, formatQuoteValidUntil, formatStayDate } from "./quoteSelection";
+import { countStayNights, formatQuoteValidUntil, formatStayDate } from "./quoteSelection";
+import { formatSiteMoney } from "../formatSiteMoney";
 
 const IDLE_BOOKING_STATE = Object.freeze({ status: BOOKING_REQUEST_STATUS.IDLE, result: null, error: null });
 const noop = () => {};
@@ -78,24 +79,25 @@ export function QuoteBreakdown({ quote, isStale, staleReason }) {
   const { priceBreakdown, nights } = quote;
   const nightlyRate = nights > 0 ? Math.round(priceBreakdown.nightlyBaseTotal / nights) : null;
   const validUntil = formatQuoteValidUntil(quote.expiresAt);
+  const formatMoney = (amount) => formatSiteMoney(amount, priceBreakdown.currency);
 
   return (
     <div className={`${styles.breakdown} ${isStale ? styles.breakdownStale : ""}`.trim()} aria-live="polite">
       {isStale ? <p className={styles.staleNotice}>{resolveStaleNotice(staleReason)}</p> : null}
       <dl className={styles.breakdownList}>
         <div className={styles.breakdownRow}>
-          <dt>{`${formatMinorUnits(nightlyRate)} × ${pluralizeNights(nights)}`}</dt>
-          <dd>{formatMinorUnits(priceBreakdown.nightlyBaseTotal)}</dd>
+          <dt>{`${formatMoney(nightlyRate)} × ${pluralizeNights(nights)}`}</dt>
+          <dd>{formatMoney(priceBreakdown.nightlyBaseTotal)}</dd>
         </div>
         {priceBreakdown.cleaningFee > 0 ? (
           <div className={styles.breakdownRow}>
             <dt>Cleaning fee</dt>
-            <dd>{formatMinorUnits(priceBreakdown.cleaningFee)}</dd>
+            <dd>{formatMoney(priceBreakdown.cleaningFee)}</dd>
           </div>
         ) : null}
         <div className={`${styles.breakdownRow} ${styles.breakdownTotal}`}>
           <dt>Total</dt>
-          <dd>{formatMinorUnits(priceBreakdown.total)}</dd>
+          <dd>{formatMoney(priceBreakdown.total)}</dd>
         </div>
       </dl>
       {!isStale && validUntil ? <p className={styles.validity}>{`Valid until ${validUntil}`}</p> : null}
@@ -108,6 +110,7 @@ QuoteBreakdown.propTypes = {
     nights: PropTypes.number.isRequired,
     expiresAt: PropTypes.string,
     priceBreakdown: PropTypes.shape({
+      currency: PropTypes.string,
       nightlyBaseTotal: PropTypes.number.isRequired,
       cleaningFee: PropTypes.number.isRequired,
       total: PropTypes.number.isRequired,

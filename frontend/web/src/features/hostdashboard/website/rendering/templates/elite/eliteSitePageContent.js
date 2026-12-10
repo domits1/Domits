@@ -1,6 +1,7 @@
 import { POLICY_RULE_CONFIG } from "../../../../hostproperty/constants";
 import { placeholderImage } from "../../../../../../utils/accommodationImage";
 import { readGuestHouseRules, readHouseRuleFlag } from "./eliteGuestHouseRules";
+import { formatSiteMoney } from "../../formatSiteMoney";
 
 export const ELITE_LEAD_MAX_LENGTH = 200;
 export const ELITE_PARAGRAPH_TARGET_LENGTH = 260;
@@ -12,11 +13,6 @@ const SENTENCE_END_PATTERN = /[.!?…]["'”’)\]]*$/u;
 const SENTENCE_START_PATTERN = /^["'“‘([]*[\p{Lu}\p{N}]/u;
 const DOTTED_ABBREVIATION_PATTERN = /^(?:\p{L}\.){2,}$/u;
 const ABBREVIATIONS = new Set("St. Dr. Mr. Mrs. Ms. Mt. No. Nr. Jr. Sr. Ave. Rd. vs. etc.".split(" "));
-const NIGHTLY_PRICE_FORMAT = new Intl.NumberFormat("en-GB", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 0,
-});
 const POLICY_RULE_LOOKUP = new Map(POLICY_RULE_CONFIG.map((ruleConfig) => [ruleConfig.rule, ruleConfig]));
 const POLICY_RULE_BY_PERMISSION = new Map([
   ["Children allowed", "SuitableForChildren"],
@@ -58,7 +54,7 @@ const isRealImage = (imageUrl) => {
 
 export const formatEliteNightlyPrice = (value) => {
   const amount = readCount(value);
-  return amount ? NIGHTLY_PRICE_FORMAT.format(amount) : "";
+  return amount ? formatSiteMoney(amount * 100) : "";
 };
 
 const formatNights = (count) => `${count} ${count === 1 ? "night" : "nights"}`;
