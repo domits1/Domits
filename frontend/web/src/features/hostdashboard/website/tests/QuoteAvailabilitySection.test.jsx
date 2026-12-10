@@ -340,7 +340,7 @@ describe("QuoteAvailabilitySection", () => {
     describe("the house rules", () => {
       const RULES_MODEL = {
         ...MODEL,
-        stay: { ...MODEL.stay, checkInLabel: "15:00" },
+        stay: { ...MODEL.stay, checkInLabel: "15:00", checkInTime: "15:00" },
         policies: {
           rules: [
             { rule: "PetsAllowed", value: false },

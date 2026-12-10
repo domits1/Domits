@@ -67,7 +67,6 @@ import {
   resolvePanoramaPageSections,
 } from "../websitePages";
 import { SITE_PROPERTY_PAGE_KINDS } from "../websiteSiteProperties";
-import { formatClockTime } from "../formatClockTime";
 
 const PANORAMA_TOP_BAR_SOLID_THRESHOLD_PX = 24;
 const PANORAMA_TOP_BAR_SELECTOR = "[data-panorama-top-bar]";
@@ -303,12 +302,12 @@ const buildPanoramaViewState = (model) => {
       {
         id: "residence-check-in",
         label: "Check-in",
-        value: formatClockTime(model.stay?.checkInLabel),
+        value: model.stay?.checkInTime,
       },
       {
         id: "residence-check-out",
         label: "Check-out",
-        value: formatClockTime(model.stay?.checkOutLabel),
+        value: model.stay?.checkOutTime,
       },
     ].filter((item) => Boolean(item?.value)),
     featuredTrustCards: Array.isArray(model.trustCards) ? model.trustCards.slice(0, 3) : [],
@@ -1579,8 +1578,8 @@ PanoramaLandingTemplate.propTypes = {
       ).isRequired,
       nightlyRateLabel: PropTypes.string,
       minimumStayLabel: PropTypes.string,
-      checkInLabel: PropTypes.string,
-      checkOutLabel: PropTypes.string,
+      checkInTime: PropTypes.string,
+      checkOutTime: PropTypes.string,
     }).isRequired,
     location: PropTypes.shape({
       label: PropTypes.string,

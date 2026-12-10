@@ -12,6 +12,7 @@ import {
   fingerprintRequestHouseRules,
   listRequestHouseRules,
 } from "../rendering/templates/elite/eliteSitePropertyRequestDetails";
+import { buildEliteFacts } from "../rendering/templates/elite/eliteSitePageContent";
 
 jest.mock("../rendering/booking/QuoteAvailabilitySection", () => ({
   __esModule: true,
@@ -20,13 +21,19 @@ jest.mock("../rendering/booking/QuoteAvailabilitySection", () => ({
   },
 }));
 
-const STORED_TIMES = { checkIn: { from: "09:00:00" }, checkOut: { till: "08:00:00" } };
+const STORED_TIMES = {
+  checkIn: { from: "09:00:00", till: "18:00:00" },
+  checkOut: { from: "07:00:00", till: "08:00:00" },
+};
 
-const buildModel = () =>
+const buildModel = (checkIn = STORED_TIMES) =>
   buildWebsiteTemplateModel({
-    propertyDetails: { ...renderPayload.propertySnapshot, checkIn: STORED_TIMES },
+    propertyDetails: { ...renderPayload.propertySnapshot, checkIn },
     summaryProperty: null,
   });
+
+const listShownHouseRules = (stay) =>
+  listRequestHouseRules({ rules: [], checkInTime: stay.checkInTime, checkOutTime: stay.checkOutTime });
 
 describe("check-in and check-out times on published websites", () => {
   beforeEach(() => {
@@ -38,7 +45,7 @@ describe("check-in and check-out times on published websites", () => {
     jest.useRealTimers();
   });
 
-  it("shows stored times as HH:MM on the Panorama site", () => {
+  it("shows the check-out time, not the late check-out time, as HH:MM on the Panorama site", () => {
     const model = buildModel();
 
     const { container } = render(
@@ -53,16 +60,35 @@ describe("check-in and check-out times on published websites", () => {
     );
 
     expect(container.textContent).toContain("09:00");
-    expect(container.textContent).toContain("08:00");
+    expect(container.textContent).toContain("07:00");
+    expect(container.textContent).not.toMatch(/08:00|18:00/);
     expect(container.textContent).not.toMatch(/\d{2}:\d{2}:\d{2}/);
   });
 
-  it("shows stored times as HH:MM in the house rules of the request page", () => {
-    const { checkInLabel, checkOutLabel } = buildModel().stay;
+  it("writes the check-out time in the house rules of the request page", () => {
+    expect(listShownHouseRules(buildModel().stay)).toEqual(["Check-in from 09:00", "Check-out by 07:00"]);
+  });
 
-    const rules = listRequestHouseRules({ rules: [], checkInLabel, checkOutLabel });
+  it("writes the check-out time on the Elite facts row and in the arrival text", () => {
+    const model = buildModel();
 
-    expect(rules).toEqual(["Check-in from 09:00", "Check-out by 08:00"]);
+    expect(buildEliteFacts(model.stay)).toContainEqual({
+      id: "arrival",
+      label: "Check-in / out",
+      value: "09:00 · 07:00",
+    });
+    expect(model.journeyStops[0].description).toBe("check-in 09:00 and check-out 07:00");
+  });
+
+  it("shows the stored late check-out time when the listing has no other, as the server reads it", () => {
+    expect(listShownHouseRules(buildModel({ checkOut: { till: "11:00:00" } }).stay)).toEqual(["Check-out by 11:00"]);
+  });
+
+  it("leaves the check-out line out when the listing has no check-out time", () => {
+    const { stay } = buildModel({ checkIn: { from: "15:00:00" }, checkOut: { from: " ", till: "" } });
+
+    expect(listShownHouseRules(stay)).toEqual(["Check-in from 15:00"]);
+    expect(buildEliteFacts(stay)).toContainEqual({ id: "arrival", label: "Check-in", value: "15:00" });
   });
 
   it("keeps the house rules fingerprint equal to the one the backend builds from the stored times", () => {

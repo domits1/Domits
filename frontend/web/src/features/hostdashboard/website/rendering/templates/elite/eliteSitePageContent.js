@@ -1,7 +1,6 @@
 import { POLICY_RULE_CONFIG } from "../../../../hostproperty/constants";
 import { placeholderImage } from "../../../../../../utils/accommodationImage";
 import { readGuestHouseRules, readHouseRuleFlag } from "./eliteGuestHouseRules";
-import { formatClockTime } from "../../formatClockTime";
 
 export const ELITE_LEAD_MAX_LENGTH = 200;
 export const ELITE_PARAGRAPH_TARGET_LENGTH = 260;
@@ -84,7 +83,7 @@ export const buildEliteFacts = (stay = {}) => {
     guests ? { id: "guests", label: "Guests", value: guests === 1 ? "1" : `Up to ${guests}` } : null,
     bedrooms ? { id: "bedrooms", label: "Bedrooms", value: String(bedrooms) } : null,
     bathrooms ? { id: "bathrooms", label: "Bathrooms", value: String(bathrooms) } : null,
-    buildArrivalFact(formatClockTime(stay?.checkInLabel), formatClockTime(stay?.checkOutLabel)),
+    buildArrivalFact(stay?.checkInTime, stay?.checkOutTime),
     minimumStay ? { id: "minimum-stay", label: "Minimum stay", value: formatNights(minimumStay) } : null,
   ].filter(Boolean);
 };

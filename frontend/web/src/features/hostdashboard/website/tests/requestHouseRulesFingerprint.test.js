@@ -65,8 +65,8 @@ const TIMES = [
 
 const formInputOf = ({ rules, checkIn }) => {
   const model = buildWebsiteTemplateModel({ propertyDetails: { property: {}, rules, checkIn } });
-  const { checkInLabel, checkOutLabel } = model.stay;
-  return { rules: model.policies.rules, checkInLabel, checkOutLabel };
+  const { checkInLabel, checkOutLabel, checkInTime, checkOutTime } = model.stay;
+  return { rules: model.policies.rules, checkInLabel, checkOutLabel, checkInTime, checkOutTime };
 };
 
 describe("the fingerprint of the house rules the request page sends", () => {

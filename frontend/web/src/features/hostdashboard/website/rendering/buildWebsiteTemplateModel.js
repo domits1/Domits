@@ -35,7 +35,7 @@ import {
 } from "../config/websiteAmenitiesConfig";
 import { DEFAULT_WEBSITE_HERO_CONTENT_ALIGNMENT } from "../config/websiteHeroSectionConfig";
 import { normalizeWebsiteImageRotationSettings } from "./websiteImageSlotUtils";
-import { formatClockTime } from "./formatClockTime";
+import { readSiteStayTimes } from "./siteStayTimes";
 
 const MAX_FEATURED_POLICIES = 3;
 const MAX_FEATURED_GALLERY_IMAGES = 6;
@@ -313,15 +313,15 @@ const joinListWithAnd = (items) => {
   return `${safeItems.slice(0, -1).join(", ")}, and ${safeItems[safeItems.length - 1]}`;
 };
 
-const buildArrivalSummary = (checkInLabel, checkOutLabel) => {
+const buildArrivalSummary = (checkInTime, checkOutTime) => {
   const arrivalParts = [];
 
-  if (checkInLabel) {
-    arrivalParts.push(`check-in ${formatClockTime(checkInLabel)}`);
+  if (checkInTime) {
+    arrivalParts.push(`check-in ${checkInTime}`);
   }
 
-  if (checkOutLabel) {
-    arrivalParts.push(`check-out ${formatClockTime(checkOutLabel)}`);
+  if (checkOutTime) {
+    arrivalParts.push(`check-out ${checkOutTime}`);
   }
 
   return joinListWithAnd(arrivalParts);
@@ -345,15 +345,15 @@ const buildTrustCards = ({
   guestsLabel,
   bedroomsLabel,
   bathroomsLabel,
-  checkInLabel,
-  checkOutLabel,
+  checkInTime,
+  checkOutTime,
   nightlyRateLabel,
   minimumStayLabel,
   policyHighlights,
   locationLabel,
 }) => {
   const staySummary = joinListWithAnd([guestsLabel, bedroomsLabel, bathroomsLabel]);
-  const arrivalSummary = buildArrivalSummary(checkInLabel, checkOutLabel);
+  const arrivalSummary = buildArrivalSummary(checkInTime, checkOutTime);
   const bookingSummary = buildBookingSummary(nightlyRateLabel, minimumStayLabel);
 
   return [
@@ -384,8 +384,8 @@ const buildTrustCards = ({
 };
 
 const buildJourneyStops = ({
-  checkInLabel,
-  checkOutLabel,
+  checkInTime,
+  checkOutTime,
   guestsLabel,
   bedroomsLabel,
   featuredAmenities,
@@ -393,7 +393,7 @@ const buildJourneyStops = ({
   nightlyRateLabel,
   minimumStayLabel,
 }) => {
-  const arrivalSummary = buildArrivalSummary(checkInLabel, checkOutLabel);
+  const arrivalSummary = buildArrivalSummary(checkInTime, checkOutTime);
   const staySummary = joinListWithAnd([guestsLabel, bedroomsLabel]);
   const amenitySummary = joinListWithAnd(featuredAmenities.slice(0, 3).map((amenity) => amenity.label.toLowerCase()));
   const bookingSummary = buildBookingSummary(nightlyRateLabel, minimumStayLabel);
@@ -545,6 +545,7 @@ export const buildWebsiteTemplateModel = ({
   const normalizedCheckIn = propertyDetails?.checkIn || { checkIn: {}, checkOut: {} };
   const checkInLabel = cleanText(normalizedCheckIn?.checkIn?.from);
   const checkOutLabel = cleanText(normalizedCheckIn?.checkOut?.till || normalizedCheckIn?.checkOut?.from);
+  const { checkInTime, checkOutTime } = readSiteStayTimes(normalizedCheckIn);
 
   const importedAmenities = buildAmenityItems(propertyDetails?.amenities);
   const amenities = importedAmenities.slice(0, MAX_WEBSITE_CONFIGURABLE_AMENITIES);
@@ -611,6 +612,8 @@ export const buildWebsiteTemplateModel = ({
       minimumStayLabel,
       checkInLabel,
       checkOutLabel,
+      checkInTime,
+      checkOutTime,
       stats: buildStatItems({
         guestsLabel,
         bedroomsLabel,
@@ -662,16 +665,16 @@ export const buildWebsiteTemplateModel = ({
       guestsLabel,
       bedroomsLabel,
       bathroomsLabel,
-      checkInLabel,
-      checkOutLabel,
+      checkInTime,
+      checkOutTime,
       nightlyRateLabel,
       minimumStayLabel,
       policyHighlights,
       locationLabel,
     }),
     journeyStops: buildJourneyStops({
-      checkInLabel,
-      checkOutLabel,
+      checkInTime,
+      checkOutTime,
       guestsLabel,
       bedroomsLabel,
       featuredAmenities,
