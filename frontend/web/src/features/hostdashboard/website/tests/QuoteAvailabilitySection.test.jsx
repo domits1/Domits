@@ -123,6 +123,29 @@ describe("QuoteAvailabilitySection", () => {
     expect(screen.getByText("Selection changed — check again")).toBeInTheDocument();
   });
 
+  it.each([
+    ["four months out on that month", 4, 4],
+    ["past its navigation on the last months it shows", 20, 10],
+  ])("opens the calendar of a carried stay %s", async (_, monthsOut, shownOffset) => {
+    requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+    const checkIn = toKey(new Date(today.getFullYear(), today.getMonth() + monthsOut, 10));
+    const checkOut = toKey(new Date(today.getFullYear(), today.getMonth() + monthsOut, 14));
+    const shownMonth = new Date(today.getFullYear(), today.getMonth() + shownOffset, 1);
+    const shownLabel = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" }).format(shownMonth);
+    render(
+      <QuoteAvailabilitySection
+        model={MODEL}
+        siteId="site-1"
+        variant="panorama"
+        templateKey="panorama-landing"
+        initialStay={{ checkIn, checkOut, guests: 2 }}
+      />
+    );
+
+    const firstDay = await screen.findByRole("button", { name: new RegExp(`^${shownLabel} 1,`) }, { timeout: 5000 });
+    expect(firstDay).toBeVisible();
+  });
+
   it("does not offer the request form when the returned quote is for another stay", async () => {
     requestPublicWebsiteQuote.mockResolvedValue({ ...QUOTE, checkIn: "2030-01-01", checkOut: "2030-01-04" });
     renderSection();
