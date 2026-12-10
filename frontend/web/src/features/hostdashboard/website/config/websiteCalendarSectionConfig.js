@@ -29,6 +29,13 @@ const DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS = Object.freeze({
   es: "Elige tus fechas para ver la disponibilidad y el precio de tu estancia.",
 });
 
+const READ_ONLY_WEBSITE_CALENDAR_DESCRIPTIONS = Object.freeze({
+  en: "See which dates are still available for your stay.",
+  nl: "Bekijk welke data nog beschikbaar zijn voor je verblijf.",
+  de: "Sieh nach, welche Daten für deinen Aufenthalt noch frei sind.",
+  es: "Consulta qué fechas siguen disponibles para tu estancia.",
+});
+
 const OLD_DEVELOPER_CALENDAR_DESCRIPTIONS = new Set([
   "Imported external bookings and PMS blocked or booked dates are shown below. Live quote requests still validate current availability before a guest can continue.",
   "No external bookings or PMS blocked or booked dates have been imported yet. Live quote requests still validate current availability before a guest can continue.",
@@ -45,6 +52,14 @@ export const resolveWebsiteSiteLocale = (locale) => {
 
 export const getDefaultWebsiteCalendarDescription = ({ locale = "en" } = {}) =>
   DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS[resolveWebsiteSiteLocale(locale)];
+
+export const resolveGuestCalendarSection = ({ calendarSection, source, visibility } = {}) => {
+  const locale = resolveWebsiteSiteLocale(source?.locale);
+  const isDefaultText = calendarSection?.description === DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS[locale];
+  return visibility?.quotePanel === true || !isDefaultText
+    ? calendarSection
+    : { ...calendarSection, description: READ_ONLY_WEBSITE_CALENDAR_DESCRIPTIONS[locale] };
+};
 
 export const readWebsiteCalendarDescriptionOverride = (value) => {
   const text = String(value || "").trim();

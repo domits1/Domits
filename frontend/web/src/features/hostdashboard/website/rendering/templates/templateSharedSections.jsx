@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from "react";
 import PropTypes from "prop-types";
 import styles from "../WebsiteTemplatePreview.module.scss";
 import PanoramaPageLink from "./PanoramaPageLink";
+import { resolveGuestCalendarSection } from "../../config/websiteCalendarSectionConfig";
 import {
   buildWebsiteImageSlotTarget,
   useWebsiteImageSlotRotation,
@@ -303,7 +304,7 @@ export function TemplateAvailabilityCalendar({
     >
       <LazyAvailabilityCalendarPreview
         availability={model.availability}
-        calendarSection={model.calendarSection}
+        calendarSection={resolveGuestCalendarSection(model)}
         titleInteractiveTargetProps={titleInteractiveTargetProps}
         descriptionInteractiveTargetProps={descriptionInteractiveTargetProps}
         templateKey={templateKey}

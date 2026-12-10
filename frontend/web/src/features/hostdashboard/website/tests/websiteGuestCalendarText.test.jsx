@@ -83,6 +83,18 @@ describe("the text above the calendar of a public site", () => {
   });
 
   it.each([
+    ["en", "See which dates are still available for your stay."],
+    ["nl", "Bekijk welke data nog beschikbaar zijn voor je verblijf."],
+    ["de", "Sieh nach, welche Daten für deinen Aufenthalt noch frei sind."],
+    ["es", "Consulta qué fechas siguen disponibles para tu estancia."],
+  ])("is the read-only guest text in %p when the site has no price panel", async (locale, text) => {
+    const model = buildWebsiteTemplateModel({ propertyDetails: renderPayload.propertySnapshot, locale });
+    renderLiveSite({ ...model, visibility: { ...model.visibility, quotePanel: false } });
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
     ["en", GUEST_TEXT.en],
     ["nl", GUEST_TEXT.nl],
     ["de", GUEST_TEXT.de],
