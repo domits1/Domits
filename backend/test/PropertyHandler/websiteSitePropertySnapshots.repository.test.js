@@ -5,6 +5,7 @@ import Database from "database";
 import { DirectBookingWebsiteSiteRepository } from "../../functions/PropertyHandler/data/repository/directBookingWebsiteSiteRepository.js";
 import { WebsiteSitePropertyNotAllowedError } from "../../functions/PropertyHandler/util/exception/WebsiteSitePropertyNotAllowedError.js";
 import { SITE_ROW, buildTransactionClient } from "./support/staticPageOutboxTransactionClient.js";
+import { encodeSitePropertySnapshots } from "../../functions/PropertyHandler/util/sitePropertySnapshotsColumn.js";
 
 jest.mock("database", () => ({
   __esModule: true,
@@ -78,7 +79,7 @@ describe("publishing the snapshots of a website's properties", () => {
     );
     const write = client.statements.find(({ statement }) => isSnapshotWrite(statement));
     expect(write.statement).toMatch(new RegExp(`UPDATE ${SCHEMA}\\.standalone_site\\s+SET published_site_properties_json = \\$2\\s+WHERE id = \\$1`));
-    expect(write.parameters).toEqual(["site-1", JSON.stringify(SNAPSHOTS)]);
+    expect(write.parameters).toEqual(["site-1", encodeSitePropertySnapshots(SNAPSHOTS)]);
     expect(write.useStructuredResult).toBe(true);
     expect(client.committed).toBe(true);
   });
@@ -100,7 +101,7 @@ describe("publishing the snapshots of a website's properties", () => {
     await new DirectBookingWebsiteSiteRepository().upsertSiteWithStaticPageOutbox({ ...PUBLISH_INPUT, sitePropertySnapshots: [] });
 
     expect(kinds(client)).toEqual(["main", "site", "snapshots", "outbox"]);
-    expect(client.statements.find(({ statement }) => isSnapshotWrite(statement)).parameters).toEqual(["site-1", "[]"]);
+    expect(client.statements.find(({ statement }) => isSnapshotWrite(statement)).parameters).toEqual(["site-1", encodeSitePropertySnapshots([])]);
   });
 
   it("runs the same statements as before for a publish without a list, so it needs no new column", async () => {
@@ -162,6 +163,18 @@ describe("reading the published properties of a website", () => {
       `SELECT published_site_properties_json FROM ${SCHEMA}.standalone_site WHERE id = $1 AND static_page_revision = $2`,
       ["site-1", 4]
     );
+  });
+
+  it("reads the compressed snapshots that a publish writes", async () => {
+    readClient([{ published_site_properties_json: encodeSitePropertySnapshots(SNAPSHOTS) }]);
+
+    expect(await new DirectBookingWebsiteSiteRepository().getPublishedSitePropertySnapshots("site-1", 4)).toEqual(SNAPSHOTS);
+  });
+
+  it("fails the read of compressed snapshots that cannot be unpacked, so the render logs it", async () => {
+    readClient([{ published_site_properties_json: JSON.stringify({ gzip: "bm90IGd6aXA=" }) }]);
+
+    await expect(new DirectBookingWebsiteSiteRepository().getPublishedSitePropertySnapshots("site-1", 4)).rejects.toThrow();
   });
 
   it.each([

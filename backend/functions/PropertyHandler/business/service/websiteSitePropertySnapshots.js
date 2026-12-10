@@ -1,6 +1,10 @@
 import { SITE_PROPERTIES_OVERRIDE_KEY, listOtherSitePropertyIds } from "./websiteSiteProperties.js";
 import { toPublicWebsitePropertySnapshotView } from "../../util/websitePropertySnapshotView.js";
 import { withinTimeLimit } from "../../util/timeLimit.js";
+import {
+  MAX_SITE_PROPERTY_SNAPSHOTS_JSON_BYTES,
+  encodeSitePropertySnapshots,
+} from "../../util/sitePropertySnapshotsColumn.js";
 
 export const SITE_PROPERTY_LOAD_BATCH_SIZE = 4;
 export const SITE_PROPERTY_READ_TIMEOUT_MS = 3000;
@@ -44,7 +48,9 @@ export class WebsiteSitePropertySnapshots {
       return { propertyId, propertySnapshot };
     });
 
-    if (Buffer.byteLength(JSON.stringify(snapshots)) > MAX_SITE_PROPERTY_SNAPSHOTS_BYTES) {
+    const isTooLargeToServe = Buffer.byteLength(JSON.stringify(snapshots)) > MAX_SITE_PROPERTY_SNAPSHOTS_JSON_BYTES;
+    const isTooLargeToStore = Buffer.byteLength(encodeSitePropertySnapshots(snapshots)) > MAX_SITE_PROPERTY_SNAPSHOTS_BYTES;
+    if (isTooLargeToServe || isTooLargeToStore) {
       throw new TypeError("siteProperties holds more listing data than one website can publish. Remove a property and publish again.");
     }
     return snapshots;

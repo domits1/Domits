@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { randomBytes, randomUUID } from "node:crypto";
+import { MAX_SITE_PROPERTY_SNAPSHOTS_JSON_BYTES } from "../../functions/PropertyHandler/util/sitePropertySnapshotsColumn.js";
 import {
   MAX_SITE_PROPERTY_SNAPSHOTS_BYTES,
   SITE_PROPERTY_LOAD_BATCH_SIZE,
@@ -14,6 +16,33 @@ const listing = (propertyId) => ({
   images: [{ key: `${propertyId}.jpg` }],
   pricing: { roomRate: 120 },
   location: PUBLIC_LOCATION,
+});
+const photo = (propertyId, index) => {
+  const imageId = randomUUID();
+  const key = (variant) => `images/${propertyId}/${imageId}/${variant}.webp`;
+  return {
+    image_id: imageId,
+    sort_order: index,
+    status: "READY",
+    key: key("web"),
+    web_key: key("web"),
+    web_width: 1600,
+    web_height: 1067,
+    thumb_key: key("thumb"),
+    thumb_width: 400,
+    thumb_height: 267,
+    original_key: key("original"),
+    original_width: 4000,
+    original_height: 2667,
+  };
+};
+const fullListing = (propertyId) => ({
+  ...listing(propertyId),
+  property: {
+    ...listing(propertyId).property,
+    description: "A quiet stay close to the sea, with a garden. ".repeat(40),
+  },
+  images: Array.from({ length: 20 }, (_, index) => photo(propertyId, index)),
 });
 const activeState = (id) => ({ id, hostId: "host-1", status: "ACTIVE" });
 
@@ -111,8 +140,21 @@ describe("taking the snapshots of a website's properties at publish", () => {
     await expect(publish(service, { siteProperties: [entry("property-2")] })).rejects.toThrow(/must list the main property/);
   });
 
-  it("refuses snapshots that would not fit in the site row", async () => {
-    const large = { ...listing("property-2"), description: "x".repeat(MAX_SITE_PROPERTY_SNAPSHOTS_BYTES) };
+  it("takes the snapshots of 99 other properties with 20 photos each, more than the row holds uncompressed", async () => {
+    const propertyIds = Array.from({ length: 99 }, (_, index) => `property-${index + 2}`);
+    const { service } = buildSnapshots({ listings: Object.fromEntries(propertyIds.map((id) => [id, fullListing(id)])) });
+
+    const snapshots = await service.buildForPublish(propertyIds);
+
+    expect(snapshots.map(({ propertyId }) => propertyId)).toEqual(propertyIds);
+    expect(Buffer.byteLength(JSON.stringify(snapshots))).toBeGreaterThan(MAX_SITE_PROPERTY_SNAPSHOTS_BYTES);
+  });
+
+  it.each([
+    ["would not fit in the site row once compressed", randomBytes(600 * 1024).toString("base64")],
+    ["would make the website too large to serve", "x".repeat(MAX_SITE_PROPERTY_SNAPSHOTS_JSON_BYTES)],
+  ])("refuses snapshots that %s", async (_label, description) => {
+    const large = { ...listing("property-2"), description };
     const { service } = buildSnapshots({ listings: { "property-2": large } });
 
     await expect(publish(service, { siteProperties: [entry("property-main"), entry("property-2")] })).rejects.toThrow(
