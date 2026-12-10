@@ -32,9 +32,26 @@ const closedLines = (name, otaCode, upcoming) => [
   `You can turn ${name} on again later.`,
 ];
 
-// requiredCheckbox is the label of a box the host must tick before Turn off works, or null.
-export function describeDisconnectConfirm({ otaCode, upcomingBookingCount }) {
+const NEEDS_ATTENTION = "NEEDS_ATTENTION";
+const DISCONNECTED_OUTSIDE_DOMITS = "DISCONNECTED_OUTSIDE_DOMITS";
+
+const isSwitchedOffOutside = (label, attentionReason) =>
+  label === NEEDS_ATTENTION && attentionReason === DISCONNECTED_OUTSIDE_DOMITS;
+
+const describeOutsideConfirm = (name) => ({
+  title: `${name} was switched off outside Domits`,
+  lines: [
+    `Domits will stop showing it as connected. Your dates on ${name} stay as they are, so close them there yourself if you no longer want bookings.`,
+  ],
+  requiredCheckbox: null,
+  confirmLabel: "Confirm",
+});
+
+// requiredCheckbox is the label of a box the host must tick before the confirm button works, or null.
+export function describeDisconnectConfirm({ otaCode, upcomingBookingCount, label, attentionReason }) {
   const name = PLATFORMS.find((platform) => platform.otaCode === otaCode)?.name ?? otaCode;
+  if (isSwitchedOffOutside(label, attentionReason)) return describeOutsideConfirm(name);
+
   const upcoming = upcomingBookingsLine(upcomingBookingCount, name);
   const isAirbnb = otaCode === AIRBNB;
   const lines = isAirbnb ? airbnbLines(upcoming) : closedLines(name, otaCode, upcoming);
@@ -43,5 +60,6 @@ export function describeDisconnectConfirm({ otaCode, upcomingBookingCount }) {
     title: `Turn off ${name}?`,
     lines: lines.filter(Boolean),
     requiredCheckbox: isAirbnb ? AIRBNB_CHECKBOX_LABEL : null,
+    confirmLabel: "Turn off",
   };
 }

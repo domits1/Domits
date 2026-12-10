@@ -124,4 +124,60 @@ describe("DisconnectConfirmModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
   });
+
+  describe("a channel switched off outside Domits", () => {
+    const outside = { label: "NEEDS_ATTENTION", attentionReason: "DISCONNECTED_OUTSIDE_DOMITS" };
+
+    test.each([
+      ["BookingCom", "Booking.com"],
+      ["Airbnb", "Airbnb"],
+      ["Vrbo", "Vrbo"],
+    ])(
+      "%s: shows its own title and text, no checkbox and no bookings line, and Confirm calls onConfirm",
+      async (otaCode, name) => {
+        const user = userEvent.setup();
+        const { onConfirm, onClose } = renderModal({
+          platform: PLATFORMS[otaCode],
+          upcomingBookingCount: 5,
+          ...outside,
+        });
+
+        expect(screen.getByRole("dialog", { name: `${name} was switched off outside Domits` })).toBeInTheDocument();
+        expect(
+          screen.getByText(
+            `Domits will stop showing it as connected. Your dates on ${name} stay as they are, so close them there yourself if you no longer want bookings.`
+          )
+        ).toBeInTheDocument();
+        expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+        expect(screen.queryByText(/upcoming/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "Confirm" }));
+
+        expect(onConfirm).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
+      }
+    );
+
+    test("Cancel closes without confirming", async () => {
+      const user = userEvent.setup();
+      const { onConfirm, onClose } = renderModal(outside);
+
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ["DISCONNECT_FAILED", "DISCONNECT_FAILED"],
+      ["null", null],
+    ])("attentionReason %s keeps the normal confirm, with the Airbnb checkbox", (_name, attentionReason) => {
+      renderModal({ platform: PLATFORMS.Airbnb, label: "NEEDS_ATTENTION", attentionReason });
+
+      expect(screen.getByRole("dialog", { name: "Turn off Airbnb?" })).toBeInTheDocument();
+      expect(screen.getByRole("checkbox")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Turn off" })).toBeDisabled();
+    });
+  });
 });

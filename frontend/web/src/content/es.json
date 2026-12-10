@@ -37,6 +37,17 @@
       "title": "Dónde estarás",
       "disclaimer": "La ubicación exacta se facilita tras la reserva.",
       "unavailable": "La información de ubicación no está disponible."
+    },
+    "cancellationPolicies": {
+      "title": "Política de cancelación",
+      "flexible": "Flexible (reembolso completo hasta 1 día antes del check-in)",
+      "moderate": "Moderada (reembolso completo hasta 5 días antes del check-in)",
+      "limited": "Limitada (reembolso completo hasta 14 días antes del check-in)",
+      "firm": "Firme (reembolso completo hasta 30 días antes del check-in)",
+      "semiStrict": "Semiestricta (reembolso completo hasta 60 días antes del check-in)",
+      "strict": "Estricta (reembolso completo hasta 90 días antes del check-in)",
+      "superStrict": "Superestricta (reembolso completo hasta 180 días antes del check-in)",
+      "nonRefundable": "No reembolsable (sin reembolsos)"
     }
   },
   "component": {
