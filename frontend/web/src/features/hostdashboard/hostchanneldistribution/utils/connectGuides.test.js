@@ -46,6 +46,25 @@ describe("describeConnectGuide", () => {
     expect(guide.sections[0].title).toBe(firstTitle);
   });
 
+  test.each([
+    ["airbnb", 0, 4],
+    ["vrbo", 1, 3],
+  ])("%s: %i picture(s) on the platform part and %i in the Domits part", (slug, onPlatformPictures, inDomitsPictures) => {
+    const [onPlatform, inDomits] = describeConnectGuide(slug).sections;
+    const pictures = (section) => section.steps.filter((step) => step.image).length;
+
+    expect(pictures(onPlatform)).toBe(onPlatformPictures);
+    expect(pictures(inDomits)).toBe(inDomitsPictures);
+  });
+
+  test("Airbnb tells the host to check that the listing is published", () => {
+    const text = describeConnectGuide("airbnb")
+      .sections[1].steps.map((step) => step.text)
+      .join(" ");
+
+    expect(text).toMatch(/Published/);
+  });
+
   test("Vrbo warns that the owner's phone gets a sign-in code", () => {
     const text = describeConnectGuide("vrbo")
       .sections.flatMap((section) => section.steps)

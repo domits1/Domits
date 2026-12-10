@@ -51,8 +51,8 @@ describe("ConnectGuidePage", () => {
   test("a step without a picture shows only its text, no empty image", () => {
     renderGuide("/hostdashboard/distribution/guide/airbnb");
 
-    expect(screen.getByText(/not as a co-host/)).toBeInTheDocument();
-    expect(screen.queryAllByRole("img")).toHaveLength(0);
+    const step = screen.getByText(/not as a co-host/).closest("li");
+    expect(within(step).queryByRole("img")).not.toBeInTheDocument();
   });
 
   test("opened at #in-domits, it scrolls to the Domits part", () => {

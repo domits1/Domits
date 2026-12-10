@@ -5,13 +5,28 @@ import bookingDomitsCreate from "../images/guide/booking-com/04-domits-create.pn
 import bookingDomitsHotelId from "../images/guide/booking-com/05-domits-hotel-id.png";
 import bookingDomitsMapping from "../images/guide/booking-com/06-domits-mapping.png";
 import bookingDomitsActivate from "../images/guide/booking-com/07-domits-activate.webp";
+import airbnbDomitsConnect from "../images/guide/airbnb/01-domits-connect-with-airbnb.png";
+import airbnbDomitsMapping from "../images/guide/airbnb/02-domits-mapping.png";
+import airbnbDomitsPublished from "../images/guide/airbnb/03-domits-listing-published.png";
+import vrboLinkedToSoftware from "../images/guide/vrbo/01-vrbo-linked-to-software.png";
+import vrboDomitsMapping from "../images/guide/vrbo/02-domits-mapping.png";
 
 // The connect guides, one per platform: what the host does on the platform's own site, then what
 // they do in the Channex screen inside Domits. Short on purpose: say what to do and where.
-// Extranet pictures are from Channex's help article, used with Channex's permission (10 Dec 2026).
-// Steps without a picture show text only, until a picture exists.
+// Pictures from Channex's help articles are used with Channex's permission (10 Dec 2026).
+// Steps without a picture show text only.
 
 const IN_DOMITS = { id: "in-domits", title: "In Domits" };
+
+// The channel list with Create, and Actions → Activate, look the same for every platform.
+const CREATE_PICTURE = {
+  image: bookingDomitsCreate,
+  alt: "The Channex screen in Domits with an empty channel list and the Create button",
+};
+const ACTIVATE_PICTURE = {
+  image: bookingDomitsActivate,
+  alt: "Channel list with the Actions menu open and Activate highlighted",
+};
 const onPlatform = (platformName) => ({ id: "on-platform", title: `On ${platformName}` });
 
 const GUIDES = {
@@ -43,8 +58,7 @@ const GUIDES = {
         steps: [
           {
             text: "Turn on Booking.com on the Distribution page, tick the line and click Continue. In the Channex screen, click Create.",
-            image: bookingDomitsCreate,
-            alt: "The Channex screen in Domits with an empty channel list and the Create button",
+            ...CREATE_PICTURE,
           },
           {
             text: "Choose Booking.com, enter your property ID as Hotel ID and click Next.",
@@ -56,11 +70,7 @@ const GUIDES = {
             image: bookingDomitsMapping,
             alt: "Mapping tab listing Booking.com rooms and rates next to Not mapped links",
           },
-          {
-            text: "In the channel list, open Actions and click Activate. Then click Done.",
-            image: bookingDomitsActivate,
-            alt: "Channel list with the Actions menu open and Activate highlighted",
-          },
+          { text: "In the channel list, open Actions and click Activate. Then click Done.", ...ACTIVATE_PICTURE },
         ],
       },
     ],
@@ -78,9 +88,25 @@ const GUIDES = {
       {
         ...IN_DOMITS,
         steps: [
-          { text: "Turn on Airbnb on the Distribution page, tick both lines and click Continue. In the Channex screen, click Create." },
-          { text: "Choose Airbnb and click Connect to Airbnb. Log in to Airbnb in the window that opens and accept." },
-          { text: "Back in the Channex screen, on Mapping, link your listing to your room and rate, then click Save. Then click Done." },
+          {
+            text: "Turn on Airbnb on the Distribution page, tick both lines and click Continue. In the Channex screen, click Create.",
+            ...CREATE_PICTURE,
+          },
+          {
+            text: "Choose Airbnb and click Connect with Airbnb. Log in to Airbnb in the window that opens and accept.",
+            image: airbnbDomitsConnect,
+            alt: "Airbnb connection settings with the red Connect with Airbnb button",
+          },
+          {
+            text: "Back in the Channex screen, on Mapping, click Not mapped next to your Airbnb listing, choose your room and rate, then click Save.",
+            image: airbnbDomitsMapping,
+            alt: "Mapping tab with one Airbnb listing next to a Not mapped link",
+          },
+          {
+            text: "On Listing, check that your listing says Published. Then click Done.",
+            image: airbnbDomitsPublished,
+            alt: "Listing tab showing the Airbnb listing as Published",
+          },
         ],
       },
     ],
@@ -91,7 +117,11 @@ const GUIDES = {
       {
         ...onPlatform("Vrbo"),
         steps: [
-          { text: "Make sure your Vrbo account is not linked to other software. If it is, ask Vrbo support to unlink it." },
+          {
+            text: "Make sure your Vrbo account is not linked to other software. If your Vrbo calendar says your rates come from integrated software, it is: ask Vrbo support to unlink it.",
+            image: vrboLinkedToSoftware,
+            alt: "Vrbo calendar saying rates and availability are uploaded from integrated software",
+          },
           { text: "Remove all iCal links from your Vrbo listing." },
           { text: "Have the owner's phone ready: Vrbo sends a sign-in code to it while you connect." },
         ],
@@ -99,10 +129,17 @@ const GUIDES = {
       {
         ...IN_DOMITS,
         steps: [
-          { text: "Turn on Vrbo on the Distribution page, tick both lines and click Continue. In the Channex screen, click Create." },
+          {
+            text: "Turn on Vrbo on the Distribution page, tick both lines and click Continue. In the Channex screen, click Create.",
+            ...CREATE_PICTURE,
+          },
           { text: "Choose Vrbo, enter your Vrbo username and password, click Authenticate and enter the code from the owner's phone." },
-          { text: "On Mapping, link your listing to your room and rate, then click Save." },
-          { text: "In the channel list, open Actions and click Activate. Then click Done." },
+          {
+            text: "On Mapping, link your Vrbo listing to your room and rate, then click Save.",
+            image: vrboDomitsMapping,
+            alt: "Mapping tab with Vrbo listings linked to rooms",
+          },
+          { text: "In the channel list, open Actions and click Activate. Then click Done.", ...ACTIVATE_PICTURE },
         ],
       },
     ],

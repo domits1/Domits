@@ -31,7 +31,7 @@ Channex screen popup ───── "How to connect in this screen" ──▶ /
 |---|---|---|---|
 | note | `images/guide/booking-com/05-domits-hotel-id.png` | Taken on 8 Dec, before the polish: the page behind the popup still shows the old "+ Add channel" button. The form itself is the current one. | Replace when a new shot is taken. |
 | note | `images/guide/booking-com/06-domits-mapping.png` | Channex's picture of a hotel with several rooms; a Domits listing has one room and one rate. | Replace with a staging shot of a Domits listing when available. |
-| note | Airbnb and Vrbo guides | Text only for now: no pictures yet. | Enes to supply pictures (Channex articles, staging up to the platform login). |
+| note | Airbnb and Vrbo guides | Pictures from Channex's articles (Enes, 10 Dec): Airbnb 4 (Create, Connect with Airbnb, Mapping, Listing published), Vrbo 3 (linked-to-software warning, Mapping, plus Create and Activate shared with Booking.com). The Vrbo login step and the "On Airbnb" steps are text only: no picture exists for them. | Accepted. |
 
 ## Failure modes
 
