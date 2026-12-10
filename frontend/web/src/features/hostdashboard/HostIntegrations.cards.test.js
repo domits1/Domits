@@ -41,7 +41,7 @@ describe("HostIntegrations marketplace cards", () => {
 
     expect(screen.getByRole("heading", { name: "Integration marketplace", level: 1 })).toBeInTheDocument();
     const list = screen.getByRole("list", { name: "Integrations" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(list).getAllByRole("listitem")).toHaveLength(9);
 
     const pricelabs = within(cardOf("PriceLabs"));
     expect(pricelabs.getByText("Revenue management")).toBeInTheDocument();
@@ -55,7 +55,19 @@ describe("HostIntegrations marketplace cards", () => {
     await screen.findByText("Connect your WhatsApp Business");
   });
 
-  test("sends every integration except WhatsApp to the contact page", async () => {
+  test("sends the booking channels to the Distribution page", async () => {
+    renderPage();
+
+    ["Airbnb", "Booking.com", "Vrbo"].forEach((name) => {
+      expect(within(cardOf(name)).getByRole("link", { name: "Connect" })).toHaveAttribute(
+        "href",
+        "/hostdashboard/distribution"
+      );
+    });
+    await screen.findByText("Connect your WhatsApp Business");
+  });
+
+  test("sends the other tools, except WhatsApp, to the contact page", async () => {
     renderPage();
 
     ["PriceLabs", "Channex", "SiteMinder", "Truvi", "RemoteLock"].forEach((name) => {
