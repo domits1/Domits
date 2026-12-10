@@ -1114,7 +1114,7 @@ const useReservationDetailsData = (reservationId, initialBooking) => {
           guestId,
         });
 
-        if (!propertyDetails) {
+        if (!propertyDetails && !isWebsiteBooking(booking)) {
           booking = await attemptBookingEnrichment(booking);
         }
 

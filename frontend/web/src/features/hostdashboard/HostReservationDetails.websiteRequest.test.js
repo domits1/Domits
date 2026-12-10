@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import HostReservationDetails from "./HostReservationDetails";
 import getReservationsFromToken from "./services/getReservationsFromToken.js";
 import downloadReservationReceiptPdf from "./services/downloadReservationReceiptPdf.js";
+import { placeholderImage } from "../../utils/accommodationImage.js";
 
 jest.mock("../../services/getAccessToken.js", () => ({ getAccessToken: () => "token", getCognitoUserId: () => null }));
 jest.mock("./services/getReservationsFromToken.js", () => jest.fn());
@@ -191,8 +192,16 @@ describe("the requests the reservation details make", () => {
     expect(screen.getByText("Amsterdam, Netherlands")).toBeInTheDocument();
   });
 
-  test("fall back to the public listing summary when the host's listing details do not load", async () => {
+  test("ask no public listing summary for a website request when the host's listing details fail either", async () => {
     await renderDetailsFor(WEBSITE_REQUEST, null);
+
+    expect(requested("listingDetails")).toBe(false);
+    expect(screen.getByAltText("Test Apartment").getAttribute("src")).toBe(placeholderImage);
+    expect(screen.getByText("Amsterdam, Netherlands")).toBeInTheDocument();
+  });
+
+  test("fall back to the public listing summary for a marketplace booking when the host's listing details fail", async () => {
+    await renderDetailsFor(MARKETPLACE_REQUEST, null);
 
     expect(requested("listingDetails")).toBe(true);
   });
