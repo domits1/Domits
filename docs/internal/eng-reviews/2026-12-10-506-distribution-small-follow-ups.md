@@ -17,6 +17,7 @@ Two review comments on earlier pull requests were left open.
 
 - The mock shortcut applies only when `label === "NEEDS_ATTENTION"` and `attentionReason === "DISCONNECTED_OUTSIDE_DOMITS"`, the same pair `describeDisconnectConfirm` uses. Another `NEEDS_ATTENTION` reason such as `DISCONNECT_FAILED` acts on the platform, so it keeps the `DISCONNECTING` step.
 - Both branches clear `attentionReason`, because the contract sets it only together with `NEEDS_ATTENTION`.
+- The outside check is a top-level helper, `isOffOutsideDomits(candidate)`, and not an inline condition. SonarCloud flagged the inline `target.attentionReason === "DISCONNECTED_OUTSIDE_DOMITS"` as always false (Reliability), because the mock `channel()` helper defaults `attentionReason` to `null` and Sonar infers the value from that default. It is a false positive: the Harbour Studio Vrbo fixture overrides it and the outside test runs the branch. A function that takes the channel as a parameter has no inferred value, and behaviour is unchanged.
 - The comment above `mockDisconnectChannel` ("Answers like the real route. A channel that is already DISCONNECTING answers 202 again...") is deleted, not reworded. It would have been wrong after this change, and the team rule is no comments in code. The behaviour it described is still pinned by tests: a second click on a `DISCONNECTING` channel answers `DISCONNECTING`, and an already-off channel answers `DISCONNECTED`.
 
 ## Findings

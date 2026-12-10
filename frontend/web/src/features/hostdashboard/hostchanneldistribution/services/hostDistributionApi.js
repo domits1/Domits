@@ -295,6 +295,9 @@ const mockEnableDistribution = async ({ propertyId, chosenTimezone } = {}) => {
 
 const mockError = (endpoint, status, error, errorCode) => buildMockRequestError({ endpoint, status, error, errorCode });
 
+const isOffOutsideDomits = (candidate) =>
+  candidate.label === "NEEDS_ATTENTION" && candidate.attentionReason === "DISCONNECTED_OUTSIDE_DOMITS";
+
 const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
   await mockDelay();
 
@@ -318,9 +321,7 @@ const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
   const target = found.channels.find((candidate) => candidate.channexChannelId === channexChannelId);
   if (!target) throw mockError(endpoint, 404, "Channel not found.", "DISTRIBUTION_CHANNEL_NOT_FOUND");
 
-  const alreadyOffOutsideDomits =
-    target.label === "NEEDS_ATTENTION" && target.attentionReason === "DISCONNECTED_OUTSIDE_DOMITS";
-  if (alreadyOffOutsideDomits) {
+  if (isOffOutsideDomits(target)) {
     target.label = "DISCONNECTED";
     target.attentionReason = null;
   } else if (target.label !== "DISCONNECTED") {
