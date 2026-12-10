@@ -20,6 +20,9 @@ const listEliteKeys = (...overridesList) =>
 const listBlockedKeys = (eliteKeys, entitlements) =>
   eliteKeys.filter(([, entitlement]) => !entitlements.includes(entitlement)).map(([key]) => key);
 
+const allowsEliteSiteFeatures = (entitlements) =>
+  ELITE_OVERRIDE_ENTITLEMENTS.every(([, entitlement]) => entitlements.includes(entitlement));
+
 const withoutKeys = (overrides, keys) =>
   keys.some((key) => hasKey(overrides, key))
     ? Object.fromEntries(Object.entries(overrides).filter(([key]) => !keys.includes(key)))
@@ -34,10 +37,12 @@ export class WebsiteElitePageSettings {
     this.planReadTimeoutMs = planReadTimeoutMs;
   }
 
-  async servePageSettingsForHost({ hostId, overrides }) {
-    const eliteKeys = listEliteKeys(overrides);
-    if (eliteKeys.length === 0) return overrides;
-    return withoutKeys(overrides, listBlockedKeys(eliteKeys, await this.readEntitlements(hostId)));
+  async servePublicSiteSettings({ hostId, overrides }) {
+    const entitlements = await this.readEntitlements(hostId);
+    return {
+      overrides: withoutKeys(overrides, listBlockedKeys(listEliteKeys(overrides), entitlements)),
+      allowsEliteSiteFeatures: allowsEliteSiteFeatures(entitlements),
+    };
   }
 
   async servePageSettingsOnDraft(draft) {

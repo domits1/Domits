@@ -1812,7 +1812,8 @@ export class PropertyController {
         primaryDomain = null,
         host = null,
         contentOverrides = site?.publishedContentOverrides,
-        siteProperties = []
+        siteProperties = [],
+        allowsEliteSiteFeatures = false
     ) {
         const resolution = this.buildPublicDirectBookingWebsiteResolution(site, domain);
         if (!resolution) {
@@ -1837,7 +1838,11 @@ export class PropertyController {
             themeOverrides: site.publishedThemeOverrides || {},
             renderSource: "published_site",
         };
-        return siteProperties.length > 0 ? { ...payload, siteProperties } : payload;
+        return {
+            ...payload,
+            ...(siteProperties.length > 0 ? { siteProperties } : {}),
+            ...(allowsEliteSiteFeatures ? { allowsEliteSiteFeatures: true } : {}),
+        };
     }
 
     async buildPublicPropertySnapshotForWebsiteRender(site) {
@@ -3338,15 +3343,16 @@ export class PropertyController {
                 },
             });
 
-            const [propertySnapshot, primaryDomain, host, contentOverrides] = await Promise.all([
+            const [propertySnapshot, primaryDomain, host, siteSettings] = await Promise.all([
                 this.buildPublicPropertySnapshotForWebsiteRender(resolutionResult.site),
                 this.loadPublicDirectBookingWebsiteMainAddress(resolutionResult.site, resolutionResult.siteDomains),
                 this.loadPublicWebsiteHostSafely(resolutionResult.site),
-                this.getWebsiteElitePageSettings().servePageSettingsForHost({
+                this.getWebsiteElitePageSettings().servePublicSiteSettings({
                     hostId: resolutionResult.site.hostId,
                     overrides: resolutionResult.site.publishedContentOverrides,
                 }),
             ]);
+            const contentOverrides = siteSettings.overrides;
             const siteProperties = await this.getWebsiteSitePropertySnapshots().serveForRender({
                 site: resolutionResult.site,
                 overrides: contentOverrides,
@@ -3362,7 +3368,8 @@ export class PropertyController {
                     primaryDomain,
                     servePublicWebsiteHostForSite(host, contentOverrides),
                     contentOverrides,
-                    siteProperties
+                    siteProperties,
+                    siteSettings.allowsEliteSiteFeatures
                 )),
             };
         } catch (error) {
