@@ -91,6 +91,23 @@ const WORKSPACE_TAB_BUILDER = "builder";
 const WORKSPACE_TAB_WEBSITES = "websites";
 const DELETE_WEBSITE_DRAFT_STEP_REASON = "reason";
 const DELETE_WEBSITE_DRAFT_STEP_CONFIRM = "confirm";
+const LISTING_DATA_REUSE_TEXT =
+  "We use the property information you already manage in Domits, so the website setup begins from real listing data instead of manual re-entry.";
+const OWN_LISTINGS_ONLY_TEXT = "This page only shows listings that belong to your host account.";
+const BUILDER_TEXT_BY_PLAN = Object.freeze({
+  essentials: {
+    heroTitle: "Build your own free website for one of your listings",
+    heroIntro: "Choose one of your Domits listings to start a direct booking website.",
+    listingStepTitle: "Choose your listing",
+    listingStepIntro: "Pick the property you want to use as the base for your website.",
+  },
+  elite: {
+    heroTitle: "Build your own website for your listings",
+    heroIntro: "Choose the listing your direct booking website starts with, then add your other properties.",
+    listingStepTitle: "Choose your main listing",
+    listingStepIntro: "Pick the listing your website starts with. You add your other properties in step 3.",
+  },
+});
 
 const getPropertyStatusLabel = (status) =>
   PROPERTY_STATUS_LABELS[String(status || "").toUpperCase()] || "Unknown";
@@ -626,6 +643,7 @@ function WebsiteBuilderPage() {
   const selectedPlanCardId = websitePlan.isElitePlan ? WEBSITE_PLAN_CARD_IDS.ELITE : WEBSITE_PLAN_CARD_IDS.ESSENTIALS;
   const selectedPlanCard = templateCopy.plans[selectedPlanCardId];
   const showsPropertiesStep = websitePlan.isElitePlan;
+  const builderText = websitePlan.isElitePlan ? BUILDER_TEXT_BY_PLAN.elite : BUILDER_TEXT_BY_PLAN.essentials;
   const isPlanRead = websitePlan.status === WEBSITE_ENTITLEMENTS_STATUS.READY;
   const sitePropertiesChoice = useWebsiteBuilderSiteProperties({
     mainPropertyId: selectedPropertyId,
@@ -1873,11 +1891,9 @@ function WebsiteBuilderPage() {
         <section className={styles.websitePage}>
           <div className={styles.heroCard}>
             <p className={styles.eyebrow}>Standalone property website</p>
-            <h1 className={styles.heroTitle}>Build your own free website for one of your listings</h1>
+            <h1 className={styles.heroTitle}>{builderText.heroTitle}</h1>
             <p className={styles.heroDescription}>
-              Choose one of your Domits listings to start a direct booking website. We use the property
-              information you already manage in Domits, so the website setup begins from real listing data
-              instead of manual re-entry.
+              {builderText.heroIntro} {LISTING_DATA_REUSE_TEXT}
             </p>
           </div>
 
@@ -1907,11 +1923,10 @@ function WebsiteBuilderPage() {
                       <span className={styles.titleIconBadge} aria-hidden="true">
                         <HomeIcon className={styles.titleIcon} />
                       </span>
-                      <h2>Choose your listing</h2>
+                      <h2>{builderText.listingStepTitle}</h2>
                     </div>
                     <p>
-                      Pick the property you want to use as the base for your website. This page only
-                      shows listings that belong to your host account.
+                      {builderText.listingStepIntro} {OWN_LISTINGS_ONLY_TEXT}
                     </p>
                   </div>
 

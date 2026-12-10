@@ -5,7 +5,8 @@ import { LanguageContext } from "../../../../context/LanguageContext";
 import WebsiteBuilderPage from "../WebsiteBuilderPage";
 import { fetchHostPropertySelectOptions } from "../../services/hostTaskPropertyService";
 import { fetchWebsiteDrafts } from "../services/websiteDraftService";
-import { getWebsiteEntitlements } from "../services/websitePlanService";
+import { WEBSITE_ENTITLEMENT_MULTI_PROPERTY, getWebsiteEntitlements } from "../services/websitePlanService";
+import { getWebsiteTemplateCopy } from "../websiteTemplates";
 import { fetchWebsiteSiteByPropertyId } from "../services/websiteSiteService";
 import { fetchWebsitePropertyDetails } from "../services/websitePropertyService";
 
@@ -91,4 +92,31 @@ describe("the status badge of a saved website", () => {
       expect(card.queryByText("PUBLISHED")).toBeNull();
     }
   );
+});
+
+describe("the Website page text per plan", () => {
+  const heading = (name) => screen.findByRole("heading", { name });
+
+  beforeEach(() => {
+    fetchWebsiteDrafts.mockResolvedValue([]);
+  });
+
+  it("speaks of several properties to an Elite host", async () => {
+    getWebsiteEntitlements.mockResolvedValue(["website.basic", WEBSITE_ENTITLEMENT_MULTI_PROPERTY]);
+    renderBuilder("/?propertyId=villa");
+
+    expect(await heading("Choose your main listing")).toBeInTheDocument();
+    expect(await heading("Build your own website for your listings")).toBeInTheDocument();
+    expect(screen.getByText(/then add your other properties/)).toBeInTheDocument();
+    expect(screen.queryByText(/one of your listings/)).toBeNull();
+  });
+
+  it("keeps the text about one listing for an Essentials host", async () => {
+    renderBuilder("/?propertyId=villa");
+
+    await screen.findAllByRole("link", { name: getWebsiteTemplateCopy("en").upgradeToElite });
+    expect(await heading("Choose your listing")).toBeInTheDocument();
+    expect(await heading("Build your own free website for one of your listings")).toBeInTheDocument();
+    expect(screen.queryByText(/your other properties/)).toBeNull();
+  });
 });
