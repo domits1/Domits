@@ -29,10 +29,15 @@ jest.mock("react-modal", () => ({ __esModule: true, default: { setAppElement: ()
 jest.mock("@stripe/stripe-js", () => ({ loadStripe: () => Promise.resolve(null) }));
 jest.mock("@stripe/react-stripe-js", () => ({ Elements: mockPassThrough }));
 jest.mock("../../../auth/AuthContext", () => ({ AuthProvider: mockPassThrough }));
-jest.mock("../../../auth/UserContext", () => ({ UserProvider: mockPassThrough }));
+jest.mock("../../../auth/UserContext", () => ({
+  UserProvider: function MockUserProvider({ loadsUser, children }) {
+    mockUserLoads.push(loadsUser);
+    return children;
+  },
+}));
 jest.mock("../../../auth/guestauth/GuestProtectedRoute", () => mockPassThrough);
 jest.mock("../../../auth/hostauth/HostProtectedRoute", () => mockPassThrough);
-jest.mock("../../../../utils/userAttributes", () => ({ initializeUserAttributes: () => {} }));
+jest.mock("../../../../utils/userAttributes", () => ({ initializeUserAttributes: jest.fn() }));
 jest.mock("../../../../components/base/Footer", () => mockPage("Domits footer"));
 jest.mock("../../../../components/base/Header", () => mockPage("Domits header"));
 jest.mock("../../../../components/base/navbar", () => mockPage("Domits navbar"));
@@ -118,6 +123,8 @@ jest.mock("../rendering/templates/PanoramaLandingTemplate", () => {
 });
 
 const mockTemplateProps = [];
+const mockUserLoads = [];
+const { initializeUserAttributes } = jest.requireMock("../../../../utils/userAttributes");
 const { fetchPublicWebsiteRenderModel, PublicWebsiteRequestError } = jest.requireMock(
   "../services/websitePublicSiteService"
 );
@@ -212,6 +219,32 @@ afterEach(() => {
   delete process.env.REACT_APP_DIRECT_BOOKING_WEBSITE_SURFACE;
   delete globalThis.fetch;
   globalThis.history.replaceState(null, "", "/");
+});
+
+describe("the Domits user on a public site", () => {
+  beforeEach(() => {
+    mockUserLoads.length = 0;
+    initializeUserAttributes.mockClear();
+  });
+
+  it.each([
+    ["a site host", "/", "true"],
+    ["the live view", `/website-live/${SITE_DOMAIN}`, ""],
+  ])("is not loaded on %s", async (_name, url, surface) => {
+    process.env.REACT_APP_DIRECT_BOOKING_WEBSITE_SURFACE = surface;
+    renderAppAt(url);
+    await screen.findByTestId("quote-availability");
+
+    expect(initializeUserAttributes).not.toHaveBeenCalled();
+    expect([...new Set(mockUserLoads)]).toEqual([false]);
+  });
+
+  it("is loaded on the host dashboard", () => {
+    renderAppAt("/hostdashboard");
+
+    expect(initializeUserAttributes).toHaveBeenCalledTimes(1);
+    expect([...new Set(mockUserLoads)]).toEqual([true]);
+  });
 });
 
 describe("site host routing for a site without site pages", () => {

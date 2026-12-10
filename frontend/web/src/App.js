@@ -97,14 +97,17 @@ function App() {
     document.title = "Domits";
   }, [searchResults]);
 
-  useEffect(() => {
-    initializeUserAttributes();
-  }, []);
-
   const currentPath = currentLocation.pathname;
   const currentHostName = currentLocation.hostname;
   const { isHost: isDirectBookingWebsiteHost, isSurface: isDirectBookingWebsiteSurface } =
     resolveDirectBookingWebsiteSurface({ hostname: currentHostName, pathname: currentPath });
+
+  useEffect(() => {
+    if (!isDirectBookingWebsiteSurface) {
+      initializeUserAttributes();
+    }
+  }, [isDirectBookingWebsiteSurface]);
+
   const shouldRenderStandardHeader = currentPath !== "/admin" && isDirectBookingWebsiteSurface === false;
   const shouldRenderNavbar = isDirectBookingWebsiteSurface === false;
 
@@ -188,7 +191,7 @@ function App() {
           <MarketplaceCanonicalLink />
           <ScrollToTop />
           <AuthProvider>
-            <UserProvider>
+            <UserProvider loadsUser={!isDirectBookingWebsiteSurface}>
               <div className="App" aria-busy={loading}>
                 {shouldRenderStandardHeader ? (
                   <Header setSearchResults={setSearchResults} setLoading={setLoading} />
