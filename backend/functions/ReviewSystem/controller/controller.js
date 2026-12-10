@@ -98,6 +98,12 @@ export class Controller {
     if (event.queryStringParameters?.scope === "property-review-schedule") return this.manageReviewSchedule(event);
     return this.executeAuthenticated(event, async (userId, user) => {
       const query = event.queryStringParameters ?? {};
+      if (query.scope === "active-categories") {
+        return this.jsonResponse(200, await this.service.getActiveCategories(userId));
+      }
+      if (query.scope === "booking-review") {
+        return this.jsonResponse(200, await this.service.getBookingReview(userId, query.bookingId));
+      }
       if (query.scope === "moderation") {
         return this.moderationResponse(200, await this.service.getModerationQueue(userId, user.username, query));
       }

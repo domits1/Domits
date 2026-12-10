@@ -9,6 +9,18 @@ export const httpsUrl = value => {
   } catch { return null; }
 };
 
+// HTTP localhost assets and links require an explicit opt-in in development only.
+export const reviewEmailUrl = value => {
+  const secure = httpsUrl(value);
+  if (secure) return secure;
+  if (process.env.NODE_ENV !== "development" || process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS !== "true") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" && url.hostname === "localhost" && !url.username && !url.password
+      ? url.href : null;
+  } catch { return null; }
+};
+
 const date = value => {
   const timestamp = Number(value);
   if (!Number.isFinite(timestamp) || timestamp <= 0 || !Number.isFinite(new Date(timestamp).getTime())) return null;
@@ -19,12 +31,8 @@ const date = value => {
 
 export function buildReviewInvitationEmail({ booking, guestName, propertyTitle, city,
   propertyImageUrl, logoUrl, frontendUrl }) {
-  let base;
-  try { base = new URL(frontendUrl); }
-  catch { throw new Error("FRONTEND_URL must be an absolute HTTP or HTTPS URL."); }
-  if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) {
-    throw new Error("FRONTEND_URL must be an absolute HTTP or HTTPS URL.");
-  }
+  const base = reviewEmailUrl(frontendUrl);
+  if (!base) throw new Error("FRONTEND_URL must be an HTTPS URL (HTTP localhost requires explicit development opt-in).");
   const reviewUrl = new URL("/review", base);
   reviewUrl.searchParams.set("bookingId", booking.id);
   const name = guestName?.trim() || booking.guestname?.trim() || "there";
@@ -32,8 +40,8 @@ export function buildReviewInvitationEmail({ booking, guestName, propertyTitle, 
   const arrival = date(booking.arrivaldate);
   const departure = date(booking.departuredate);
   const dates = arrival && departure ? `${arrival} – ${departure}` : null;
-  const image = httpsUrl(propertyImageUrl);
-  const logo = httpsUrl(logoUrl);
+  const image = reviewEmailUrl(propertyImageUrl);
+  const logo = reviewEmailUrl(logoUrl);
   const subject = "How was your stay?";
   const text = [`Hi ${name},`, "", "Thank you for choosing Domits. We hope you had a great stay!", "",
     `How was your stay at ${title}?`, city?.trim(), dates, "",

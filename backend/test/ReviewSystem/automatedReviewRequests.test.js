@@ -14,6 +14,8 @@ import { handler } from "../../functions/ReviewSystem/index.js";
 import { ReviewNotificationRepository } from "../../functions/ReviewSystem/data/reviewNotificationRepository.js";
 import { ReviewRequestNotifier } from "../../functions/ReviewSystem/business/service/reviewRequestNotifier.js";
 const originalFrontendUrl = process.env.FRONTEND_URL;
+const originalNodeEnv = process.env.NODE_ENV;
+const originalLocalFlag = process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS;
 const originalStartAt = process.env.REVIEW_REQUEST_START_AT;
 const now = 1800000000000;
 const booking = { id: "b1", guestid: "12345678-1234-1234-1234-123456789abc", hostid: "h1", property_id: "p1", departuredate: now - 1, status: "paid" };
@@ -24,6 +26,10 @@ test.each([
   ["https://acceptance.domits.com", "https://acceptance.domits.com"],
   ["http://localhost:3000", "http://localhost:3000"],
 ])("uses frontend URL %s for invitation links", async (frontendUrl, origin) => {
+  if (frontendUrl?.startsWith("http://localhost")) {
+    process.env.NODE_ENV = "development";
+    process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS = "true";
+  }
   const previous = process.env.FRONTEND_URL;
   try {
     if (frontendUrl === undefined) delete process.env.FRONTEND_URL;
@@ -47,6 +53,8 @@ test.each([
 let repository, notifier, service;
 beforeEach(() => {
   delete process.env.FRONTEND_URL;
+  process.env.NODE_ENV = "test";
+  delete process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS;
   process.env.REVIEW_REQUEST_START_AT = String(now - 1000);
   repository = {
     getReviewSchedule: jest.fn().mockResolvedValue({ enabled: true, delayHours: 0 }),
@@ -64,6 +72,9 @@ afterEach(() => {
   else process.env.FRONTEND_URL = originalFrontendUrl;
   if (originalStartAt === undefined) delete process.env.REVIEW_REQUEST_START_AT;
   else process.env.REVIEW_REQUEST_START_AT = originalStartAt;
+  if (originalNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = originalNodeEnv;
+  if (originalLocalFlag === undefined) delete process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS;
+  else process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS = originalLocalFlag;
   jest.restoreAllMocks();
 });
 test.each(["paid", "confirmed"])("sends for completed %s bookings", async status => {
@@ -479,12 +490,12 @@ test("a terminal failure cannot overwrite concurrent publication completion", as
 });
 
 
-test.each(["domits.com", "/review", "//domits.com", "ftp://domits.com", "javascript:alert(1)", "https://", "https:domits.com",
+test.each(["http://example.com", "http://localhost:3000", "https://user:password@example.com", "domits.com", "/review", "//domits.com", "ftp://domits.com", "javascript:alert(1)", "https://", "https:domits.com",
   'https://domits.com"/', "https://domits.com'/", '"https://domits.com"', 'https://domits.com/"',
 ])(
   "fails before selection or claiming with invalid FRONTEND_URL %s", async frontendUrl => {
     process.env.FRONTEND_URL = frontendUrl;
-    await expect(service.processReviewRequests()).rejects.toThrow("FRONTEND_URL must be an absolute HTTP or HTTPS URL");
+    await expect(service.processReviewRequests()).rejects.toThrow("FRONTEND_URL must be an absolute HTTPS URL");
     expect(repository.findReviewRequestCandidates).not.toHaveBeenCalled();
     expect(repository.claimReviewRequest).not.toHaveBeenCalled();
     expect(repository.finishReviewRequest).not.toHaveBeenCalled();
@@ -501,6 +512,10 @@ test.each([
   ["https://DOMITS.com/", "https://domits.com"],
   ["https://domits.com:443/", "https://domits.com"],
 ])("validates FRONTEND_URL %s once per batch and reuses it for links", async (frontendUrl, origin) => {
+  if (frontendUrl?.startsWith("http://localhost")) {
+    process.env.NODE_ENV = "development";
+    process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS = "true";
+  }
   if (frontendUrl === undefined) delete process.env.FRONTEND_URL;
   else process.env.FRONTEND_URL = frontendUrl;
   const validate = jest.spyOn(service, "reviewRequestFrontendUrl");
@@ -530,7 +545,7 @@ test("propagates invalid frontend configuration through the scheduled Lambda han
   const send = jest.spyOn(ReviewRequestNotifier.prototype, "send");
   await expect(handler({ source: "aws.events", "detail-type": "Scheduled Event",
     resources: ["arn:aws:events:eu-north-1:123456789012:rule/domits-review-requests"] }))
-    .rejects.toThrow("FRONTEND_URL must be an absolute HTTP or HTTPS URL");
+    .rejects.toThrow("FRONTEND_URL must be an absolute HTTPS URL");
   expect(select).not.toHaveBeenCalled();
   expect(claim).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();

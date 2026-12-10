@@ -25,7 +25,9 @@ const OWN_BOOKING_PAYMENT_READ_COLUMNS = [
   "status",
 ];
 
-const NON_BLOCKING_BOOKING_STATUSES = ["Failed", "Declined", "Inquiry", "Cancelled", "Canceled"];
+const AWAITING_PAYMENT_STATUS = "Awaiting Payment";
+const EXPIRED_STATUS = "Expired";
+const NON_BLOCKING_BOOKING_STATUSES = ["Failed", "Declined", "Inquiry", "Cancelled", "Canceled", EXPIRED_STATUS];
 const CANCELLED_STATUS = "Cancelled";
 const ALREADY_CANCELLED_STATUSES = new Set([CANCELLED_STATUS, "Canceled"]);
 
@@ -135,6 +137,7 @@ class ReservationRepository {
           tempPaymentId,
           property_id: requestBody.identifiers.property_Id,
           status: status,
+          awaiting_payment_since: status === AWAITING_PAYMENT_STATUS ? date : null,
           bookingtype: bookingType,
         })
         .execute()
@@ -525,6 +528,46 @@ class ReservationRepository {
     };
   }
 
+  // Pages by (createdat, id): a booking that is left (payment processing, or expiring failed) does not
+  // block the ones after it, because the next page starts after the last booking of this one.
+  async findOverdueAwaitingPaymentBookings(cutoffMs, { limit = 100, after = null } = {}) {
+    const client = await Database.getInstance();
+    const query = client
+      .getRepository(Booking)
+      .createQueryBuilder("booking")
+      .where("booking.status = :status", { status: AWAITING_PAYMENT_STATUS })
+      .andWhere("booking.latepayment = false")
+      .andWhere("(booking.booking_source IS NULL OR booking.booking_source <> :site)", { site: "STANDALONE_SITE" })
+      .andWhere("COALESCE(booking.awaiting_payment_since, booking.createdat) <= :cutoffMs", { cutoffMs });
+    if (after) {
+      query.andWhere(
+        "(booking.createdat > :afterCreatedAt OR (booking.createdat = :afterCreatedAt AND booking.id > :afterId))",
+        { afterCreatedAt: after.createdat, afterId: after.id }
+      );
+    }
+    return query.orderBy("booking.createdat", "ASC").addOrderBy("booking.id", "ASC").limit(limit).getMany();
+  }
+
+  async expireAwaitingPaymentBooking(id, paymentId, channexChanges = []) {
+    const client = await Database.getInstance();
+    return withDsqlRetry(() =>
+      client.transaction(async (manager) => {
+        const result = await manager
+          .createQueryBuilder()
+          .update(Booking)
+          .set({ status: EXPIRED_STATUS })
+          .where("id = :id", { id })
+          .andWhere("status = :status", { status: AWAITING_PAYMENT_STATUS })
+          .andWhere("paymentid = :paymentId", { paymentId })
+          .execute();
+        if (Number(result?.affected || 0) !== 1) return false;
+        for (const change of channexChanges.filter(Boolean)) {
+          await this.ariChangeFanout.enqueueAriChange(manager, change);
+        }
+        return true;
+      })
+    );
+  }
   async declineInquiryIfOpen(id) {
     const client = await Database.getInstance();
     const result = await client
@@ -562,7 +605,7 @@ class ReservationRepository {
         .update(Booking)
         .set({ status: "Paid" })
         .where("id = :id", { id })
-        .andWhere("status != :paidStatus", { paidStatus: "Paid" })
+        .andWhere("status NOT IN (:...lockedStatuses)", { lockedStatuses: ["Paid", EXPIRED_STATUS] })
         .execute();
 
       if (Number(updateResult?.affected || 0) !== 1) return false;
@@ -729,7 +772,12 @@ class ReservationRepository {
         return { accepted: false, declinedCount: 0, reason: CONFLICT_EXISTING_BOOKING };
       }
 
-      await manager.createQueryBuilder().update(Booking).set({ status: "Awaiting Payment", ...acceptedValues }).where("id = :id", { id: bookingId }).execute();
+      await manager
+        .createQueryBuilder()
+        .update(Booking)
+        .set({ ...acceptedValues, status: AWAITING_PAYMENT_STATUS, awaiting_payment_since: Date.now() })
+        .where("id = :id", { id: bookingId })
+        .execute();
 
       // The accepted booking now blocks its nights, so Channex and SiteMinder have to close them too. The
       // locked row has the current dates; the ones passed in were read before the lock.

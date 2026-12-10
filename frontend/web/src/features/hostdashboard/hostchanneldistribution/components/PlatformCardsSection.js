@@ -16,6 +16,7 @@ import ConnectFlowLayer from "./ConnectFlowLayer";
 import DisconnectFlowLayer from "./DisconnectFlowLayer";
 import { describeListingTitle } from "../utils/listingTitle";
 import { NotReadyNotice, SettingUpNotice } from "./DistributionNotices";
+import RefreshIcon from "./RefreshIcon";
 
 const LOADING_MESSAGE = "Loading your listings…";
 const NO_LISTINGS_MESSAGE = "You have no listings yet.";
@@ -43,6 +44,16 @@ function PlatformCardsSection() {
     if (loadState !== HOST_DISTRIBUTION_STATE.LOADED || disconnectListingGone) resetDisconnect();
   }, [loadState, disconnectListingGone, resetDisconnect]);
 
+  // Opens on the first listing the host can act on, so a draft listed first does not greet them with a
+  // blocked screen. Pinned once chosen: a listing that is being turned on stops counting as ready, and
+  // the screen must not jump to another listing in the middle of connecting.
+  const openingPropertyId = (
+    listings.find((listing) => describeListingView(listing) === LISTING_VIEW.CARDS) ?? listings[0]
+  )?.propertyId;
+  useEffect(() => {
+    if (!pickedPropertyId && openingPropertyId) setPickedPropertyId(openingPropertyId);
+  }, [pickedPropertyId, openingPropertyId]);
+
   if (loadState === HOST_DISTRIBUTION_STATE.LOADING) {
     return <output className="host-chdist__empty-text">{LOADING_MESSAGE}</output>;
   }
@@ -62,8 +73,10 @@ function PlatformCardsSection() {
     return <output className="host-chdist__empty-text">{NO_LISTINGS_MESSAGE}</output>;
   }
 
-  // Defaults to the first listing, and falls back to it if the picked one disappears.
-  const selected = listings.find((listing) => listing.propertyId === pickedPropertyId) ?? listings[0];
+  // Before the pin above lands, and when the picked listing disappears, fall back to the opening choice.
+  const selected =
+    listings.find((listing) => listing.propertyId === pickedPropertyId) ??
+    listings.find((listing) => listing.propertyId === openingPropertyId);
   const setupUnconfirmed = connectFlow.unconfirmedSetupPropertyId === selected.propertyId;
   const baseView = describeListingView(selected);
   const listingView = setupUnconfirmed && baseView === LISTING_VIEW.CARDS ? LISTING_VIEW.SETTING_UP : baseView;
@@ -87,59 +100,79 @@ function PlatformCardsSection() {
   const isTurningOff = (otaCode) =>
     disconnectFlow.step === DISCONNECT_STEP.DISCONNECTING && disconnectFlow.platform?.otaCode === otaCode;
 
+  const showPicker = listings.length > 1;
+  const showCards = listingView === LISTING_VIEW.CARDS;
+
   return (
     <div className="chdist-card-list">
-      {listings.length > 1 && (
-        <label className="host-chdist__picker">
-          <span className="host-chdist__picker-label">Property</span>
-          <select
-            className="host-chdist__picker-select"
-            value={selected.propertyId}
-            disabled={flowBusy}
-            onChange={(event) => setPickedPropertyId(event.target.value)}>
-            {listings.map((listing) => (
-              <option key={listing.propertyId} value={listing.propertyId}>
-                {describeListingTitle(listing)}
-              </option>
-            ))}
-          </select>
-        </label>
+      {(showPicker || showCards) && (
+        <div className="host-chdist__toolbar">
+          {showPicker && (
+            <label className="host-chdist__picker">
+              <span className="host-chdist__picker-label">Property</span>
+              <select
+                className="host-chdist__picker-select"
+                value={selected.propertyId}
+                disabled={flowBusy}
+                onChange={(event) => setPickedPropertyId(event.target.value)}>
+                {listings.map((listing) => (
+                  <option key={listing.propertyId} value={listing.propertyId}>
+                    {describeListingTitle(listing)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {showCards && (
+            <span className="host-chdist__refresh">
+              <button
+                type="button"
+                className="chdist-btn chdist-btn--secondary host-chdist__refresh-btn"
+                disabled={isRefreshing || flowBusy}
+                onClick={() => refresh(selected.propertyId)}>
+                {isRefreshing ? <output>{REFRESHING_MESSAGE}</output> : "Refresh"}
+                <RefreshIcon turning={isRefreshing} />
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Right under the toolbar, where the host clicked Refresh. */}
+      {showCards && refreshFailedPropertyId === selected.propertyId && (
+        <p className="host-chdist__error-text" role="alert">
+          {REFRESH_ERROR_MESSAGE}
+        </p>
       )}
 
       {listingView === LISTING_VIEW.NOT_READY && (
-        <NotReadyNotice items={describeMissingItems(selected.distribution?.missing)} />
+        <NotReadyNotice items={describeMissingItems(selected.distribution?.missing, selected.propertyId)} />
       )}
 
       {listingView === LISTING_VIEW.SETTING_UP && (
         <SettingUpNotice onRetry={() => connectFlow.retry({ listing: selected })} busy={connectFlow.isActive} />
       )}
 
-      {listingView === LISTING_VIEW.CARDS && (
+      {showCards && (
         <>
-          {PLATFORMS.map((platform) => (
-            <PlatformCard
-              key={platform.otaCode}
-              platform={platform}
-              state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
-              onToggle={canToggle ? handleToggle : undefined}
-              turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channexChannelId)}
-            />
-          ))}
-          <div className="chdist-card__row">
-            <button
-              type="button"
-              className="chdist-btn chdist-btn--secondary"
-              disabled={isRefreshing || flowBusy}
-              onClick={() => refresh(selected.propertyId)}>
-              Refresh
-            </button>
-            {isRefreshing && <output className="host-chdist__empty-text">{REFRESHING_MESSAGE}</output>}
+          <div className="chdist-tile-grid">
+            {PLATFORMS.map((platform) => (
+              <PlatformCard
+                key={platform.otaCode}
+                platform={platform}
+                state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
+                onToggle={canToggle ? handleToggle : undefined}
+                turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channexChannelId)}
+              />
+            ))}
           </div>
-          {refreshFailedPropertyId === selected.propertyId && (
-            <p className="host-chdist__error-text" role="alert">
-              {REFRESH_ERROR_MESSAGE}
-            </p>
-          )}
+          <div className="chdist-card">
+            <div className="chdist-card__row">
+              <h3 className="chdist-card__name">Sync status</h3>
+              <span className="chdist-badge chdist-badge--pending">Coming soon</span>
+            </div>
+            <p className="chdist-card__description">See when your calendar was last updated on each platform.</p>
+          </div>
         </>
       )}
 

@@ -21,9 +21,32 @@ describe("ConnectChecklistModal", () => {
     const boxes = screen.getAllByRole("checkbox");
     expect(boxes).toHaveLength(2);
     boxes.forEach((box) => expect(box).not.toBeChecked());
-    expect(screen.getByRole("checkbox", { name: /owner of the Airbnb account/ })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /disconnect only with the switch/ })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "I am the owner of the Airbnb account, not a co-host" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /disconnect only with the switch/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  });
+
+  test("says under the title that the listing must already exist on the platform", () => {
+    renderModal();
+
+    expect(screen.getByText("Your listing must already exist on Airbnb.")).toBeInTheDocument();
+  });
+
+  test("shows the platform's logo above the title, as decoration", () => {
+    renderModal();
+
+    const logo = screen.getByRole("dialog").querySelector("img.chdist-modal__logo");
+    expect(logo).not.toBeNull();
+    expect(logo).toHaveAttribute("alt", "");
+    const title = screen.getByRole("heading", { name: "Connect Airbnb" });
+    expect(logo.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("puts each line in its own row", () => {
+    renderModal();
+
+    const rows = screen.getByRole("dialog").querySelectorAll(".chdist-checklist__row");
+    expect(rows).toHaveLength(2);
   });
 
   test("Continue stays disabled until every line is ticked, and unticking one disables it again", async () => {
@@ -50,6 +73,20 @@ describe("ConnectChecklistModal", () => {
 
     expect(onContinue).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test("the Vrbo checklist shows what to do about existing Vrbo bookings", () => {
+    render(
+      <ConnectChecklistModal platform={{ otaCode: "Vrbo", name: "Vrbo" }} onContinue={jest.fn()} onClose={jest.fn()} />
+    );
+
+    expect(screen.getByText(/Block those dates in your Domits calendar before you connect/)).toBeInTheDocument();
+  });
+
+  test("a checklist without a note shows none", () => {
+    renderModal();
+
+    expect(screen.queryByText(/Block those dates/)).not.toBeInTheDocument();
   });
 
   test.each(DISMISS_ACTIONS)("%s closes without continuing", async (_name, dismiss) => {

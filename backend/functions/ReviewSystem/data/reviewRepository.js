@@ -338,6 +338,22 @@ export class ReviewRepository {
     });
   }
 
+  async findActiveCategories(reviewType) {
+    const database = await Database.getInstance();
+    return database.getRepository(Review_Category).find({
+      where: { reviewType, isActive: true }, select: ["key", "label"],
+      order: { sortOrder: "ASC", key: "ASC" },
+    });
+  }
+
+  async findGuestReviewForBooking(bookingId, guestId) {
+    const database = await Database.getInstance();
+    return database.getRepository(Review).findOne({
+      where: { booking_id: bookingId, reviewer_user_id: guestId, review_type: "GUEST_TO_PROPERTY" },
+      select: ["id", "status", "publication_status"],
+    });
+  }
+
   async findActiveCategoryKeys(reviewType) {
     const dataSource = await Database.getInstance();
 
