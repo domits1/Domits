@@ -1,6 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { toast } from "react-toastify";
 import renderPayload from "../../../../../../../backend/prerender/__fixtures__/renderPayload.json";
 import WebsiteEditorPage from "../WebsiteEditorPage";
@@ -192,6 +192,34 @@ describe("the status badge in the website editor", () => {
     await renderEditor();
 
     expect(screen.getByText("DRAFT")).toBeInTheDocument();
+    expect(screen.queryByText("PUBLISHED")).toBeNull();
+  });
+
+  it("shows no status of the previous property while the next one's status loads", async () => {
+    answerSiteReads(jsonResponse(200, siteSummary(EARLIER_PUBLISH_AT)));
+    const answerKnownProperty = fetchWithWebsiteSession.getMockImplementation();
+    fetchWithWebsiteSession.mockImplementation((url, ...rest) =>
+      url.includes("other-villa") ? new Promise(() => {}) : answerKnownProperty(url, ...rest)
+    );
+    const editorWithLink = (
+      <>
+        <WebsiteEditorPage />
+        <Link to="/editor/other-villa">Other listing</Link>
+      </>
+    );
+    render(
+      <MemoryRouter initialEntries={[`/editor/${PROPERTY_ID}`]}>
+        <Routes>
+          <Route path="/editor/:propertyId" element={editorWithLink} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByText("PUBLISHED")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "Other listing" }));
+    await waitFor(() => expect(fetchWebsitePropertyDetails).toHaveBeenCalledWith("other-villa"));
+    await act(async () => {});
+
     expect(screen.queryByText("PUBLISHED")).toBeNull();
   });
 

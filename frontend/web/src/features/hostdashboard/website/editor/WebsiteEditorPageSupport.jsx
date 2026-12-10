@@ -409,6 +409,7 @@ export const useWebsiteEditorDataLoader = ({
       setIsPreviewLoading(true);
       setLoadError("");
       setPreviewLoadError("");
+      setSiteSummary(undefined);
       setSiteSummaryError("");
       setBaseModel(null);
 
