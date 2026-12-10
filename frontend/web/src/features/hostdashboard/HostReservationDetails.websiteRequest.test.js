@@ -156,3 +156,17 @@ describe("the payment of a website request per status", () => {
     );
   });
 });
+
+describe("the confirmation of a website request", () => {
+  test("is the reference the guest got", async () => {
+    await renderDetailsFor({ ...WEBSITE_REQUEST, public_booking_ref: "DBW-ABCDEFGHJK" });
+
+    expect(screen.getByText("Confirmation: DBW-ABCDEFGHJK")).toBeInTheDocument();
+  });
+
+  test("is the start of the reservation id when there is no reference", async () => {
+    await renderDetailsFor(WEBSITE_REQUEST);
+
+    expect(screen.getByText("Confirmation: site-r")).toBeInTheDocument();
+  });
+});

@@ -553,7 +553,7 @@ const buildReservationDetailsModel = ({ booking, propertyDetails, guestProfile }
     channelTotal: resolveChannexBookingTotal(booking) ?? resolveWebsiteBookingTotal(booking),
     last4: normalizeStringValue(firstDefined(booking?.last4, booking?.payment?.last4)) || DEFAULT_LAST4,
     reservationId,
-    confirmationCode: reservationId ? reservationId.slice(0, 6) : "",
+    confirmationCode: normalizeStringValue(booking?.public_booking_ref) || reservationId.slice(0, 6),
     checkinInstructions: buildCheckInInstructions({ booking, propertyDetails }),
     checkoutTime: buildCheckOutTime(propertyDetails),
     houseRules: resolveHouseRules(booking, propertyDetails),
