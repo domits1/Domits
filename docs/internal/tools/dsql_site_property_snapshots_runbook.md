@@ -30,9 +30,9 @@ The new code never puts the column in the shared site columns. It reads the colu
 
 ## Limits
 
-An Aurora DSQL column holds at most 1 MiB and a row at most 2 MiB. Publishing refuses snapshots that take more than 768 KiB once gzipped, so the row keeps room for the main snapshot and the overrides. It also refuses snapshots above 4 MiB unpacked, so the render answer stays below the 6 MB Lambda limit. Measured on 12 live listings (2026-12-10): 5.6 to 22.7 KB per snapshot unpacked, at most 5.6 KB gzipped, so 99 other properties fit.
+An Aurora DSQL column holds at most 1 MiB and a row at most 2 MiB. Publishing refuses snapshots that take more than 768 KiB once gzipped, so the row keeps room for the main snapshot and the overrides. It also refuses snapshots above 4 MiB unpacked, so the render answer stays below the 6 MB Lambda limit. Measured on 12 live listings (2026-12-10, approximated through the public listing read): 5.6 to 22.7 KB per snapshot unpacked, at most 5.6 KB gzipped, so 99 other properties fit.
 
-A deploy rolled back to code from before 2026-12-10 reads a gzipped value as no snapshots: those sites show their main property only until the host publishes again.
+A deploy rolled back to code from before 2026-12-10 reads a gzipped value as no snapshots: those sites show their main property only until the host publishes again. That code also allows 12 properties only, so a host who stored more can no longer save or publish until the list is shorter.
 
 ## Rollback
 
