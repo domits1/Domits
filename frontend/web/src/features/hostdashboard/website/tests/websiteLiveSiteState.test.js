@@ -21,6 +21,7 @@ describe("resolveWebsiteDraftLiveSiteState", () => {
 
     await expect(resolveWebsiteDraftLiveSiteState(DRAFT, LISTING)).resolves.toEqual({
       isStale: true,
+      isPublished: true,
       publishedAt: 1757600000000,
     });
   });
@@ -30,6 +31,7 @@ describe("resolveWebsiteDraftLiveSiteState", () => {
 
     await expect(resolveWebsiteDraftLiveSiteState(DRAFT, LISTING)).resolves.toEqual({
       isStale: false,
+      isPublished: false,
       publishedAt: null,
     });
   });

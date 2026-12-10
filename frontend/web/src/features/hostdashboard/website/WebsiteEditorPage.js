@@ -1259,7 +1259,7 @@ function WebsiteEditorPage() {
                   <div className={styles.previewPanelTitleRow}>
                     <h2 className={styles.panelTitle}>Website preview</h2>
                     <span className={styles.metaPill}>{draftTemplateLabel || "Template"}</span>
-                    <span className={styles.metaPill}>{draftRecord.status || "DRAFT"}</span>
+                    <span className={styles.metaPill}>{hasLiveSite ? "PUBLISHED" : draftRecord.status || "DRAFT"}</span>
                   </div>
                 </div>
                 <div className={styles.previewViewportControls} role="tablist" aria-label="Preview viewport">

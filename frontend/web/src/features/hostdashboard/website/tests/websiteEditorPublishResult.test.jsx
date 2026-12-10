@@ -171,6 +171,7 @@ describe("website editor after a publish that works", () => {
 
   it("shows a new site as published with its live link", async () => {
     await renderEditor();
+    expect(screen.getByText("DRAFT")).toBeInTheDocument();
 
     await publishLiveSite();
     await waitForResult();
@@ -179,6 +180,8 @@ describe("website editor after a publish that works", () => {
     expect(toast.error).not.toHaveBeenCalled();
     expect(publishRequests()).toHaveLength(1);
     expect(screen.getByText("Published")).toBeInTheDocument();
+    expect(screen.getByText("PUBLISHED")).toBeInTheDocument();
+    expect(screen.queryByText("DRAFT")).toBeNull();
     expect(menuItem("Open live site")).toBeInTheDocument();
   });
 });

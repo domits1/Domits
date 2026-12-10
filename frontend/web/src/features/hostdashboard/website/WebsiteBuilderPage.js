@@ -1535,7 +1535,9 @@ function WebsiteBuilderPage() {
                   )}
                 </div>
 
-                <span className={styles.statusPill}>{draft.status || "DRAFT"}</span>
+                <span className={styles.statusPill}>
+                  {draftLiveSiteState?.isPublished ? "PUBLISHED" : draft.status || "DRAFT"}
+                </span>
               </div>
 
               <WebsiteDomainPanel propertyId={String(draft.propertyId || "")} />
