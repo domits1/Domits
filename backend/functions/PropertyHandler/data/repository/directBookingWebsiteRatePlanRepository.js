@@ -8,6 +8,8 @@ const UNIQUE_VIOLATION_CODE = "23505";
 const END_CURRENT_PERIOD_NOW =
   "CASE WHEN effective_until IS NULL OR effective_until > CURRENT_TIMESTAMP THEN CURRENT_TIMESTAMP ELSE effective_until END";
 
+export const PAID_PLAN_OF_OTHER_SUBSCRIPTION = "PAID_PLAN_OF_OTHER_SUBSCRIPTION";
+
 export const UNPAID_PLAN_CHANGE_OUTCOMES = Object.freeze({
   CHANGED: "changed",
   UNCHANGED: "unchanged",
@@ -61,6 +63,15 @@ const replaceUnpaidPlanInTransaction = async (manager, { accountId, targetPlan }
   return { outcome: UNPAID_PLAN_CHANGE_OUTCOMES.CHANGED, plan: inserted.raw[0] };
 };
 
+const findCurrentPaidRows = async (repository, accountId) => {
+  const rows = await repository.createQueryBuilder("plan")
+    .where("plan.account_id = :accountId", { accountId })
+    .andWhere("plan.status IN (:...statuses)", { statuses: CURRENT_STATUSES })
+    .andWhere("(plan.effective_until IS NULL OR plan.effective_until > CURRENT_TIMESTAMP)")
+    .getMany();
+  return rows.filter((row) => row.stripe_subscription_id);
+};
+
 const applyCurrentScope = (queryBuilder) =>
   queryBuilder
     .andWhere("plan.status IN (:...statuses)", { statuses: CURRENT_STATUSES })
@@ -99,6 +110,12 @@ export class DirectBookingWebsiteRatePlanRepository {
     return repository.findOneBy({ id });
   }
 
+  async findCurrentPaidByAccountId(accountId) {
+    const client = await Database.getInstance();
+    const rows = await findCurrentPaidRows(client.getRepository(DirectBookingWebsiteRatePlan), accountId);
+    return rows[0] ?? null;
+  }
+
   async findByStripeSubscriptionId(stripeSubscriptionId) {
     if (!stripeSubscriptionId) return null;
     const client = await Database.getInstance();
@@ -112,6 +129,16 @@ export class DirectBookingWebsiteRatePlanRepository {
     const client = await Database.getInstance();
     return client.transaction(async (manager) => {
       const repository = manager.getRepository(DirectBookingWebsiteRatePlan);
+      const replaceable = [values.stripeSubscriptionId, values.replaceableSubscriptionId];
+      const kept = (await findCurrentPaidRows(repository, values.accountId)).find(
+        (row) => !replaceable.includes(row.stripe_subscription_id)
+      );
+      if (kept) {
+        throw Object.assign(new Error("Another subscription holds the paid plan."), {
+          code: PAID_PLAN_OF_OTHER_SUBSCRIPTION,
+          plan: kept,
+        });
+      }
       await repository.createQueryBuilder()
         .update(DirectBookingWebsiteRatePlan)
         .set({ status: "EXPIRED", effective_until: values.effectiveFrom, updated_at: new Date() })
@@ -121,6 +148,7 @@ export class DirectBookingWebsiteRatePlanRepository {
 
       return repository.save(repository.create({
         account_id: values.accountId,
+        updated_at: values.liveReadAt,
         plan: values.plan,
         price_cents: values.priceCents,
         currency: values.currency,
@@ -196,5 +224,15 @@ export class DirectBookingWebsiteRatePlanRepository {
       }
       throw error;
     }
+  }
+
+  async updatePlanFromLiveRead(id, values, readAt) {
+    const client = await Database.getInstance();
+    await client.createQueryBuilder()
+      .update(DirectBookingWebsiteRatePlan)
+      .set({ ...values, updated_at: readAt })
+      .where("id = :id", { id })
+      .andWhere("updated_at < :readAt", { readAt })
+      .execute();
   }
 }

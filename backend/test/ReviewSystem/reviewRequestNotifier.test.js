@@ -1,3 +1,4 @@
+import { ReviewNotificationRepository } from "../../functions/ReviewSystem/data/reviewNotificationRepository.js";
 import { ReviewRequestNotifier } from "../../functions/ReviewSystem/business/service/reviewRequestNotifier.js";
 
 const originalEnv = { ...process.env };
@@ -13,7 +14,7 @@ test("sends personalized HTML and plain text using real context fields", async (
   ] }]))).mockResolvedValueOnce(response("sent")) };
   const repository = { getDetails: jest.fn().mockResolvedValue({ propertyTitle: "Canal Loft", city: "Amsterdam",
     imageKey: "images/p1/photo & one.jpg" }) };
-  await new ReviewRequestNotifier(client, { repository }).send({ id: "b1", property_id: "p1", guestid: "g1" });
+  await new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client }), invitationRepository: repository }).send({ id: "b1", property_id: "p1", guestid: "g1" });
   expect(repository.getDetails).toHaveBeenCalledWith("p1");
   const { body } = JSON.parse(Buffer.from(client.send.mock.calls[1][0].input.Payload).toString());
   expect(body.toEmail).toBe("guest@example.com");
@@ -32,7 +33,7 @@ test.each(["p1", "p2"])("includes the booked property's image using the default 
     { Name: "email", Value: "guest@example.com" },
   ] }]))).mockResolvedValueOnce(response("sent")) };
   const repository = { getDetails: jest.fn(async id => ({ propertyTitle: "Apartment", imageKey: `images/${id}/web.jpg` })) };
-  await new ReviewRequestNotifier(client, { repository }).send({ id: "b1", property_id: propertyId, guestid: "g1" });
+  await new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client }), invitationRepository: repository }).send({ id: "b1", property_id: propertyId, guestid: "g1" });
   expect(repository.getDetails).toHaveBeenCalledWith(propertyId);
   const { body } = JSON.parse(Buffer.from(client.send.mock.calls[1][0].input.Payload).toString());
   expect(body.htmlBody).toContain(`https://accommodation.s3.eu-north-1.amazonaws.com/images/${propertyId}/web.jpg`);
@@ -47,9 +48,33 @@ test("does not substitute another property's photo when the booked property has 
     { Name: "email", Value: "guest@example.com" },
   ] }]))).mockResolvedValueOnce(response("sent")) };
   const repository = { getDetails: jest.fn().mockResolvedValue({ propertyTitle: "Apartment" }) };
-  await new ReviewRequestNotifier(client, { repository }).send({
+  await new ReviewRequestNotifier({ repository: new ReviewNotificationRepository({ client }), invitationRepository: repository }).send({
     id: "b1", property_id: "ed49018c-54c4-40bb-a305-af9b83ab4001", guestid: "g1",
   });
   const { body } = JSON.parse(Buffer.from(client.send.mock.calls[1][0].input.Payload).toString());
   expect(body.htmlBody).not.toContain("<img");
+});
+
+
+test.each(["production", "development"])("gates local frontend and image-base URLs before sending: %s", async mode => {
+  process.env.NODE_ENV = mode;
+  process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS = "true";
+  process.env.EMAIL_PROPERTY_IMAGE_BASE_URL = "http://localhost:3000";
+  const repository = {
+    getGuest: jest.fn().mockResolvedValue([{ Attributes: [{ Name: "email", Value: "guest@example.com" }] }]),
+    sendEmail: jest.fn(),
+  };
+  const notifier = new ReviewRequestNotifier({ repository, invitationRepository: {
+    getDetails: jest.fn().mockResolvedValue({ imageKey: "image.jpg" }),
+  } });
+  const result = notifier.send({ id: "b1", guestid: "g1", property_id: "p1" }, "http://localhost:3000");
+  if (mode === "production") {
+    await expect(result).rejects.toThrow("HTTPS");
+    expect(repository.sendEmail).not.toHaveBeenCalled();
+  } else {
+    await result;
+    expect(repository.sendEmail).toHaveBeenCalledWith(expect.objectContaining({
+      htmlBody: expect.stringContaining("http://localhost:3000/image.jpg"),
+    }));
+  }
 });

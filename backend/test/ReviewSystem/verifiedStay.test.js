@@ -17,33 +17,36 @@ test.each([{ status: "cancelled", departuredate: 1000 }, { status: "pending", de
   "rejects an ineligible reservation %j", (booking) => {
     expect(completedStayError(booking, 2000)).not.toBeNull();
   });
-test("verifies score, count and page through completed booking evidence without requiring stored verification", async () => {
+test("public and host score queries share persisted eligibility without reading mutable bookings", async () => {
   const database = new DataSource({ type: "postgres", schema: "main", entities: [Booking, Property, Review] });
   await database.buildMetadatas();
   const queries = [];
   const build = database.getRepository(Review).createQueryBuilder.bind(database.getRepository(Review));
-  jest.spyOn(database, "getRepository").mockImplementation((entity) => entity === Property
+  jest.spyOn(database, "getRepository").mockImplementation((entity) => {
+    if (entity === Booking) throw new Error("Historical ratings must not read current bookings");
+    return entity === Property
     ? { findOne: async () => ({ id: "p1" }) } : { createQueryBuilder: () => {
       const query = build("review");
       jest.spyOn(query, "getRawOne").mockResolvedValue({ score: null, count: "0" });
       jest.spyOn(query, "getMany").mockResolvedValue([]);
       queries.push(query);
       return query;
-    } });
+    } };
+  });
   Database.getInstance.mockResolvedValue(database);
-  await new ReviewRepository().getPublicReviewPage("p1", 0, { verificationNow: 2000 });
-  expect(queries).toHaveLength(3);
+  const repository = new ReviewRepository();
+  await repository.getPublicReviewPage("p1", 0);
+  await repository.getPropertyReviewScore("p1", "host-1");
+  expect(queries).toHaveLength(4);
   for (const query of queries) {
     const sql = query.getQuery();
-    expect(sql).toContain('INNER JOIN "main"."booking"');
-    for (const [bookingField, reviewField] of [["id", "booking_id"], ["guestid", "reviewer_user_id"], ["property_id", "property_id"]]) {
-      expect(sql).toContain(`"stay"."${bookingField}" = "review"."${reviewField}"`);
-    }
-    expect(sql).toContain("<= :stayNow");
-    expect(sql).toContain('"stay"."departuredate" > 0');
-    expect(sql.split(" WHERE ")[1]).not.toContain("verification_status");
-    expect(query.getParameters()).toMatchObject({ propertyId: "p1", propertyStatus: "ACTIVE",
+    expect(sql).not.toContain('"booking"');
+    expect(sql).not.toContain('"stay"');
+    expect(sql).toContain('"review"."verification_status" = :stayVerification');
+    expect(query.getParameters()).toMatchObject({ propertyId: "p1",
       publicationStatus: "PUBLISHED", status: "PUBLISHED",
-      reviewType: "GUEST_TO_PROPERTY", stayStatuses: ["paid", "confirmed"], stayNow: 2000 });
+      reviewType: "GUEST_TO_PROPERTY", stayVerification: "VERIFIED_STAY" });
   }
+  for (const query of queries.slice(0, 3)) expect(query.getParameters().propertyStatus).toBe("ACTIVE");
+  expect(queries[3].getParameters().hostId).toBe("host-1");
 });

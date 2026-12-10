@@ -156,16 +156,22 @@ describe('Review entities and creation persistence', () => {
     });
   });
 
-// Deletion retains supporting records and scopes the update to the author.
+// Deletion: enforce reviewer ownership, retain related records and preserve legacy rejected filtering.
 it("soft deletes only the author while retaining supporting records", async () => {
-  const query = { execute: jest.fn().mockResolvedValue({ affected: 1 }) };
-  for (const method of ["update", "set", "where", "andWhere"]) query[method] = jest.fn(() => query);
+  const source = new DataSource({ type: "postgres", schema: "main", entities: [Review] });
+  await source.buildMetadatas();
+  const query = source.getRepository(Review).createQueryBuilder().update(Review);
+  const execute = jest.spyOn(query, "execute").mockResolvedValue({ affected: 1 });
   repositories.get(Review).createQueryBuilder = jest.fn(() => query);
-  await repository.deleteOwnReview("legacy-review", "guest-1", 123);
-  expect(query.where).toHaveBeenCalledWith("id = :id", { id: "legacy-review" });
-  expect(query.andWhere).toHaveBeenCalledWith("reviewer_user_id = :reviewerUserId", { reviewerUserId: "guest-1" });
-  expect(query.set).toHaveBeenCalledWith({ status: "DELETED", updated_at: 123 });
-  expect(query.execute).toHaveBeenCalledTimes(1);
+
+  await expect(repository.softDelete("legacy-review", "guest-1", 123)).resolves.toEqual({ affected: 1 });
+
+  const [sql, parameters] = query.getQueryAndParameters();
+  expect(sql).toContain('UPDATE "main"."review" SET "status" = $1, "updated_at" = $2');
+  expect(sql).toContain('WHERE "id" = $3 AND "reviewer_user_id" = $4 AND "status" NOT IN ($5, $6)');
+  expect(parameters).toEqual(["DELETED", 123, "legacy-review", "guest-1", "DELETED", "REJECTED"]);
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(repositories.get(Review).update).not.toHaveBeenCalled();
   for (const entity of [Review_Rating, Review_Request, Review_Response]) {
     expect(repositories.get(entity).update).not.toHaveBeenCalled();
   }
@@ -235,9 +241,13 @@ it("returns empty public aggregates without querying child tables", async () => 
     expect(requestInsert.orIgnore).toHaveBeenCalledTimes(1);
   });
 
-  it("retries the complete transaction after a serialization conflict", async () => {
-    const conflict = Object.assign(new Error("Serialization conflict"), {
-      driverError: { code: "40001" },
+  it.each([
+    "Serialization conflict",
+    "change conflicts with another transaction (OC000)",
+    "schema has been updated by another transaction (OC001)",
+  ])("retries the complete transaction after SQLSTATE 40001: %s", async (message) => {
+    const conflict = Object.assign(new Error(message), {
+      driverError: { code: "40001", message },
     });
     repositories.get(Review_Rating).save.mockRejectedValueOnce(conflict);
     const record = {
@@ -255,8 +265,9 @@ it("returns empty public aggregates without querying child tables", async () => 
     expect(requestInsert.execute).toHaveBeenCalledTimes(1);
   });
 
-  it("stops after three transaction attempts", async () => {
-    const conflict = Object.assign(new Error("Serialization conflict"), { code: "40001" });
+  it.each(["Serialization conflict", "OC000", "OC001"])(
+    "stops after three SQLSTATE 40001 transaction attempts: %s", async (message) => {
+    const conflict = Object.assign(new Error(message), { code: "40001" });
     dataSource.transaction.mockRejectedValue(conflict);
 
     await expect(repository.create({ id: "retry-review" })).rejects.toBe(conflict);
@@ -398,7 +409,7 @@ describe('Review transactional writes', () => {
     const service = new ReviewService({ repository, now: () => now });
     const review = await service.createReview("guest", { booking_id: "b1", overall_rating: 5,
       title: "Stay", public_review: "Good" });
-    expect(review.verification_status).toBe("UNVERIFIED");
+    expect(review.verification_status).toBe("VERIFIED_STAY");
     const empty = { property_id: "p1", overall_score: null, review_count: 0 };
     expect(await service.getPropertyReviewScore("host", "p1")).toEqual(empty);
     await service.publishReview("guest", review.id);
@@ -573,13 +584,38 @@ describe('Review transactional writes', () => {
     }
   });
 
-  it.each(["OPEN", "SENDING", "SENT", "FAILED", "CANCELLED"])("publishes and completes a %s request without upgrading verification", async (status) => {
+  it.each(["OPEN", "SENDING", "SENT", "FAILED", "CANCELLED"])("publishes and completes a %s request with completed-stay verification", async (status) => {
     committed.get(Review_Request)[0].status = status;
     committed.get(Review)[0].status = "APPROVED";
     const result = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
       updatedAt: now, authorize: async () => true });
-    expect(result).toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED", verification_status: "UNVERIFIED" });
+    expect(result).toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
     expect(committed.get(Review_Request)[0]).toMatchObject({ status: "COMPLETED", completedAt: now, nextSendAt: null, claimedAt: now - 100 });
+  });
+
+  it.each(["Cancelled", "Refunded"])("allows approval and publication after a verified booking becomes %s", async (status) => {
+    const submitted = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
+      updatedAt: now, from: "DRAFT", to: "PENDING_APPROVAL", authorize: async () => true });
+    expect(submitted.verification_status).toBe("VERIFIED_STAY");
+    committed.get(Booking)[0].status = status;
+    const approved = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: submitted.updated_at,
+      updatedAt: now + 1, from: "PENDING_APPROVAL", to: "APPROVED", authorize: async () => true });
+    await expect(repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: approved.updated_at,
+      updatedAt: now + 2, authorize: async () => true })).resolves.toMatchObject({
+      status: "PUBLISHED", publication_status: "PUBLISHED", verification_status: "VERIFIED_STAY",
+    });
+  });
+
+  it("persists completed-stay verification and completes the request in the publication transaction", async () => {
+    committed.get(Review)[0].status = "APPROVED";
+    const result = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
+      updatedAt: now, authorize: async () => true });
+    expect(result).toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
+    expect(committed.get(Review_Request)[0]).toMatchObject({ status: "COMPLETED", completedAt: now, nextSendAt: null, claimedAt: now - 100 });
+    committed.get(Booking)[0].status = "Cancelled";
+    expect(committed.get(Review)[0]).toMatchObject({ status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
+    committed.get(Booking)[0].status = "Refunded";
+    expect(committed.get(Review)[0]).toMatchObject({ status: "PUBLISHED", verification_status: "VERIFIED_STAY" });
   });
 
   it("rechecks publication policy and booking eligibility before committing", async () => {

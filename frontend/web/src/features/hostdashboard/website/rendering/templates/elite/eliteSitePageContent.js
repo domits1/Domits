@@ -1,5 +1,7 @@
 import { POLICY_RULE_CONFIG } from "../../../../hostproperty/constants";
 import { placeholderImage } from "../../../../../../utils/accommodationImage";
+import { readGuestHouseRules, readHouseRuleFlag } from "./eliteGuestHouseRules";
+import { formatClockTime } from "../../formatClockTime";
 
 export const ELITE_LEAD_MAX_LENGTH = 200;
 export const ELITE_PARAGRAPH_TARGET_LENGTH = 260;
@@ -7,7 +9,6 @@ export const ELITE_VISIBLE_PARAGRAPH_COUNT = 2;
 export const TEMPLATE_GALLERY_INTRO = "A more editorial presentation of the property";
 export const DEFAULT_ELITE_AVAILABILITY_LABEL = "Check availability";
 
-const CLOCK_TIME_PATTERN = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/;
 const SENTENCE_END_PATTERN = /[.!?…]["'”’)\]]*$/u;
 const SENTENCE_START_PATTERN = /^["'“‘([]*[\p{Lu}\p{N}]/u;
 const DOTTED_ABBREVIATION_PATTERN = /^(?:\p{L}\.){2,}$/u;
@@ -17,7 +18,15 @@ const NIGHTLY_PRICE_FORMAT = new Intl.NumberFormat("en-GB", {
   currency: "EUR",
   maximumFractionDigits: 0,
 });
-const POLICY_RULE_BY_LABEL = new Map(POLICY_RULE_CONFIG.map(({ rule, label }) => [label.toLowerCase(), rule]));
+const POLICY_RULE_LOOKUP = new Map(POLICY_RULE_CONFIG.map((ruleConfig) => [ruleConfig.rule, ruleConfig]));
+const POLICY_RULE_BY_PERMISSION = new Map([
+  ["Children allowed", "SuitableForChildren"],
+  ["Infants allowed", "SuitableForInfants"],
+  ["Pets allowed", "PetsAllowed"],
+  ["Smoking allowed", "SmokingAllowed"],
+  ["Parties / Events allowed", "Parties/EventsAllowed"],
+  ["Cooking allowed", "CookingAllowed"],
+]);
 
 const cleanText = (value) => {
   const isText = typeof value === "string" || typeof value === "number";
@@ -48,16 +57,6 @@ const isRealImage = (imageUrl) => {
   return Boolean(url) && url !== placeholderImage;
 };
 
-export const formatEliteClockTime = (value) => {
-  const text = cleanText(value);
-  const match = CLOCK_TIME_PATTERN.exec(text);
-  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) {
-    return text;
-  }
-
-  return `${match[1].padStart(2, "0")}:${match[2]}`;
-};
-
 export const formatEliteNightlyPrice = (value) => {
   const amount = readCount(value);
   return amount ? NIGHTLY_PRICE_FORMAT.format(amount) : "";
@@ -85,7 +84,7 @@ export const buildEliteFacts = (stay = {}) => {
     guests ? { id: "guests", label: "Guests", value: guests === 1 ? "1" : `Up to ${guests}` } : null,
     bedrooms ? { id: "bedrooms", label: "Bedrooms", value: String(bedrooms) } : null,
     bathrooms ? { id: "bathrooms", label: "Bathrooms", value: String(bathrooms) } : null,
-    buildArrivalFact(formatEliteClockTime(stay?.checkInLabel), formatEliteClockTime(stay?.checkOutLabel)),
+    buildArrivalFact(formatClockTime(stay?.checkInLabel), formatClockTime(stay?.checkOutLabel)),
     minimumStay ? { id: "minimum-stay", label: "Minimum stay", value: formatNights(minimumStay) } : null,
   ].filter(Boolean);
 };
@@ -155,12 +154,60 @@ export const buildEliteDescription = (hero = {}) => {
 export const listEliteHighlights = (amenities) =>
   listUniqueTexts((Array.isArray(amenities) ? amenities : []).map((amenity) => amenity?.label));
 
+const humanizeRuleName = (ruleName) =>
+  ruleName
+    .replaceAll("/", " / ")
+    .replaceAll(/([a-z])([A-Z])/g, "$1 $2")
+    .replaceAll("_", " ");
+
+const isRestriction = (houseRule) => houseRule.flag === false && Boolean(houseRule.text);
+
+const toPageGuestHouseRule = (houseRule, restrictedPermissions) => {
+  const rule = POLICY_RULE_BY_PERMISSION.get(houseRule.label) || "";
+  if (houseRule.text) {
+    return { label: houseRule.text, rule };
+  }
+  const ruleConfig = POLICY_RULE_LOOKUP.get(rule);
+  const showsPermission =
+    Boolean(ruleConfig) && !ruleConfig.invert && houseRule.flag === true && !restrictedPermissions.has(houseRule.label);
+  return showsPermission ? { label: ruleConfig.label, rule } : null;
+};
+
+const toPageListingRule = (ruleEntry) => {
+  const ruleName = cleanText(ruleEntry?.rule);
+  if (!ruleName || readHouseRuleFlag(ruleEntry?.value) !== true) {
+    return null;
+  }
+  const ruleConfig = POLICY_RULE_LOOKUP.get(ruleName);
+  if (ruleConfig) {
+    return { label: ruleConfig.label, rule: ruleName };
+  }
+  const label = cleanText(humanizeRuleName(ruleName));
+  return label ? { label, rule: "" } : null;
+};
+
 export const listEliteHouseRules = (policies = {}) => {
-  const labels = Array.isArray(policies?.all) ? policies.all : policies?.featured;
-  return listUniqueTexts(labels).map((label) => ({
-    label,
-    rule: POLICY_RULE_BY_LABEL.get(label.toLowerCase()) || "",
-  }));
+  const ruleEntries = Array.isArray(policies?.rules) ? policies.rules : [];
+  const guestHouseRules = ruleEntries.map((ruleEntry) => readGuestHouseRules(ruleEntry));
+  const restrictedPermissions = new Set(
+    guestHouseRules
+      .flat()
+      .filter(isRestriction)
+      .map(({ label }) => label)
+  );
+  const houseRules = ruleEntries.flatMap((ruleEntry, index) =>
+    guestHouseRules[index].length > 0
+      ? guestHouseRules[index].map((houseRule) => toPageGuestHouseRule(houseRule, restrictedPermissions))
+      : [toPageListingRule(ruleEntry)]
+  );
+  const shownLabels = new Set();
+  return houseRules.filter((houseRule) => {
+    if (!houseRule || shownLabels.has(houseRule.label)) {
+      return false;
+    }
+    shownLabels.add(houseRule.label);
+    return true;
+  });
 };
 
 export const hasEliteHeaderPhoto = (media = {}) => isRealImage(media?.heroImage);
@@ -192,6 +239,16 @@ export const selectEliteAccommodationPhotos = (media = {}) => {
 const readGalleryImages = (media) => (Array.isArray(media?.galleryImages) ? media.galleryImages : []);
 
 export const hasEliteGalleryPhotos = (media = {}) => readGalleryImages(media).some(isRealImage);
+
+export const listElitePropertyPhotoSlots = (media = {}, title = "") =>
+  readGalleryImages(media)
+    .map((imageUrl, index) => ({ imageUrl, index }))
+    .filter(({ imageUrl }) => isRealImage(imageUrl))
+    .map(({ index }, position) => ({
+      key: `photo-${index}`,
+      alt: `${title} view ${position + 1}`,
+      slot: { kind: "gallery", index, sectionId: "gallery" },
+    }));
 
 export const selectEliteGallerySlots = (gallerySlots, media = {}) =>
   (Array.isArray(gallerySlots) ? gallerySlots : []).filter((gallerySlot) =>

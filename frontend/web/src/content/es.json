@@ -1,19 +1,34 @@
 {
   "websiteTemplatePicker": {
     "currentPick": "Plantilla seleccionada",
-    "availabilityHint": "Ya puedes usar Essentials. Elite estará disponible próximamente.",
     "selected": "Seleccionada",
-    "comingSoon": "Próximamente",
-    "title": "Elige una plantilla para tu sitio web",
+    "title": "Tu tipo de sitio web",
+    "stepDescription": "Tu plan decide el tipo de tu sitio web, así que la tarjeta de tu plan ya está elegida para ti.",
     "unsupportedPreview": "Aún no hay una vista previa disponible para esta plantilla.",
+    "neutralLabel": "Sitio web",
+    "includedInElite": "Incluido en tu plan Elite.",
+    "upgradeToElite": "Mejorar a Elite",
+    "checkingPlan": "Comprobando tu plan...",
+    "planUnavailable": "No se pudo comprobar tu plan.",
+    "retryPlan": "Reintentar",
+    "plans": {
+      "essentials": {
+        "name": "Essentials",
+        "description": "Sitio web de una sola página, personalización básica y funciones esenciales"
+      },
+      "elite": {
+        "name": "Elite",
+        "description": "Sitio web multifuncional, personalización avanzada y funciones exclusivas"
+      }
+    },
     "templates": {
       "panorama-landing": {
         "name": "Essentials",
         "description": "Sitio web de una sola página, personalización básica y funciones esenciales"
       },
       "trust-signals": {
-        "name": "Elite",
-        "description": "Sitio web multifuncional, personalización avanzada y funciones exclusivas"
+        "name": "Trust Signals",
+        "description": "Diseño anterior con tarjetas de confianza junto a la foto principal."
       }
     }
   },
@@ -1374,8 +1389,8 @@
       "statusUnknown": "No se pudo comprobar el estado",
       "channelsComingSoon": "Próximamente",
       "enterprise": {
-        "breadcrumb": "Incorporación empresarial",
-        "title": "Incorporación empresarial",
+        "breadcrumb": "Incorporación de gestores y empresas",
+        "title": "Incorporación de gestores y empresas",
         "subtitle": "Sigue el progreso de toda tu cartera, desde la configuración de la empresa hasta la publicación.",
         "goLiveSection": {
           "title": "Poner en marcha",
@@ -1637,7 +1652,9 @@
         "publicPhone": "Teléfono público",
         "publicPhonePlaceholder": "+34 612 345 678",
         "country": "País",
-        "countryPlaceholder": "Introduce el país"
+        "countryPlaceholder": "Selecciona un país",
+        "countryNote": "Usa tu país de residencia si eres anfitrión particular, o el país donde tu empresa está establecida legalmente. Es obligatorio para recibir pagos de Stripe.",
+        "countryInvalid": "El valor guardado no corresponde a un país reconocido. Selecciona un país de la lista."
       },
       "errors": {
         "website": "Introduce una URL de sitio web válida.",
@@ -1779,6 +1796,11 @@
         "checkoutSuccess": "Tu suscripción Elite está activa.",
         "checkoutCancelled": "Se canceló el pago. Tu plan no ha cambiado.",
         "checkoutStillPending": "Todavía no hemos recibido la confirmación. Es posible que el pago siga procesándose. Actualiza esta página dentro de un momento y no inicies otro proceso de pago.",
+        "manageBilling": "Gestionar pagos",
+        "openingBilling": "Abriendo pagos...",
+        "billingPortalError": "No pudimos abrir la gestión de pagos. Inténtalo de nuevo.",
+        "paymentFailed": "Tu último pago ha fallado. Actualiza tu tarjeta en Gestionar pagos para mantener Elite.",
+        "paymentFailedContactSupport": "Tu último pago ha fallado. Contacta con soporte para actualizar tu tarjeta y mantener Elite.",
         "cardTitle": "Sitio web de reserva directa (mensual)",
         "cardSubtitle": "Empieza gratis",
         "cardNote": "Crece con el sitio web Elite",
@@ -2210,5 +2232,17 @@
       "remotelock": "Simplifica el acceso a tu alojamiento con cerraduras inteligentes conectadas y gestión automática de accesos.",
       "whatsapp": "Comunícate con los huéspedes por WhatsApp como parte de la gestión de tu alojamiento."
     }
+  },
+  "ownerManagementNavigation": {
+    "label": "Gestión de propietarios",
+    "owners": "Propietarios",
+    "statements": "Extractos"
+  },
+  "hostOwnerStatements": {
+    "title": "Extractos de propietarios",
+    "description": "Esta sección está en preparación. La generación de extractos para propietarios aún no está disponible.",
+    "emptyTitle": "Todavía no se han generado extractos",
+    "emptyDescription": "Cuando esté disponible la generación de extractos, aquí se mostrarán por propietario el período, los ingresos, las deducciones, las ganancias netas y el saldo pendiente.",
+    "payoutNote": "Un extracto muestra cuánto se debe a un propietario. No inicia una transferencia bancaria ni sustituye los pagos registrados."
   }
 }

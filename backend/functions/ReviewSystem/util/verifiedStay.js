@@ -1,6 +1,5 @@
 export const REVIEWABLE_BOOKING_STATUSES = ["paid", "confirmed"];
 
-// Submission and public verification use the same completed-reservation policy.
 export const completedStayError = (booking, now) => {
   const status = String(booking?.status || "").trim().toLowerCase();
   if (!REVIEWABLE_BOOKING_STATUSES.includes(status)) return "Only paid or confirmed reservations can be reviewed.";

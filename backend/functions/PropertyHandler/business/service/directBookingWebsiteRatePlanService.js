@@ -1,9 +1,14 @@
 import {
   DirectBookingWebsiteRatePlanRepository,
+  PAID_PLAN_OF_OTHER_SUBSCRIPTION,
   UNPAID_PLAN_CHANGE_OUTCOMES,
 } from "../../data/repository/directBookingWebsiteRatePlanRepository.js";
 import { DirectBookingWebsiteStripeRepository } from "../../data/repository/directBookingWebsiteStripeRepository.js";
 import { isEliteSelfSelectOnFor } from "../../util/websiteEliteSelfSelect.js";
+import { listsAccount } from "../../util/websiteAccountList.js";
+import { CURRENT_SUBSCRIPTION_STATUSES, WebsiteEliteCheckout } from "./websiteEliteCheckout.js";
+
+export const ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE = "DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS";
 
 export const WEBSITE_PLAN_NAMES = Object.freeze({
   ESSENTIALS: "essentials",
@@ -40,6 +45,8 @@ export const WEBSITE_PLAN_ENTITLEMENTS = Object.freeze({
 const ACTIVE_PLAN_STATUSES = new Set(["ACTIVE", "PAST_DUE", "TRIALING"]);
 const DEFAULT_CURRENCY = "EUR";
 const DEFAULT_BILLING_FREQUENCY = "monthly";
+export const BILLING_PORTAL_RETURN_URL_VARIABLE = "DIRECT_BOOKING_WEBSITE_BILLING_PORTAL_RETURN_URL";
+const getBillingPortalReturnUrl = () => String(process.env[BILLING_PORTAL_RETURN_URL_VARIABLE] || "").trim();
 
 export const getConfiguredElitePriceCents = () => {
   const rawValue = String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS || "").trim();
@@ -54,6 +61,9 @@ export const isWebsiteCheckoutEnabled = () =>
   Boolean(String(process.env.STRIPE_WEBHOOK_SECRET || "").trim()) &&
   Boolean(getConfiguredElitePriceCents()) &&
   Boolean(String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim());
+
+export const isEliteCheckoutOpenFor = (accountId) =>
+  isWebsiteCheckoutEnabled() && listsAccount(ELITE_CHECKOUT_ACCOUNT_IDS_VARIABLE, accountId);
 
 export const getWebsiteEntitlements = (plan) =>
   WEBSITE_PLAN_ENTITLEMENTS[plan] ? [...WEBSITE_PLAN_ENTITLEMENTS[plan]] : [];
@@ -132,6 +142,32 @@ const stripeStatus = (value) => {
   }
 };
 
+const HANDLED_WEBHOOK_EVENTS = new Set([
+  "checkout.session.completed",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+  "invoice.payment_failed",
+]);
+
+const hasSubscriptionEnded = (subscription) => !subscription || stripeStatus(subscription.status) === "CANCELLED";
+
+const idOf = (value) => String((typeof value === "string" ? value : value?.id) || "");
+
+export const readEventSubscriptionId = (event) => {
+  const object = event?.data?.object;
+  switch (event?.type) {
+    case "checkout.session.completed":
+      return object?.mode === "subscription" ? idOf(object?.subscription) : "";
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+      return idOf(object?.id);
+    case "invoice.payment_failed":
+      return idOf(object?.subscription) || idOf(object?.parent?.subscription_details?.subscription);
+    default:
+      return "";
+  }
+};
+
 const PAID_PLAN_REFUSAL = "This website plan has a paid subscription, so it cannot be changed without payment.";
 
 const canChoosePlanWithoutPayment = (accountId, stripeSubscriptionId) =>
@@ -144,7 +180,7 @@ const toView = (plan) => ({
   price: Number(plan.price_cents || 0) / 100,
   priceCents: Number(plan.price_cents || 0),
   elitePriceCents: getConfiguredElitePriceCents(),
-  checkoutEnabled: isWebsiteCheckoutEnabled(),
+  checkoutEnabled: isEliteCheckoutOpenFor(plan.account_id),
   currency: plan.currency || DEFAULT_CURRENCY,
   billingFrequency: plan.billing_frequency || DEFAULT_BILLING_FREQUENCY,
   status: plan.status,
@@ -154,6 +190,7 @@ const toView = (plan) => ({
   stripeSubscriptionId: plan.stripe_subscription_id || null,
   entitlements: getWebsiteEntitlements(plan.plan),
   eliteSelfSelectAvailable: canChoosePlanWithoutPayment(plan.account_id, plan.stripe_subscription_id),
+  billingPortalAvailable: Boolean(plan.stripe_customer_id && getBillingPortalReturnUrl()),
 });
 
 const toEntitlementsView = (plan) => ({
@@ -169,6 +206,7 @@ export class DirectBookingWebsiteRatePlanService {
   ) {
     this.repository = repository;
     this.stripeRepository = stripeRepository;
+    this.eliteCheckout = new WebsiteEliteCheckout(stripeRepository);
   }
 
   async getCurrentPlan(accountId) {
@@ -193,6 +231,7 @@ export class DirectBookingWebsiteRatePlanService {
           status: "ACTIVE",
           effective_from: new Date(),
           effective_until: null,
+          stripe_customer_id: latest?.stripe_customer_id || null,
         });
         return toView(created);
       } catch (error) {
@@ -257,10 +296,14 @@ export class DirectBookingWebsiteRatePlanService {
           503
         );
       }
+      if (!isEliteCheckoutOpenFor(accountId)) {
+        throw serviceError("Elite checkout is not open for your account yet.", 403);
+      }
 
-      const session = await this.stripeRepository.createEliteCheckoutSession({
+      const session = await this.eliteCheckout.start({
         accountId,
         email: customerEmail,
+        knownCustomerId: current.stripeCustomerId,
         priceId: String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim(),
         successUrl: withCheckoutStatus(
           process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL,
@@ -311,6 +354,34 @@ export class DirectBookingWebsiteRatePlanService {
     return { action: "downgraded", plan: toView(essentials) };
   }
 
+  async openBillingPortal(accountId) {
+    const current = await this.getCurrentPlan(accountId);
+    if (!current.stripeCustomerId) {
+      throw serviceError("There is no billing account for your website plan yet.", 409);
+    }
+    const returnUrl = getBillingPortalReturnUrl();
+    if (!returnUrl) {
+      throw serviceError("Billing management is not set up yet. Please try again later.", 503);
+    }
+
+    let session;
+    try {
+      session = await this.stripeRepository.createBillingPortalSession({
+        customerId: current.stripeCustomerId,
+        returnUrl,
+      });
+    } catch (error) {
+      console.error("Website billing portal could not be opened.", {
+        accountId,
+        type: error?.type,
+        code: error?.code,
+        message: error?.message,
+      });
+      throw serviceError("We could not open billing management with Stripe. Please try again in a moment.", 502);
+    }
+    return { action: "billing_portal", url: session.url };
+  }
+
   async changePlanWithoutPayment(accountId, targetPlan) {
     if (!isEliteSelfSelectOnFor(accountId)) {
       throw serviceError("Choosing a website plan without payment is not available for this account.", 409);
@@ -331,82 +402,92 @@ export class DirectBookingWebsiteRatePlanService {
     return { action, plan: toView(result.plan) };
   }
 
-  async handleCheckoutSessionCompleted(object) {
-    const paid = object?.payment_status === "paid" || object?.payment_status === "no_payment_required";
-    if (object?.mode !== "subscription" || !paid) return { handled: true };
-
-    const accountId = object?.metadata?.accountId;
-    const subscriptionId = String(object?.subscription || "");
-    const customerId = object?.customer ? String(object.customer) : null;
-    if (!accountId || !subscriptionId) {
-      throw serviceError("Stripe checkout session is missing account metadata.");
-    }
-
-    const subscription = await this.stripeRepository.getSubscription(subscriptionId);
-    await this.activateEliteFromSubscription(accountId, subscription, customerId);
-    return { handled: true };
-  }
-
-  async handleSubscriptionUpdated(object) {
-    const accountId = object?.metadata?.accountId;
-    if (!accountId) return { handled: true };
-
-    const existing = await this.repository.findByStripeSubscriptionId(object.id);
-    const effectiveUntil = getSubscriptionPeriodEnd(object);
-    if (existing) {
-      await this.repository.updatePlanById(existing.id, {
-        status: stripeStatus(object.status),
-        effective_until: object.cancel_at_period_end ? effectiveUntil : null,
-      });
-    } else {
-      await this.activateEliteFromSubscription(accountId, object);
-    }
-
-    return { handled: true };
-  }
-
-  async handleInvoicePaymentFailed(object) {
-    const subscriptionId = String(
-      object?.parent?.subscription_details?.subscription || ""
-    );
-    const existing = await this.repository.findByStripeSubscriptionId(subscriptionId);
-    if (existing) {
-      await this.repository.updatePlanById(existing.id, { status: "PAST_DUE" });
-    }
-    return { handled: true };
-  }
-
-  async handleSubscriptionDeleted(object) {
-    await this.repository.expireSubscriptionAndCreateEssentials(
-      String(object?.id || ""),
-      new Date()
-    );
-    return { handled: true };
-  }
-
   async handleStripeWebhook(rawBody, signature) {
     const event = await this.stripeRepository.constructWebhookEvent(
       rawBody,
       signature,
       String(process.env.STRIPE_WEBHOOK_SECRET || "").trim()
     );
-    const object = event?.data?.object;
+    if (!HANDLED_WEBHOOK_EVENTS.has(event?.type)) return { handled: false };
 
-    switch (event.type) {
-      case "checkout.session.completed":
-        return this.handleCheckoutSessionCompleted(object);
-      case "customer.subscription.updated":
-        return this.handleSubscriptionUpdated(object);
-      case "invoice.payment_failed":
-        return this.handleInvoicePaymentFailed(object);
-      case "customer.subscription.deleted":
-        return this.handleSubscriptionDeleted(object);
-      default:
-        return { handled: false };
+    const subscriptionId = readEventSubscriptionId(event);
+    if (!subscriptionId) return { handled: true };
+
+    const accountIdHint = event.type === "checkout.session.completed" ? event.data?.object?.metadata?.accountId : null;
+    return this.syncSubscriptionFromStripe(subscriptionId, accountIdHint);
+  }
+
+  async syncSubscriptionFromStripe(subscriptionId, accountIdHint) {
+    const known = await this.repository.findByStripeSubscriptionId(subscriptionId);
+    const readAt = new Date();
+    const subscription = await this.readLiveSubscription(subscriptionId);
+    const ended = hasSubscriptionEnded(subscription);
+    if (known && ended) {
+      await this.endSubscription(subscriptionId, subscription);
+      return { handled: true };
+    }
+    if (ended) return { handled: true };
+    if (known) {
+      await this.repository.updatePlanFromLiveRead(
+        known.id,
+        {
+          status: stripeStatus(subscription.status),
+          effective_until: subscription.cancel_at_period_end ? getSubscriptionPeriodEnd(subscription) : null,
+          stripe_customer_id: idOf(subscription.customer) || known.stripe_customer_id,
+        },
+        readAt
+      );
+      return { handled: true };
+    }
+
+    const accountId = subscription.metadata?.accountId || accountIdHint;
+    if (!accountId) {
+      console.error("Website plan webhook: the subscription has no account.", { subscriptionId });
+      return { handled: true };
+    }
+    if (!(await this.isEliteOfAccount(accountId, subscription))) {
+      console.error("Website plan webhook: the subscription is not an Elite plan of this account.", {
+        subscriptionId,
+        accountId,
+      });
+      return { handled: true };
+    }
+
+    await this.activateEliteFromSubscription(accountId, subscription, null, readAt);
+    const afterActivation = await this.readLiveSubscription(subscriptionId);
+    if (hasSubscriptionEnded(afterActivation)) await this.endSubscription(subscriptionId, afterActivation);
+    return { handled: true };
+  }
+
+  async endSubscription(subscriptionId, subscription) {
+    await this.repository.expireSubscriptionAndCreateEssentials(
+      subscriptionId,
+      fromUnix(subscription?.ended_at) || new Date()
+    );
+  }
+
+  async isEliteOfAccount(accountId, subscription) {
+    const elitePriceId = String(process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID || "").trim();
+    const priceIds = (subscription.items?.data ?? []).map((item) => idOf(item?.price));
+    const customerId = idOf(subscription.customer);
+    if (!elitePriceId || !priceIds.includes(elitePriceId) || !customerId) return false;
+
+    const latest = await this.repository.findLatestByAccountId(accountId);
+    if (latest?.stripe_customer_id === customerId) return true;
+    return (await this.stripeRepository.findAccountIdOfCustomer(customerId)) === accountId;
+  }
+
+  async readLiveSubscription(subscriptionId) {
+    try {
+      return await this.stripeRepository.getSubscription(subscriptionId);
+    } catch (error) {
+      if (error?.code !== "resource_missing") throw error;
+      console.error("Website plan webhook: the subscription does not exist in Stripe.", { subscriptionId });
+      return null;
     }
   }
 
-  async activateEliteFromSubscription(accountId, subscription, stripeCustomerId = null) {
+  async activateEliteFromSubscription(accountId, subscription, stripeCustomerId = null, readAt = new Date()) {
     if (!accountId || !subscription?.id) {
       throw serviceError("Stripe subscription is missing required plan data.");
     }
@@ -421,11 +502,16 @@ export class DirectBookingWebsiteRatePlanService {
 
     const existing = await this.repository.findByStripeSubscriptionId(subscriptionId);
     if (existing) {
-      return this.repository.updatePlanById(existing.id, {
-        status,
-        effective_until: subscription.cancel_at_period_end ? effectiveUntil : null,
-        stripe_customer_id: customerId,
-      });
+      await this.repository.updatePlanFromLiveRead(
+        existing.id,
+        {
+          status,
+          effective_until: subscription.cancel_at_period_end ? effectiveUntil : null,
+          stripe_customer_id: customerId,
+        },
+        readAt
+      );
+      return existing;
     }
 
     if (status === "INCOMPLETE") {
@@ -436,6 +522,9 @@ export class DirectBookingWebsiteRatePlanService {
       return this.repository.expireSubscriptionAndCreateEssentials(subscriptionId, effectiveFrom);
     }
 
+    const { kept, endedSubscriptionId } = await this.findOtherSubscriptionPlan(accountId, subscriptionId);
+    if (kept) return this.keepFirstSubscription(accountId, subscriptionId, kept);
+
     const configuredPriceCents = getConfiguredElitePriceCents();
     if (!configuredPriceCents) {
       throw serviceError("Elite plan price is not configured.", 503);
@@ -443,6 +532,7 @@ export class DirectBookingWebsiteRatePlanService {
 
     try {
       return await this.repository.activatePaidPlan({
+        liveReadAt: readAt,
         accountId,
         plan: WEBSITE_PLAN_NAMES.ELITE,
         priceCents: configuredPriceCents,
@@ -453,13 +543,36 @@ export class DirectBookingWebsiteRatePlanService {
         effectiveUntil,
         stripeCustomerId: customerId,
         stripeSubscriptionId: subscriptionId,
+        replaceableSubscriptionId: endedSubscriptionId,
       });
     } catch (error) {
+      if (error?.code === PAID_PLAN_OF_OTHER_SUBSCRIPTION) {
+        return this.keepFirstSubscription(accountId, subscriptionId, error.plan);
+      }
       if (String(error?.code || "") === "23505") {
         const raced = await this.repository.findByStripeSubscriptionId(subscriptionId);
         if (raced) return raced;
       }
       throw error;
     }
+  }
+
+  async findOtherSubscriptionPlan(accountId, subscriptionId) {
+    const current = await this.repository.findCurrentPaidByAccountId(accountId);
+    const otherSubscriptionId = current?.stripe_subscription_id;
+    if (!otherSubscriptionId || otherSubscriptionId === subscriptionId) return {};
+    const other = await this.stripeRepository.getSubscription(otherSubscriptionId);
+    return CURRENT_SUBSCRIPTION_STATUSES.has(String(other?.status || ""))
+      ? { kept: current }
+      : { endedSubscriptionId: otherSubscriptionId };
+  }
+
+  keepFirstSubscription(accountId, subscriptionId, kept) {
+    console.error("Website Elite: a second subscription for one account was not activated.", {
+      accountId,
+      subscriptionId,
+      keptSubscriptionId: kept.stripe_subscription_id,
+    });
+    return kept;
   }
 }
