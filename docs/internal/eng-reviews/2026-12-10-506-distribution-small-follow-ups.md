@@ -1,6 +1,6 @@
 # fix(distribution): two small review follow-ups for the channel distribution page
 
-Pull request: not opened yet
+Pull request: #4255
 Issue: #506
 Reviewed commit: befe5ecd2
 Result: no blocking findings
