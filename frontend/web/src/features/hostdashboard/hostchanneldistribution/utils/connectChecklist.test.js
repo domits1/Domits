@@ -44,3 +44,15 @@ describe("describeConnectNote", () => {
     expect(describeConnectNote(otaCode)).toBeNull();
   });
 });
+
+describe("describeConnectNote", () => {
+  test("Vrbo tells the host to block the dates of existing Vrbo bookings, since Channex cannot import them", () => {
+    expect(describeConnectNote("Vrbo")).toBe(
+      "Existing Vrbo bookings are not copied to Domits. Block those dates in your Domits calendar before you connect."
+    );
+  });
+
+  test.each(["BookingCom", "Airbnb", "Expedia"])("%s has no note", (otaCode) => {
+    expect(describeConnectNote(otaCode)).toBeNull();
+  });
+});
