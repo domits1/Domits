@@ -1602,47 +1602,14 @@
     font-weight: 600;
 }
 
-.direct-booking-tier-table-wrapper {
-    overflow-x: auto;
-    border: 1px solid #e5e7eb;
-    border-radius: 16px;
-    background: #fff;
+.direct-booking-plan-rates {
+    justify-content: flex-start;
+    margin: 0 0 clamp(0.75rem, 2vw, 0.875rem);
+    list-style: none;
 }
 
-.direct-booking-tier-table {
-    width: 100%;
-    min-width: 32rem;
-    border-collapse: collapse;
-}
-
-.direct-booking-tier-table th,
-.direct-booking-tier-table td {
-    padding: clamp(0.875rem, 2vw, 1rem) clamp(1rem, 2.5vw, 1.25rem);
-    text-align: left;
-    border-bottom: 1px solid #f3f4f6;
-}
-
-.direct-booking-tier-table th {
-    background: #f9fafb;
-    color: #6b7280;
-    font-size: 0.78rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.direct-booking-tier-table td {
-    color: #374151;
-    font-size: 0.9rem;
-}
-
-.direct-booking-tier-table td:last-child {
-    color: #111827;
-    font-weight: 700;
-}
-
-.direct-booking-tier-table tbody tr:last-child td {
-    border-bottom: none;
+.direct-booking-plan-rates .website-rate-plan-badge {
+    align-self: flex-start;
 }
 
 .direct-booking-empty {

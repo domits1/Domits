@@ -1,4 +1,9 @@
 import GeneralModel from "./model/generalModel.js";
+import SiteCheckoutAcceptService from "./siteCheckoutAcceptService.js";
+import SiteCheckoutNotifier from "./siteCheckoutEmails.js";
+import DirectBookingCommissionService from "./directBookingCommissionService.js";
+import SiteCheckoutRepository from "../data/siteCheckoutRepository.js";
+import { isSiteCheckoutEnabled, isSiteCheckoutSessionId, STANDALONE_SITE_BOOKING_SOURCE } from "../util/siteCheckout.js";
 import IdentifierModel from "./model/identifierModel.js";
 import GetParamsModel from "./model/getParamsModel.js";
 import AuthManager from "../auth/authManager.js";
@@ -18,6 +23,7 @@ import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/ch
 import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 import { PriceLabsBookingNotifier } from "./priceLabsBookingNotifier.js";
 import { TaskAutomationNotifier } from "./taskAutomationNotifier.js";
+import { GuestScreeningService } from "./guestScreeningService.js";
 import { parseBookingDateToMs } from "../util/bookingDateParser.js";
 
 const requireStr = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
@@ -49,6 +55,10 @@ const isCancelledBookingStatus = (status) =>
   normalizeStatus(status) === "cancelled" || normalizeStatus(status) === "canceled";
 
 const MIN_CHECK_IN_OUT_GAP_MS = 60 * 60 * 1000;
+const CLOSED_BOOKING_MESSAGE = "This stay is closed and can no longer be changed.";
+export const assertBookingNotClosed = (booking) => {
+  if (booking.checked_out_at) throw new BadRequestException(CLOSED_BOOKING_MESSAGE);
+};
 
 class BookingService {
   constructor({
@@ -61,10 +71,22 @@ class BookingService {
     externalCalendarService = new ExternalCalendarService(),
     priceLabsBookingNotifier = new PriceLabsBookingNotifier(),
     taskAutomationNotifier = new TaskAutomationNotifier(),
+    guestScreeningService = new GuestScreeningService(),
     sendEmailFn = sendEmail,
     getHostEmailByIdFn = getHostEmailById,
+    siteCheckoutAcceptService = null,
   } = {}) {
     this.reservationRepository = reservationRepository;
+    this.siteCheckoutAcceptService =
+      siteCheckoutAcceptService ??
+      new SiteCheckoutAcceptService({
+        reservationRepository,
+        siteCheckoutRepository: new SiteCheckoutRepository(),
+        commissionService: new DirectBookingCommissionService(),
+        notifier: new SiteCheckoutNotifier(),
+        propertyRepository,
+        externalCalendarService,
+      });
     this.stripeRepository = stripeRepository;
     this.cognitoRepository = cognitoRepository;
     this.propertyRepository = propertyRepository;
@@ -73,6 +95,7 @@ class BookingService {
     this.externalCalendarService = externalCalendarService;
     this.priceLabsBookingNotifier = priceLabsBookingNotifier;
     this.taskAutomationNotifier = taskAutomationNotifier;
+    this.guestScreeningService = guestScreeningService;
     this.sendEmail = sendEmailFn;
     this.getHostEmailById = getHostEmailByIdFn;
   }
@@ -179,6 +202,9 @@ class BookingService {
   }
 
   async confirmPayment(paymentid) {
+    if (isSiteCheckoutSessionId(paymentid)) {
+      return { paymentConfirmed: false, newlyPaid: false, notificationContext: null };
+    }
     const booking = await this.reservationRepository.getBookingByPaymentId(paymentid);
     if (!booking) {
       return { paymentConfirmed: false, newlyPaid: false, notificationContext: null };
@@ -208,6 +234,9 @@ class BookingService {
   }
 
   async failPayment(paymentid) {
+    if (isSiteCheckoutSessionId(paymentid)) {
+      return { paymentConfirmed: false, paymentFailed: false, notificationContext: null };
+    }
     const booking = await this.reservationRepository.getBookingByPaymentId(paymentid);
     if (!booking) {
       return { paymentConfirmed: false, paymentFailed: false, notificationContext: null };
@@ -308,7 +337,8 @@ class BookingService {
         if (event.event?.property_Id) {
           return await this.reservationRepository.readByHostIdSingleProperty(authToken.sub, event.event.property_Id);
         }
-        return await this.reservationRepository.readByHostId(authToken.sub);
+        const reservations = await this.reservationRepository.readByHostId(authToken.sub);
+        return await this.guestScreeningService.addToReservations(reservations);
       }
       case "departureDate": {
         return await this.reservationRepository.readByDepartureDate(event.event.departureDate, event.event.property_Id);
@@ -362,6 +392,9 @@ class BookingService {
     const booking = bookingResult.response;
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may accept this inquiry.");
     if (booking.status !== BOOKING_STATUS_INQUIRY) throw new BadRequestException("Booking is not in Inquiry status.");
+    if (isSiteCheckoutEnabled() && booking.booking_source === STANDALONE_SITE_BOOKING_SOURCE) {
+      return this.siteCheckoutAcceptService.accept(booking);
+    }
 
     const result = await this.reservationRepository.acceptInquiryWithOverlapDecline({
       bookingId,
@@ -422,7 +455,12 @@ class BookingService {
     const booking = bookingResult.response;
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may decline this inquiry.");
     if (booking.status !== "Inquiry") throw new BadRequestException("Booking is not in Inquiry status.");
-    await this.reservationRepository.updateBookingStatus(bookingId, "Declined");
+    const declined = await this.reservationRepository.declineInquiryIfOpen(bookingId);
+    if (!declined) {
+      throw new BadRequestException(
+        "This request is no longer open: it was accepted or changed in the meantime. Reload to see its status."
+      );
+    }
     return { bookingId, status: "Declined" };
   }
 
@@ -434,6 +472,10 @@ class BookingService {
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may mark this booking as checked out.");
     if (booking.status !== BOOKING_STATUS_PAID) throw new BadRequestException("Only a paid booking can be marked as checked out.");
     if (booking.checked_out_at) throw new BadRequestException("Booking has already been checked out.");
+    const arrivalMs = Number(booking.arrivaldate);
+    if (!Number.isFinite(arrivalMs) || Date.now() < arrivalMs) {
+      throw new BadRequestException("A booking can only be checked out from its arrival date.");
+    }
 
     const property = await this.propertyRepository.getPropertyById(booking.property_id);
 
@@ -469,6 +511,7 @@ class BookingService {
     if (bookingBefore.hostid !== user.sub) {
       throw new Forbidden("Only the host may modify this booking.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     const arrivalDateMs = this.parseBookingDateToMs(arrivalDate, "arrivalDate");
     const departureDateMs = this.parseBookingDateToMs(departureDate, "departureDate");
@@ -550,6 +593,7 @@ class BookingService {
     if (bookingBefore.guestid !== user.sub) {
       throw new Forbidden("Only the guest of this booking may update the special request.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     return await this.reservationRepository.updateBookingSpecialRequest(normalizedBookingId, specialRequest);
   }
@@ -573,6 +617,7 @@ class BookingService {
     if (!isHost && !isGuest) {
       throw new Forbidden("Only the host or guest of this booking may cancel this booking.");
     }
+    assertBookingNotClosed(bookingBefore);
 
     const alreadyCancelled = isCancelledBookingStatus(bookingBefore.status);
     if (!alreadyCancelled) {

@@ -137,6 +137,14 @@
       },
       "rightsReserved": {
         "title": "Rights reserved"
+      },
+      "askAi": {
+        "heading": "Ask AI about Domits",
+        "ariaLabel": "Ask {name} about Domits (opens in a new tab)",
+        "pasteHint": "Gemini and DeepSeek: the question is copied, just paste it (Ctrl+V / Cmd+V).",
+        "toastCopiedToo": "Question copied too, in case it isn't filled in.",
+        "toastPaste": "Question copied. Paste it in {name}.",
+        "toastCopyFailed": "Couldn't copy the question."
       }
     }
   },
@@ -1717,28 +1725,30 @@
         "breadcrumb": "Direct Booking Rate Plan",
         "title": "Direct Booking Rate Plan",
         "subtitle": "Performance-based pricing for reservations made through your Direct Booking website.",
-        "planName": "Direct Booking",
         "perReservation": "per reservation",
+        "yourRate": "Your rate",
+        "yourPlan": "Your plan",
+        "rateLoading": "Loading your plan...",
+        "rateLoadError": "We couldn't load your website plan, so your own rate is not shown. Please reload the page.",
+        "ratePerPlan": "Rate per plan",
+        "essentials": "Essentials",
+        "elite": "Elite",
         "commission": "Commission",
-        "commissionRate": "Host commission",
-        "commissionFormula": "Commissionable accommodation revenue × 4.9%",
-        "commissionDescription": "The commission is paid by the Host. The Guest pays €0 Domits booking fee.",
-        "commissionableBase": "The commissionable amount excludes cleaning, VAT, taxes, government fees, security or refundable deposits, and other pass-through charges.",
-        "monthlySubscription": "Monthly Subscription",
+        "commissionFormula": "Nights total × your rate",
+        "commissionDescription": "The host pays the fee. The guest pays no Domits fee.",
+        "commissionableBase": "The fee is calculated only over the nights. The cleaning fee and taxes are not included.",
         "propertyFee": "Property Fee",
         "guestDomitsFee": "Guest Domits Fee",
+        "stripeCosts": "Stripe costs",
+        "stripeCostsIncluded": "Included",
+        "stripeCostsDescription": "Stripe payment costs are included in the fee. You pay nothing extra.",
         "noFixedFee": "No fixed fee",
         "paidBy": "Paid by",
         "host": "HOST",
         "reservationRevenue": "Reservation Revenue",
-        "reservationRevenueDescription": "The fee is calculated from the accommodation portion of each eligible direct reservation.",
-        "reservationValue": "Reservation value",
+        "reservationRevenueDescription": "Examples at your rate, over the total of the nights.",
+        "reservationValue": "Nights total",
         "domitsHostFee": "Domits Host Fee",
-        "volumePricing": "Volume Pricing",
-        "volumePricingDescription": "Default growth tiers from the Direct Booking pricing plan.",
-        "annualRevenue": "Annual direct booking revenue",
-        "domitsFee": "Domits fee",
-        "enterprise": "Custom Enterprise",
         "billing": "Billing",
         "billingDescription": "Commission records can be linked to eligible reservations for reconciliation and billing.",
         "billingHistory": "Billing History",
@@ -2300,5 +2310,37 @@
     "moreLinks": "+{count} more",
     "uploadedOn": "Uploaded {date}",
     "version": "v{number}"
+  },
+  "guestScreening": {
+    "title": "Guest screening",
+    "reasonLabel": "Reason from Truvi",
+    "statuses": {
+      "PASSED": {
+        "label": "Screening passed",
+        "text": "Truvi checked and approved this guest."
+      },
+      "FLAGGED": {
+        "label": "Screening flagged",
+        "text": "Truvi found something to look at. That does not have to mean something is wrong.",
+        "nextStep": "Message the guest to check their details. The booking is not cancelled automatically."
+      },
+      "FAILED": {
+        "label": "Screening failed",
+        "text": "Truvi did not approve this guest.",
+        "nextStep": "Message the guest first, then decide what you want to do. The booking is not cancelled automatically."
+      },
+      "PENDING": {
+        "label": "Screening pending",
+        "text": "Truvi has not checked this guest yet. You do not have to do anything."
+      },
+      "UNAVAILABLE": {
+        "label": "Screening unavailable",
+        "text": "There is no result because of a technical problem. This says nothing about the guest."
+      },
+      "NOT_SCREENED": {
+        "label": "Not screened",
+        "text": "Truvi could not check this booking. This says nothing about the guest."
+      }
+    }
   }
 }

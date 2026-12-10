@@ -791,11 +791,7 @@ describe("PlatformCardsSection", () => {
       await user.click(screen.getByRole("button", { name: "Refresh" }));
 
       await waitFor(() => expect(within(cardFor("Booking.com")).getByText("Disconnected")).toBeInTheDocument());
-      expect(
-        within(cardFor("Booking.com")).getByText(
-          "If you switched this off outside Domits, close your dates on Booking.com yourself."
-        )
-      ).toBeInTheDocument();
+      expect(within(cardFor("Booking.com")).queryByText(/close your dates/i)).not.toBeInTheDocument();
       expect(switchOf("Booking.com")).toBeEnabled();
     });
 

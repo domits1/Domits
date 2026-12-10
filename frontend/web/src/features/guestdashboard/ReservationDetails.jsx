@@ -425,7 +425,7 @@ const buildReservationContent = ({
               </div>
             )}
 
-            {normalizeStayStatus(reservation.stay.status) !== "Cancelled" && (
+            {normalizeStayStatus(reservation.stay.status) !== "Cancelled" && !reservation.stay.isClosed && (
               <div className="card cancelBookingCard">
                 <h3>Cancel reservation</h3>
                 <p>Review the cancellation policy above before cancelling this booking.</p>
@@ -519,6 +519,7 @@ const buildReservationViewModel = ({ booking, propertyDetails }) => {
       reservationId: getReservationNumber(booking),
       status: normalizeStayStatus(booking?.status),
       canLeaveReview: canLeaveReview(booking),
+      isClosed: Boolean(booking?.checked_out_at),
       bookedDate: formatDisplayDate(bookedDate),
       checkInDate: formatDisplayDate(arrivalDate),
       checkOutDate: formatDisplayDate(departureDate),

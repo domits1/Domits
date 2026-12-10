@@ -8,6 +8,7 @@ const responseHeaders = responsejson;
 
 const getHttpMethod = (event) => event?.httpMethod || event?.requestContext?.http?.method;
 
+const RECONCILE_SITE_CHECKOUTS_ACTION = "reconcileSiteCheckouts";
 const PUBLIC_SITE_BOOKINGS_RESOURCE = "/public/sites/{siteId}/bookings";
 const PUBLIC_SITE_BOOKINGS_PATH_PATTERN = /\/public\/sites\/[^/]+\/bookings\/?$/;
 
@@ -31,6 +32,10 @@ const buildPublicSiteBookingFailure = (event) => ({
 });
 
 export const handler = async (event) => {
+  if (event?.action === RECONCILE_SITE_CHECKOUTS_ACTION) {
+    return controller.reconcileSiteCheckouts();
+  }
+
   let returnedResponse = {};
   const httpMethod = getHttpMethod(event);
 

@@ -43,6 +43,8 @@ import { fetchPropertySummaries } from "../guestdashboard/services/propertySumma
 import { OTA_DISPLAY_NAMES } from "../../utils/otaDisplayName.js";
 import { isChannexBooking, resolveChannexBookingTotal } from "./utils/reservationCalculations.js";
 import { bookingCurrencyCode, bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
+import GuestScreeningCard from "./hostreservations/components/GuestScreeningCard";
+import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
 
 const STATUS_CLASS = {
   PAID: styles.statusPaid,
@@ -52,6 +54,7 @@ const STATUS_CLASS = {
   CANCELLED: styles.statusFailed,
   INQUIRY: styles.statusAwaiting,
   EXPIRED: styles.statusFailed,
+  CLOSED: styles.statusPaid,
 };
 
 const PAYMENT_BOX_CLASS = {
@@ -66,6 +69,8 @@ const PAYMENT_BOX_CLASS = {
 
 const RECEIPT_STATUS_LABELS = {
   PAID: "Confirmed",
+  CLOSED: "Closed",
+  AWAITING_PAYMENT: "Awaiting payment",
   AWAITING_PAYMENT: "Reserved",
   FAILED: "Failed",
   DECLINED: "Declined",
@@ -97,7 +102,11 @@ const getStatusConfig = (t) => ({
   CANCELLED: { label: t.status.CANCELLED, icon: <FiAlertCircle /> },
   INQUIRY: { label: t.status.INQUIRY, icon: <FiClock /> },
   EXPIRED: { label: t.status.EXPIRED, icon: <FiAlertCircle /> },
+  CLOSED: { label: t.status.CLOSED, icon: <FiCheckCircle /> },
 });
+
+const toDisplayStatus = (reservation) =>
+  reservation.status === "PAID" && reservation.checked_out_at ? "CLOSED" : reservation.status;
 
 const getPaymentStatusConfig = (t) => ({
   PAID: {
@@ -708,7 +717,7 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
   const paymentStatusConfig = getPaymentStatusConfig(t);
   const nights = calculateReservationNights(reservation.arrivaldate, reservation.departuredate);
   const total = reservation.channelTotal ?? reservation.pricePerNight * nights + reservation.cleaningFee;
-  const statusMeta = statusConfig[reservation.status] || {
+  const statusMeta = statusConfig[toDisplayStatus(reservation)] || {
     label: isShellLoading ? t.loading.status : t.empty.reservation,
     icon: null,
   };
@@ -799,7 +808,7 @@ const buildReservationReceiptPayload = (reservation, t) => {
     bookingId: getBookingId(reservation),
     reservationId: reservation.reservationId || "unavailable",
     confirmationCode: reservation.confirmationCode || "unavailable",
-    statusLabel: RECEIPT_STATUS_LABELS[reservation.status] || "Reservation",
+    statusLabel: RECEIPT_STATUS_LABELS[toDisplayStatus(reservation)] || "Reservation",
     channel: reservation.channel || DEFAULT_CHANNEL,
     bookedOn: reservation.bookedOn,
     title: reservation.title || "Listing",
@@ -978,7 +987,7 @@ const viewModelShape = PropTypes.shape({
 });
 
 const findReservationBooking = async ({ reservationId, initialBooking, authToken }) => {
-  if (initialBooking) {
+  if (!authToken && initialBooking) {
     return initialBooking;
   }
 
@@ -1669,7 +1678,10 @@ const HostReservationDetails = () => {
     t,
   });
   const showRequestActions = reservation.status === "INQUIRY";
-  const showCheckOutAction = reservation.status === "PAID" && !reservation.checked_out_at;
+  const showCheckOutAction =
+    reservation.status === "PAID" &&
+    !reservation.checked_out_at &&
+    Date.now() >= new Date(reservation.arrivaldate).getTime();
 
   const handleViewInCalendar = () => {
     if (!hasReservationData) {
@@ -1736,7 +1748,9 @@ const HostReservationDetails = () => {
       });
 
       if (action === "accept-inquiry") {
-        if (declinedCount > 0) {
+        if (result?.paymentLink) {
+          notifyAccepted(result);
+        } else if (declinedCount > 0) {
           toast.success(
             formatTemplate(t.requestActions.acceptedWithOverlap, {
               count: declinedCount,
@@ -1756,7 +1770,7 @@ const HostReservationDetails = () => {
         );
         toast.warning(updateError.message);
       } else {
-        toast.error(t.requestActions.updateFailed);
+        toast.error(describeUpdateFailure(updateError, t.requestActions.updateFailed));
       }
     } finally {
       setIsUpdatingInquiry(false);
@@ -1884,7 +1898,7 @@ const HostReservationDetails = () => {
       <h1 className={styles.title}>{viewModel.title}</h1>
 
       <div className={styles.meta}>
-        <span className={`${styles.status} ${STATUS_CLASS[reservation.status] || ""}`}>
+        <span className={`${styles.status} ${STATUS_CLASS[toDisplayStatus(reservation)] || ""}`}>
           {viewModel.statusMeta.icon}
           {viewModel.statusMeta.label}
         </span>
@@ -1909,6 +1923,7 @@ const HostReservationDetails = () => {
             t={t}
             onMessageGuest={handleMessageGuest}
           />
+          <GuestScreeningCard screening={reservation.guestScreening} />
           <PaymentCard reservation={reservation} viewModel={viewModel} t={t} />
         </div>
 

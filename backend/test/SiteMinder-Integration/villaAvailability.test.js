@@ -20,6 +20,8 @@ const ms = (isoDate) => Date.parse(`${isoDate}T00:00:00.000Z`);
 const OPEN_WINDOW = { availableStartDate: 20270301, availableEndDate: 20270331 };
 const booking = (arrival, departure, status = "Paid") => ({ arrivaldate: ms(arrival), departuredate: ms(departure), status });
 
+const stopSellOn = (overrides, isoDate) => overrides.some(({ date, stopSell }) => date === Number(isoDate.replaceAll("-", "")) && stopSell === true);
+
 const isOpen = (date, { windows = [OPEN_WINDOW], overrides = [], bookings = [] } = {}) =>
   villaNights({ dates: [date], windows, overrides, bookings })[0].isOpen;
 
@@ -47,6 +49,9 @@ describe("villaNights", () => {
     ["is closed when the host blocked it", "2027-03-10", { overrides: [{ date: 20270310, isAvailable: false }] }, false],
     ["is open when the host opened it outside a window", "2027-04-01", { overrides: [{ date: 20270401, isAvailable: true }] }, true],
     ["follows the window when the override only has a price", "2027-03-10", { overrides: [{ date: 20270310, isAvailable: null }] }, true],
+    ["is closed when the host set a stop sell", "2027-03-10", { overrides: [{ date: 20270310, stopSell: true }] }, false],
+    ["is closed by a stop sell, also when the host opened it", "2027-03-10", { overrides: [{ date: 20270310, isAvailable: true, stopSell: true }] }, false],
+    ["follows the window when the stop sell is off", "2027-03-10", { overrides: [{ date: 20270310, stopSell: false }] }, true],
     ["is closed on a booked night", "2027-03-11", { bookings: [booking("2027-03-10", "2027-03-12")] }, false],
     ["is open on the checkout day", "2027-03-12", { bookings: [booking("2027-03-10", "2027-03-12")] }, true],
     ["is closed while a booking waits for its payment", "2027-03-10", { bookings: [booking("2027-03-10", "2027-03-12", "Awaiting Payment")] }, false],
@@ -56,12 +61,12 @@ describe("villaNights", () => {
     expect(isOpen(date, input)).toBe(expected);
   });
 
-  test("never differs from what Channex gets for the same villa", () => {
+  test("is what Channex gets for the same villa, where a stop sell, which Channex gets as a restriction, closes the night", () => {
     const dates = Array.from({ length: 12 }, (_, index) => `2027-03-${String(index + 1).padStart(2, "0")}`);
     const day = fc.integer({ min: 1, max: 12 });
     const dateInt = day.map((value) => 20270300 + value);
     const windows = fc.array(fc.record({ availableStartDate: dateInt, availableEndDate: dateInt }), { maxLength: 3 });
-    const overrides = fc.uniqueArray(fc.record({ date: dateInt, isAvailable: fc.constantFrom(true, false, null) }), {
+    const overrides = fc.uniqueArray(fc.record({ date: dateInt, isAvailable: fc.constantFrom(true, false, null), stopSell: fc.constantFrom(true, false, null) }), {
       selector: (override) => override.date,
       maxLength: 6,
     });
@@ -87,7 +92,7 @@ describe("villaNights", () => {
           normalizedDomitsPropertyId: "villa-1",
           normalizedRestrictions: [],
           activeCountsByNight: countActiveBookingsByNight(villaBookings, dates),
-        }).availabilityPreview.map(({ date, availability }) => ({ date, isOpen: availability }));
+        }).availabilityPreview.map(({ date, availability }) => ({ date, isOpen: availability && !stopSellOn(villaOverrides, date) }));
 
         expect(villaNights({ dates, windows: villaWindows, overrides: villaOverrides, bookings: villaBookings })).toEqual(channex);
       })

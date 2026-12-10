@@ -138,6 +138,14 @@
       },
       "rightsReserved": {
         "title": "Alle rechten voorbehouden"
+      },
+      "askAi": {
+        "heading": "Stel uw vraag over Domits aan AI",
+        "ariaLabel": "Vraag {name} over Domits (opent in een nieuw tabblad)",
+        "pasteHint": "Gemini en DeepSeek: de vraag is gekopieerd, u hoeft deze alleen te plakken (Ctrl+V / Cmd+V).",
+        "toastCopiedToo": "Vraag ook gekopieerd, voor het geval deze niet is ingevuld.",
+        "toastPaste": "Vraag gekopieerd. U kunt deze plakken in {name}.",
+        "toastCopyFailed": "De vraag kon niet worden gekopieerd."
       }
     }
   },
@@ -1718,28 +1726,30 @@
         "breadcrumb": "Direct Booking-tariefplan",
         "title": "Direct Booking-tariefplan",
         "subtitle": "Prestatiegerichte prijzen voor reserveringen via je Direct Booking-website.",
-        "planName": "Direct Booking",
         "perReservation": "per reservering",
+        "yourRate": "Jouw tarief",
+        "yourPlan": "Jouw plan",
+        "rateLoading": "Je plan wordt geladen...",
+        "rateLoadError": "We konden je websiteplan niet laden, daarom zie je je eigen tarief niet. Laad de pagina opnieuw.",
+        "ratePerPlan": "Tarief per plan",
+        "essentials": "Essentials",
+        "elite": "Elite",
         "commission": "Commissie",
-        "commissionRate": "Hostcommissie",
-        "commissionFormula": "Commissieerbare accommodatie-omzet × 4,9%",
-        "commissionDescription": "De commissie wordt door de host betaald. De gast betaalt €0 Domits-boekingskosten.",
-        "commissionableBase": "De commissiegrondslag sluit schoonmaak, btw, belastingen, overheidskosten, borg en andere doorbelaste kosten uit.",
-        "monthlySubscription": "Maandabonnement",
+        "commissionFormula": "Totaal van de nachten × jouw tarief",
+        "commissionDescription": "De host betaalt de vergoeding. De gast betaalt geen Domits-kosten.",
+        "commissionableBase": "De vergoeding wordt alleen over de nachten berekend. Schoonmaakkosten en belastingen tellen niet mee.",
         "propertyFee": "Woningkosten",
         "guestDomitsFee": "Domits-kosten voor gast",
+        "stripeCosts": "Stripe-kosten",
+        "stripeCostsIncluded": "Inbegrepen",
+        "stripeCostsDescription": "De betaalkosten van Stripe zitten in de vergoeding. Je betaalt niets extra.",
         "noFixedFee": "Geen vaste kosten",
         "paidBy": "Betaald door",
         "host": "HOST",
         "reservationRevenue": "Reserveringsomzet",
-        "reservationRevenueDescription": "De vergoeding wordt berekend over het accommodatiegedeelte van elke in aanmerking komende directe reservering.",
-        "reservationValue": "Reserveringswaarde",
+        "reservationRevenueDescription": "Voorbeelden met jouw tarief, over het totaal van de nachten.",
+        "reservationValue": "Totaal van de nachten",
         "domitsHostFee": "Domits-hostvergoeding",
-        "volumePricing": "Volumetarieven",
-        "volumePricingDescription": "Standaard groeitarieven uit het Direct Booking-tariefplan.",
-        "annualRevenue": "Jaarlijkse omzet uit directe boekingen",
-        "domitsFee": "Domits-kosten",
-        "enterprise": "Aangepast Enterprise",
         "billing": "Facturering",
         "billingDescription": "Commissieregels kunnen aan in aanmerking komende reserveringen worden gekoppeld voor controle en facturering.",
         "billingHistory": "Factuurgeschiedenis",
@@ -2301,5 +2311,37 @@
     "moreLinks": "+{count} meer",
     "uploadedOn": "Geüpload op {date}",
     "version": "v{number}"
+  },
+  "guestScreening": {
+    "title": "Gastscreening",
+    "reasonLabel": "Reden van Truvi",
+    "statuses": {
+      "PASSED": {
+        "label": "Screening goedgekeurd",
+        "text": "Truvi heeft deze gast gecontroleerd en goedgekeurd."
+      },
+      "FLAGGED": {
+        "label": "Screening: let op",
+        "text": "Truvi heeft iets gevonden om naar te kijken. Dat hoeft niet te betekenen dat er iets mis is.",
+        "nextStep": "Stuur de gast een bericht om de gegevens te controleren. De boeking wordt niet automatisch geannuleerd."
+      },
+      "FAILED": {
+        "label": "Screening afgekeurd",
+        "text": "Truvi heeft deze gast niet goedgekeurd.",
+        "nextStep": "Stuur de gast eerst een bericht en beslis daarna wat je wilt doen. De boeking wordt niet automatisch geannuleerd."
+      },
+      "PENDING": {
+        "label": "Screening bezig",
+        "text": "Truvi heeft deze gast nog niet gecontroleerd. Je hoeft niets te doen."
+      },
+      "UNAVAILABLE": {
+        "label": "Screening niet beschikbaar",
+        "text": "Er is geen resultaat door een technisch probleem. Dit zegt niets over de gast."
+      },
+      "NOT_SCREENED": {
+        "label": "Niet gescreend",
+        "text": "Truvi kon deze boeking niet controleren. Dit zegt niets over de gast."
+      }
+    }
   }
 }
