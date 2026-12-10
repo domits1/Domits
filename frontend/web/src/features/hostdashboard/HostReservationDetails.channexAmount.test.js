@@ -103,6 +103,14 @@ describe("HostReservationDetails payment of a Channex booking (#3483)", () => {
     );
   });
 
+  test("keeps the channel payment of a booking that was paid and then cancelled", async () => {
+    renderDetailsFor({ ...channexBooking, status: "Cancelled", cancelled_at: Date.UTC(2026, 9, 14, 12) });
+
+    await screen.findAllByText("Test Apartment");
+    expect(screen.getByText("Paid via Booking.com")).toBeTruthy();
+    expect(screen.getByText("Reservation cancelled").nextElementSibling.textContent).toBe("14 Oct");
+  });
+
   test("keeps the card payment texts for a Domits booking", async () => {
     renderDetailsFor({ ...channexBooking, bookingtype: undefined, booking_source: undefined });
 

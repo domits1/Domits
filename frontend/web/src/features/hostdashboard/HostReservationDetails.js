@@ -95,6 +95,7 @@ const DEFAULT_PAYMENT_METHOD = "Card";
 const CHANNEL_PAYMENT_STATUS_TEXT = "Collected by the channel";
 const DEFAULT_LAST4 = "****";
 const TOTAL_LABEL_KEYS = { PAID: "totalPaid", AWAITING_PAYMENT: "totalToPay" };
+const UNPAID_STATUSES = new Set(["INQUIRY", "AWAITING_PAYMENT", "DECLINED", "FAILED"]);
 
 const getStatusConfig = (t) => ({
   PAID: { label: t.status.PAID, icon: <FiCheckCircle /> },
@@ -674,6 +675,8 @@ const buildBookedOnText = (bookedOn, isShellLoading, t) => {
   return `${t.labels.bookedOn} ${value}`;
 };
 
+const hasPaymentDetails = (reservation) => Boolean(reservation.status) && !UNPAID_STATUSES.has(reservation.status);
+
 // Next to "Reservation cancelled" the date must be the cancel date. Cancellations from
 // before the cancel time was stored have none; the booking date there would be wrong (#3585).
 const resolvePaymentDate = (reservation) => {
@@ -681,7 +684,7 @@ const resolvePaymentDate = (reservation) => {
     return reservation.cancelledAt;
   }
 
-  return reservation.status === "PAID" ? reservation.bookedOn : null;
+  return hasPaymentDetails(reservation) ? reservation.bookedOn : null;
 };
 const resolvePaymentDateLabel = (reservation, t) =>
   reservation.status === "CANCELLED" ? t.labels.cancelledOn : t.labels.paymentDate;
@@ -747,7 +750,7 @@ const buildReservationViewModel = ({ reservation, isShellLoading, t }) => {
     ),
     bookedOnText: buildBookedOnText(reservation.bookedOn, isShellLoading, t),
     paymentDateText: buildPaymentDateText(reservation, isShellLoading, t),
-    paymentMethodLabel: reservation.status === "PAID" ? buildMaskedPaymentMethodLabel(reservation) : "",
+    paymentMethodLabel: hasPaymentDetails(reservation) ? buildMaskedPaymentMethodLabel(reservation) : "",
     reservationIdText: buildLoadingAwareText(
       reservation.reservationId,
       isShellLoading,
@@ -825,7 +828,7 @@ const buildReservationReceiptPayload = (reservation, t) => {
     paymentDateLabel: resolvePaymentDateLabel(reservation, t),
     refundStatusLabel: refundStatus ? t.refundStatus.label : null,
     refundStatusText: refundStatus ? t.refundStatus[refundStatus] : null,
-    paymentMethod: reservation.status === "PAID" ? buildMaskedPaymentMethodLabel(reservation) : null,
+    paymentMethod: hasPaymentDetails(reservation) ? buildMaskedPaymentMethodLabel(reservation) : null,
     cancellationType: reservation.cancellationType || "Not specified",
     cancellationPolicy: reservation.cancellationPolicy || "No cancellation policy selected.",
     houseRules: reservation.houseRules?.length > 0 ? reservation.houseRules : ["No house rules specified"],
