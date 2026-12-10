@@ -1,7 +1,9 @@
 import bookingExtranetProvider from "../images/guide/booking-com/01-extranet-connectivity-provider.webp";
 import bookingExtranetSearch from "../images/guide/booking-com/02-extranet-search-channex.webp";
 import bookingExtranetChoose from "../images/guide/booking-com/03-extranet-choose-channex.png";
-import bookingDomitsCreate from "../images/guide/booking-com/04-domits-create.png";
+import bookingDomitsCreate from "../images/guide/booking-com/04-domits-create-bookingcom.png";
+import airbnbDomitsCreate from "../images/guide/airbnb/00-domits-create-airbnb.png";
+import vrboDomitsCreate from "../images/guide/vrbo/00-domits-create-vrbo.png";
 import bookingDomitsHotelId from "../images/guide/booking-com/05-domits-hotel-id.png";
 import bookingDomitsMapping from "../images/guide/booking-com/06-domits-mapping.png";
 import bookingDomitsActivate from "../images/guide/booking-com/07-domits-activate.webp";
@@ -18,11 +20,12 @@ import vrboDomitsMapping from "../images/guide/vrbo/02-domits-mapping.png";
 
 const IN_DOMITS = { id: "in-domits", title: "In Domits" };
 
-// The channel list with Create, and Actions → Activate, look the same for every platform.
-const CREATE_PICTURE = {
-  image: bookingDomitsCreate,
-  alt: "The Channex screen in Domits with an empty channel list and the Create button",
-};
+// The Channex screen's title names the platform, so each guide shows its own; Actions → Activate
+// looks the same for every platform.
+const createPicture = (image, platformName) => ({
+  image,
+  alt: `The Connect ${platformName} through Channex screen with an empty channel list and the Create button`,
+});
 const ACTIVATE_PICTURE = {
   image: bookingDomitsActivate,
   alt: "Channel list with the Actions menu open and Activate highlighted",
@@ -58,7 +61,7 @@ const GUIDES = {
         steps: [
           {
             text: "Turn on Booking.com on the Distribution page, tick the line and click Continue. In the Channex screen, click Create.",
-            ...CREATE_PICTURE,
+            ...createPicture(bookingDomitsCreate, "Booking.com"),
           },
           {
             text: "Choose Booking.com, enter your property ID as Hotel ID and click Next.",
@@ -90,7 +93,7 @@ const GUIDES = {
         steps: [
           {
             text: "Turn on Airbnb on the Distribution page, tick both lines and click Continue. In the Channex screen, click Create.",
-            ...CREATE_PICTURE,
+            ...createPicture(airbnbDomitsCreate, "Airbnb"),
           },
           {
             text: "Choose Airbnb and click Connect with Airbnb. Log in to Airbnb in the window that opens and accept.",
@@ -131,7 +134,7 @@ const GUIDES = {
         steps: [
           {
             text: "Turn on Vrbo on the Distribution page, tick both lines and click Continue. In the Channex screen, click Create.",
-            ...CREATE_PICTURE,
+            ...createPicture(vrboDomitsCreate, "Vrbo"),
           },
           { text: "Choose Vrbo, enter your Vrbo username and password, click Authenticate and enter the code from the owner's phone." },
           {

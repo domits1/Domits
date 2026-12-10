@@ -57,6 +57,17 @@ describe("describeConnectGuide", () => {
     expect(pictures(inDomits)).toBe(inDomitsPictures);
   });
 
+  test.each([
+    ["booking-com", "bookingcom", "Booking.com"],
+    ["airbnb", "airbnb", "Airbnb"],
+    ["vrbo", "vrbo", "Vrbo"],
+  ])("%s: the Create picture shows that platform's Channex screen, not another one's", (slug, fileMark, name) => {
+    const createStep = describeConnectGuide(slug).sections[1].steps[0];
+
+    expect(createStep.image).toContain(`create-${fileMark}`);
+    expect(createStep.alt).toContain(name);
+  });
+
   test("Airbnb tells the host to check that the listing is published", () => {
     const text = describeConnectGuide("airbnb")
       .sections[1].steps.map((step) => step.text)
