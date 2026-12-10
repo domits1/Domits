@@ -4,7 +4,10 @@ import IngestionService from "./ingestionService.js";
 import GuestMessageNotifier from "./guestMessageNotifier.js";
 import IntegrationAccountRepository from "../.shared/integrations/repositories/integrationAccountRepository.js";
 import MessageRepository from "../data/messageRepository.js";
+import ThreadRepository from "../data/threadRepository.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
+import WhatsAppGuestMatcher from "./whatsappGuestMatcher.js";
+import { findOrCreateBookingThread } from "./bookingThread.js";
 
 const ok = (response) => ({ statusCode: 200, response });
 const bad = (statusCode, response) => ({ statusCode, response });
@@ -125,6 +128,27 @@ const buildInboundThreadPayload = ({ integration, guestPhone, fallbackGuestName,
   ],
 });
 
+const isGuestLinkOn = () => process.env.WHATSAPP_GUEST_LINK_ENABLED === "true";
+
+const toBookingConversationPayload = (threadPayload, stay) => ({
+  ...threadPayload,
+  platform: "DOMITS",
+  integrationAccountId: null,
+  externalThreadId: null,
+  guestId: stay.guestId,
+  propertyId: stay.propertyId,
+  bookingId: stay.bookingId,
+  messages: asArray(threadPayload.messages).map((message) => ({
+    ...message,
+    senderId: stay.guestId,
+    metadata: {
+      ...message.metadata,
+      whatsappNumber: threadPayload.externalThreadId,
+      integrationAccountId: threadPayload.integrationAccountId,
+    },
+  })),
+});
+
 const buildStatusUpdatePayload = (integration, status) => ({
   integrationAccountId: integration.id,
   platformMessageId: status?.id || null,
@@ -138,11 +162,50 @@ const buildStatusUpdatePayload = (integration, status) => ({
 });
 
 export default class WhatsAppService {
-  constructor({ guestMessageNotifier = new GuestMessageNotifier() } = {}) {
+  constructor({
+    guestMessageNotifier = new GuestMessageNotifier(),
+    guestMatcher = new WhatsAppGuestMatcher(),
+    threads = new ThreadRepository(),
+  } = {}) {
     this.ingestionService = new IngestionService();
     this.integrationAccounts = new IntegrationAccountRepository();
     this.messageRepository = new MessageRepository();
     this.guestMessageNotifier = guestMessageNotifier;
+    this.guestMatcher = guestMatcher;
+    this.threads = threads;
+  }
+
+  async findGuestStay(threadPayload) {
+    if (!isGuestLinkOn()) return null;
+
+    try {
+      return await this.guestMatcher.findStay({
+        hostId: threadPayload.hostId,
+        whatsappNumber: threadPayload.externalThreadId,
+      });
+    } catch (error) {
+      console.warn("WHATSAPP_GUEST_MATCH_FAILED", { code: error?.code || error?.name || "UNKNOWN" });
+      return null;
+    }
+  }
+
+  async ingestInboundThread(threadPayload) {
+    const stay = await this.findGuestStay(threadPayload);
+    if (!stay) {
+      return { payload: threadPayload, result: await this.ingestionService.ingestExternalThread(threadPayload) };
+    }
+
+    const payload = toBookingConversationPayload(threadPayload, stay);
+    const thread = await findOrCreateBookingThread(this.threads, {
+      hostId: payload.hostId,
+      guestId: stay.guestId,
+      propertyId: stay.propertyId,
+      bookingId: stay.bookingId,
+      platform: "DOMITS",
+      externalThreadId: null,
+      integrationAccountId: null,
+    });
+    return { payload, result: await this.ingestionService.storeMessages(thread, payload.messages) };
   }
 
   async publishInboundThreadMessages(threadPayload, resolvedThreadId) {
@@ -159,7 +222,7 @@ export default class WhatsAppService {
         propertyId: threadPayload.propertyId || null,
         metadata: msg.metadata || {},
         createdAt: msg.externalCreatedAt || Date.now(),
-        platform: "WHATSAPP",
+        platform: threadPayload.platform,
         integrationAccountId: threadPayload.integrationAccountId,
         externalThreadId: threadPayload.externalThreadId,
         type: "message",
@@ -171,7 +234,7 @@ export default class WhatsAppService {
     const ingestionResults = [];
 
     for (const threadPayload of inboundThreads) {
-      const result = await this.ingestionService.ingestExternalThread(threadPayload);
+      const { payload, result } = await this.ingestInboundThread(threadPayload);
 
       ingestionResults.push({
         integrationAccountId: threadPayload.integrationAccountId,
@@ -183,7 +246,7 @@ export default class WhatsAppService {
       const insertedMessages = Number(result?.response?.insertedMessages || 0);
       const resolvedThreadId = result?.response?.threadId || null;
       if (insertedMessages > 0 && resolvedThreadId) {
-        await this.publishInboundThreadMessages(threadPayload, resolvedThreadId);
+        await this.publishInboundThreadMessages(payload, resolvedThreadId);
       }
 
       if (result?.statusCode === 200 && resolvedThreadId) {
@@ -191,8 +254,8 @@ export default class WhatsAppService {
           await this.guestMessageNotifier.notify({
             messageId: stored.messageId,
             threadId: resolvedThreadId,
-            hostId: threadPayload.hostId,
-            propertyId: threadPayload.propertyId ?? null,
+            hostId: payload.hostId,
+            propertyId: payload.propertyId ?? null,
             createdAt: stored.createdAt,
           });
         }
