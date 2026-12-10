@@ -506,7 +506,7 @@ const buildReservationDetailsModel = ({ booking, propertyDetails, guestProfile }
     propertyDetails,
   });
   const bookingGuestEmail = firstDefined(booking?.guestemail, booking?.guestEmail, booking?.guest_email);
-  const bookingGuestPhone = firstDefined(booking?.guestphone, booking?.guestPhone, booking?.guest_phone);
+  const bookingGuestPhone = firstDefined(booking?.guestphone, booking?.guestPhone);
   const isGuestProfilePending = guestProfile === null;
 
   return {
