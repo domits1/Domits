@@ -103,7 +103,7 @@ const ReviewFormContent = ({
 
         <fieldset className={styles.rating} data-rating={displayedRating} disabled={isSubmitting}>
           <legend>Overall experience <span className={styles.requiredMark} aria-hidden="true">*</span><span className={styles.srOnly}>(required)</span></legend>
-          <div onMouseLeave={() => setHoveredRating(0)}>{[1, 2, 3, 4, 5].map(renderRatingInput)}</div>
+          <div onMouseLeave={() => setHoveredRating(0)}>{[1, 2, 3, 4, 5].map(value => renderRatingInput(value))}</div>
           <p id="rating-description" aria-live="polite">
             {displayedRating ? `${displayedRating} out of 5 stars — ${RATING_LABELS[displayedRating]}` : "Select a rating"}
           </p>
