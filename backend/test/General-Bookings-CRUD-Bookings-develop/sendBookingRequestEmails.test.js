@@ -27,14 +27,34 @@ describe("sendBookingRequestEmails", () => {
 
     const [guestEmail] = sentPayloads(lambdaClient);
     expect(guestEmail.toEmail).toBe("guest@example.com");
-    expect(guestEmail.subject).toBe("Booking Request Received");
-    expect(guestEmail.body).toContain("DBW-ABCDEFGHJK");
-    expect(guestEmail.body).toContain('"Sea View Loft"');
-    expect(guestEmail.body).toContain("Number of guests: 2");
-    expect(guestEmail.body).toContain("Arrival date: 2026-10-01");
-    expect(guestEmail.body).toContain("Departure date: 2026-10-05");
-    expect(guestEmail.body).toContain("not booked yet");
+    expect(guestEmail.subject).toBe("Your request for Sea View Loft has been sent");
+    expect(guestEmail.body).toContain("Booking reference: DBW-ABCDEFGHJK");
+    expect(guestEmail.body).toContain("Guests: 2 guests");
+    expect(guestEmail.body).toContain("Arrival: Thursday 1 October 2026");
+    expect(guestEmail.body).toContain("Departure: Monday 5 October 2026");
+    expect(guestEmail.body).toContain("You have not paid anything yet.");
     expect(guestEmail.body).not.toMatch(/confirmed!/);
+    expect(guestEmail.htmlBody).toContain("DBW-ABCDEFGHJK");
+    expect(guestEmail.replyTo).toBe("host@example.com");
+    expect(guestEmail).not.toHaveProperty("senderName");
+  });
+
+  it("sends the guest email under the site name", async () => {
+    const lambdaClient = buildLambdaClient();
+
+    await sendBookingRequestEmails(
+      {
+        hostEmail: null,
+        guestEmail: "guest@example.com",
+        bookingInfo: { ...BOOKING_INFO, siteName: "Kahani Paradise" },
+      },
+      { lambdaClient }
+    );
+
+    const [guestEmail] = sentPayloads(lambdaClient);
+    expect(guestEmail.senderName).toBe("Kahani Paradise");
+    expect(guestEmail).not.toHaveProperty("replyTo");
+    expect(guestEmail.htmlBody).toContain("Kahani Paradise");
   });
 
   it("tells the host who asked, for which dates, and where to accept or decline", async () => {
@@ -96,7 +116,8 @@ Message from the guest:
 
 You can accept or decline this request in your host dashboard.`,
     });
-    expect(guestWithNote).toEqual(guestWithoutNote);
+    expect(guestWithNote.body).toBe(guestWithoutNote.body);
+    expect(guestWithNote.htmlBody).toBe(guestWithoutNote.htmlBody);
   });
 
   it("carries no placeholder wording", async () => {

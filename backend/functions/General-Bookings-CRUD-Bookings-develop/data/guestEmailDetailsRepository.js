@@ -4,7 +4,6 @@ import { Property_Check_In } from "database/models/Property_Check_In";
 import { Property_Image } from "database/models/Property_Image";
 import { Property_Image_Variant } from "database/models/Property_Image_Variant";
 import { qualifyTableName } from "./propertyRepository.js";
-import SiteCheckoutRepository from "./siteCheckoutRepository.js";
 
 const SITE_PROPERTIES_KEY = "siteProperties";
 const PROPERTY_IMAGE_BASE_URL = "https://accommodation.s3.eu-north-1.amazonaws.com";
@@ -21,6 +20,12 @@ const sitePropertiesOf = (json) => {
 const photoUrlOf = (key) =>
   key ? `${PROPERTY_IMAGE_BASE_URL}/${String(key).split("/").map(encodeURIComponent).join("/")}` : null;
 
+const servedSiteUrl = (domains) => {
+  const rows = Array.isArray(domains) ? domains : [];
+  const served = rows.find((row) => row.status === "ACTIVE") ?? rows.find((row) => row.domain_type === "FALLBACK");
+  return served?.domain ? `https://${served.domain}` : null;
+};
+
 const propertyUrlOf = (siteUrl, siteProperties, propertyId) => {
   if (!siteUrl) {
     return null;
@@ -30,19 +35,20 @@ const propertyUrlOf = (siteUrl, siteProperties, propertyId) => {
 };
 
 class GuestEmailDetailsRepository {
-  constructor({ siteCheckoutRepository = new SiteCheckoutRepository() } = {}) {
-    this.siteCheckoutRepository = siteCheckoutRepository;
-  }
-
   async getDetails({ siteId, propertyId }) {
     const client = await Database.getInstance();
-    const [sites, siteUrl, location, checkIn, image] = await Promise.all([
+    const [sites, domains, location, checkIn, image] = await Promise.all([
       client.query(
         `SELECT site_name, published_content_overrides_json FROM ${qualifyTableName(client, "standalone_site")}
          WHERE id = $1 LIMIT 1`,
         [siteId]
       ),
-      this.siteCheckoutRepository.findSiteUrl(siteId),
+      client.query(
+        `SELECT domain, status, domain_type FROM ${qualifyTableName(client, "standalone_site_domain")}
+         WHERE site_id = $1 AND status IN ('ACTIVE', 'PENDING')
+         ORDER BY is_primary DESC, created_at ASC`,
+        [siteId]
+      ),
       client
         .getRepository(Property_Location)
         .findOne({ where: { property_id: propertyId }, select: ["city", "country"] }),
@@ -72,7 +78,11 @@ class GuestEmailDetailsRepository {
       checkInFrom: checkIn?.checkInFrom || null,
       checkOutFrom: checkIn?.checkOutFrom || null,
       photoUrl: photoUrlOf(image?.s3_key),
-      propertyUrl: propertyUrlOf(siteUrl, sitePropertiesOf(site?.published_content_overrides_json), propertyId),
+      propertyUrl: propertyUrlOf(
+        servedSiteUrl(domains),
+        sitePropertiesOf(site?.published_content_overrides_json),
+        propertyId
+      ),
     };
   }
 }

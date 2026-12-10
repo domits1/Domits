@@ -1,26 +1,21 @@
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
+import { requestReceivedEmail } from "./guestEmails.js";
 
 const defaultLambdaClient = new LambdaClient({ region: "eu-north-1" });
 
-const buildGuestPayload = (guestEmail, bookingInfo) => ({
-  body: {
-    toEmail: guestEmail,
-    subject: "Booking Request Received",
-    body: `Hello ${bookingInfo.guestName},
-
-We have received your booking request for "${bookingInfo.propertyName}".
-
-Details:
-- Booking reference: ${bookingInfo.publicBookingRef}
-- Number of guests: ${bookingInfo.guests}
-- Arrival date: ${bookingInfo.checkIn}
-- Departure date: ${bookingInfo.checkOut}
-
-Your stay is not booked yet. The host still has to confirm your request.
-
-Thank you for your request!`,
-  },
-});
+const buildGuestPayload = (guestEmail, bookingInfo, hostEmail) => {
+  const { subject, text, html } = requestReceivedEmail(bookingInfo);
+  return {
+    body: {
+      toEmail: guestEmail,
+      subject,
+      body: text,
+      htmlBody: html,
+      ...(bookingInfo.siteName ? { senderName: bookingInfo.siteName } : {}),
+      ...(hostEmail ? { replyTo: hostEmail } : {}),
+    },
+  };
+};
 
 const quoteGuestMessage = (message) =>
   message
@@ -58,7 +53,7 @@ const sendBookingRequestEmails = async (
 ) => {
   const payloads = [];
   if (guestEmail) {
-    payloads.push(buildGuestPayload(guestEmail, bookingInfo));
+    payloads.push(buildGuestPayload(guestEmail, bookingInfo, hostEmail));
   }
   if (hostEmail) {
     payloads.push(buildHostPayload(hostEmail, bookingInfo, hostNote));

@@ -4,6 +4,7 @@ import { isDsqlConflict } from "../.shared/dsqlRetry.js";
 import ReservationRepository from "../data/reservationRepository.js";
 import PropertyRepository from "../data/propertyRepository.js";
 import StandaloneSiteRepository from "../data/standaloneSiteRepository.js";
+import GuestEmailDetailsRepository from "../data/guestEmailDetailsRepository.js";
 import StandaloneSiteEventRepository from "../data/standaloneSiteEventRepository.js";
 import SystemManagerRepository from "../data/systemManagerRepository.js";
 import ExternalCalendarService from "./externalCalendarService.js";
@@ -92,6 +93,7 @@ class PublicSiteBookingRequestService {
     systemManagerRepository = new SystemManagerRepository(),
     getHostContactById = defaultGetHostContactById,
     sendBookingRequestEmails = defaultSendBookingRequestEmails,
+    guestEmailDetailsRepository = new GuestEmailDetailsRepository(),
     generatePublicBookingRef = defaultGeneratePublicBookingRef,
     clock = Date.now,
     requiresHouseRulesAcceptance = process.env[REQUIRES_HOUSE_RULES_SETTING] === "true",
@@ -105,6 +107,7 @@ class PublicSiteBookingRequestService {
     this.systemManagerRepository = systemManagerRepository;
     this.getHostContactById = getHostContactById;
     this.sendBookingRequestEmails = sendBookingRequestEmails;
+    this.guestEmailDetailsRepository = guestEmailDetailsRepository;
     this.generatePublicBookingRef = generatePublicBookingRef;
     this.clock = clock;
     this.requiresHouseRulesAcceptance = requiresHouseRulesAcceptance;
@@ -168,10 +171,13 @@ class PublicSiteBookingRequestService {
       await this.recordRequestedEvent({ site, stay, sessionId, requestId, publicBookingRef: booking.publicBookingRef });
       await this.notifyParties({
         stay,
+        site,
         contact,
         hostContact,
         propertyName,
         hostNote,
+        total,
+        priceBreakdown: liveQuote?.priceBreakdown ?? null,
         publicBookingRef: booking.publicBookingRef,
       });
 
@@ -543,7 +549,30 @@ class PublicSiteBookingRequestService {
     }
   }
 
-  async notifyParties({ stay, contact, hostContact, propertyName, hostNote, publicBookingRef }) {
+  async lookupGuestEmailDetails(siteId, propertyId) {
+    try {
+      return await this.guestEmailDetailsRepository.getDetails({ siteId, propertyId });
+    } catch (error) {
+      console.error("The details for the booking request email could not be read.", {
+        siteId,
+        ...describeFailure(error),
+      });
+      return {};
+    }
+  }
+
+  async notifyParties({
+    stay,
+    site,
+    contact,
+    hostContact,
+    propertyName,
+    hostNote,
+    total,
+    priceBreakdown,
+    publicBookingRef,
+  }) {
+    const details = await this.lookupGuestEmailDetails(site.id, stay.propertyId);
     try {
       await this.sendBookingRequestEmails({
         hostEmail: hostContact.email,
@@ -558,6 +587,9 @@ class PublicSiteBookingRequestService {
           guests: stay.guests,
           checkIn: stay.checkIn,
           checkOut: stay.checkOut,
+          ...details,
+          priceBreakdown,
+          total,
         },
       });
     } catch (error) {
