@@ -65,4 +65,14 @@ describe("enrichWebsitePropertyDetails and the host's WhatsApp lookup", () => {
     expect(fetchWebsiteHostWhatsApp).toHaveBeenCalledWith("host-1", { idToken: null });
     expect(details.hostProfile.whatsapp).toEqual({ connected: false, isAvailable: false });
   });
+
+  it("reads and sends no cached visitor token from the public site", async () => {
+    getAccessToken.mockReturnValue("access-token-of-a-host-in-this-browser");
+
+    await enrichWebsitePropertyDetails(PROPERTY_DETAILS, null, { publicVisitor: true });
+
+    expect(getAccessToken).not.toHaveBeenCalled();
+    expect(dbListIcalSources).not.toHaveBeenCalled();
+    expect(global.fetch.mock.calls.filter(([, request]) => request?.headers?.Authorization)).toEqual([]);
+  });
 });

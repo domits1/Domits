@@ -160,6 +160,7 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
 
         const nextPropertySnapshot = await enrichWebsitePropertyDetails(nextRenderPayload.propertySnapshot, null, {
           host: nextRenderPayload.host,
+          publicVisitor: true,
         });
         if (!isMounted || nextPropertySnapshot === nextRenderPayload.propertySnapshot) {
           return;

@@ -157,7 +157,10 @@ describe("WebsitePublicSitePage head tags", () => {
 
     await screen.findByTestId("published-site");
     await waitFor(() => {
-      expect(enrichWebsitePropertyDetails).toHaveBeenCalledWith(payload.propertySnapshot, null, { host: payload.host });
+      expect(enrichWebsitePropertyDetails).toHaveBeenCalledWith(payload.propertySnapshot, null, {
+        host: payload.host,
+        publicVisitor: true,
+      });
     });
     expect(JSON.stringify(payload.propertySnapshot)).not.toContain("hostId");
   });
