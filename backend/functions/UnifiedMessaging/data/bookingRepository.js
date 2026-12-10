@@ -70,7 +70,6 @@ class BookingRepository {
         "booking.arrivaldate",
         "booking.departuredate",
       ])
-      .addSelect("booking.guest_phone")
       .where("booking.hostid = :hostId", { hostId })
       .andWhere("booking.departuredate >= :departedAfter", { departedAfter })
       .andWhere("booking.status NOT IN (:...closedStatuses)", { closedStatuses: CLOSED_BOOKING_STATUSES })

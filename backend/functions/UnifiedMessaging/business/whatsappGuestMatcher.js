@@ -34,7 +34,7 @@ export default class WhatsAppGuestMatcher {
     });
     const profilePhones = await this.readProfilePhones(hostId, stays);
     const matches = stays.filter(
-      (stay) => stay.guestid && toInternationalDigits(stay.guest_phone ?? profilePhones.get(stay.guestid)) === sender
+      (stay) => stay.guestid && toInternationalDigits(profilePhones.get(stay.guestid)) === sender
     );
 
     const guestCount = new Set(matches.map((stay) => stay.guestid)).size;
@@ -46,9 +46,7 @@ export default class WhatsAppGuestMatcher {
   }
 
   async readProfilePhones(hostId, stays) {
-    const guestIds = [
-      ...new Set(stays.filter((stay) => !stay.guest_phone && stay.guestid).map((stay) => stay.guestid)),
-    ];
+    const guestIds = [...new Set(stays.map((stay) => stay.guestid).filter(Boolean))];
     const results = await Promise.allSettled(guestIds.map((guestId) => this.guestPhones.getGuestPhone(guestId)));
 
     const failed = results.filter((result) => result.status === "rejected").length;

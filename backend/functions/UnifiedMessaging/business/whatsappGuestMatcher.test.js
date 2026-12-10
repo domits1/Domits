@@ -2,13 +2,12 @@ import WhatsAppGuestMatcher from "./whatsappGuestMatcher.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 100 * DAY;
-const stay = (id, guestid, arrival, departure, guestPhone = null) => ({
+const stay = (id, guestid, arrival, departure) => ({
   id,
   guestid,
   property_id: `property-of-${id}`,
   arrivaldate: arrival,
   departuredate: departure,
-  guest_phone: guestPhone,
 });
 
 const createMatcher = ({ stays = [], profilePhones = {} } = {}) => {
@@ -50,15 +49,6 @@ describe("WhatsAppGuestMatcher", () => {
       departedAfter: NOW - 14 * DAY,
       limit: 50,
     });
-  });
-
-  test("uses the phone on the booking and does not read the profile for that stay", async () => {
-    const { matcher, guestPhones } = createMatcher({
-      stays: [stay("booking-1", "site-guest-1", NOW + DAY, NOW + 3 * DAY, "0031 612345678")],
-    });
-
-    await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: "booking-1", guestId: "site-guest-1" });
-    expect(guestPhones.getGuestPhone).not.toHaveBeenCalled();
   });
 
   test("reads each guest's profile once", async () => {
@@ -119,10 +109,10 @@ describe("WhatsAppGuestMatcher", () => {
     expect(console.warn).toHaveBeenCalledWith("WHATSAPP_GUEST_MATCH_AMBIGUOUS", { hostId: "host-1", stays: 2 });
   });
 
-  test("finds nothing when the booking only has a local number", async () => {
+  test("finds nothing when the profile only has a local number", async () => {
     const { matcher } = createMatcher({
-      stays: [stay("booking-1", "guest-1", NOW, NOW + DAY, "06 1234 5678")],
-      profilePhones: { "guest-1": "+31612345678" },
+      stays: [stay("booking-1", "guest-1", NOW, NOW + DAY)],
+      profilePhones: { "guest-1": "06 1234 5678" },
     });
 
     await expect(findStay(matcher)).resolves.toBeNull();
