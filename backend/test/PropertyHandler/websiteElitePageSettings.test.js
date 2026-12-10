@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { DirectBookingWebsiteRatePlanService } from "../../functions/PropertyHandler/business/service/directBookingWebsiteRatePlanService.js";
 import {
+  WEBSITE_PLAN_CACHE_MS,
   WEBSITE_PLAN_READ_TIMEOUT_MS,
   WebsiteElitePageSettings,
 } from "../../functions/PropertyHandler/business/service/websiteElitePageSettings.js";
@@ -102,6 +103,74 @@ describe("serving page settings in the overrides of a site", () => {
 
     expect(served).toEqual({ overrides: { heroTitle: "Villa", ctaLabel: "Book" }, allowsEliteSiteFeatures: false });
     expectNoPlanRead(ratePlanRepository);
+  });
+});
+
+describe("the plan read of public renders", () => {
+  const serve = (pageSettings, hostId = HOST_ID) =>
+    pageSettings.servePublicSiteSettings({ hostId, overrides: overridesWithPages() });
+
+  it("reads the plan of a host once for renders at the same time or within a minute, and again after it", async () => {
+    jest.useFakeTimers();
+    const ratePlanRepository = buildRatePlanRepository(PAID_ELITE_ROW);
+    const pageSettings = buildPageSettings(ratePlanRepository);
+
+    await Promise.all([serve(pageSettings), serve(pageSettings)]);
+    await jest.advanceTimersByTimeAsync(WEBSITE_PLAN_CACHE_MS - 1);
+    expect((await serve(pageSettings)).allowsEliteSiteFeatures).toBe(true);
+    expect(ratePlanRepository.findCurrentByAccountId).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(1);
+    await serve(pageSettings);
+    await serve(pageSettings, "host-2");
+
+    expect(ratePlanRepository.findCurrentByAccountId.mock.calls).toEqual([[HOST_ID], [HOST_ID], ["host-2"]]);
+  });
+
+  it("does not keep a failed read, so the next render reads again", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const ratePlanRepository = buildRatePlanRepository(PAID_ELITE_ROW);
+    ratePlanRepository.findCurrentByAccountId.mockRejectedValueOnce(new Error("connection timed out"));
+    const pageSettings = buildPageSettings(ratePlanRepository);
+
+    expect((await serve(pageSettings)).allowsEliteSiteFeatures).toBe(false);
+    expect((await serve(pageSettings)).allowsEliteSiteFeatures).toBe(true);
+    expect(ratePlanRepository.findCurrentByAccountId).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the short form while a slow read runs and starts no second read for the host", async () => {
+    jest.useFakeTimers();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    let answer;
+    const ratePlanRepository = buildRatePlanRepository();
+    ratePlanRepository.findCurrentByAccountId.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const pageSettings = buildPageSettings(ratePlanRepository);
+    const served = [];
+
+    serve(pageSettings).then((value) => served.push(value.allowsEliteSiteFeatures));
+    await jest.advanceTimersByTimeAsync(WEBSITE_PLAN_READ_TIMEOUT_MS);
+    serve(pageSettings).then((value) => served.push(value.allowsEliteSiteFeatures));
+    answer(PAID_ELITE_ROW);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(served).toEqual([false, true]);
+    expect(ratePlanRepository.findCurrentByAccountId).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts a new read once a read has hung for a minute", async () => {
+    jest.useFakeTimers();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const ratePlanRepository = buildRatePlanRepository(PAID_ELITE_ROW);
+    ratePlanRepository.findCurrentByAccountId.mockReturnValueOnce(new Promise(() => undefined));
+    const pageSettings = buildPageSettings(ratePlanRepository);
+    const served = [];
+
+    serve(pageSettings).then((value) => served.push(value.allowsEliteSiteFeatures));
+    await jest.advanceTimersByTimeAsync(WEBSITE_PLAN_CACHE_MS);
+    served.push((await serve(pageSettings)).allowsEliteSiteFeatures);
+
+    expect(served).toEqual([false, true]);
+    expect(ratePlanRepository.findCurrentByAccountId).toHaveBeenCalledTimes(2);
   });
 });
 
