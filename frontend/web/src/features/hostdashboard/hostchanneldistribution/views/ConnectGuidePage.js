@@ -5,6 +5,13 @@ import "../styles/HostChannelDistribution.css";
 
 const DISTRIBUTION_PATH = "/hostdashboard/distribution";
 
+// The arrow is decoration: the link's name stays "Back to Distribution".
+const BackLink = () => (
+  <Link className="host-chdist-guide__back" to={DISTRIBUTION_PATH}>
+    <span aria-hidden="true">←</span> Back to Distribution
+  </Link>
+);
+
 // One page per platform with every connect step, opened in a new tab from the connect popups so the
 // host can follow it next to the Extranet or the Channex screen.
 function ConnectGuidePage() {
@@ -20,8 +27,8 @@ function ConnectGuidePage() {
   if (!guide) {
     return (
       <div className="host-chdist host-chdist-guide">
+        <BackLink />
         <p className="host-chdist__subtitle">We don&apos;t have a guide for this platform yet.</p>
-        <Link to={DISTRIBUTION_PATH}>Back to Distribution</Link>
       </div>
     );
   }
@@ -36,6 +43,7 @@ function ConnectGuidePage() {
 
   return (
     <div className="host-chdist host-chdist-guide">
+      <BackLink />
       <h1 className="host-chdist__title">Connect {guide.platformName}</h1>
       {sections.map((section) => (
         <section key={section.id} id={section.id} className="host-chdist-guide__section">

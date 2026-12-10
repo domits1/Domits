@@ -31,6 +31,15 @@ describe("ConnectGuidePage", () => {
     ]);
   });
 
+  test("starts with a back link to Distribution, above the title", () => {
+    renderGuide("/hostdashboard/distribution/guide/booking-com");
+
+    const back = screen.getByRole("link", { name: "Back to Distribution" });
+    expect(back).toHaveAttribute("href", "/hostdashboard/distribution");
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(back.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test("numbers the steps on through both parts, so the host can follow one count", () => {
     renderGuide("/hostdashboard/distribution/guide/booking-com");
 

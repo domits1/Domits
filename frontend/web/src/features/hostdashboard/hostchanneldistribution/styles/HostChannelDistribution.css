@@ -367,7 +367,10 @@ select.chdist-modal__input {
 .chdist-history__counts { color: #888; font-size: .85rem; }
 
 /* Connect guide page: one column of steps, a picture under each step, readable on a phone. */
-.host-chdist-guide { max-width: 50rem; }
+/* Centred column; the pictures are 1200–2000 px wide, so at this width they stay sharp. */
+.host-chdist-guide { max-width: 56rem; margin: 0 auto; }
+.host-chdist-guide__back { display: inline-flex; align-items: center; gap: .4rem; margin-bottom: 1rem; font-weight: 600; color: var(--chdist-primary-hover); text-decoration: none; }
+.host-chdist-guide__back:hover { text-decoration: underline; }
 .host-chdist-guide__section { margin-top: 2rem; scroll-margin-top: 6rem; }
 .host-chdist-guide__section-title { margin: 0 0 1rem; font-size: 1.3rem; font-weight: 600; color: var(--chdist-dark); }
 .host-chdist-guide__steps { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: column; gap: 1.75rem; }
