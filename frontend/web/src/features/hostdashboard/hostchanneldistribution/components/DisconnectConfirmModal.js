@@ -3,12 +3,14 @@ import PropTypes from "prop-types";
 import ChannexModalShell from "./ChannexModalShell";
 import { describeDisconnectConfirm } from "../utils/disconnectConfirm";
 
-function DisconnectConfirmModal({ platform, upcomingBookingCount, onConfirm, onClose }) {
+function DisconnectConfirmModal({ platform, upcomingBookingCount, label, attentionReason, onConfirm, onClose }) {
   const titleId = useId();
   const [checked, setChecked] = useState(false);
-  const { title, lines, requiredCheckbox } = describeDisconnectConfirm({
+  const { title, lines, requiredCheckbox, confirmLabel } = describeDisconnectConfirm({
     otaCode: platform.otaCode,
     upcomingBookingCount,
+    label,
+    attentionReason,
   });
   const blockedByCheckbox = requiredCheckbox !== null && !checked;
 
@@ -34,7 +36,7 @@ function DisconnectConfirmModal({ platform, upcomingBookingCount, onConfirm, onC
           className="chdist-btn chdist-btn--danger"
           disabled={blockedByCheckbox}
           onClick={onConfirm}>
-          Turn off
+          {confirmLabel}
         </button>
       </div>
     </ChannexModalShell>
@@ -47,6 +49,8 @@ DisconnectConfirmModal.propTypes = {
     name: PropTypes.string.isRequired,
   }).isRequired,
   upcomingBookingCount: PropTypes.number,
+  label: PropTypes.string,
+  attentionReason: PropTypes.string,
   onConfirm: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
 };
