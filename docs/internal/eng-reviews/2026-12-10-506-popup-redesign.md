@@ -1,8 +1,8 @@
 # feat(distribution): redesign the connect and turn-off popups (#506)
 
-Pull request: #TBD
+Pull request: #4249
 Issue: #506
-Reviewed commits: `ebb237179`, `71577a1ad`, `994b0199b` on `feat/506-popup-redesign` (stacked on #4237), each reviewed before its commit
+Reviewed commits: `ebb237179`, `71577a1ad`, `994b0199b` on `feat/506-popup-redesign` (built on #4237, merged), each reviewed before its commit
 Result: no blocking findings, no P2/P3
 
 The popups now follow Enes's mock screens (saved for the report as `2026-12-09-mock-checklist-*.png` and `2026-12-09-mock-disconnect-*.png`).
