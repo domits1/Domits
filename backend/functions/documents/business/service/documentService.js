@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { validateCreateDocument } from "../validation/documentValidator.js";
-import { validateListDocumentsQuery } from "../validation/documentQueryValidator.js";
+import { validateListDocumentsQuery, validateViewUrlQuery } from "../validation/documentQueryValidator.js";
 import { confirmUploadedFile } from "./uploadConfirmation.js";
 import { StorageRepository } from "../../data/storageRepository.js";
 import { DocumentRepository } from "../../data/documentRepository.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
+import { NotFoundException } from "../../util/exception/notFoundException.js";
 import { toListedDocuments } from "../../util/mapping/listedDocument.js";
 import {
   DOCUMENT_CREATED_ACTION,
@@ -14,6 +15,8 @@ import {
 
 const FIRST_VERSION_NUMBER = 1;
 const LINK_NOT_FOUND_MESSAGE = "A linked property or owner was not found.";
+const DOCUMENT_NOT_FOUND_MESSAGE = "The document was not found.";
+const NO_FILE_MESSAGE = "This document has no file to open.";
 
 const idsOfType = (links, entityType) =>
   links.filter((link) => link.entity_type === entityType).map((link) => link.entity_id);
@@ -44,6 +47,18 @@ export class DocumentService {
     const { category, entity } = validateListDocumentsQuery(query);
     const found = await this.documentRepository.findDocuments({ hostId, category, entity });
     return { documents: toListedDocuments(found) };
+  }
+
+  async getViewUrl(hostId, query) {
+    const { documentId, disposition } = validateViewUrlQuery(query);
+    const { document, version } = await this.documentRepository.findDocumentWithCurrentVersion({ hostId, documentId });
+    if (!document) {
+      throw new NotFoundException(DOCUMENT_NOT_FOUND_MESSAGE);
+    }
+    if (!version) {
+      throw new NotFoundException(NO_FILE_MESSAGE);
+    }
+    return { url: await this.storageRepository.createViewUrl(version.storage_key, version.file_name, disposition) };
   }
 
   async createDocument(hostId, body) {

@@ -61,4 +61,21 @@ describe("guest message email queries", () => {
     await expect(new BookingRepository().getPropertyTitle(null)).resolves.toBeNull();
     expect(query).not.toHaveBeenCalled();
   });
+
+  test("lists conversations with unread guest messages to the host in the window", async () => {
+    query.mockResolvedValue({
+      records: [{ hostId: "host-1", threadId: "thread-1", platform: "CHANNEX", bookingId: "booking-1", unread: "3" }],
+    });
+
+    await expect(new MessageRepository().findUnreadGuestConversations({ since: 1000, until: 2000 })).resolves.toEqual([
+      { hostId: "host-1", threadId: "thread-1", platform: "CHANNEX", bookingId: "booking-1", unread: 3 },
+    ]);
+
+    const [sql, parameters] = query.mock.calls[0];
+    expect(sql).toMatch(/INNER JOIN "unified_thread" "thread" ON "thread"\."id" = "message"\."threadId"/);
+    expect(sql).toContain('"message"."recipientId" = "thread"."hostId"');
+    expect(sql).toMatch(/"message"\."createdAt" >= \$\d+ AND "message"\."createdAt" < \$\d+/);
+    expect(sql).toContain('GROUP BY "thread"."id"');
+    expect(parameters).toEqual([false, 1000, 2000]);
+  });
 });

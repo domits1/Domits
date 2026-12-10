@@ -1,7 +1,7 @@
 # Documents API
 
 ## Description
-Lets a host store the documents of their business, such as contracts, permits and certificates, in the Owner Portal. This is the first part of the shared Document Lifecycle Management service. Today the API hands out a link to upload one file into the host's own folder, saves that file as a document with its first version, its links and its activity log, and lists the host's documents. Reading one document, versioning and archiving follow in later pull requests (see [Planned](#planned)).
+Lets a host store the documents of their business, such as contracts, permits and certificates, in the Owner Portal. This is the first part of the shared Document Lifecycle Management service. Today the API hands out a link to upload one file into the host's own folder, saves that file as a document with its first version, its links and its activity log, lists the host's documents, and hands out a short-lived link to open or download the current file of one document. Reading one document, versioning and archiving follow in later pull requests (see [Planned](#planned)).
 
 ## Metadata
 Lambda Function: `documents` (`backend/functions/documents/`, `metadata.json`)
@@ -31,7 +31,7 @@ These are created by hand, once per environment:
 | S3 bucket | In `eu-north-1`, the same region as the Lambda, because the link is signed for the Lambda's region. Private: all four public-access blocks are on. Versioning on. Default encryption SSE-S3 (`AES256`). CORS, copied from the task attachments bucket: `PUT` and `GET` from any origin with any header. Its name is not written here; it is the value of `DOCUMENTS_BUCKET` on the Lambda |
 | IAM | The Lambda uses the shared `General-Lambda-Function` role, like the other Lambdas. That role has the AWS managed policy `AmazonS3FullAccess`, so the Lambda can write to the bucket, and so can every other function on the role. Limiting writes to the documents Lambda needs a dedicated role plus a bucket policy; that is a team-wide change, raised separately. The link carries the role's permission, so without it S3 refuses the upload |
 | Database access | Saving a document opens the shared DSQL data source (`Database.getInstance()` in `backend/ORM/index.js`). It reads the SSM parameters `/aurora/dsql/region`, `/aurora/dsql/host`, `/aurora/dsql/dbName` and `/aurora/dsql/schema`, and signs a DSQL token for the host. The Lambda's role needs `ssm:GetParameter` on those four parameters and permission to connect to the DSQL cluster. Without them every create answers `500`; the upload link keeps working, because it does not open the database |
-| Checksums | The Lambda signs links with an S3 client set to `requestChecksumCalculation: "WHEN_REQUIRED"`. Without it, the SDK version in `backend/package-lock.json` adds `x-amz-checksum-crc32` with the checksum of an empty body to every link, and S3 refuses every real file with `400 BadDigest`. `storageRepository.signing.test.js` fails when a link carries any checksum parameter. Nothing to set up; kept here so the setting is not removed |
+| Checksums | The Lambda signs links with an S3 client set to `requestChecksumCalculation: "WHEN_REQUIRED"` and `responseChecksumValidation: "WHEN_REQUIRED"`. Without the second, the SDK adds `x-amz-checksum-mode` to every view link. Without it, the SDK version in `backend/package-lock.json` adds `x-amz-checksum-crc32` with the checksum of an empty body to every link, and S3 refuses every real file with `400 BadDigest`. `storageRepository.signing.test.js` fails when a link carries any checksum parameter. Nothing to set up; kept here so the setting is not removed |
 | API Gateway | See [Base URL](#base-url) |
 
 ## Working Endpoints
@@ -41,6 +41,7 @@ These are created by hand, once per environment:
 | GET | Get a five-minute link to upload one file into the caller's folder | Yes (Host or Admin) | `{baseUrl}?action=upload-url&fileType={mime}&fileSize={bytes}` | [GET upload-url](./documents_upload_url_format.md) |
 | POST | Save an uploaded file as a document, with its first version and its links | Yes (Host or Admin) | `{baseUrl}?action=create` | [POST create](./documents_create_format.md) |
 | GET | List the caller's documents, newest first, with their current version and links | Yes (Host or Admin) | `{baseUrl}?action=list` | [GET list](./documents_list_format.md) |
+| GET | Get a five-minute link to open or download the current file of one of the caller's documents | Yes (Host or Admin) | `{baseUrl}?action=view-url&id={document id}&disposition={inline\|attachment}` | [GET view-url](./documents_view_url_format.md) |
 | OPTIONS | CORS preflight | No | `{baseUrl}` | [below](#options) |
 
 ## Planned
@@ -50,7 +51,6 @@ The next pull requests add the other routes that use the tables. Their names and
 | ---------- | ------ |
 | Read one document | Planned |
 | Add a new version of a document | Planned |
-| Get a link to view or download a version | Planned |
 | Archive a document | Planned |
 | Link a document to a property, an owner or another entity, and remove that link | Planned |
 | Read the activity log of a document | Planned |
@@ -71,9 +71,11 @@ A document has exactly one category. The keys are stored in `document.category` 
 | `property_information` | Property Information |
 | `other_documents` | Other Documents |
 
+`expiration_date` is required when the category is `agreements_contracts` (`CATEGORIES_REQUIRING_EXPIRATION_DATE`), confirmed by product on 2026-12-03.
+
 The labels belong to the web client, translated in `content/*.json`, as for the owner types. The API only stores and checks the keys.
 
-The fields of a document are confirmed by product on 2026-11-30 as well: `file_name` and `category` are required; `title` (defaults to `file_name`), `description`, `issue_date` and `expiration_date` are optional. Links to archived owners and inactive properties are allowed when they belong to the host.
+The fields of a document are confirmed by product on 2026-11-30 as well: `file_name` and `category` are required; `title` (defaults to `file_name`), `description`, `issue_date` and `expiration_date` are optional, except as above for `agreements_contracts`. Links to archived owners and inactive properties are allowed when they belong to the host.
 
 ## Security & Authorization
 Every route except `OPTIONS` starts with the same check in the controller:
@@ -96,10 +98,11 @@ The router picks a route from the method and the `action` query parameter. It ru
 | ------ | -------- | ----- |
 | GET | `upload-url` | upload link |
 | GET | `list` | list documents |
+| GET | `view-url` | link to one document's file |
 | POST | `create` | save a document |
 | OPTIONS | any | CORS preflight |
 
-Every other combination answers `405` `Method not allowed.` without calling Cognito: any other method, `GET` or `POST` without an `action`, an action under another method (`GET create`, `POST upload-url`, `POST list`), and an unknown `action` or one in another case (`UPLOAD-URL`, `CREATE`, `LIST`). The router ignores other query parameters; the list route checks them itself.
+Every other combination answers `405` `Method not allowed.` without calling Cognito: any other method, `GET` or `POST` without an `action`, an action under another method (`GET create`, `POST upload-url`, `POST list`, `POST view-url`), and an unknown `action` or one in another case (`UPLOAD-URL`, `CREATE`, `LIST`, `VIEW-URL`). The router ignores other query parameters; the list and view-url routes check them themselves.
 
 ### OPTIONS
 Answers `200` with the CORS headers and no body, for any query.
@@ -126,6 +129,10 @@ The code holds no comments; these are the reasons behind its less obvious choice
 - **No pagination yet.** The list returns every matching document in one answer, which is safe for a few hundred documents per host. The answer is the object `{ "documents": [...] }`, not a bare array, so `limit` and `offset` can be added later without breaking clients. Until then they are refused as unknown parameters. See [GET list](./documents_list_format.md#no-pagination).
 - **No transaction for the list.** The queries are plain reads. A document saved or archived between two queries can at worst miss its links or its version in that one answer, never show another host's data; the next request is consistent again.
 - **The list shape is mapped in one place.** `util/mapping/listedDocument.js` picks the fields of the answer, so `host_id` and `storage_key` cannot leak by adding a column to the model. The rules for `category` and links are the create rules: `documentQueryValidator.js` calls `readCategory` and `readLink` from `documentValidator.js`.
+- **The view link reads in two queries, both scoped to the host.** `DocumentRepository.findDocumentWithCurrentVersion` reads the document by `id`, `host_id`, `archived_at IS NULL` and `deleted_at IS NULL`, then its current version by `id`, `document_id` and `host_id`. Another host's document answers the same `404` as a missing one, so the answer does not reveal that an id exists.
+- **The key is never taken from the request.** The link is signed for the `storage_key` of the version row, so a caller can only open files of their own documents.
+- **The file name comes from the version.** `util/http/contentDisposition.js` builds `inline` or `attachment` with a quoted ASCII name, in which `"`, `\` and non-ASCII characters become `_`, and the exact name as `filename*=UTF-8''…`. S3 answers with that header because it is signed into the link as `response-content-disposition`.
+- **No activity row for opening a document.** Issuing a link is not proof that the file was read. `DOCUMENT_VIEWED` is deferred to the route that reads the activity log.
 - **Dummy credentials in the signing test.** `storageRepository.signing.test.js` replaces `process.env` with example credentials, a region and a bucket name. The link is signed locally and never sent, so no real account is involved.
 
 ## Common responses
@@ -145,11 +152,12 @@ Error responses have the body `{ "message": "String" }`. Map on the status code,
 | 401 | `No authorization token provided.` | no `Authorization` header |
 | 401 | `Invalid or expired authorization token.` | Cognito refuses the token |
 | 403 | `You must be a Host or Admin to manage documents.` | the caller's group is not `Host` or `Admin` |
+| 404 | see [GET view-url](./documents_view_url_format.md#errors) | the document is not the caller's open document, or it has no file |
 | 409 | see [POST create](./documents_create_format.md#errors) | the file is already saved, or something changed at the same time |
 | 405 | `Method not allowed.` | see [Routing and 405](#routing-and-405) |
 | 500 | `Something went wrong, please contact support.` | any unexpected error, including a missing `DOCUMENTS_BUCKET`. Details are logged, never returned |
 
-The [upload-url format](./documents_upload_url_format.md), the [create format](./documents_create_format.md) and the [list format](./documents_list_format.md) list the `400` answers.
+The [upload-url format](./documents_upload_url_format.md), the [create format](./documents_create_format.md), the [list format](./documents_list_format.md) and the [view-url format](./documents_view_url_format.md) list the `400` answers.
 
 ## Class Diagram
 
@@ -163,6 +171,7 @@ classDiagram
         +getUploadUrl(event)
         +createDocument(event)
         +listDocuments(event)
+        +getViewUrl(event)
     }
     class AuthManager {
         +getUser(accessToken) userId, role
@@ -173,10 +182,12 @@ classDiagram
     class DocumentService {
         +createDocument(hostId, body) document, version, links
         +listDocuments(hostId, query) documents
+        +getViewUrl(hostId, query) url
     }
     class DocumentRepository {
         +saveDocument(request) document, version, links
         +findDocuments(request) documents, versions, links
+        +findDocumentWithCurrentVersion(request) document, version
     }
     class uploadValidator {
         +ALLOWED_DOCUMENT_TYPES
@@ -186,6 +197,7 @@ classDiagram
     class StorageRepository {
         +createUploadUrl(key, contentType, contentLength)
         +findUploadedFile(key) contentType, contentLength
+        +createViewUrl(key, fileName, disposition)
     }
     class documentValidator {
         +validateCreateDocument(body, hostId)
@@ -197,6 +209,10 @@ classDiagram
     }
     class documentQueryValidator {
         +validateListDocumentsQuery(query) category, entity
+        +validateViewUrlQuery(query) documentId, disposition
+    }
+    class contentDisposition {
+        +contentDispositionOf(disposition, fileName)
     }
     class listedDocument {
         +toListedDocuments(found) documents
@@ -216,6 +232,8 @@ classDiagram
     documentQueryValidator --> documentValidator
     uploadConfirmation --> uploadValidator
     uploadConfirmation --> StorageRepository
+    DocumentService --> StorageRepository
+    StorageRepository --> contentDisposition
 ```
 
 ## Where the code is
@@ -227,10 +245,10 @@ classDiagram
 | Controller | `controller/controller.js` |
 | Business | `business/service/uploadService.js`, `business/service/documentService.js`, `business/service/uploadConfirmation.js`, `business/validation/uploadValidator.js`, `business/validation/documentValidator.js`, `business/validation/documentQueryValidator.js` |
 | Data | `data/storageRepository.js`, `data/documentRepository.js` |
-| Util | `util/http/response.js`, `util/constant/responseHeader.json`, `util/constant/documentConstants.js`, `util/mapping/listedDocument.js`, `util/exception/*` |
-| Tests | `backend/test/documents/index.test.js`, `controller.test.js`, `authManager.test.js`, `uploadValidator.test.js`, `storageRepository.signing.test.js`, `documentValidator.test.js`, `storageRepository.uploadedFile.test.js`, `uploadConfirmation.test.js`, `documentService.test.js`, `documentRepository.test.js`, `documentQueryValidator.test.js` |
+| Util | `util/http/response.js`, `util/http/contentDisposition.js`, `util/constant/responseHeader.json`, `util/constant/documentConstants.js`, `util/mapping/listedDocument.js`, `util/exception/*` |
+| Tests | `backend/test/documents/index.test.js`, `controller.test.js`, `authManager.test.js`, `uploadValidator.test.js`, `storageRepository.signing.test.js`, `documentValidator.test.js`, `storageRepository.uploadedFile.test.js`, `uploadConfirmation.test.js`, `documentService.test.js`, `documentRepository.test.js`, `documentQueryValidator.test.js`, `contentDisposition.test.js` |
 
 ## Todo & Improvements
 - A file that is uploaded but never saved as a document stays in storage.
 - The list is not paginated; add `limit` and `offset` when hosts reach several hundred documents.
-- There is no web client yet.
+- The web client is the Documents tab under Owner Management (#4190 and its follow-up PR).

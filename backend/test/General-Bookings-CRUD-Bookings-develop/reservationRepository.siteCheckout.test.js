@@ -135,4 +135,67 @@ describe("ReservationRepository website checkout writes", () => {
       })
     ).rejects.toThrow("outbox down");
   });
+
+  test("stores the session and the fixed commission in the same write that accepts the request", async () => {
+    const select = chain(["setLock", "where", "andWhere"], {
+      getMany: jest.fn(async () => [{ id: "booking-1", status: "Inquiry", arrivaldate: 1000, departuredate: 2000 }]),
+    });
+    const update = updateBuilder(1);
+    transactionWith({
+      getRepository: jest.fn(() => ({ createQueryBuilder: jest.fn(() => select) })),
+      createQueryBuilder: jest.fn(() => update),
+    });
+    const accepted = { paymentid: "cs_test_1", commission_rate: "0.0490", commission_amount_cents: "11760" };
+
+    await new ReservationRepository({
+      ariChangeFanout: { enqueueAriChange: jest.fn() },
+    }).acceptInquiryWithOverlapDecline({
+      bookingId: "booking-1",
+      propertyId: "property-1",
+      arrivalDateMs: 1000,
+      departureDateMs: 2000,
+      acceptedValues: accepted,
+    });
+
+    expect(update.set).toHaveBeenCalledWith({
+      ...accepted,
+      status: "Awaiting Payment",
+      awaiting_payment_since: expect.any(Number),
+    });
+  });
+
+  test("declines a request only while it is still a request", async () => {
+    const update = updateBuilder(0);
+    Database.getInstance.mockResolvedValue({
+      getRepository: jest.fn(() => ({ createQueryBuilder: jest.fn(() => update) })),
+    });
+
+    await expect(new ReservationRepository().declineInquiryIfOpen("booking-1")).resolves.toBe(false);
+    expect(update.set).toHaveBeenCalledWith({ status: "Declined" });
+    expect(update.andWhere).toHaveBeenCalledWith("status = :inquiry", { inquiry: "Inquiry" });
+  });
+
+  test("refuses a website accept when the request's dates changed after they were read", async () => {
+    const select = chain(["setLock", "where", "andWhere"], {
+      getMany: jest.fn(async () => [{ id: "booking-1", status: "Inquiry", arrivaldate: 1500, departuredate: 2000 }]),
+    });
+    const update = updateBuilder(1);
+    transactionWith({
+      getRepository: jest.fn(() => ({ createQueryBuilder: jest.fn(() => select) })),
+      createQueryBuilder: jest.fn(() => update),
+    });
+
+    const result = await new ReservationRepository({
+      ariChangeFanout: { enqueueAriChange: jest.fn() },
+    }).acceptInquiryWithOverlapDecline({
+      bookingId: "booking-1",
+      propertyId: "property-1",
+      arrivalDateMs: 1000,
+      departureDateMs: 2000,
+      refuseChangedStay: true,
+    });
+
+    expect(result).toEqual({ accepted: false, declinedCount: 0, reason: "STAY_CHANGED" });
+    expect(update.set).not.toHaveBeenCalled();
+  });
 });
