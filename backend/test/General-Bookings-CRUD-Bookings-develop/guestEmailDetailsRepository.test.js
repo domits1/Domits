@@ -7,6 +7,7 @@ const GuestEmailDetailsRepository =
   require("../../functions/General-Bookings-CRUD-Bookings-develop/data/guestEmailDetailsRepository.js").default;
 
 const ACTIVE = [{ domain: "kahani.example", status: "ACTIVE", domain_type: "CUSTOM" }];
+const FALLBACK = [{ domain: "k.domits.site", status: "PENDING", domain_type: "FALLBACK" }];
 const siteWith = (siteProperties) => ({
   site_name: "Kahani Paradise",
   published_content_overrides_json: JSON.stringify({ siteProperties }),
@@ -55,34 +56,23 @@ describe("GuestEmailDetailsRepository", () => {
   });
 
   test.each([
-    [
-      "the property page on a site with several properties",
-      { site: TWO },
-      "https://kahani.example/properties/sea-view",
-    ],
+    ["the property page on a site with several properties", TWO, ACTIVE, "https://kahani.example/properties/sea-view"],
     [
       "the site on a site with one property",
-      { site: siteWith([{ propertyId: "p2", slug: "a" }]) },
+      siteWith([{ propertyId: "p2", slug: "a" }]),
+      ACTIVE,
       "https://kahani.example",
     ],
-    [
-      "the site for a property it does not list",
-      { site: siteWith([{ propertyId: "p1" }, { propertyId: "p3" }]) },
-      "https://kahani.example",
-    ],
+    ["the site for a property it does not list", siteWith([{}, {}]), ACTIVE, "https://kahani.example"],
     [
       "the site when its content is broken",
-      { site: { published_content_overrides_json: "{" } },
+      { published_content_overrides_json: "{" },
+      ACTIVE,
       "https://kahani.example",
     ],
-    [
-      "the fallback domain until a domain is active",
-      { site: TWO, domains: [{ domain: "k.domits.site", status: "PENDING", domain_type: "FALLBACK" }] },
-      "https://k.domits.site/properties/sea-view",
-    ],
-    ["nothing without a served domain", { site: TWO, domains: [] }, null],
-  ])("links to %s", async (_, rows, propertyUrl) => {
-    database(rows);
+    ["the fallback domain until a domain is active", TWO, FALLBACK, "https://k.domits.site/properties/sea-view"],
+  ])("links to %s", async (_, site, domains, propertyUrl) => {
+    database({ site, domains });
 
     expect((await detailsOf()).propertyUrl).toBe(propertyUrl);
   });

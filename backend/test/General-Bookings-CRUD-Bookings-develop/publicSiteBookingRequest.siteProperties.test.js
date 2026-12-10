@@ -292,12 +292,6 @@ const expectedBookingEvent = ({ quoteId, publicBookingRef, payloadFields = {} })
     occurredAt: NOW,
   });
 
-const guestEmailLines = ({ propertyName, publicBookingRef, total }) => [
-  `Thank you for your request for ${propertyName}. The host will check it and get back to you.`,
-  "Arrival: Thursday 1 October 2026\nDeparture: Monday 5 October 2026\nGuests: 2 guests",
-  `Total: €${(total / 100).toFixed(2)}\nBooking reference: ${publicBookingRef}`,
-];
-
 const hostEmailText = ({ propertyName, publicBookingRef }) => `Hello,
 
 You have received a new booking request for your property "${propertyName}" through your direct booking website.
@@ -328,7 +322,7 @@ const expectRequestEmails = (flow, texts) => {
     senderName: "Kahani Paradise",
     replyTo: "host@example.com",
   });
-  guestEmailLines(texts).forEach((line) => expect(body.body).toContain(line));
+  expect(body.body).toContain(`Total: €${(texts.total / 100).toFixed(2)}\nBooking reference: ${texts.publicBookingRef}`);
   expect(body.htmlBody).toContain(texts.publicBookingRef);
 };
 

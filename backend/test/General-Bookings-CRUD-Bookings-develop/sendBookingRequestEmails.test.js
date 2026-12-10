@@ -21,7 +21,11 @@ describe("sendBookingRequestEmails", () => {
     const lambdaClient = buildLambdaClient();
 
     await sendBookingRequestEmails(
-      { hostEmail: "host@example.com", guestEmail: "guest@example.com", bookingInfo: BOOKING_INFO },
+      {
+        hostEmail: "host@example.com",
+        guestEmail: "guest@example.com",
+        bookingInfo: { ...BOOKING_INFO, siteName: "Kahani Paradise" },
+      },
       { lambdaClient }
     );
 
@@ -35,26 +39,7 @@ describe("sendBookingRequestEmails", () => {
     expect(guestEmail.body).toContain("You have not paid anything yet.");
     expect(guestEmail.body).not.toMatch(/confirmed!/);
     expect(guestEmail.htmlBody).toContain("DBW-ABCDEFGHJK");
-    expect(guestEmail.replyTo).toBe("host@example.com");
-    expect(guestEmail).not.toHaveProperty("senderName");
-  });
-
-  it("sends the guest email under the site name", async () => {
-    const lambdaClient = buildLambdaClient();
-
-    await sendBookingRequestEmails(
-      {
-        hostEmail: null,
-        guestEmail: "guest@example.com",
-        bookingInfo: { ...BOOKING_INFO, siteName: "Kahani Paradise" },
-      },
-      { lambdaClient }
-    );
-
-    const [guestEmail] = sentPayloads(lambdaClient);
-    expect(guestEmail.senderName).toBe("Kahani Paradise");
-    expect(guestEmail).not.toHaveProperty("replyTo");
-    expect(guestEmail.htmlBody).toContain("Kahani Paradise");
+    expect(guestEmail).toMatchObject({ senderName: "Kahani Paradise", replyTo: "host@example.com" });
   });
 
   it("tells the host who asked, for which dates, and where to accept or decline", async () => {

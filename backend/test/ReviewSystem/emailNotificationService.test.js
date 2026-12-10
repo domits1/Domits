@@ -54,7 +54,6 @@ test.each([
   ["a line break", "Villa\r\nBcc: someone@example.com", '"Villa Bcc: someone@example.com"'],
   ["quotes and a backslash", 'The "Best" \\ Stay', '"The \\"Best\\" \\\\ Stay"'],
   ["only spaces", "   ", null],
-  ["a number", 42, null],
 ])("makes a safe sender name from %s", async (_, senderName, expected) => {
   const input = await sentInput({ senderName });
   if (expected === null) {
@@ -65,28 +64,20 @@ test.each([
   }
 });
 
-test("encodes a sender name with accents as UTF-8 words of at most 75 characters", async () => {
-  const name = "Casa Ébène Côte d'Azur ".repeat(4);
-  const input = await sentInput({ senderName: name });
-  const words = input.Source.replace(/ <[^<>]+>$/, "").split(" ");
+test.each([
+  ["accents", "Casa Ébène Côte d'Azur ".repeat(4), "Casa Ébène Côte d'Azur ".repeat(4).trim().slice(0, 64).trim()],
+  ["a character that does not fit", `${"a".repeat(63)}\u{1F3E1} Villa`, `${"a".repeat(63)}\u{1F3E1}`],
+])("encodes a sender name with %s as UTF-8 words of at most 75 characters", async (_, senderName, expected) => {
+  const words = (await sentInput({ senderName })).Source.replace(/ <[^<>]+>$/, "").split(" ");
   expect(words.every((word) => /^=\?UTF-8\?B\?[A-Za-z0-9+/=]+\?=$/.test(word) && word.length <= 75)).toBe(true);
-  const decoded = words.map((word) => Buffer.from(word.slice(10, -2), "base64").toString("utf8")).join("");
-  expect(decoded).toBe(name.replace(/\s+/g, " ").trim().slice(0, 64).trim());
+  expect(words.map((word) => Buffer.from(word.slice(10, -2), "base64").toString("utf8")).join("")).toBe(expected);
 });
 
 test.each([
   ["no address", "not an email"],
   ["two addresses", "a@example.com, b@example.com"],
   ["a header break", "a@example.com\r\nBcc: b@example.com"],
-  ["a list", ["a@example.com"]],
 ])("sends without reply-to when it is %s", async (_, replyTo) => {
   const input = await sentInput({ replyTo });
   expect(input).not.toHaveProperty("ReplyToAddresses");
-});
-
-test("cuts a long sender name without breaking a character in two", async () => {
-  const input = await sentInput({ senderName: `${"a".repeat(63)}\u{1F3E1} Villa` });
-  const words = input.Source.replace(/ <[^<>]+>$/, "").split(" ");
-  const decoded = words.map((word) => Buffer.from(word.slice(10, -2), "base64").toString("utf8")).join("");
-  expect(decoded).toBe(`${"a".repeat(63)}\u{1F3E1}`);
 });

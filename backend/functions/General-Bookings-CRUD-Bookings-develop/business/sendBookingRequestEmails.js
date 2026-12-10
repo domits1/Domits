@@ -1,21 +1,11 @@
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
-import { requestReceivedEmail } from "./guestEmails.js";
+import { guestEmailPayload, requestReceivedEmail } from "./guestEmails.js";
 
 const defaultLambdaClient = new LambdaClient({ region: "eu-north-1" });
 
-const buildGuestPayload = (guestEmail, bookingInfo, hostEmail) => {
-  const { subject, text, html } = requestReceivedEmail(bookingInfo);
-  return {
-    body: {
-      toEmail: guestEmail,
-      subject,
-      body: text,
-      htmlBody: html,
-      ...(bookingInfo.siteName ? { senderName: bookingInfo.siteName } : {}),
-      ...(hostEmail ? { replyTo: hostEmail } : {}),
-    },
-  };
-};
+const buildGuestPayload = (guestEmail, bookingInfo, hostEmail) => ({
+  body: guestEmailPayload(guestEmail, requestReceivedEmail(bookingInfo), { siteName: bookingInfo.siteName, hostEmail }),
+});
 
 const quoteGuestMessage = (message) =>
   message
