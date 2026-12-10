@@ -495,7 +495,7 @@ test.each(["http://example.com", "http://localhost:3000", "https://user:password
 ])(
   "fails before selection or claiming with invalid FRONTEND_URL %s", async frontendUrl => {
     process.env.FRONTEND_URL = frontendUrl;
-    await expect(service.processReviewRequests()).rejects.toThrow("FRONTEND_URL must be an absolute HTTP or HTTPS URL");
+    await expect(service.processReviewRequests()).rejects.toThrow("FRONTEND_URL must be an absolute HTTPS URL");
     expect(repository.findReviewRequestCandidates).not.toHaveBeenCalled();
     expect(repository.claimReviewRequest).not.toHaveBeenCalled();
     expect(repository.finishReviewRequest).not.toHaveBeenCalled();
@@ -545,7 +545,7 @@ test("propagates invalid frontend configuration through the scheduled Lambda han
   const send = jest.spyOn(ReviewRequestNotifier.prototype, "send");
   await expect(handler({ source: "aws.events", "detail-type": "Scheduled Event",
     resources: ["arn:aws:events:eu-north-1:123456789012:rule/domits-review-requests"] }))
-    .rejects.toThrow("FRONTEND_URL must be an absolute HTTP or HTTPS URL");
+    .rejects.toThrow("FRONTEND_URL must be an absolute HTTPS URL");
   expect(select).not.toHaveBeenCalled();
   expect(claim).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();

@@ -203,7 +203,7 @@ export class ReviewService {
         || !["http:", "https:"].includes(url.protocol)) throw new Error();
       return url;
     } catch {
-      throw new Error("FRONTEND_URL must be an absolute HTTP or HTTPS URL.");
+      throw new Error("FRONTEND_URL must be an absolute HTTPS URL (HTTP localhost requires development mode and ALLOW_LOCAL_REVIEW_EMAIL_URLS=true).");
     }
   }
 
@@ -554,7 +554,7 @@ export class ReviewService {
       return toReviewView(review);
     }
 
-    if (review.status === "PENDING_APPROVAL" && await this.canPublishReview({ userId, review })) {
+    if (["PENDING_APPROVAL", "APPROVED"].includes(review.status) && await this.canPublishReview({ userId, review })) {
       return toReviewView(review);
     }
 
@@ -578,6 +578,8 @@ export class ReviewService {
         }
         return toReviewView(current);
       }
+      if (["PENDING_APPROVAL", "APPROVED"].includes(current.status)
+          && await this.canPublishReview({ userId, review: current })) return toReviewView(current);
       if (!(await authorize(current))) throw new ForbiddenException("You cannot publish this review.");
       if (review.status === "DRAFT" && current.status === "PENDING_APPROVAL"
         && current.publication_status === "UNPUBLISHED") return toReviewView(current);
@@ -606,6 +608,18 @@ export class ReviewService {
 
   assertObject(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new BadRequestException("Request body must be a JSON object.");
+  }
+
+  async getActiveCategories(userId) {
+    this.assertCaller(userId);
+    return this.repository.findActiveCategories(GUEST_REVIEW_TYPE);
+  }
+
+  async getBookingReview(userId, bookingId) {
+    this.assertCaller(userId);
+    this.assertId(bookingId, "booking ID");
+    const review = await this.repository.findGuestReviewForBooking(bookingId.trim(), userId);
+    return review && review.status !== "DELETED" ? review : null;
   }
 
   async createReview(callerUserId, reviewData) {

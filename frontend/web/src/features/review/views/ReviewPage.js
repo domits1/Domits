@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Auth } from "aws-amplify";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Pages from "../../guestdashboard/Pages";
 import { ArrowLeft, MessageSquare, ShieldCheck, Lightbulb, LockKeyhole, House } from "lucide-react";
 import styles from "../styles/ReviewPage.module.css";
-import { createReview, getEditableReview, updateReview, publishReview } from "../services/reviewAPI";
+import { createReview, getEditableReview, updateReview, publishReview, getActiveReviewCategories, getBookingReview } from "../services/reviewAPI";
 import { buildPropertySummary } from "../../guestdashboard/services/propertySummaryService";
 import { getGuestBookings } from "../../guestdashboard/services/bookingAPI";
 import {
@@ -21,9 +21,6 @@ const RATING_LABELS = {
   4: "Decent",
   5: "Amazing",
 };
-
-const CATEGORIES = ["Cleanliness", "Communication", "Location", "Check-in", "Comfort", "Amenities", "Value", "Accuracy"];
-const categoryKey = label => label === "Check-in" ? "checkIn" : label.toLowerCase();
 
 const INITIAL_FORM = {
   rating: "",
@@ -49,6 +46,7 @@ const ReviewForm = () => {
   const submissionGeneration = useRef(0);
   const [editingReview, setEditingReview] = useState(null);
   const [stay, setStay] = useState(null);
+  const [categories, setCategories] = useState([]);
   const [categoryRatings, setCategoryRatings] = useState({});
   const [hoveredCategories, setHoveredCategories] = useState({});
   const [categoryError, setCategoryError] = useState("");
@@ -69,6 +67,18 @@ const ReviewForm = () => {
   const displayedRating = hoveredRating || Number(form.rating);
   const [reviewError, setReviewError] = useState("");
 
+  const restoreSavedReview = useCallback(review => {
+    if (review.status === "DRAFT") {
+      setPendingPublicationId(review.id);
+    } else if (["PENDING_APPROVAL", "APPROVED", "PUBLISHED"].includes(review.status)) {
+      setAwaitingApproval(review.status !== "PUBLISHED");
+      setIsSubmitted(true);
+    } else {
+      setEligibilityError("This reservation already has a review. Check your review history for its status.");
+    }
+  }, []);
+
+
   useEffect(() => {
     let active = true;
     submissionGeneration.current += 1;
@@ -84,6 +94,7 @@ const ReviewForm = () => {
     setEditingReview(null);
     setStay(null);
     setCategoryRatings({});
+    setCategories([]);
     setHoveredCategories({});
     setCategoryError("");
     setRatingError("");
@@ -130,6 +141,15 @@ const ReviewForm = () => {
           setEligibilityError("You can only review your own completed reservations.");
           return;
         }
+        const existingReview = await getBookingReview(bookingId);
+        if (!active) return;
+        if (existingReview) {
+          restoreSavedReview(existingReview);
+          return;
+        }
+        const activeCategories = await getActiveReviewCategories();
+        if (!active) return;
+        setCategories(activeCategories);
         const propertyId = getPropertyId(booking);
         if (propertyId) {
           // Reservation responses may only include the property ID, so resolve the listing title.
@@ -166,7 +186,7 @@ const ReviewForm = () => {
       submissionGeneration.current += 1;
     };
 
-  }, [navigate, bookingId, reviewId, targetId, location.pathname, location.search]);
+  }, [navigate, bookingId, reviewId, targetId, location.pathname, location.search, restoreSavedReview]);
 
 
   const updateField = (field) => (event) => {
@@ -187,7 +207,7 @@ const ReviewForm = () => {
     try {
       const result = await publishReview(id);
       if (submissionGeneration.current !== generation) return;
-      setAwaitingApproval(result.status === "PENDING_APPROVAL");
+      setAwaitingApproval(result.status !== "PUBLISHED");
       setPendingPublicationId("");
       setForm(INITIAL_FORM);
       setIsSubmitted(true);
@@ -236,10 +256,10 @@ const ReviewForm = () => {
       return;
     }
 
-    const missingCategory = !reviewId && CATEGORIES.find(label => ![1, 2, 3, 4, 5].includes(categoryRatings[categoryKey(label)]));
+    const missingCategory = !reviewId && categories.find(category => ![1, 2, 3, 4, 5].includes(categoryRatings[category.key]));
     if (missingCategory) {
       setCategoryError("Please rate every category before submitting your review.");
-      event.currentTarget.querySelector(`input[name="category-${categoryKey(missingCategory)}"]`)?.focus();
+      event.currentTarget.querySelector(`input[name="category-${missingCategory.key}"]`)?.focus();
       return;
     }
 
@@ -274,6 +294,14 @@ const ReviewForm = () => {
       setForm(INITIAL_FORM);
       setIsSubmitted(true);
     } catch (error) {
+      if (submissionGeneration.current !== generation) return;
+      if (!reviewId && error.status === 409) {
+        try {
+          const existing = await getBookingReview(bookingId);
+          if (submissionGeneration.current !== generation) return;
+          if (existing) { restoreSavedReview(existing); return; }
+        } catch { /* Preserve the original submission error when recovery fails. */ }
+      }
       if (submissionGeneration.current === generation) setSubmitError(error.message);
     } finally {
       if (submissionGeneration.current === generation) setIsSubmitting(false);
@@ -339,8 +367,8 @@ const ReviewForm = () => {
         <section className={styles.statusCard} aria-busy={isSubmitting}>
           <span className={styles.eyebrow}>YOUR EXPERIENCE</span>
           <h1>{isSubmitting ? "Publishing your review" : "Your review is saved"}</h1>
-          <p role="status">{isSubmitting ? "Sharing your experience with future guests."
-            : "Publication has not completed yet. Retry to publish your saved review."}</p>
+          <p role="status">{isSubmitting ? "Sending your experience for approval."
+            : "Submission has not completed yet. Retry to send your saved review for approval."}</p>
           {submitError && <p role="alert">{submitError}</p>}
           <button type="button" disabled={isSubmitting}
             onClick={() => publishSavedReview(pendingPublicationId)}>
@@ -351,15 +379,17 @@ const ReviewForm = () => {
     );
   }
 
+  const successTitle = reviewId ? "Review updated" : "Your review is published";
+  const successDescription = reviewId ? "Your changes have been saved as a draft for review."
+    : "Your experience can now help future guests choose their next stay.";
+
   if (isSubmitted) {
     return (
       <main className={`${styles.main} ${styles.publicationPage}`}>
         <section className={styles.statusCard}>
           <span className={styles.eyebrow}>THANK YOU FOR SHARING</span>
-          <h1>{reviewId ? "Review updated" : awaitingApproval ? "Your review is awaiting approval" : "Your review is published"}</h1>
-          <p role="status">{reviewId ? "Your changes have been saved as a draft for review."
-            : awaitingApproval ? "Your review has been submitted and will appear after approval."
-            : "Your experience can now help future guests choose their next stay."}</p>
+          <h1>{awaitingApproval ? "Your review is awaiting approval" : successTitle}</h1>
+          <p role="status">{awaitingApproval ? "Your review has been submitted and will appear after approval." : successDescription}</p>
           <button type="button" onClick={() => navigate("/guestdashboard/reviews")}>
             View my reviews
           </button>
@@ -376,7 +406,7 @@ const ReviewForm = () => {
       <header className={styles.pageHeader}>
         <div><span className={styles.eyebrow}>YOUR EXPERIENCES</span>
         <h1>{reviewId ? "Edit review" : "Write a review"}</h1>
-        <p>Share the details of your stay and help future guests
+        <p>Submitted reviews cannot be edited while awaiting approval. Share the details of your stay and help future guests
           feel confident about their next booking.</p></div>
 
       </header>
@@ -402,12 +432,12 @@ const ReviewForm = () => {
           </p>
           {ratingError && <p id="rating-error" role="alert">{ratingError}</p>}
         </fieldset>
-        {!reviewId && <section className={styles.categories} aria-label="Category ratings (required)">
+        {!reviewId && categories.length > 0 && <section className={styles.categories} aria-label="Category ratings (required)">
           <h2>Category ratings <span className={styles.requiredMark} aria-hidden="true">*</span><span className={styles.srOnly}>(required)</span></h2>
-          <div className={styles.categoryGrid}>{CATEGORIES.map(label => <fieldset key={label} className={styles.category} disabled={isSubmitting}>
-            <legend>{label}</legend><div onMouseLeave={() => setHoveredCategories(current => ({ ...current, [categoryKey(label)]: 0 }))}>{[1, 2, 3, 4, 5].map(value => <label key={value} onMouseEnter={() => !isSubmitting && setHoveredCategories(current => ({ ...current, [categoryKey(label)]: value }))}>
-              <input type="radio" name={`category-${categoryKey(label)}`} aria-label={`${label}: ${value} stars`} required aria-describedby={categoryError ? "category-error" : undefined} checked={categoryRatings[categoryKey(label)] === value} onChange={() => { setCategoryRatings(current => ({ ...current, [categoryKey(label)]: value })); setCategoryError(""); }} />
-              <span data-filled={value <= (hoveredCategories[categoryKey(label)] || categoryRatings[categoryKey(label)] || 0)} aria-hidden="true">{value <= (hoveredCategories[categoryKey(label)] || categoryRatings[categoryKey(label)] || 0) ? "★" : "☆"}</span>
+          <div className={styles.categoryGrid}>{categories.map(({ key, label }) => <fieldset key={key} className={styles.category} disabled={isSubmitting}>
+            <legend>{label}</legend><div onMouseLeave={() => setHoveredCategories(current => ({ ...current, [key]: 0 }))}>{[1, 2, 3, 4, 5].map(value => <label key={value} onMouseEnter={() => !isSubmitting && setHoveredCategories(current => ({ ...current, [key]: value }))}>
+              <input type="radio" name={`category-${key}`} aria-label={`${label}: ${value} stars`} required aria-describedby={categoryError ? "category-error" : undefined} checked={categoryRatings[key] === value} onChange={() => { setCategoryRatings(current => ({ ...current, [key]: value })); setCategoryError(""); }} />
+              <span data-filled={value <= (hoveredCategories[key] || categoryRatings[key] || 0)} aria-hidden="true">{value <= (hoveredCategories[key] || categoryRatings[key] || 0) ? "★" : "☆"}</span>
             </label>)}</div>
           </fieldset>)}</div>
           {categoryError && <p id="category-error" role="alert">{categoryError}</p>}
