@@ -3,7 +3,7 @@
  */
 
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import HostReservationDetails from "./HostReservationDetails";
 import getReservationsFromToken from "./services/getReservationsFromToken.js";
@@ -213,6 +213,16 @@ describe("the requests the reservation details make", () => {
     await renderDetailsFor(MARKETPLACE_REQUEST, null);
 
     expect(requested("listingDetails")).toBe(true);
+  });
+
+  test.each([
+    [WEBSITE_REQUEST, 0],
+    [MARKETPLACE_REQUEST, 1],
+  ])("leave out the empty phone line of a website guest only: %#", async (booking, unavailableLines) => {
+    await renderDetailsFor(booking);
+
+    const guestInfo = screen.getByText("Site Guest").parentElement;
+    expect(within(guestInfo).queryAllByText("Unavailable")).toHaveLength(unavailableLines);
   });
 
   test("still ask the guest profile of a Domits guest", async () => {

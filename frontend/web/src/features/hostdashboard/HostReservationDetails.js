@@ -773,6 +773,7 @@ const buildReservationViewModel = ({ reservation, isShellLoading, t }) => {
     ),
     nightCountText: buildCountLabel(nights, t.labels.night, t.labels.nights),
     guestCountText: buildCountLabel(reservation.guests, t.labels.guest, t.labels.guests),
+    showsGuestPhone: !isWebsiteBooking(reservation) || hasDisplayValue(reservation.guestphone),
   };
 };
 
@@ -971,6 +972,7 @@ const viewModelShape = PropTypes.shape({
   nights: PropTypes.number.isRequired,
   nightCountText: PropTypes.string.isRequired,
   guestCountText: PropTypes.string.isRequired,
+  showsGuestPhone: PropTypes.bool,
   bookedOnText: PropTypes.string.isRequired,
   paymentDateText: PropTypes.string.isRequired,
   refundStatusText: PropTypes.string,
@@ -1369,13 +1371,15 @@ const GuestCard = ({ reservation, viewModel, loading, hasReservationData, t, onM
           emptyText={t.labels.unavailable}
         />
 
-        <GuestContactLine
-          icon={<FiPhone />}
-          value={reservation.guestphone}
-          isLoading={loading}
-          loadingMessage={t.loading.guestPhone}
-          emptyText={t.labels.unavailable}
-        />
+        {viewModel.showsGuestPhone ? (
+          <GuestContactLine
+            icon={<FiPhone />}
+            value={reservation.guestphone}
+            isLoading={loading}
+            loadingMessage={t.loading.guestPhone}
+            emptyText={t.labels.unavailable}
+          />
+        ) : null}
       </div>
 
       {hasDisplayValue(reservation.specialRequest) ? (
