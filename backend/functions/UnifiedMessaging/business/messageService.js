@@ -264,6 +264,10 @@ class MessageService {
     }
   }
 
+  async resolveDelivery(payload, threadId, senderId, recipientId) {
+    return { payload, providerRecipientId: recipientId };
+  }
+
   async sendViaProviderAdapter(payload, recipientId) {
     const adapter = resolveProviderAdapter(this.providerAdapters, payload.platform);
 
@@ -453,14 +457,17 @@ class MessageService {
       ? { threadId }
       : await this.resolveThread(resolvedPayload, senderId, recipientId);
 
+    const delivery = await this.resolveDelivery(resolvedPayload, threadId, senderId, recipientId);
+    const isExternalDelivery = isExternalProviderPayload(delivery.payload);
+
     let providerResult = null;
     let platformMessageId = resolvedPayload.platformMessageId ?? null;
-    let deliveryStatus = isExternalProviderPayload(resolvedPayload) ? "pending" : "delivered";
+    let deliveryStatus = isExternalDelivery ? "pending" : "delivered";
     let errorCode = null;
     let errorMessage = null;
 
-    if (isExternalProviderPayload(resolvedPayload)) {
-      const sendResult = await this.sendViaProviderAdapter(resolvedPayload, recipientId);
+    if (isExternalDelivery) {
+      const sendResult = await this.sendViaProviderAdapter(delivery.payload, delivery.providerRecipientId);
       providerResult = sendResult.providerResult;
       platformMessageId = sendResult.platformMessageId;
       deliveryStatus = sendResult.deliveryStatus;
@@ -476,12 +483,12 @@ class MessageService {
       recipientId,
       content: messageContent,
       platformMessageId,
-      metadata: buildStoredMetadata(resolvedPayload, providerResult),
+      metadata: buildStoredMetadata(delivery.payload, providerResult),
       attachments: resolvedPayload.attachments,
       deliveryStatus,
       direction: "OUTBOUND",
       externalCreatedAt: null,
-      externalSenderType: isExternalProviderPayload(resolvedPayload) ? "HOST" : null,
+      externalSenderType: isExternalDelivery ? "HOST" : null,
       complianceStatus: null,
       errorCode,
       errorMessage,
