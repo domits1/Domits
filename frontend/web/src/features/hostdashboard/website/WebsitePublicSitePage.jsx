@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { recordPublicWebsiteAnalyticsEventSafely } from "./analytics/websiteAnalyticsService";
 import {
   WEBSITE_ANALYTICS_SURFACE_LIVE,
@@ -22,11 +22,16 @@ import { applyWebsiteDraftThemeOverrides, resolveWebsiteBackgroundColor } from "
 import { MAIN_SITE_PAGE_KEY, resolveSitePageFromPath, resolveSitePageTitle } from "./rendering/websitePages";
 import {
   buildSitePropertyModel,
+  buildSitePropertyRequestHref,
+  limitSitePropertyStayGuests,
+  listRoutableSiteProperties,
   normalizeServedSiteProperties,
+  readSitePropertyStayQuery,
   resolveSitePropertyPageTitle,
   resolveSitePropertyRoute,
 } from "./rendering/websiteSiteProperties";
 import { SITE_PROPERTY_PAGES, buildSiteBookingHref } from "./rendering/WebsiteSitePropertyPage";
+import { resolveGuestCapacity } from "./rendering/booking/quoteModel";
 import EliteSitePropertiesHome from "./rendering/templates/elite/EliteSitePropertiesHome";
 import PageNotFound from "../../../utils/error/404NotFound";
 import { enrichWebsitePropertyDetails } from "./services/websitePropertyService";
@@ -108,6 +113,7 @@ const resolveUnavailableWebsiteTitle = ({ renderPayload, resolution, requestedDo
 
 function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = false }) {
   const { domain: routeDomain = "", "*": routeSitePath = "" } = useParams();
+  const { search: locationSearch } = useLocation();
   const [resolution, setResolution] = useState(null);
   const [renderPayload, setRenderPayload] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -215,11 +221,15 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     () => normalizeServedSiteProperties(renderPayload?.siteProperties),
     [renderPayload?.siteProperties]
   );
+  const routableSiteProperties = useMemo(() => listRoutableSiteProperties(renderPayload), [renderPayload]);
 
   const templateId = renderPayload?.site?.templateKey || resolution?.templateKey || "";
   const isCurrentRequestSettled = settledRequestKeyRef.current === requestKey;
   const activePageKey = resolveSitePageFromPath(routeSitePath, isCurrentRequestSettled ? publicModel?.sitePages : null);
-  const sitePropertyRoute = resolveSitePropertyRoute(routeSitePath, isCurrentRequestSettled ? servedSiteProperties : []);
+  const sitePropertyRoute = resolveSitePropertyRoute(
+    routeSitePath,
+    isCurrentRequestSettled ? routableSiteProperties : []
+  );
   const activeSiteProperty = sitePropertyRoute?.property || null;
   const sitePropertyModel = useMemo(
     () =>
@@ -327,9 +337,9 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
 
   useEffect(() => {
     if (onSitePagesLoaded && !isLoading && isCurrentRequestSettled) {
-      onSitePagesLoaded(publicModel?.sitePages, servedSiteProperties);
+      onSitePagesLoaded(publicModel?.sitePages, routableSiteProperties);
     }
-  }, [isCurrentRequestSettled, isLoading, onSitePagesLoaded, publicModel, servedSiteProperties]);
+  }, [isCurrentRequestSettled, isLoading, onSitePagesLoaded, publicModel, routableSiteProperties]);
 
   const clearRefreshRetryWindow = useCallback(() => {
     if (refreshRetryIntervalRef.current) {
@@ -483,7 +493,20 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     const publicPreviewCanvasClassName = `${styles.publicPreviewCanvas} ${
       isPanoramaTemplate ? styles.publicPreviewCanvasWide : ""
     } ${isPanoramaTemplate ? styles.publicPreviewCanvasFlush : ""}`.trim();
-    const quoteContext = renderPayload?.site?.id ? { siteId: String(renderPayload.site.id) } : null;
+    const onlySiteProperty = routableSiteProperties.find((entry) => entry.isOnlyProperty);
+    const onlyPropertyRequest = onlySiteProperty
+      ? {
+          buildRequestHref: (stay) =>
+            buildSitePropertyRequestHref(pageBasePath, onlySiteProperty.slug, pageSearch, stay),
+          initialStay: limitSitePropertyStayGuests(
+            readSitePropertyStayQuery(locationSearch),
+            resolveGuestCapacity(publicModel)
+          ),
+        }
+      : {};
+    const quoteContext = renderPayload?.site?.id
+      ? { siteId: String(renderPayload.site.id), ...onlyPropertyRequest }
+      : null;
     const SitePropertyPage = sitePropertyModel ? SITE_PROPERTY_PAGES[sitePropertyRoute.pageKind] : null;
 
     return (

@@ -6,6 +6,7 @@ import { buildSiteHref, buildSitePageHref, normalizeSitePages } from "./websiteP
 import {
   SITE_PROPERTY_PAGE_KINDS,
   buildSitePropertyHref,
+  buildSitePropertyRequestHref,
   buildSitePropertyStayQuery,
   limitSitePropertyStayGuests,
   readSitePropertyStayQuery,
@@ -19,6 +20,8 @@ const GALLERY_PAGE_KEY = "gallery";
 const CONTACT_PAGE_KEY = "contact";
 const PANORAMA_TEMPLATE_ID = "panorama-landing";
 const OVERVIEW_NAV_LABEL = "Our properties";
+const HOME_NAV_LABEL = "Home";
+const AVAILABILITY_ANCHOR = "#availability";
 const LIGHT_HEADER_PAGE_KINDS = new Set([SITE_PROPERTY_PAGE_KINDS.request, SITE_PROPERTY_PAGE_KINDS.sent]);
 
 const buildAccommodationPageModel = (model, property) => ({
@@ -39,7 +42,7 @@ export const buildSiteBookingHref = ({ property, quoteContext, model, pageBasePa
     : "";
 };
 
-const buildSitePropertyNavItems = ({ sitePages, overviewHref, pageBasePath, pageSearch }) => {
+const buildSitePropertyNavItems = ({ sitePages, overviewHref, overviewLabel, pageBasePath, pageSearch }) => {
   const contactPage = normalizeSitePages(sitePages)[CONTACT_PAGE_KEY];
   const contactItem = {
     href: buildSitePageHref(pageBasePath, CONTACT_PAGE_KEY, pageSearch),
@@ -47,7 +50,7 @@ const buildSitePropertyNavItems = ({ sitePages, overviewHref, pageBasePath, page
     isPageLink: true,
   };
   return [
-    { href: overviewHref, label: OVERVIEW_NAV_LABEL, isPageLink: true },
+    { href: overviewHref, label: overviewLabel, isPageLink: true },
     ...(contactPage.enabled ? [contactItem] : []),
   ];
 };
@@ -66,17 +69,29 @@ const buildSitePropertyPage = ({
   const staySearch = buildSitePropertyStayQuery(pageSearch, stay);
   const overviewHref = buildSiteHref(pageBasePath, [], pageSearch);
   const hasContactPage = normalizeSitePages(model.sitePages)[CONTACT_PAGE_KEY].enabled;
+  const overviewLabel = property.isOnlyProperty ? HOME_NAV_LABEL : OVERVIEW_NAV_LABEL;
+  const propertyHref = property.isOnlyProperty
+    ? `${buildSiteHref(pageBasePath, [], staySearch)}${AVAILABILITY_ANCHOR}`
+    : buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.property, staySearch);
 
   return {
     kind: pageKind,
     pageKey: pageKind === SITE_PROPERTY_PAGE_KINDS.photos ? GALLERY_PAGE_KEY : ACCOMMODATION_PAGE_KEY,
     title: model.hero.title,
     overviewHref,
-    propertyHref: buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.property, staySearch),
+    overviewLabel,
+    hasOtherProperties: !property.isOnlyProperty,
+    propertyHref,
     photosHref: buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.photos, staySearch),
     sentHref: buildSitePropertyHref(pageBasePath, property.slug, SITE_PROPERTY_PAGE_KINDS.sent, pageSearch),
     contactHref: hasContactPage ? buildSitePageHref(pageBasePath, CONTACT_PAGE_KEY, pageSearch) : "",
-    navItems: buildSitePropertyNavItems({ sitePages: model.sitePages, overviewHref, pageBasePath, pageSearch }),
+    navItems: buildSitePropertyNavItems({
+      sitePages: model.sitePages,
+      overviewHref,
+      overviewLabel,
+      pageBasePath,
+      pageSearch,
+    }),
     stay,
     rules: Array.isArray(propertyRules) ? propertyRules : [],
     booking: quoteSiteId
@@ -88,12 +103,7 @@ const buildSitePropertyPage = ({
       : null,
     ...(LIGHT_HEADER_PAGE_KINDS.has(pageKind) ? { headerTone: "light" } : {}),
     buildRequestHref: (requestStay) =>
-      buildSitePropertyHref(
-        pageBasePath,
-        property.slug,
-        SITE_PROPERTY_PAGE_KINDS.request,
-        buildSitePropertyStayQuery(pageSearch, requestStay)
-      ),
+      buildSitePropertyRequestHref(pageBasePath, property.slug, pageSearch, requestStay),
   };
 };
 

@@ -66,6 +66,7 @@ const buildController = ({ rows, siteRepository } = {}) => {
   controller.directBookingWebsiteEventRepository = { recordEvent: async () => {} };
   controller.propertyService = { getPublicCalendarAvailability: async () => ({}) };
   controller.websitePublicHostService = { loadPublicHost: async () => null };
+  controller.directBookingWebsiteRatePlanService = { getCurrentEntitlements: async () => ({ entitlements: [] }) };
   return { controller, domainRepository };
 };
 

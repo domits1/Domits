@@ -117,6 +117,7 @@ const buildController = ({ site = SITE, domain = STORED_DOMAIN, domains = [domai
   controller.directBookingWebsiteEventRepository = { recordEvent: jest.fn().mockResolvedValue(undefined) };
   controller.propertyService = { getPublicCalendarAvailability: jest.fn().mockResolvedValue(CALENDAR_AVAILABILITY) };
   controller.websitePublicHostService = { loadPublicHost: jest.fn().mockResolvedValue(PUBLIC_HOST) };
+  controller.directBookingWebsiteRatePlanService = { getCurrentEntitlements: async () => ({ entitlements: [] }) };
   return controller;
 };
 

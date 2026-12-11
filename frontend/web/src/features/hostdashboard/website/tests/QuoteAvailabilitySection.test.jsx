@@ -123,6 +123,29 @@ describe("QuoteAvailabilitySection", () => {
     expect(screen.getByText("Selection changed — check again")).toBeInTheDocument();
   });
 
+  it.each([
+    ["four months out on that month", 4, 4],
+    ["past its navigation on the last months it shows", 20, 10],
+  ])("opens the calendar of a carried stay %s", async (_, monthsOut, shownOffset) => {
+    requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+    const checkIn = toKey(new Date(today.getFullYear(), today.getMonth() + monthsOut, 10));
+    const checkOut = toKey(new Date(today.getFullYear(), today.getMonth() + monthsOut, 14));
+    const shownMonth = new Date(today.getFullYear(), today.getMonth() + shownOffset, 1);
+    const shownLabel = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" }).format(shownMonth);
+    render(
+      <QuoteAvailabilitySection
+        model={MODEL}
+        siteId="site-1"
+        variant="panorama"
+        templateKey="panorama-landing"
+        initialStay={{ checkIn, checkOut, guests: 2 }}
+      />
+    );
+
+    const firstDay = await screen.findByRole("button", { name: new RegExp(`^${shownLabel} 1,`) }, { timeout: 5000 });
+    expect(firstDay).toBeVisible();
+  });
+
   it("does not offer the request form when the returned quote is for another stay", async () => {
     requestPublicWebsiteQuote.mockResolvedValue({ ...QUOTE, checkIn: "2030-01-01", checkOut: "2030-01-04" });
     renderSection();
@@ -132,6 +155,35 @@ describe("QuoteAvailabilitySection", () => {
 
     expect(await screen.findByText("Selection changed — check again")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Request to book" })).not.toBeInTheDocument();
+  });
+
+  it("links the quoted stay to the request page in place of the short form when the site has that page", async () => {
+    requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+    const buildRequestHref = ({ checkIn, checkOut, guests }) => `/request/${checkIn}/${checkOut}/${guests}`;
+    render(
+      <QuoteAvailabilitySection
+        model={MODEL}
+        siteId="site-1"
+        variant="panorama"
+        templateKey="panorama-landing"
+        propertyTitle="Cliff House"
+        buildRequestHref={buildRequestHref}
+      />
+    );
+
+    await selectStay();
+    fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
+
+    expect(await screen.findByRole("link", { name: "Request to book" })).toHaveAttribute(
+      "href",
+      `/request/${QUOTE.checkIn}/${QUOTE.checkOut}/2`
+    );
+    expect(screen.queryByLabelText("Your name")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request to book" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /add a guest/i }));
+
+    expect(screen.queryByRole("link", { name: "Request to book" })).toBeNull();
   });
 
   it("clears the selection when the server reports the dates as unavailable", async () => {

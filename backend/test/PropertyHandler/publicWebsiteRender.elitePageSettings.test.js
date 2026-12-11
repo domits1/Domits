@@ -8,7 +8,6 @@ import {
   PAID_ELITE_ROW,
   buildExistingSiteController,
   buildRatePlanRepository,
-  expectNoPlanRead,
   expectOnlyCurrentPlanRead,
   ratePlanRow,
   renderEvent,
@@ -33,7 +32,7 @@ afterEach(() => {
 
 describe("the public render of an existing site without page settings", () => {
   it.each(EXISTING_SITE_RENDER_QUERIES)(
-    "answers byte for byte the stored acceptance response and reads no plan, by %s",
+    "answers byte for byte the stored acceptance response for a host without a plan, by %s",
     async (_label, query) => {
       const consoleError = jest.spyOn(console, "error");
       const ratePlanRepository = buildRatePlanRepository();
@@ -43,10 +42,23 @@ describe("the public render of an existing site without page settings", () => {
 
       expect(response.statusCode).toBe(200);
       expect(response.body).toBe(EXISTING_SITE_RENDER_BODY);
-      expectNoPlanRead(ratePlanRepository);
+      expect(ratePlanRepository.findCurrentByAccountId).toHaveBeenCalledWith(EXISTING_SITE.hostId);
+      expectOnlyCurrentPlanRead(ratePlanRepository);
       expect(consoleError).not.toHaveBeenCalled();
     }
   );
+
+  it("tells that the site of an Elite host allows Elite site features and changes nothing else", async () => {
+    const ratePlanRepository = buildRatePlanRepository(PAID_ELITE_ROW);
+    const controller = buildExistingSiteController({ ratePlanRepository });
+
+    const response = await controller.getPublicWebsiteRenderModel(renderEvent({ domain: EXISTING_DOMAIN.domain }));
+
+    const { allowsEliteSiteFeatures, ...body } = JSON.parse(response.body);
+    expect(allowsEliteSiteFeatures).toBe(true);
+    expect(body).toEqual(JSON.parse(EXISTING_SITE_RENDER_BODY));
+    expect(ratePlanRepository.findCurrentByAccountId).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("the public render of a site with page settings", () => {
