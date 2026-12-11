@@ -2331,7 +2331,50 @@
     "noFile": "Keine Datei hochgeladen",
     "popupBlocked": "Dein Browser hat den neuen Tab blockiert. Erlaube Pop-ups für diese Website oder nutze Herunterladen.",
     "openLabel": "{title} öffnen",
-    "downloadLabel": "{title} herunterladen"
+    "downloadLabel": "{title} herunterladen",
+    "upload": {
+      "open": "Dokument hochladen",
+      "title": "Ein Dokument hochladen",
+      "close": "Schließen",
+      "cancel": "Abbrechen",
+      "submit": "Hochladen",
+      "uploading": "Wird hochgeladen…",
+      "saving": "Wird gespeichert…",
+      "required": "(Pflichtfeld)",
+      "fileHelp": "Erlaubt: {types}. Höchstens {size} MB.",
+      "chooseCategory": "Kategorie wählen",
+      "noProperty": "Keine Unterkunft",
+      "noOwner": "Kein Eigentümer",
+      "titlePlaceholder": "Zum Beispiel: Mietvertrag 2026",
+      "descriptionPlaceholder": "Worum geht es in diesem Dokument?",
+      "reloadWarning": "Dein Dokument wurde gespeichert, aber wir konnten die Liste nicht neu laden. Lade die Seite neu, um es zu sehen.",
+      "labels": {
+        "file": "Datei",
+        "category": "Kategorie",
+        "title": "Titel",
+        "description": "Beschreibung",
+        "issueDate": "Ausstellungsdatum",
+        "expirationDate": "Ablaufdatum",
+        "propertyId": "Unterkunft",
+        "ownerId": "Eigentümer"
+      },
+      "errors": {
+        "required": "Dieses Feld ist erforderlich.",
+        "typeNotAllowed": "Dieser Dateityp kann nicht hochgeladen werden. Wähle eine {types}-Datei.",
+        "empty": "Diese Datei ist leer. Wähle eine Datei mit Inhalt.",
+        "tooLarge": "Diese Datei ist größer als {size} MB. Wähle eine kleinere Datei.",
+        "invalidFileName": "Der Dateiname darf höchstens {max} Zeichen haben. Benenne die Datei um und wähle sie erneut.",
+        "invalidCategory": "Wähle eine der aufgeführten Kategorien.",
+        "tooLong": "Verwende höchstens {max} Zeichen.",
+        "invalidDate": "Gib ein gültiges Datum ein.",
+        "beforeIssueDate": "Das Ablaufdatum darf nicht vor dem Ausstellungsdatum liegen.",
+        "uploadExpired": "Der Upload-Link ist abgelaufen. Versuche es erneut.",
+        "uploadFailed": "Wir konnten deine Datei nicht hochladen. Bitte versuche es erneut.",
+        "uploadAgain": "Wir konnten die hochgeladene Datei nicht finden. Lade die Datei erneut hoch.",
+        "alreadySaved": "Diese Datei ist vielleicht schon gespeichert. Schließe das Fenster und lade die Liste neu; wenn sie dort nicht steht, lade sie erneut hoch.",
+        "saveFailed": "Wir konnten dein Dokument nicht speichern. Bitte versuche es erneut."
+      }
+    }
   },
   "guestScreening": {
     "title": "Gästeprüfung",

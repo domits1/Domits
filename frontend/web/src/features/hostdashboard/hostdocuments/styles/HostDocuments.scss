@@ -10,6 +10,14 @@
   color: $text;
 }
 
+.host-documents-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .host-documents-title {
   margin: 0;
   font-size: clamp(1.25rem, 2.5vw, 1.5rem);
@@ -273,8 +281,24 @@
   color: $text;
 }
 
+.host-documents-required {
+  color: $muted;
+  font-weight: 400;
+}
+
+.host-documents-field-help {
+  margin: 0;
+  color: $muted;
+  font-size: 0.8125rem;
+}
+
 @media (max-width: 768px) {
   .host-documents-grid {
     grid-template-columns: 1fr;
+  }
+
+  .host-documents-header .host-documents-button,
+  .host-documents-upload-modal .host-owners-modal-actions button {
+    flex: 1 1 100%;
   }
 }
