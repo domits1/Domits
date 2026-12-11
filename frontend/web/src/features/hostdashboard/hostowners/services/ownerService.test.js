@@ -3,6 +3,7 @@ import {
   OwnerApiError,
   archiveOwner,
   createOwner,
+  getFinancialSourceData,
   getOwner,
   listOwners,
   setShares,
@@ -79,6 +80,20 @@ describe("routes", () => {
     const { url, options } = lastRequest();
     expect(url).toBe(`${BASE_URL}?id=${OWNER_ID}`);
     expect(options).toEqual({ method: "GET", headers: { Authorization: TOKEN } });
+  });
+
+  test("getFinancialSourceData sends a scoped GET request with an exclusive end date", async () => {
+    const periodStartMs = Date.UTC(2026, 11, 1);
+    const periodEndMs = Date.UTC(2027, 0, 1);
+    await getFinancialSourceData({ ownerId: OWNER_ID, periodStartMs, periodEndMs, limit: 100, offset: 0 });
+    const { url, options } = lastRequest();
+    expect(url).toBe(`${BASE_URL}?action=financial-data&id=${OWNER_ID}&period_start_ms=${periodStartMs}&period_end_ms=${periodEndMs}&limit=100&offset=0`);
+    expect(options).toEqual({ method: "GET", headers: { Authorization: TOKEN } });
+  });
+
+  test("getFinancialSourceData rejects invalid date ranges before calling fetch", async () => {
+    await expect(getFinancialSourceData({ ownerId: OWNER_ID, periodStartMs: 200, periodEndMs: 100 })).rejects.toThrow("periodEndMs must be later than periodStartMs.");
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   test("createOwner sends POST with the JSON body", async () => {
