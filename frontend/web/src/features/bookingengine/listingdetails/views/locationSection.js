@@ -6,18 +6,12 @@ import en from "../../../../content/en.json";
 import nl from "../../../../content/nl.json";
 import de from "../../../../content/de.json";
 import es from "../../../../content/es.json";
+import { getGuestMap } from "../utils/approximateMapArea.js";
 
 const contentByLanguage = { en, nl, de, es };
 
 const buildLocationLabel = (location = {}) => {
   return [location?.city, location?.country].filter(Boolean).join(", ");
-};
-
-const buildMapQuery = (location = {}) => {
-  const query = [location?.city, location?.country]
-    .filter(Boolean)
-    .join(", ");
-  return encodeURIComponent(query);
 };
 
 const LocationSection = ({ location }) => {
@@ -26,6 +20,7 @@ const LocationSection = ({ location }) => {
 
   const locationLabel = buildLocationLabel(location);
   const hasUsableLocation = Boolean(location?.city || location?.country);
+  const { url: mapUrl, circleDiameterPixels } = getGuestMap(location);
 
   return (
     <section className="location-section">
@@ -45,14 +40,15 @@ const LocationSection = ({ location }) => {
             <iframe
               className="location-section__map"
               title={t.title}
-              src={`https://maps.google.com/maps?q=${buildMapQuery(location)}&z=14&output=embed`}
+              src={mapUrl}
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
             />
             <div className="location-section__map-lock location-section__map-lock--tr" aria-hidden="true" />
             <div className="location-section__map-lock location-section__map-lock--btm" aria-hidden="true" />
             <div
-              className="location-section__approx-overlay"
+              className={`location-section__approx-overlay${circleDiameterPixels ? " location-section__approx-overlay--point" : ""}`}
+              style={circleDiameterPixels ? { "--approx-area-size": `${circleDiameterPixels}px` } : undefined}
               aria-hidden="true"
             />
           </div>
@@ -71,6 +67,8 @@ LocationSection.propTypes = {
     houseNumber: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     city: PropTypes.string,
     country: PropTypes.string,
+    latitude: PropTypes.number,
+    longitude: PropTypes.number,
   }),
 };
 
