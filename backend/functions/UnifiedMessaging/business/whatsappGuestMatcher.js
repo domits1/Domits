@@ -33,6 +33,8 @@ export default class WhatsAppGuestMatcher {
       limit: MAX_STAYS,
     });
     const profilePhones = await this.readProfilePhones(hostId, stays);
+    if (!profilePhones) return null;
+
     const matches = stays.filter(
       (stay) => stay.guestid && toInternationalDigits(profilePhones.get(stay.guestid)) === sender
     );
@@ -50,7 +52,10 @@ export default class WhatsAppGuestMatcher {
     const results = await Promise.allSettled(guestIds.map((guestId) => this.guestPhones.getGuestPhone(guestId)));
 
     const failed = results.filter((result) => result.status === "rejected").length;
-    if (failed > 0) console.warn("WHATSAPP_GUEST_MATCH_LOOKUP_FAILED", { hostId, failed });
+    if (failed > 0) {
+      console.warn("WHATSAPP_GUEST_MATCH_LOOKUP_FAILED", { hostId, failed });
+      return null;
+    }
 
     return new Map(guestIds.map((guestId, index) => [guestId, results[index].value ?? null]));
   }

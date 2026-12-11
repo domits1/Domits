@@ -128,13 +128,13 @@ describe("WhatsAppGuestMatcher", () => {
     expect(bookings.findStaysForHost).not.toHaveBeenCalled();
   });
 
-  test("still matches the other guests when one profile cannot be read", async () => {
+  test("finds nothing when one profile cannot be read, because that guest could have the same number", async () => {
     const { matcher } = createMatcher({
       stays: [stay("booking-1", "guest-1", NOW, NOW + DAY), stay("booking-2", "guest-2", NOW, NOW + DAY)],
       profilePhones: { "guest-1": new Error("GetUserInfo down"), "guest-2": "+31612345678" },
     });
 
-    await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: "booking-2" });
+    await expect(findStay(matcher)).resolves.toBeNull();
     expect(console.warn).toHaveBeenCalledWith("WHATSAPP_GUEST_MATCH_LOOKUP_FAILED", { hostId: "host-1", failed: 1 });
   });
 });
