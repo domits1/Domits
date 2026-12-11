@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback, useMemo } from "react";
 import PropTypes from "prop-types";
 import { Auth } from "aws-amplify";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 
 import { getGuestBookings } from "./services/bookingAPI";
 import { fetchPropertySummaries } from "./services/propertySummaryService";
@@ -21,6 +22,8 @@ import {
   normalizeStayStatus,
   getInquiryStatusInfo,
 } from "./utils/guestDashboardUtils";
+
+const BOOKINGS_LOAD_ERROR = "We couldn't load your bookings. Please try again.";
 
 const formatBookingDates = (bookingItem) => {
   const arrivalDate =
@@ -193,8 +196,14 @@ function GuestBooking() {
       const normalizedBookings = normalizeGuestBookingsResponse(bookingData);
       normalizedBookings.sort((a, b) => getBookingTimestamp(b) - getBookingTimestamp(a));
       setBookings(normalizedBookings);
-    } catch {
-      setError("Could not load your bookings.");
+    } catch (fetchError) {
+      // The API answers 404 when a guest has no bookings yet. That is an empty list, not a failure.
+      if (fetchError?.status === 404) {
+        setBookings([]);
+      } else {
+        setError(BOOKINGS_LOAD_ERROR);
+        toast.error(BOOKINGS_LOAD_ERROR);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -325,7 +334,12 @@ function GuestBooking() {
   } else if (error) {
     bookingContent = (
       <div className="guest-booking-error" role="alert">
-        {error}
+        <p>{error}</p>
+        {guestId && (
+          <button type="button" className="guest-booking-retry" onClick={fetchBookings}>
+            Try again
+          </button>
+        )}
       </div>
     );
   } else {
