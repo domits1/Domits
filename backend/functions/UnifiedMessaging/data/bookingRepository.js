@@ -3,7 +3,7 @@ import { Booking } from "database/models/Booking";
 import { Property } from "database/models/Property";
 
 const GUEST_NAME_CHUNK_SIZE = 100;
-const CLOSED_BOOKING_STATUSES = ["Cancelled", "Declined", "Failed"];
+const CLOSED_BOOKING_STATUSES = ["Cancelled", "Canceled", "Declined", "Failed", "Expired"];
 
 const normalizeBooking = (booking) => {
   if (!booking) return null;
@@ -69,6 +69,7 @@ class BookingRepository {
         "booking.property_id",
         "booking.arrivaldate",
         "booking.departuredate",
+        "booking.checked_out_at",
       ])
       .where("booking.hostid = :hostId", { hostId })
       .andWhere("booking.departuredate >= :departedAfter", { departedAfter })

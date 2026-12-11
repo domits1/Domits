@@ -37,7 +37,7 @@ describe("BookingRepository.findStaysForHost", () => {
       departedAfter: 1000,
     });
     expect(queryBuilder.andWhere).toHaveBeenCalledWith("booking.status NOT IN (:...closedStatuses)", {
-      closedStatuses: ["Cancelled", "Declined", "Failed"],
+      closedStatuses: ["Cancelled", "Canceled", "Declined", "Failed", "Expired"],
     });
     expect(queryBuilder.orderBy).toHaveBeenCalledWith("booking.arrivaldate", "ASC");
     expect(queryBuilder.limit).toHaveBeenCalledWith(50);

@@ -47,8 +47,17 @@ describe("WhatsAppGuestMatcher", () => {
     expect(bookings.findStaysForHost).toHaveBeenCalledWith({
       hostId: "host-1",
       departedAfter: NOW - 14 * DAY,
-      limit: 50,
+      limit: 51,
     });
+  });
+
+  test("finds nothing when the host has more stays than are read, because a later one could have the same number", async () => {
+    const stays = Array.from({ length: 51 }, (_, index) => stay(`booking-${index}`, `guest-${index}`, NOW, NOW + DAY));
+    const { matcher, guestPhones } = createMatcher({ stays, profilePhones: { "guest-0": "+31612345678" } });
+
+    await expect(findStay(matcher)).resolves.toBeNull();
+    expect(guestPhones.getGuestPhone).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith("WHATSAPP_GUEST_MATCH_TOO_MANY_STAYS", { hostId: "host-1" });
   });
 
   test("reads each guest's profile once", async () => {
@@ -99,6 +108,42 @@ describe("WhatsAppGuestMatcher", () => {
     await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: expected });
   });
 
+  test("picks the stay that ended last when ended stays overlap", async () => {
+    const { matcher } = createMatcher({
+      stays: [
+        stay("booking-1", "guest-1", NOW - 12 * DAY, NOW - 2 * DAY),
+        stay("booking-2", "guest-1", NOW - 5 * DAY, NOW - 3 * DAY),
+      ],
+      profilePhones: { "guest-1": "+31612345678" },
+    });
+
+    await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: "booking-1" });
+  });
+
+  test("treats a checked-out stay as ended and picks the next one", async () => {
+    const { matcher } = createMatcher({
+      stays: [
+        { ...stay("booking-1", "guest-1", NOW - DAY, NOW + DAY), checked_out_at: NOW - 60 * 60 * 1000 },
+        stay("booking-2", "guest-1", NOW + 5 * DAY, NOW + 6 * DAY),
+      ],
+      profilePhones: { "guest-1": "+31612345678" },
+    });
+
+    await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: "booking-2" });
+  });
+
+  test("picks the stay by the time the message was sent, not the time it arrived", async () => {
+    const { matcher, bookings } = createMatcher({
+      stays: [stay("booking-1", "guest-1", NOW - 3 * DAY, NOW - DAY), stay("booking-2", "guest-1", NOW, NOW + 2 * DAY)],
+      profilePhones: { "guest-1": "+31612345678" },
+    });
+
+    const found = await matcher.findStay({ hostId: "host-1", whatsappNumber: "31612345678", sentAt: NOW - 2 * DAY });
+
+    expect(found).toMatchObject({ bookingId: "booking-1" });
+    expect(bookings.findStaysForHost).toHaveBeenCalledWith(expect.objectContaining({ departedAfter: NOW - 16 * DAY }));
+  });
+
   test("finds nothing when two different guests have this number", async () => {
     const { matcher } = createMatcher({
       stays: [stay("booking-1", "guest-1", NOW, NOW + DAY), stay("booking-2", "guest-2", NOW, NOW + DAY)],
@@ -128,13 +173,13 @@ describe("WhatsAppGuestMatcher", () => {
     expect(bookings.findStaysForHost).not.toHaveBeenCalled();
   });
 
-  test("still matches the other guests when one profile cannot be read", async () => {
+  test("finds nothing when one profile cannot be read, because that guest could have the same number", async () => {
     const { matcher } = createMatcher({
       stays: [stay("booking-1", "guest-1", NOW, NOW + DAY), stay("booking-2", "guest-2", NOW, NOW + DAY)],
       profilePhones: { "guest-1": new Error("GetUserInfo down"), "guest-2": "+31612345678" },
     });
 
-    await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: "booking-2" });
+    await expect(findStay(matcher)).resolves.toBeNull();
     expect(console.warn).toHaveBeenCalledWith("WHATSAPP_GUEST_MATCH_LOOKUP_FAILED", { hostId: "host-1", failed: 1 });
   });
 });
