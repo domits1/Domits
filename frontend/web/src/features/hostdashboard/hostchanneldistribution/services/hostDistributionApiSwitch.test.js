@@ -57,20 +57,23 @@ describe("REACT_APP_REAL_DISTRIBUTION switch", () => {
     jest.restoreAllMocks();
   });
 
-  test("disconnectChannel is available with the mock, and not with the real routes", () => {
+  test("disconnectChannel is available with the mock and with the real routes", () => {
     expect(loadWithEnv(undefined).api.DISCONNECT_AVAILABLE).toBe(true);
-    expect(loadWithEnv("true").api.DISCONNECT_AVAILABLE).toBe(false);
+    expect(loadWithEnv("true").api.DISCONNECT_AVAILABLE).toBe(true);
   });
 
-  test('disconnectChannel rejects with "not available yet" when the variable is "true", and reaches neither the real route nor the mock', async () => {
+  test('disconnectChannel uses the real route when the variable is "true", and never the mock', async () => {
     const { api, channex } = loadWithEnv("true");
+    channex.requestChannex.mockResolvedValue({ channel: { label: "DISCONNECTING" } });
     const timer = jest.spyOn(global, "setTimeout");
-    const target = { propertyId: "mock-listing-live", channexChannelId: "mock-channel-BookingCom" };
 
-    await expect(api.disconnectChannel(target)).rejects.toThrow("Turning off isn't available yet.");
+    await api.disconnectChannel({ propertyId: "mock-listing-live", channexChannelId: "mock-channel-BookingCom" });
 
+    expect(channex.requestChannex).toHaveBeenCalledWith(
+      "/integrations/channex/host/listings/mock-listing-live/channels/mock-channel-BookingCom/disconnect",
+      { method: "POST" }
+    );
     expect(timer).not.toHaveBeenCalled();
-    expect(channex.requestChannex).not.toHaveBeenCalled();
     timer.mockRestore();
   });
 
@@ -91,7 +94,7 @@ describe("REACT_APP_REAL_DISTRIBUTION switch", () => {
     jest.restoreAllMocks();
   });
 
-  describe("chooseDisconnectChannel, for the day DISCONNECT_AVAILABLE is flipped", () => {
+  describe("chooseDisconnectChannel", () => {
     const target = { propertyId: "mock-listing-live", channexChannelId: "mock-channel-BookingCom" };
 
     test("available and real calls the real route", async () => {
