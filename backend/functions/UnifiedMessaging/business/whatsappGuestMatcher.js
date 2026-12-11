@@ -30,8 +30,13 @@ export default class WhatsAppGuestMatcher {
     const stays = await this.bookings.findStaysForHost({
       hostId,
       departedAfter: now - ENDED_STAYS_KEPT_MS,
-      limit: MAX_STAYS,
+      limit: MAX_STAYS + 1,
     });
+    if (stays.length > MAX_STAYS) {
+      console.warn("WHATSAPP_GUEST_MATCH_TOO_MANY_STAYS", { hostId });
+      return null;
+    }
+
     const profilePhones = await this.readProfilePhones(hostId, stays);
     if (!profilePhones) return null;
 

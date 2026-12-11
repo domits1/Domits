@@ -47,8 +47,17 @@ describe("WhatsAppGuestMatcher", () => {
     expect(bookings.findStaysForHost).toHaveBeenCalledWith({
       hostId: "host-1",
       departedAfter: NOW - 14 * DAY,
-      limit: 50,
+      limit: 51,
     });
+  });
+
+  test("finds nothing when the host has more stays than are read, because a later one could have the same number", async () => {
+    const stays = Array.from({ length: 51 }, (_, index) => stay(`booking-${index}`, `guest-${index}`, NOW, NOW + DAY));
+    const { matcher, guestPhones } = createMatcher({ stays, profilePhones: { "guest-0": "+31612345678" } });
+
+    await expect(findStay(matcher)).resolves.toBeNull();
+    expect(guestPhones.getGuestPhone).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith("WHATSAPP_GUEST_MATCH_TOO_MANY_STAYS", { hostId: "host-1" });
   });
 
   test("reads each guest's profile once", async () => {
