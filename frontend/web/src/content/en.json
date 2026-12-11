@@ -2330,7 +2330,50 @@
     "noFile": "No file uploaded",
     "popupBlocked": "Your browser blocked the new tab. Allow pop-ups for this site, or use Download.",
     "openLabel": "Open {title}",
-    "downloadLabel": "Download {title}"
+    "downloadLabel": "Download {title}",
+    "upload": {
+      "open": "Upload document",
+      "title": "Upload a document",
+      "close": "Close",
+      "cancel": "Cancel",
+      "submit": "Upload",
+      "uploading": "Uploading…",
+      "saving": "Saving…",
+      "required": "(required)",
+      "fileHelp": "Allowed: {types}. Maximum {size} MB.",
+      "chooseCategory": "Choose a category",
+      "noProperty": "No property",
+      "noOwner": "No owner",
+      "titlePlaceholder": "For example: Lease agreement 2026",
+      "descriptionPlaceholder": "What is this document about?",
+      "reloadWarning": "Your document was saved, but we could not reload the list. Reload the page to see it.",
+      "labels": {
+        "file": "File",
+        "category": "Category",
+        "title": "Title",
+        "description": "Description",
+        "issueDate": "Issue date",
+        "expirationDate": "Expiration date",
+        "propertyId": "Property",
+        "ownerId": "Owner"
+      },
+      "errors": {
+        "required": "This field is required.",
+        "typeNotAllowed": "This file type cannot be uploaded. Choose a {types} file.",
+        "empty": "This file is empty. Choose a file that has content.",
+        "tooLarge": "This file is larger than {size} MB. Choose a smaller file.",
+        "invalidFileName": "The file name can be at most {max} characters. Rename the file and choose it again.",
+        "invalidCategory": "Choose one of the listed categories.",
+        "tooLong": "Use at most {max} characters.",
+        "invalidDate": "Enter a valid date.",
+        "beforeIssueDate": "The expiration date cannot be before the issue date.",
+        "uploadExpired": "The upload link expired. Try again.",
+        "uploadFailed": "We could not upload your file. Please try again.",
+        "uploadAgain": "We could not find the uploaded file. Upload the file again.",
+        "alreadySaved": "This file may already be saved. Close and reload the list; if it is not there, upload it again.",
+        "saveFailed": "We could not save your document. Please try again."
+      }
+    }
   },
   "guestScreening": {
     "title": "Guest screening",

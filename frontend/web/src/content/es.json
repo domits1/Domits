@@ -2331,7 +2331,50 @@
     "noFile": "No se ha subido ningún archivo",
     "popupBlocked": "Tu navegador bloqueó la nueva pestaña. Permite las ventanas emergentes para este sitio o usa Descargar.",
     "openLabel": "Abrir {title}",
-    "downloadLabel": "Descargar {title}"
+    "downloadLabel": "Descargar {title}",
+    "upload": {
+      "open": "Subir documento",
+      "title": "Subir un documento",
+      "close": "Cerrar",
+      "cancel": "Cancelar",
+      "submit": "Subir",
+      "uploading": "Subiendo…",
+      "saving": "Guardando…",
+      "required": "(obligatorio)",
+      "fileHelp": "Permitidos: {types}. Máximo {size} MB.",
+      "chooseCategory": "Elige una categoría",
+      "noProperty": "Sin alojamiento",
+      "noOwner": "Sin propietario",
+      "titlePlaceholder": "Por ejemplo: Contrato de alquiler 2026",
+      "descriptionPlaceholder": "¿De qué trata este documento?",
+      "reloadWarning": "Tu documento se ha guardado, pero no pudimos recargar la lista. Recarga la página para verlo.",
+      "labels": {
+        "file": "Archivo",
+        "category": "Categoría",
+        "title": "Título",
+        "description": "Descripción",
+        "issueDate": "Fecha de emisión",
+        "expirationDate": "Fecha de vencimiento",
+        "propertyId": "Alojamiento",
+        "ownerId": "Propietario"
+      },
+      "errors": {
+        "required": "Este campo es obligatorio.",
+        "typeNotAllowed": "Este tipo de archivo no se puede subir. Elige un archivo {types}.",
+        "empty": "Este archivo está vacío. Elige un archivo con contenido.",
+        "tooLarge": "Este archivo supera los {size} MB. Elige un archivo más pequeño.",
+        "invalidFileName": "El nombre del archivo puede tener como máximo {max} caracteres. Cambia el nombre del archivo y vuelve a elegirlo.",
+        "invalidCategory": "Elige una de las categorías de la lista.",
+        "tooLong": "Usa como máximo {max} caracteres.",
+        "invalidDate": "Introduce una fecha válida.",
+        "beforeIssueDate": "La fecha de vencimiento no puede ser anterior a la fecha de emisión.",
+        "uploadExpired": "El enlace de subida ha caducado. Inténtalo de nuevo.",
+        "uploadFailed": "No pudimos subir tu archivo. Inténtalo de nuevo.",
+        "uploadAgain": "No encontramos el archivo subido. Vuelve a subir el archivo.",
+        "alreadySaved": "Es posible que este archivo ya esté guardado. Cierra esta ventana y recarga la lista; si no aparece, vuelve a subirlo.",
+        "saveFailed": "No pudimos guardar tu documento. Inténtalo de nuevo."
+      }
+    }
   },
   "guestScreening": {
     "title": "Verificación del huésped",

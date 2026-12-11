@@ -2331,7 +2331,50 @@
     "noFile": "Geen bestand geüpload",
     "popupBlocked": "Je browser heeft het nieuwe tabblad geblokkeerd. Sta pop-ups toe voor deze site, of gebruik Downloaden.",
     "openLabel": "{title} openen",
-    "downloadLabel": "{title} downloaden"
+    "downloadLabel": "{title} downloaden",
+    "upload": {
+      "open": "Document uploaden",
+      "title": "Een document uploaden",
+      "close": "Sluiten",
+      "cancel": "Annuleren",
+      "submit": "Uploaden",
+      "uploading": "Uploaden…",
+      "saving": "Opslaan…",
+      "required": "(verplicht)",
+      "fileHelp": "Toegestaan: {types}. Maximaal {size} MB.",
+      "chooseCategory": "Kies een categorie",
+      "noProperty": "Geen accommodatie",
+      "noOwner": "Geen eigenaar",
+      "titlePlaceholder": "Bijvoorbeeld: Huurovereenkomst 2026",
+      "descriptionPlaceholder": "Waar gaat dit document over?",
+      "reloadWarning": "Je document is opgeslagen, maar we konden de lijst niet opnieuw laden. Vernieuw de pagina om het te zien.",
+      "labels": {
+        "file": "Bestand",
+        "category": "Categorie",
+        "title": "Titel",
+        "description": "Omschrijving",
+        "issueDate": "Uitgiftedatum",
+        "expirationDate": "Vervaldatum",
+        "propertyId": "Accommodatie",
+        "ownerId": "Eigenaar"
+      },
+      "errors": {
+        "required": "Dit veld is verplicht.",
+        "typeNotAllowed": "Dit bestandstype kan niet worden geüpload. Kies een {types}-bestand.",
+        "empty": "Dit bestand is leeg. Kies een bestand met inhoud.",
+        "tooLarge": "Dit bestand is groter dan {size} MB. Kies een kleiner bestand.",
+        "invalidFileName": "De bestandsnaam mag maximaal {max} tekens hebben. Geef het bestand een andere naam en kies het opnieuw.",
+        "invalidCategory": "Kies een van de categorieën in de lijst.",
+        "tooLong": "Gebruik maximaal {max} tekens.",
+        "invalidDate": "Vul een geldige datum in.",
+        "beforeIssueDate": "De vervaldatum mag niet voor de uitgiftedatum liggen.",
+        "uploadExpired": "De uploadlink is verlopen. Probeer het opnieuw.",
+        "uploadFailed": "We konden je bestand niet uploaden. Probeer het opnieuw.",
+        "uploadAgain": "We konden het geüploade bestand niet vinden. Upload het bestand opnieuw.",
+        "alreadySaved": "Dit bestand is misschien al opgeslagen. Sluit dit venster en laad de lijst opnieuw; staat het er niet in, upload het dan opnieuw.",
+        "saveFailed": "We konden je document niet opslaan. Probeer het opnieuw."
+      }
+    }
   },
   "guestScreening": {
     "title": "Gastscreening",
