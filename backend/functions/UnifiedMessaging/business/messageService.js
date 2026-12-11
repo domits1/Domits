@@ -298,12 +298,15 @@ class MessageService {
   }
 
   async resolveDelivery(payload, threadId, senderId, recipientId) {
+    const onDomits = { payload, providerRecipientId: recipientId };
     const target = await this.findWhatsAppReplyTarget(payload, threadId, senderId);
-    if (!target) return { payload, providerRecipientId: recipientId };
+    if (!target) return onDomits;
 
-    const replyPayload = toWhatsAppReplyPayload(payload, target);
-    await this.assertNewExternalConversationOwnership(replyPayload, senderId);
-    return { payload: replyPayload, providerRecipientId: target.whatsappNumber };
+    const integration = await this.integrationAccounts.getById(target.integrationAccountId);
+    if (integration?.status !== "CONNECTED") return onDomits;
+    if (!idsEqual(integration.userId, senderId)) throw forbidden("You do not own this integration account.");
+
+    return { payload: toWhatsAppReplyPayload(payload, target), providerRecipientId: target.whatsappNumber };
   }
 
   async sendViaProviderAdapter(payload, recipientId) {

@@ -43,10 +43,13 @@ const guestMessage = ({ createdAt = NOW - HOUR, metadata } = {}) => ({
 
 const buildService = ({
   integrationOwner = "host-1",
+  integrationStatus = "CONNECTED",
   sendMessage = async () => ({ providerMessageId: "wamid-out-1" }),
 } = {}) => {
   const whatsapp = { sendMessage: jest.fn(sendMessage), describeFailure: jest.fn(() => ({ channel: "WHATSAPP" })) };
-  const integrationAccounts = { getById: jest.fn(async () => ({ id: "integration-1", userId: integrationOwner })) };
+  const integrationAccounts = {
+    getById: jest.fn(async () => ({ id: "integration-1", userId: integrationOwner, status: integrationStatus })),
+  };
   const service = new MessageService({
     providerAdapters: { WHATSAPP: whatsapp },
     integrationAccounts,
@@ -130,6 +133,16 @@ describe("MessageService.sendMessage reply to a guest who wrote on WhatsApp", ()
   ])("sends on Domits when %s", async (_label, latest) => {
     mockMessageRepository.getLatestIncomingMessage.mockResolvedValue(latest);
     const { service, whatsapp } = buildService();
+
+    const result = await reply(service);
+
+    expect(whatsapp.sendMessage).not.toHaveBeenCalled();
+    expect(savedRow()).toMatchObject({ deliveryStatus: "delivered", externalSenderType: null });
+    expect(result.statusCode).toBe(201);
+  });
+
+  test("sends on Domits when the host disconnected WhatsApp", async () => {
+    const { service, whatsapp } = buildService({ integrationStatus: "DISCONNECTED" });
 
     const result = await reply(service);
 
