@@ -42,6 +42,39 @@ describe("ConnectChecklistModal", () => {
     expect(logo.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  test("links under the checkboxes to the platform's guide, in a new tab", () => {
+    renderModal();
+
+    const link = screen.getByRole("link", { name: "How do I do this?" });
+    expect(link).toHaveAttribute("href", "/hostdashboard/distribution/guide/airbnb");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    const lastBox = screen.getAllByRole("checkbox").at(-1);
+    expect(lastBox.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("clicking the guide link ticks nothing, and neither continues nor closes", async () => {
+    const user = userEvent.setup();
+    const { onContinue, onClose } = renderModal();
+    const link = screen.getByRole("link", { name: "How do I do this?" });
+    // jsdom cannot open a tab; stop the navigation so only the effect on the popup is tested.
+    link.addEventListener("click", (event) => event.preventDefault());
+
+    await user.click(link);
+
+    screen.getAllByRole("checkbox").forEach((box) => expect(box).not.toBeChecked());
+    expect(onContinue).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test("a platform without a guide shows no guide link", () => {
+    render(
+      <ConnectChecklistModal platform={{ otaCode: "Expedia", name: "Expedia" }} onContinue={jest.fn()} onClose={jest.fn()} />
+    );
+
+    expect(screen.queryByRole("link", { name: "How do I do this?" })).not.toBeInTheDocument();
+  });
+
   test("puts each line in its own row", () => {
     renderModal();
 
