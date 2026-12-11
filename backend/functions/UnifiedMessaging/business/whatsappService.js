@@ -106,6 +106,7 @@ const buildInboundThreadPayload = ({ integration, guestPhone, fallbackGuestName,
   guestId: guestPhone,
   propertyId: null,
   status: "OPEN",
+  businessNumberMatched: Boolean(phoneNumberId) && integration.externalAccountId === phoneNumberId,
   messages: [
     {
       platformMessageId: message?.id || null,
@@ -176,12 +177,13 @@ export default class WhatsAppService {
   }
 
   async findGuestStay(threadPayload) {
-    if (!isGuestLinkOn()) return null;
+    if (!isGuestLinkOn() || !threadPayload.businessNumberMatched) return null;
 
     try {
       return await this.guestMatcher.findStay({
         hostId: threadPayload.hostId,
         whatsappNumber: threadPayload.externalThreadId,
+        sentAt: asArray(threadPayload.messages)[0]?.externalCreatedAt ?? undefined,
       });
     } catch (error) {
       console.warn("WHATSAPP_GUEST_MATCH_FAILED", { code: error?.code || error?.name || "UNKNOWN" });

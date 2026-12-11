@@ -2,6 +2,7 @@ jest.mock("./publishRealtimeMessage.js", () => ({ __esModule: true, default: jes
 
 const publishRealtimeMessage = require("./publishRealtimeMessage.js").default;
 const WhatsAppService = require("./whatsappService.js").default;
+const WhatsAppGuestMatcher = require("./whatsappGuestMatcher.js").default;
 
 const threadPayload = {
   integrationAccountId: "integration-1",
@@ -11,12 +12,14 @@ const threadPayload = {
   guestId: "31612345678",
   propertyId: null,
   status: "OPEN",
+  businessNumberMatched: true,
   messages: [
     {
       platformMessageId: "wamid-1",
       senderId: "31612345678",
       recipientId: "host-1",
       content: "What time can I check in?",
+      externalCreatedAt: 4000,
       direction: "INBOUND",
       metadata: { channel: "WHATSAPP", guestName: "Sam" },
     },
@@ -69,7 +72,11 @@ describe("WhatsAppService.processInboundThreads into the guest's booking convers
 
     await service.processInboundThreads([threadPayload]);
 
-    expect(guestMatcher.findStay).toHaveBeenCalledWith({ hostId: "host-1", whatsappNumber: "31612345678" });
+    expect(guestMatcher.findStay).toHaveBeenCalledWith({
+      hostId: "host-1",
+      whatsappNumber: "31612345678",
+      sentAt: 4000,
+    });
     expect(service.ingestionService.ingestExternalThread).not.toHaveBeenCalled();
     expect(service.ingestionService.storeMessages).toHaveBeenCalledWith(bookingThread, [
       expect.objectContaining({
@@ -152,6 +159,38 @@ describe("WhatsAppService.processInboundThreads into the guest's booking convers
     expect(console.warn).toHaveBeenCalledWith("WHATSAPP_GUEST_MATCH_FAILED", { code: "ECONNRESET" });
   });
 
+  test("keeps a separate WhatsApp thread when a guest profile cannot be read", async () => {
+    const realMatcher = new WhatsAppGuestMatcher({
+      bookings: {
+        findStaysForHost: async () => [
+          { id: "booking-1", guestid: "guest-1", property_id: "property-1", arrivaldate: 0, departuredate: 10 ** 13 },
+        ],
+      },
+      guestPhones: {
+        getGuestPhone: async () => {
+          throw Object.assign(new Error("GetUserInfo down"), { code: "GUEST_PHONE_LOOKUP_FAILED" });
+        },
+      },
+    });
+    const { service } = buildService();
+    service.guestMatcher = realMatcher;
+
+    await service.processInboundThreads([threadPayload]);
+
+    expect(service.ingestionService.ingestExternalThread).toHaveBeenCalledWith(threadPayload);
+    expect(service.ingestionService.storeMessages).not.toHaveBeenCalled();
+  });
+
+  test("does not look for the guest when the business number was not recognised", async () => {
+    const { service, guestMatcher } = buildService();
+    const fallbackPayload = { ...threadPayload, businessNumberMatched: false };
+
+    await service.processInboundThreads([fallbackPayload]);
+
+    expect(guestMatcher.findStay).not.toHaveBeenCalled();
+    expect(service.ingestionService.ingestExternalThread).toHaveBeenCalledWith(fallbackPayload);
+  });
+
   test("does not look for the guest while the switch is off", async () => {
     process.env.WHATSAPP_GUEST_LINK_ENABLED = "false";
     const { service, guestMatcher } = buildService();
@@ -160,5 +199,51 @@ describe("WhatsAppService.processInboundThreads into the guest's booking convers
 
     expect(guestMatcher.findStay).not.toHaveBeenCalled();
     expect(service.ingestionService.ingestExternalThread).toHaveBeenCalledWith(threadPayload);
+  });
+});
+
+describe("WhatsAppService.normalizeWebhookPayload business number", () => {
+  const webhookBody = (phoneNumberId) => ({
+    entry: [
+      {
+        changes: [
+          {
+            value: {
+              metadata: { phone_number_id: phoneNumberId },
+              contacts: [{ wa_id: "31612345678", profile: { name: "Sam" } }],
+              messages: [{ id: "wamid-1", from: "31612345678", timestamp: "1700000000", text: { body: "Hi" } }],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const integration = { id: "integration-1", userId: "host-1", externalAccountId: "phone-number-1" };
+
+  const normalize = async ({ direct, all }, phoneNumberId) => {
+    const service = new WhatsAppService({ guestMessageNotifier: { notify: jest.fn() } });
+    service.integrationAccounts = {
+      findByChannelAndExternalAccountId: jest.fn(async () => direct),
+      listByChannel: jest.fn(async () => all),
+    };
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    const { inboundThreads } = await service.normalizeWebhookPayload(webhookBody(phoneNumberId));
+    return inboundThreads[0];
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test("marks the thread as matched when the business number belongs to the connection", async () => {
+    const thread = await normalize({ direct: integration, all: [] }, "phone-number-1");
+
+    expect(thread.businessNumberMatched).toBe(true);
+  });
+
+  test("does not mark the thread when the only connection was used as a fallback", async () => {
+    const thread = await normalize({ direct: null, all: [integration] }, "phone-number-2");
+
+    expect(thread).toMatchObject({ hostId: "host-1", businessNumberMatched: false });
   });
 });
