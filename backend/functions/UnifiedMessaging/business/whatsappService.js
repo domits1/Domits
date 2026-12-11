@@ -8,6 +8,7 @@ import ThreadRepository from "../data/threadRepository.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
 import WhatsAppGuestMatcher from "./whatsappGuestMatcher.js";
 import { findOrCreateBookingThread } from "./bookingThread.js";
+import { isWhatsAppGuestLinkOn } from "./whatsappGuestLink.js";
 
 const ok = (response) => ({ statusCode: 200, response });
 const bad = (statusCode, response) => ({ statusCode, response });
@@ -129,8 +130,6 @@ const buildInboundThreadPayload = ({ integration, guestPhone, fallbackGuestName,
   ],
 });
 
-const isGuestLinkOn = () => process.env.WHATSAPP_GUEST_LINK_ENABLED === "true";
-
 const toBookingConversationPayload = (threadPayload, stay) => ({
   ...threadPayload,
   platform: "DOMITS",
@@ -177,7 +176,7 @@ export default class WhatsAppService {
   }
 
   async findGuestStay(threadPayload) {
-    if (!isGuestLinkOn() || !threadPayload.businessNumberMatched) return null;
+    if (!isWhatsAppGuestLinkOn() || !threadPayload.businessNumberMatched) return null;
 
     try {
       return await this.guestMatcher.findStay({
