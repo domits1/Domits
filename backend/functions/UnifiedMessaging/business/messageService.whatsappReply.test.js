@@ -172,3 +172,75 @@ describe("MessageService.sendMessage reply to a guest who wrote on WhatsApp", ()
     expect(mockMessageRepository.createMessage).not.toHaveBeenCalled();
   });
 });
+
+describe("MessageService.retryMessage for a failed WhatsApp reply", () => {
+  const originalSwitch = process.env.WHATSAPP_GUEST_LINK_ENABLED;
+
+  const failedReply = () => ({
+    id: "reply-1",
+    threadId: "thread-1",
+    senderId: "host-1",
+    recipientId: "guest-1",
+    content: "From 15:00.",
+    attachments: null,
+    deliveryStatus: "failed",
+    metadata: JSON.stringify({
+      channel: "WHATSAPP",
+      whatsappNumber: "31612345678",
+      integrationAccountId: "integration-1",
+      providerResult: null,
+    }),
+  });
+
+  beforeEach(() => {
+    process.env.WHATSAPP_GUEST_LINK_ENABLED = "true";
+    jest.clearAllMocks();
+    mockThreadRepository.getThreadById.mockResolvedValue(bookingThread);
+    mockMessageRepository.getMessageById.mockResolvedValue(failedReply());
+    mockMessageRepository.claimFailedMessageForRetry.mockResolvedValue(1);
+    mockMessageRepository.updateDeliveryResult.mockImplementation(async (id, patch) => ({
+      ...failedReply(),
+      id,
+      ...patch,
+    }));
+  });
+
+  afterEach(() => {
+    process.env.WHATSAPP_GUEST_LINK_ENABLED = originalSwitch;
+  });
+
+  test("resends the reply to the guest's WhatsApp number", async () => {
+    const { service, whatsapp } = buildService();
+
+    const result = await service.retryMessage("reply-1", hostAuth);
+
+    expect(whatsapp.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integrationAccountId: "integration-1",
+        recipientId: "31612345678",
+        content: "From 15:00.",
+      })
+    );
+    expect(mockMessageRepository.updateDeliveryResult).toHaveBeenCalledWith(
+      "reply-1",
+      expect.objectContaining({ deliveryStatus: "sent", platformMessageId: "wamid-out-1" })
+    );
+    expect(result.statusCode).toBe(200);
+  });
+
+  test("refuses the retry when the switch is off", async () => {
+    process.env.WHATSAPP_GUEST_LINK_ENABLED = "false";
+    const { service, whatsapp } = buildService();
+
+    await expect(service.retryMessage("reply-1", hostAuth)).rejects.toMatchObject({ statusCode: 409 });
+    expect(whatsapp.sendMessage).not.toHaveBeenCalled();
+  });
+
+  test("refuses the retry through a WhatsApp connection of another host", async () => {
+    const { service, whatsapp } = buildService({ integrationOwner: "host-2" });
+
+    await expect(service.retryMessage("reply-1", hostAuth)).rejects.toMatchObject({ statusCode: 403 });
+    expect(mockMessageRepository.claimFailedMessageForRetry).not.toHaveBeenCalled();
+    expect(whatsapp.sendMessage).not.toHaveBeenCalled();
+  });
+});

@@ -99,11 +99,14 @@ const parseStoredMetadata = (metadata) => {
 
 const WHATSAPP_REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-const readWhatsAppReplyTarget = (message, now) => {
-  const metadata = parseStoredMetadata(message?.metadata);
+const readWhatsAppTarget = (metadata) => {
   if (metadata?.channel !== "WHATSAPP" || !metadata.whatsappNumber || !metadata.integrationAccountId) return null;
-  if (now - Number(message.createdAt) > WHATSAPP_REPLY_WINDOW_MS) return null;
   return { whatsappNumber: metadata.whatsappNumber, integrationAccountId: metadata.integrationAccountId };
+};
+
+const readWhatsAppReplyTarget = (message, now) => {
+  if (!message || now - Number(message.createdAt) > WHATSAPP_REPLY_WINDOW_MS) return null;
+  return readWhatsAppTarget(parseStoredMetadata(message.metadata));
 };
 
 const toWhatsAppReplyPayload = (payload, target) => ({
@@ -566,7 +569,7 @@ class MessageService {
     const thread = await this.threadRepository.getThreadById(message.threadId);
     await this.assertThreadAccess(thread, authenticatedUser);
 
-    const retryPayload = {
+    const threadPayload = {
       platform: thread.platform,
       integrationAccountId: thread.integrationAccountId,
       externalThreadId: thread.externalThreadId,
@@ -574,16 +577,23 @@ class MessageService {
       attachments: parseStoredAttachments(message.attachments),
       metadata: parseStoredMetadata(message.metadata),
     };
+    const whatsappTarget =
+      thread.platform === "DOMITS" && isWhatsAppGuestLinkOn() ? readWhatsAppTarget(threadPayload.metadata) : null;
+    const retryPayload = whatsappTarget ? toWhatsAppReplyPayload(threadPayload, whatsappTarget) : threadPayload;
 
     if (message.deliveryStatus !== "failed" || !isExternalProviderPayload(retryPayload)) {
       throw conflict("Only a failed message on a connected channel can be retried.");
     }
     this.assertSupportedProvider(retryPayload);
+    if (whatsappTarget) await this.assertNewExternalConversationOwnership(retryPayload, authenticatedUser.userId);
 
     const claimed = await this.messageRepository.claimFailedMessageForRetry(message.id);
     if (!claimed) throw conflict("This message is already being retried.");
 
-    const sendResult = await this.sendViaProviderAdapter(retryPayload, message.recipientId);
+    const sendResult = await this.sendViaProviderAdapter(
+      retryPayload,
+      whatsappTarget?.whatsappNumber ?? message.recipientId
+    );
 
     const updated = await this.messageRepository.updateDeliveryResult(message.id, {
       deliveryStatus: sendResult.deliveryStatus,
