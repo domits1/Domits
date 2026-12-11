@@ -2,8 +2,8 @@
 
 Pull request: #4258  
 Issue: #633  
-Reviewed commit: `9deb20a`  
-Result: 1 P2 finding; recommended fix required before merge.
+Reviewed commit: `8bf7456`  
+Result: no blocking findings; 1 P2 finding fixed in this PR.
 
 ## Scope
 
@@ -13,7 +13,7 @@ Reviewed the nine-file frontend change for architecture, code quality, failure h
 
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
-| P2 (9/10) | `frontend/web/src/features/hostdashboard/hostowners/pages/HostOwnerStatements.js:101-108, 142` | A load-more request captures the owner and period from the current preview, but its response is appended to whichever preview is in the ready state when the request finishes. The preview form remains enabled during pagination because its submit button is disabled only while `previewState.status === "loading"`. If page 2 for owner A is still pending when a new preview for owner B is submitted, the late response for A can be appended to B's results. | Pending. Recommended: associate each preview with a stable query/request key and ignore pagination responses that do not match the currently displayed preview. Add a regression test with a deferred page-2 response. Disabling the form during pagination is a simpler alternative, but it is less robust if another request can replace the preview by another path. |
+| P2 (9/10) | `frontend/web/src/features/hostdashboard/hostowners/pages/HostOwnerStatements.js:109-122` | A load-more request captured the owner and period from the current preview, but its response could be appended to whichever preview was ready when the request finished. If page 2 for owner A was pending while a new preview for owner B was loaded, the late response for A could be mixed into B's results. | Fixed in `1fab5e3`: each preview and pagination request now has an identity; stale responses, errors and cleanup are ignored. Regression test added in `8bf7456` with a deferred page response that resolves after switching owners. |
 
 ## What already exists
 
@@ -28,8 +28,8 @@ Reviewed the nine-file frontend change for architecture, code quality, failure h
 |---|---|---|---|
 | Load owners | The owner request fails or the session has expired. | No rejection/401/403 component test in this PR. | The page shows a translated error; a retry button is available except for 401/403. |
 | Load preview | The financial-data request fails or returns an invalid response. | The component tests cover a successful response and invalid dates, but not a rejected request or malformed response. | The page shows an alert with a translated message. The form remains available so the request can be submitted again. |
-| Load another page | The next-page request fails. | Pagination and retry behavior are not covered by a component test in this PR. | An inline error is shown; the load-more button remains available to retry. |
-| Load another page while changing preview | A page request for the previous owner/period finishes after a new preview has loaded. | Not covered. | No query-identity guard exists; the stale page can be appended to the new preview. This is the P2 finding above. |
+| Load another page | The next-page request fails. | The retry error path is not covered by a component test in this PR. | An inline error is shown; the load-more button remains available to retry. |
+| Load another page while changing preview | A page request for the previous owner/period finishes after a new preview has loaded. | Covered by the new deferred-response regression test. | Preview and pagination request IDs prevent stale responses, errors and cleanup from affecting the new preview. |
 
 ## Data flow
 
@@ -57,6 +57,6 @@ Owner Statements page
 
 ## Verification
 
-- GitHub `build` check on the reviewed commit: success.
-- GitHub `SonarCloud Code Analysis` check on the reviewed commit: success.
-- The PR adds component and service tests. No local browser/responsive check was performed as part of this review.
+- The previous PR head passed GitHub `build` and `SonarCloud Code Analysis` before this race fix was added.
+- GitHub `Node.js CI` for the updated head `8bf7456` is queued; the new regression test has not yet been confirmed by CI.
+- No local browser/responsive check was performed as part of this review.
