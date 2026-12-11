@@ -2321,7 +2321,17 @@
     "notLinked": "Niet gekoppeld",
     "moreLinks": "+{count} meer",
     "uploadedOn": "Geüpload op {date}",
-    "version": "v{number}"
+    "version": "v{number}",
+    "fileNotFound": "Dit bestand is niet meer beschikbaar. Laad de pagina opnieuw om je huidige documenten te zien.",
+    "fileError": "We konden dit bestand niet ophalen. Probeer het opnieuw.",
+    "open": "Openen",
+    "download": "Downloaden",
+    "opening": "Openen…",
+    "downloading": "Downloaden…",
+    "noFile": "Geen bestand geüpload",
+    "popupBlocked": "Je browser heeft het nieuwe tabblad geblokkeerd. Sta pop-ups toe voor deze site, of gebruik Downloaden.",
+    "openLabel": "{title} openen",
+    "downloadLabel": "{title} downloaden"
   },
   "guestScreening": {
     "title": "Gastscreening",

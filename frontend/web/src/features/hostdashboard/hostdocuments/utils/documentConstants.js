@@ -33,3 +33,27 @@ export const DOCUMENT_CATEGORIES = Object.freeze([
 ]);
 
 export const CATEGORIES_REQUIRING_EXPIRATION_DATE = Object.freeze(["agreements_contracts"]);
+
+export const DOCUMENT_DISPOSITIONS = Object.freeze({
+  INLINE: "inline",
+  ATTACHMENT: "attachment",
+});
+
+export const DOCUMENT_UPLOAD_TYPES = Object.freeze({
+  "application/pdf": "pdf",
+  "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "text/plain": "txt",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+});
+
+export const DOCUMENT_EXTENSION_ALIASES = Object.freeze({ jpeg: "jpg" });
+
+export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+
+export const MAX_TITLE_LENGTH = 255;
+
+export const MAX_FILE_NAME_LENGTH = 255;
+
+export const MAX_DESCRIPTION_LENGTH = 2000;
