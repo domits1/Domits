@@ -3,7 +3,6 @@ import { act, render as renderWithoutRouter, screen, waitFor, within } from "@te
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import PlatformCardsSection from "./PlatformCardsSection";
-import * as hostDistributionApi from "../services/hostDistributionApi";
 import { DISMISS_ACTIONS } from "./modalTestHelpers";
 import {
   createConnectSession,
@@ -734,10 +733,6 @@ describe("PlatformCardsSection", () => {
       await renderListings(listings);
       await user.click(switchOf(name));
     };
-    afterEach(() => {
-      hostDistributionApi.DISCONNECT_AVAILABLE = true;
-    });
-
     const confirmTurnOff = (user) => user.click(screen.getByRole("button", { name: "Turn off" }));
 
     test("a switch that is on stays disabled for a channel without an id, so no turn-off can be requested", async () => {
@@ -746,24 +741,10 @@ describe("PlatformCardsSection", () => {
       await renderListings([listing("p1", "Canal House", { channels: [noId, channel("Airbnb", "SYNCING")] })]);
 
       expect(switchOf("Booking.com")).toBeDisabled();
+      expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
       await user.click(switchOf("Booking.com"));
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(disconnectChannel).not.toHaveBeenCalled();
-    });
-
-    test("with the real routes the switch is locked and says turning off isn't available yet, so no flow starts", async () => {
-      hostDistributionApi.DISCONNECT_AVAILABLE = false;
-      const user = userEvent.setup();
-
-      await renderListings();
-
-      expect(switchOf("Booking.com")).toBeDisabled();
-      expect(within(cardFor("Booking.com")).getByText("Turning off isn't available yet.")).toBeInTheDocument();
-      await user.click(switchOf("Booking.com"));
-
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(screen.queryByText("Turning off…")).not.toBeInTheDocument();
       expect(disconnectChannel).not.toHaveBeenCalled();
     });
 

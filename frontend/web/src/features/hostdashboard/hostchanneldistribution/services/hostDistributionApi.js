@@ -19,9 +19,7 @@ export const USE_REAL_HOST_DISTRIBUTION_API = process.env.REACT_APP_REAL_DISTRIB
 // While false, the Distribution tab shows none of this, so a real host never sees invented data.
 export const MOCK_HOST_DISTRIBUTION_ENABLED = USE_REAL_HOST_DISTRIBUTION_API;
 
-// The real disconnect route is built but locked until the backend says it is live. Going live is
-// this one line: the switch at the bottom of the file then picks real or mock like the other routes.
-export const DISCONNECT_AVAILABLE = !USE_REAL_HOST_DISTRIBUTION_API;
+export const DISCONNECT_AVAILABLE = true;
 
 // What enableDistribution answers, to preview each error without a backend:
 // "success" | "in-progress" | "timezone-required" | "not-ready" | "try-again". Each error outcome
@@ -295,8 +293,9 @@ const mockEnableDistribution = async ({ propertyId, chosenTimezone } = {}) => {
 
 const mockError = (endpoint, status, error, errorCode) => buildMockRequestError({ endpoint, status, error, errorCode });
 
-// Answers like the real route. A channel that is already DISCONNECTING answers 202 again, so a
-// double click is not an error; one that is already off answers 200.
+const isOffOutsideDomits = (candidate) =>
+  candidate.label === "NEEDS_ATTENTION" && candidate.attentionReason === "DISCONNECTED_OUTSIDE_DOMITS";
+
 const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
   await mockDelay();
 
@@ -320,7 +319,10 @@ const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
   const target = found.channels.find((candidate) => candidate.channexChannelId === channexChannelId);
   if (!target) throw mockError(endpoint, 404, "Channel not found.", "DISTRIBUTION_CHANNEL_NOT_FOUND");
 
-  if (target.label !== "DISCONNECTED") {
+  if (isOffOutsideDomits(target)) {
+    target.label = "DISCONNECTED";
+    target.attentionReason = null;
+  } else if (target.label !== "DISCONNECTED") {
     target.label = "DISCONNECTING";
     target.attentionReason = null;
   }
@@ -364,8 +366,6 @@ export const createConnectSession = USE_REAL_HOST_DISTRIBUTION_API
   ? realApi.createConnectSession
   : mockCreateConnectSession;
 
-// Exported so the flip of DISCONNECT_AVAILABLE is tested before it happens: while it is false, neither
-// the real route nor the mock can be called.
 export const chooseDisconnectChannel = ({ available, useReal }) => {
   if (!available) return disconnectUnavailable;
   return useReal ? realApi.disconnectChannel : mockDisconnectChannel;
