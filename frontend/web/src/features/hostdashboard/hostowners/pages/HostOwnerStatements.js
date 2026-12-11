@@ -1,4 +1,4 @@
-import React,{useCallback,useContext,useEffect,useState} from "react";
+import React,{useCallback,useContext,useEffect,useRef,useState} from "react";
 import PulseBarsLoader from "../../../../components/loaders/PulseBarsLoader";
 import {LanguageContext} from "../../../../context/LanguageContext";
 import en from "../../../../content/en.json";
@@ -68,6 +68,8 @@ const HostOwnerStatements=()=>{
   const [previewState,setPreviewState]=useState({status:"idle"});
   const [loadingMore,setLoadingMore]=useState(false);
   const [loadMoreError,setLoadMoreError]=useState("");
+  const previewRequestId=useRef(0);
+  const loadMoreRequestId=useRef(0);
 
   const loadOwners=useCallback(async()=>{
     setOwnersState({status:"loading"});
@@ -84,29 +86,41 @@ const HostOwnerStatements=()=>{
 
   const handlePreview=async(event)=>{
     event.preventDefault();
+    const requestId=++previewRequestId.current;
+    ++loadMoreRequestId.current;
+    setLoadingMore(false);
+    setLoadMoreError("");
     const start=dateInputToUtcMidnight(period.startDate);
     const inclusiveEnd=dateInputToUtcMidnight(period.endDate);
     if(start===null||inclusiveEnd===null||inclusiveEnd<start){setPreviewState({status:"error",message:t.invalidDates});return;}
     if(!selectedOwnerId){setPreviewState({status:"error",message:t.selectOwner});return;}
     const request={ownerId:selectedOwnerId,periodStartMs:start,periodEndMs:inclusiveEnd+DAY_MS};
     setPreviewState({status:"loading"});
-    setLoadMoreError("");
     try{
       const data=await getFinancialSourceData({...request,limit:PAGE_SIZE,offset:0});
+      if(requestId!==previewRequestId.current)return;
       if(!data||!Array.isArray(data.bookingCandidates)||!Array.isArray(data.ownershipAssignments))throw new Error("Invalid financial source data response.");
-      setPreviewState({status:"ready",data,request});
-    }catch(error){setPreviewState({status:"error",message:errorText(error,t)});}
+      setPreviewState({status:"ready",data,request,requestId});
+    }catch(error){
+      if(requestId===previewRequestId.current)setPreviewState({status:"error",message:errorText(error,t)});
+    }
   };
 
   const handleLoadMore=async()=>{
-    if(previewState.status!=="ready"||!Number.isSafeInteger(previewState.data.pagination?.nextOffset))return;
+    if(previewState.status!=="ready"||!Number.isSafeInteger(previewState.data.pagination?.nextOffset)||loadingMore)return;
+    const activePreviewId=previewState.requestId;
+    const requestId=++loadMoreRequestId.current;
     setLoadingMore(true);
     setLoadMoreError("");
     try{
       const next=await getFinancialSourceData({...previewState.request,limit:PAGE_SIZE,offset:previewState.data.pagination.nextOffset});
-      setPreviewState((current)=>current.status==="ready"?{...current,data:appendPreviewData(current.data,next)}:current);
-    }catch(error){setLoadMoreError(errorText(error,t));}
-    finally{setLoadingMore(false);}
+      if(activePreviewId!==previewRequestId.current||requestId!==loadMoreRequestId.current)return;
+      setPreviewState((current)=>current.status==="ready"&&current.requestId===activePreviewId&&activePreviewId===previewRequestId.current&&requestId===loadMoreRequestId.current?{...current,data:appendPreviewData(current.data,next)}:current);
+    }catch(error){
+      if(activePreviewId===previewRequestId.current&&requestId===loadMoreRequestId.current)setLoadMoreError(errorText(error,t));
+    }finally{
+      if(activePreviewId===previewRequestId.current&&requestId===loadMoreRequestId.current)setLoadingMore(false);
+    }
   };
 
   const ownerError=ownersState.status==="error"?errorText(ownersState.error,t):"";
