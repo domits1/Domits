@@ -442,8 +442,6 @@ export class ReviewService {
     return toReviewView(updated);
   }
 
-  // Expose private feedback only to authorized users.
-  // This keeps guest notes visible to the right audience without leaking them to the public review feed.
   async getDomitsPrivateFeedback(userId, reviewId, { isAuthorizedStaff = false } = {}) {
     this.assertCaller(userId);
     this.assertId(reviewId, "review ID");
@@ -759,7 +757,6 @@ export class ReviewService {
     return text;
   }
 
-  // Validate Domits notes separately to preserve existing Host feedback behavior.
   normalizeDomitsPrivateFeedback(value) {
     if (value === undefined || value === null) return null;
     if (typeof value !== "string" || INVALID_TEXT_CONTROLS.test(value)) {
@@ -772,7 +769,6 @@ export class ReviewService {
     return text;
   }
 
-  // Keep optional feedback consistent by storing blanks as null.
   normalizeOptionalText(value) {
     if (!value) return null;
 
