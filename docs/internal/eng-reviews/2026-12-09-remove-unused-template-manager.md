@@ -1,6 +1,6 @@
 # chore(messages): remove the files only the old Hostchat page used
 
-Pull request: to be opened (stacked on the Hostchat removal; merge after it)
+Pull request: #4225 (after #4223, which is merged)
 Reviewed commits: the branch chore/remove-unused-template-manager
 Result: no blocking findings
 

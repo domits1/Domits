@@ -1,6 +1,6 @@
 # chore(messages): remove the unused Hostchat page
 
-Pull request: to be opened
+Pull request: #4223
 Reviewed commits: the branch chore/remove-unused-host-chat
 Result: no blocking findings
 
