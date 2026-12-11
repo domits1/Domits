@@ -3,7 +3,7 @@ import SiteCheckoutAcceptService from "./siteCheckoutAcceptService.js";
 import SiteCheckoutNotifier from "./siteCheckoutEmails.js";
 import DirectBookingCommissionService from "./directBookingCommissionService.js";
 import SiteCheckoutRepository from "../data/siteCheckoutRepository.js";
-import { isSiteCheckoutEnabled, isSiteCheckoutSessionId, STANDALONE_SITE_BOOKING_SOURCE } from "../util/siteCheckout.js";
+import { isSiteCheckoutOnFor, isSiteCheckoutSessionId, STANDALONE_SITE_BOOKING_SOURCE } from "../util/siteCheckout.js";
 import IdentifierModel from "./model/identifierModel.js";
 import GetParamsModel from "./model/getParamsModel.js";
 import AuthManager from "../auth/authManager.js";
@@ -392,7 +392,7 @@ class BookingService {
     const booking = bookingResult.response;
     if (booking.hostid !== user.sub) throw new Forbidden("Only the host may accept this inquiry.");
     if (booking.status !== BOOKING_STATUS_INQUIRY) throw new BadRequestException("Booking is not in Inquiry status.");
-    if (isSiteCheckoutEnabled() && booking.booking_source === STANDALONE_SITE_BOOKING_SOURCE) {
+    if (booking.booking_source === STANDALONE_SITE_BOOKING_SOURCE && isSiteCheckoutOnFor(booking.hostid)) {
       return this.siteCheckoutAcceptService.accept(booking);
     }
 

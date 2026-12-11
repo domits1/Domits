@@ -6,7 +6,10 @@ const BookingService =
 const ReservationController =
   require("../../functions/General-Bookings-CRUD-Bookings-develop/controller/reservationController.js").default;
 
+const { isSiteCheckoutOnFor } = require("../../functions/General-Bookings-CRUD-Bookings-develop/util/siteCheckout.js");
+
 const FLAG = "DIRECT_BOOKING_SITE_CHECKOUT_ENABLED";
+const ACCOUNTS = "DIRECT_BOOKING_SITE_CHECKOUT_ACCOUNT_IDS";
 const SITE_BOOKING = {
   id: "booking-1",
   hostid: "host-1",
@@ -45,9 +48,10 @@ describe("accepting a request through the bookings route", () => {
 
   beforeEach(() => {
     process.env[FLAG] = "true";
+    process.env[ACCOUNTS] = "host-1";
   });
 
-  test("hands a website request to the website checkout when the flag is on", async () => {
+  test("hands a website request to the website checkout when the flag is on and its host is on the list", async () => {
     const { service, reservationRepository, siteCheckoutAcceptService } = buildService(SITE_BOOKING);
 
     await expect(service.acceptInquiry("booking-1", "token")).resolves.toEqual(SITE_RESULT);
@@ -57,6 +61,14 @@ describe("accepting a request through the bookings route", () => {
 
   test.each([
     ["the flag is off", SITE_BOOKING, () => delete process.env[FLAG]],
+    ["the flag is off and the list says everyone", SITE_BOOKING, () => {
+      delete process.env[FLAG];
+      process.env[ACCOUNTS] = "*";
+    }],
+    ["the list is not set", SITE_BOOKING, () => delete process.env[ACCOUNTS]],
+    ["the list is empty", SITE_BOOKING, () => (process.env[ACCOUNTS] = "")],
+    ["the list has only spaces", SITE_BOOKING, () => (process.env[ACCOUNTS] = " \n ")],
+    ["its host is not on the list", SITE_BOOKING, () => (process.env[ACCOUNTS] = "host-2, host-10")],
     ["it is a marketplace booking", { ...SITE_BOOKING, booking_source: null }, () => undefined],
   ])("keeps today's accept when %s", async (_, booking, setUp) => {
     setUp();
@@ -67,6 +79,41 @@ describe("accepting a request through the bookings route", () => {
     expect(siteCheckoutAcceptService.accept).not.toHaveBeenCalled();
     expect(reservationRepository.acceptInquiryWithOverlapDecline).toHaveBeenCalled();
     expect(result).toMatchObject({ status: "Awaiting Payment", hostId: "host-1" });
+  });
+
+  test.each([
+    ["alone", "host-1"],
+    ["with spaces around it", "  host-1  "],
+    ["between commas", "host-0,host-1,host-2"],
+    ["between semicolons and spaces", "host-0; host-1"],
+    ["on its own line", "host-0\nhost-1\n"],
+    ["as everyone", "*"],
+  ])("reads the host %s on the list", async (_, list) => {
+    process.env[ACCOUNTS] = list;
+    const { service, siteCheckoutAcceptService } = buildService(SITE_BOOKING);
+
+    await service.acceptInquiry("booking-1", "token");
+
+    expect(siteCheckoutAcceptService.accept).toHaveBeenCalledWith(SITE_BOOKING);
+  });
+
+  test.each([
+    ["another case", "HOST-1"],
+    ["a longer id", "host-10"],
+    ["a shorter id", "host"],
+  ])("does not take a host with %s for the host on the list", async (_, list) => {
+    process.env[ACCOUNTS] = list;
+    const { service, siteCheckoutAcceptService } = buildService(SITE_BOOKING);
+
+    await service.acceptInquiry("booking-1", "token");
+
+    expect(siteCheckoutAcceptService.accept).not.toHaveBeenCalled();
+  });
+
+  test.each([undefined, null, "", 42])("never lets the everyone entry through for host id %p", (hostId) => {
+    process.env[ACCOUNTS] = "*";
+
+    expect(isSiteCheckoutOnFor(hostId)).toBe(false);
   });
 
   test("refuses another host's website request before anything is created", async () => {

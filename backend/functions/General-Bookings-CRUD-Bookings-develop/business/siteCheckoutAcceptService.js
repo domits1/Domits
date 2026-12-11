@@ -5,10 +5,21 @@ import { CONFLICT_EXISTING_BOOKING, STAY_CHANGED } from "../data/reservationRepo
 
 const SESSION_LIFETIME_SECONDS = 23 * 60 * 60;
 const AWAITING_PAYMENT = "Awaiting Payment";
+const EURO = "eur";
+const PAYMENT_METHOD_TYPES = Object.freeze(["card", "ideal"]);
+const CARD_ONLY = Object.freeze(["card"]);
+const isPaymentMethodRefusal = (error) =>
+  error?.type === "StripeInvalidRequestError" && error?.param === "payment_method_types";
+const currencyOf = (booking) =>
+  String(booking.currency ?? "")
+    .trim()
+    .toLowerCase() || EURO;
 const isoDate = (ms) => new Date(Number(ms)).toISOString().slice(0, 10);
 
 export const HOST_PAYOUTS_NOT_READY_MESSAGE =
   "Connect your Stripe account under Finance and finish the payout setup before you accept, so the guest's payment can reach you.";
+export const REQUEST_NOT_IN_EUROS_MESSAGE =
+  "Website payments only work in euros, and this request is in another currency. Decline it and ask the guest to send a new request.";
 export const REQUEST_WITHOUT_COMMISSIONABLE_AMOUNT_MESSAGE =
   "This request was sent before website payments started. Decline it and ask the guest to send a new request.";
 
@@ -56,6 +67,9 @@ export default class SiteCheckoutAcceptService {
     const totalCents = Number(booking.total_price_minor);
     if (!Number.isSafeInteger(totalCents) || totalCents <= 0) {
       throw new ConflictException(REQUEST_WITHOUT_COMMISSIONABLE_AMOUNT_MESSAGE);
+    }
+    if (currencyOf(booking) !== EURO) {
+      throw new ConflictException(REQUEST_NOT_IN_EUROS_MESSAGE);
     }
     const accountId = await this.payoutReadyAccount(booking.hostid);
     await this.propertyRepository.assertBookingDatesAvailable({
@@ -144,18 +158,18 @@ export default class SiteCheckoutAcceptService {
   async createSession(booking, { accountId, siteUrl, commission, totalCents, expiresAt }) {
     const propertyName = await this.notifier.propertyName(booking);
     const metadata = { bookingId: booking.id, publicBookingRef: booking.public_booking_ref };
-    try {
-      return await this.siteCheckoutRepository.createSession(
+    const sessionWith = (paymentMethodTypes) =>
+      this.siteCheckoutRepository.createSession(
         {
           mode: "payment",
-          payment_method_types: ["card"],
+          payment_method_types: [...paymentMethodTypes],
           customer_email: booking.guest_email,
           client_reference_id: booking.public_booking_ref,
           line_items: [
             {
               quantity: 1,
               price_data: {
-                currency: "eur",
+                currency: EURO,
                 unit_amount: totalCents,
                 product_data: {
                   name: `${propertyName}, ${isoDate(booking.arrivaldate)} to ${isoDate(booking.departuredate)}`,
@@ -176,6 +190,15 @@ export default class SiteCheckoutAcceptService {
         },
         { idempotencyKey: `site-checkout-${booking.id}-${randomUUID()}` }
       );
+    try {
+      return await sessionWith(PAYMENT_METHOD_TYPES).catch((error) => {
+        if (!isPaymentMethodRefusal(error)) throw error;
+        console.error("Website checkout: Stripe refused iDEAL, so this payment link offers card only.", {
+          bookingId: booking.id,
+          message: error?.message,
+        });
+        return sessionWith(CARD_ONLY);
+      });
     } catch (error) {
       console.error("Website checkout: the Stripe session could not be created.", {
         bookingId: booking.id,

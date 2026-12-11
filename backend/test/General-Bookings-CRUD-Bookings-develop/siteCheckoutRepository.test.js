@@ -79,4 +79,12 @@ describe("SiteCheckoutRepository", () => {
       { idempotencyKey: "site-checkout-booking-1-1" }
     );
   });
+
+  test("reads a payment from Stripe by its PaymentIntent id", async () => {
+    const stripe = { paymentIntents: { retrieve: jest.fn(async () => ({ id: "pi_1", status: "succeeded" })) } };
+    const repository = new SiteCheckoutRepository({ getStripe: async () => stripe });
+
+    await expect(repository.retrievePaymentIntent("pi_1")).resolves.toEqual({ id: "pi_1", status: "succeeded" });
+    expect(stripe.paymentIntents.retrieve).toHaveBeenCalledWith("pi_1");
+  });
 });
