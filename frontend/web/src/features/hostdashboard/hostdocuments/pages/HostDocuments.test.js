@@ -3,7 +3,14 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { LanguageContext } from "../../../../context/LanguageContext";
 import en from "../../../../content/en.json";
 import nl from "../../../../content/nl.json";
-import { DocumentApiError, getViewUrl, listDocuments } from "../services/documentService";
+import {
+  DocumentApiError,
+  createDocument,
+  getUploadUrl,
+  getViewUrl,
+  listDocuments,
+  uploadFile,
+} from "../services/documentService";
 import { listOwners } from "../../hostowners/services/ownerService";
 import { fetchHostPropertySelectOptions } from "../../services/hostTaskPropertyService";
 import { DAY_MS, todayUtc } from "../../hostowners/utils/utcDate";
@@ -20,7 +27,14 @@ jest.mock("aws-amplify", () => ({
 
 jest.mock("../services/documentService", () => {
   const actual = jest.requireActual("../services/documentService");
-  return { DocumentApiError: actual.DocumentApiError, getViewUrl: jest.fn(), listDocuments: jest.fn() };
+  return {
+    DocumentApiError: actual.DocumentApiError,
+    createDocument: jest.fn(),
+    getUploadUrl: jest.fn(),
+    getViewUrl: jest.fn(),
+    listDocuments: jest.fn(),
+    uploadFile: jest.fn(),
+  };
 });
 
 jest.mock("../../hostowners/services/ownerService", () => ({ listOwners: jest.fn() }));
@@ -94,7 +108,23 @@ const renderLoaded = async () => {
   await screen.findByRole("tablist");
 };
 
+const DEED = documentWith({ id: "deed", title: "Deed", links: [{ entity_type: "owner", entity_id: ANNA }] });
+
+const uploadThroughModal = () => {
+  fireEvent.click(screen.getByRole("button", { name: t.upload.open }));
+  const dialog = screen.getByRole("dialog", { name: t.upload.title });
+  const fieldOf = (name) => within(dialog).getByLabelText(t.upload.labels[name], { exact: false });
+  const file = new File(["%PDF-1.7"], "deed.pdf", { type: "application/pdf" });
+  fireEvent.change(fieldOf("file"), { target: { files: [file] } });
+  fireEvent.change(fieldOf("category"), { target: { value: "ownership_property" } });
+  fireEvent.change(fieldOf("title"), { target: { value: "Deed" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: t.upload.submit }));
+};
+
 beforeEach(() => {
+  getUploadUrl.mockResolvedValue({ uploadUrl: "https://documents-bucket.s3.amazonaws.com/put", key: "deed.pdf" });
+  uploadFile.mockResolvedValue(undefined);
+  createDocument.mockResolvedValue({ id: DEED.id });
   listDocuments.mockResolvedValue(DOCUMENTS);
   listOwners.mockResolvedValue(OWNERS);
   fetchHostPropertySelectOptions.mockResolvedValue(PROPERTY_OPTIONS);
@@ -266,6 +296,68 @@ describe("HostDocuments", () => {
     expect(screen.getByRole("heading", { level: 2, name: nl.hostDocuments.title })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Verloopt binnenkort 1" })).toBeTruthy();
     expect(screen.getAllByText(/^Geüpload op .+ · v1$/)).toHaveLength(3);
+  });
+
+  test.each([
+    ["documents", DOCUMENTS],
+    ["no documents", []],
+  ])("offers Upload document once the page is ready, with %s", async (_label, documents) => {
+    listDocuments.mockResolvedValue(documents);
+
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: t.upload.open })).toBeTruthy();
+  });
+
+  test("offers no Upload document while loading", async () => {
+    const pending = deferred();
+    listDocuments.mockReturnValue(pending.promise);
+
+    renderPage();
+
+    expect(screen.queryByRole("button", { name: t.upload.open })).toBeNull();
+    pending.resolve([]);
+    await screen.findByText(t.empty);
+  });
+
+  test("offers no Upload document after a failed load", async () => {
+    listDocuments.mockRejectedValue(apiError(500));
+
+    renderPage();
+
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: t.upload.open })).toBeNull();
+  });
+
+  test("after saving, closes the modal and shows the reloaded list without the full-page loader", async () => {
+    const reload = deferred();
+    await renderLoaded();
+    fireEvent.change(screen.getByRole("combobox", { name: t.ownerFilter }), { target: { value: ANNA } });
+    listDocuments.mockReturnValueOnce(reload.promise);
+
+    uploadThroughModal();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(listDocuments).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(t.loading)).toBeNull();
+    expect(cardTitles()).toEqual(["Lease 2026"]);
+
+    reload.resolve([DEED, ...DOCUMENTS]);
+
+    await waitFor(() => expect(cardTitles()).toEqual(["Deed", "Lease 2026"]));
+    expect(screen.getByRole("combobox", { name: t.ownerFilter }).value).toBe(ANNA);
+    expect(listOwners).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps the old list with a warning when the reload after saving fails", async () => {
+    await renderLoaded();
+    listDocuments.mockRejectedValueOnce(apiError(500));
+
+    uploadThroughModal();
+
+    expect(await screen.findByText(t.upload.reloadWarning)).toBeTruthy();
+    expect(cardTitles()).toEqual(["Lease 2026", "Fire insurance", "House notes"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("Download on one card asks for that document's link and leaves the other cards idle", async () => {
