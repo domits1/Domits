@@ -1,5 +1,8 @@
 import { validateCreateDocument } from "../../functions/documents/business/validation/documentValidator.js";
-import { DOCUMENT_CATEGORIES } from "../../functions/documents/util/constant/documentConstants.js";
+import {
+  CATEGORIES_REQUIRING_EXPIRATION_DATE,
+  DOCUMENT_CATEGORIES,
+} from "../../functions/documents/util/constant/documentConstants.js";
 import { BadRequestException } from "../../functions/documents/util/exception/badRequestException.js";
 
 const HOST = "host-1";
@@ -22,7 +25,15 @@ const CONFIRMED_CATEGORIES = [
 
 const LINK_MESSAGE = "Each link needs an entity_type of property or owner and an entity_id of 1 to 255 characters.";
 
-const bodyWith = (fields) => ({ key: KEY, file_name: "Lease 2026.pdf", category: "agreements_contracts", ...fields });
+const LEASE_END = 1821536000000;
+
+const bodyWith = (fields) => ({
+  key: KEY,
+  file_name: "Lease 2026.pdf",
+  category: "agreements_contracts",
+  expiration_date: LEASE_END,
+  ...fields,
+});
 
 const refusalOf = (body, hostId = HOST) => {
   try {
@@ -45,7 +56,7 @@ describe("validateCreateDocument", () => {
       title: "Lease 2026.pdf",
       description: null,
       issue_date: null,
-      expiration_date: null,
+      expiration_date: LEASE_END,
       links: [],
     });
   });
@@ -215,6 +226,38 @@ describe("validateCreateDocument", () => {
       const dates = { issue_date: 1790000000000, expiration_date: 1790000000000 };
 
       expect(validateCreateDocument(bodyWith(dates), HOST)).toMatchObject(dates);
+    });
+  });
+
+  describe("expiration_date required by category", () => {
+    test.each([
+      ["missing", undefined],
+      ["null", null],
+    ])("refuses an agreements_contracts document whose expiration_date is %s", (_label, expirationDate) => {
+      expect(refusalOf(bodyWith({ expiration_date: expirationDate }))).toBe(
+        "expiration_date is required for the category agreements_contracts."
+      );
+    });
+
+    it("accepts an agreements_contracts document with an expiration_date", () => {
+      expect(validateCreateDocument(bodyWith({}), HOST)).toMatchObject({
+        category: "agreements_contracts",
+        expiration_date: LEASE_END,
+      });
+    });
+
+    test.each(CONFIRMED_CATEGORIES.filter((category) => category !== "agreements_contracts"))(
+      "still accepts %s without an expiration_date",
+      (category) => {
+        expect(validateCreateDocument(bodyWith({ category, expiration_date: undefined }), HOST).expiration_date).toBe(
+          null
+        );
+      }
+    );
+
+    it("requires a date only for the categories that need one", () => {
+      expect(CATEGORIES_REQUIRING_EXPIRATION_DATE).toEqual(["agreements_contracts"]);
+      expect(Object.isFrozen(CATEGORIES_REQUIRING_EXPIRATION_DATE)).toBe(true);
     });
   });
 

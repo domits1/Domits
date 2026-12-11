@@ -32,7 +32,7 @@ Ran on 2026-12-03 in the Query Editor, statement by statement: both tables and t
 | departuredate | BIGINT | yes | Check-out (epoch ms) last sent to Truvi, same rules as `arrivaldate` |
 | createdat | BIGINT | no | Epoch ms |
 | updatedat | BIGINT | no | Epoch ms |
-| failedattempts | INTEGER | yes | For a `RETRY` row: the failed screening tries (timeout, 5xx, 408, 429), at most 5. Otherwise: unexpected Truvi 400 answers since the last saved result of a modify or cancel run. Other 4xx, 5xx and timeouts do not count. After 3 the run gives up, see "Failed Attempts" in `truvi-screening-schedule.md`. Added by `20261104_guest_risk_assessment_failed_attempts.sql` |
+| failedattempts | INTEGER | yes | For a `RETRY` row: the failed screening tries (timeout, 5xx, 408, 429), at most 5. It is 0 when only the contact details could not be read. Otherwise: unexpected Truvi 400 answers since the last saved result of a modify or cancel run. Other 4xx, 5xx and timeouts do not count. After 3 the run gives up, see "Failed Attempts" in `truvi-screening-schedule.md`. Added by `20261104_guest_risk_assessment_failed_attempts.sql` |
 
 Index: `guest_risk_assessment_bookingid_idx` (main) and `guest_risk_assessment_bookingid_idx_test` (test) on `bookingid`, created with `CREATE INDEX ASYNC`.
 

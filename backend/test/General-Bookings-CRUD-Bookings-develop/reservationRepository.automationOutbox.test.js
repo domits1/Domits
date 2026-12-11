@@ -34,7 +34,9 @@ describe("ReservationRepository booking-paid outbox transaction", () => {
     await expect(repository.markBookingPaidWithOutbox("booking-1")).resolves.toBe(false);
 
     expect(transaction).toHaveBeenCalledTimes(2);
-    expect(firstUpdate.andWhere).toHaveBeenCalledWith("status != :paidStatus", { paidStatus: "Paid" });
+    expect(firstUpdate.andWhere).toHaveBeenCalledWith("status NOT IN (:...lockedStatuses)", {
+      lockedStatuses: ["Paid", "Expired"],
+    });
     expect(insert.values).toHaveBeenCalledWith(expect.objectContaining({
       bookingId: "booking-1",
       eventType: "BOOKING_PAID",

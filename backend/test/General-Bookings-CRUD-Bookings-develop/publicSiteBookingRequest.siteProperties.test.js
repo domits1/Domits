@@ -254,6 +254,7 @@ const expectedRow = ({ propertyId, total, publicBookingRef, idempotencyKey = "id
     hostname: "Amara Host",
     total_price: total / 100,
     total_price_minor: String(total),
+    commissionable_accommodation_cents: String(total - RATES[propertyId].cleaning * 100),
     cancellation_policy: POLICIES[propertyId],
     bookingtype: "inquiry",
     booking_source: "STANDALONE_SITE",

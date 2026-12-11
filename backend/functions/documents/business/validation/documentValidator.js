@@ -1,6 +1,7 @@
 import { BadRequestException } from "../../util/exception/badRequestException.js";
 import { isAllowedExtension } from "./uploadValidator.js";
 import {
+  CATEGORIES_REQUIRING_EXPIRATION_DATE,
   DOCUMENT_CATEGORIES,
   DOCUMENT_ENTITY_TYPES,
   MAX_DESCRIPTION_LENGTH,
@@ -25,7 +26,7 @@ const LINK_FIELDS = Object.freeze(["entity_type", "entity_id"]);
 
 const DOCUMENT_FOLDER = "documents";
 const KEY_FILE_PATTERN = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([a-z]+)$/;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PATH_SEPARATORS = Object.freeze(["/", "\\"]);
 const LAST_ASCII_CONTROL_CODE = 0x1f;
 const DELETE_CODE = 0x7f;
@@ -174,6 +175,9 @@ export const validateCreateDocument = (body, hostId) => {
   const expirationDate = readDate(body.expiration_date, "expiration_date");
   if (issueDate !== null && expirationDate !== null && expirationDate < issueDate) {
     throw new BadRequestException(DATE_ORDER_MESSAGE);
+  }
+  if (CATEGORIES_REQUIRING_EXPIRATION_DATE.includes(category) && expirationDate === null) {
+    throw new BadRequestException(`expiration_date is required for the category ${category}.`);
   }
   return {
     key: body.key,

@@ -6,13 +6,12 @@ import MessageRepository from "../data/messageRepository.js";
 import ThreadRepository from "../data/threadRepository.js";
 import { withinTimeLimit } from "../util/timeLimit.js";
 import { isGuestMessageEmailOn } from "./guestMessageEmailSetting.js";
+import { INBOX_URL, SETTINGS_URL } from "./hostEmailLinks.js";
 import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
 
 const NOTIFICATION_TIMEOUT_MS = 3000;
 const ONE_EMAIL_PER_MS = 60 * 60 * 1000;
 const MAX_TITLE_LENGTH = 80;
-const INBOX_URL = "https://www.domits.com/hostdashboard/messages";
-const SETTINGS_URL = "https://www.domits.com/hostdashboard/settings/communication-preferences";
 
 const isSwitchedOn = () => process.env.GUEST_MESSAGE_EMAIL_ENABLED === "true";
 

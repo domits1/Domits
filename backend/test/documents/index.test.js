@@ -1,12 +1,14 @@
 const mockGetUploadUrl = jest.fn();
 const mockCreateDocument = jest.fn();
 const mockListDocuments = jest.fn();
+const mockGetViewUrl = jest.fn();
 
 jest.mock("../../functions/documents/controller/controller.js", () => ({
   Controller: jest.fn().mockImplementation(() => ({
     getUploadUrl: mockGetUploadUrl,
     createDocument: mockCreateDocument,
     listDocuments: mockListDocuments,
+    getViewUrl: mockGetViewUrl,
   })),
 }));
 
@@ -27,6 +29,8 @@ beforeEach(() => {
   mockCreateDocument.mockResolvedValue(CONTROLLER_ANSWER);
   mockListDocuments.mockReset();
   mockListDocuments.mockResolvedValue(CONTROLLER_ANSWER);
+  mockGetViewUrl.mockReset();
+  mockGetViewUrl.mockResolvedValue(CONTROLLER_ANSWER);
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -59,6 +63,14 @@ describe("the documents router", () => {
     expect(mockCreateDocument).not.toHaveBeenCalled();
   });
 
+  it("sends GET ?action=view-url to the controller with the whole event", async () => {
+    const event = eventOf("GET", { action: "view-url", id: "0f1e2d3c-4b5a-4968-8776-655443322110" });
+
+    await expect(handler(event)).resolves.toBe(CONTROLLER_ANSWER);
+    expect(mockGetViewUrl).toHaveBeenCalledWith(event);
+    expect(mockListDocuments).not.toHaveBeenCalled();
+  });
+
   it("answers the CORS preflight itself, for any query", async () => {
     const response = await handler(eventOf("OPTIONS", { action: "anything" }));
 
@@ -75,7 +87,7 @@ describe("the documents router", () => {
 
   test.each([
     ["GET without an action", "GET", null],
-    ["GET with an unknown action", "GET", { action: "view-url" }],
+    ["GET with an unknown action", "GET", { action: "download-url" }],
     ["GET with an inherited property as action", "GET", { action: "toString" }],
     ["POST upload-url", "POST", { action: "upload-url" }],
     ["GET create", "GET", { action: "create" }],
@@ -85,6 +97,9 @@ describe("the documents router", () => {
     ["POST list", "POST", { action: "list" }],
     ["GET with list in another case", "GET", { action: "LIST" }],
     ["PUT list", "PUT", { action: "list" }],
+    ["POST view-url", "POST", { action: "view-url" }],
+    ["GET with view-url in another case", "GET", { action: "VIEW-URL" }],
+    ["DELETE view-url", "DELETE", { action: "view-url" }],
     ["PUT create", "PUT", { action: "create" }],
     ["PUT upload-url", "PUT", { action: "upload-url" }],
     ["PATCH upload-url", "PATCH", { action: "upload-url" }],
@@ -100,6 +115,7 @@ describe("the documents router", () => {
     expect(mockGetUploadUrl).not.toHaveBeenCalled();
     expect(mockCreateDocument).not.toHaveBeenCalled();
     expect(mockListDocuments).not.toHaveBeenCalled();
+    expect(mockGetViewUrl).not.toHaveBeenCalled();
   });
 
   it("logs an unexpected failure and answers only the generic message", async () => {

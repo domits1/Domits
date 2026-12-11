@@ -38,6 +38,10 @@ import { NotFoundException } from "../../util/exception/NotFoundException.js";
 import { Forbidden } from "../../util/exception/Forbidden.js";
 import { ConflictException } from "../../util/exception/ConflictException.js";
 import { TypeException } from "../../util/exception/TypeException.js";
+import {
+  CANCELLATION_POLICY_RULE_PREFIX,
+  toCancellationPolicyRuleName,
+} from "../../util/constant/cancellationPolicies.js";
 import { ServiceUnavailableException } from "../../util/exception/ServiceUnavailableException.js";
 import { ALLOWED_PROPERTY_TYPES } from "../../util/constant/propertyTypes.js";
 import { geocodeAddress } from "../../util/geocoding.js";
@@ -506,7 +510,10 @@ export class PropertyService {
     }
 
     if (updates?.rules) {
-      await this.updateRules(propertyId, updates.rules);
+      const rulesToSave = updates.cancellationPolicy
+        ? updates.rules.filter((rule) => !String(rule?.rule || "").trim().startsWith(CANCELLATION_POLICY_RULE_PREFIX))
+        : updates.rules;
+      await this.updateRules(propertyId, rulesToSave);
     }
 
     if (updates?.checkIn) {
@@ -1099,9 +1106,13 @@ export class PropertyService {
     const rules = await this.propertyRuleRepository.getRulesByPropertyId(propertyId);
     if (!rules || rules.length === 0) return null;
 
-    const policyRule = rules?.find((r) => r?.rule?.startsWith("CancellationPolicy:"));
+    const policyRule = rules.find(
+      (r) =>
+        r?.rule?.startsWith(CANCELLATION_POLICY_RULE_PREFIX) &&
+        (r.value === true || String(r.value).trim().toLowerCase() === "true")
+    );
     if (policyRule) {
-      return { policy_type: policyRule.rule.replace("CancellationPolicy:", ""), property_id: propertyId };
+      return { policy_type: policyRule.rule.replace(CANCELLATION_POLICY_RULE_PREFIX, ""), property_id: propertyId };
     }
     return null;
   }
@@ -1109,8 +1120,11 @@ export class PropertyService {
   async updateCancellationPolicy(propertyId, policyType) {
     if (!policyType) return;
 
-    const ruleName = `CancellationPolicy:${policyType}`;
-    await this.#upsertPropertyRule(propertyId, ruleName, true);
+    const ruleName = toCancellationPolicyRuleName(policyType);
+    if (!ruleName) {
+      throw new TypeException("Unknown cancellation policy.");
+    }
+    await this.propertyRuleRepository.setActiveCancellationPolicy(propertyId, ruleName);
   }
 
   async getLateCheckin(propertyId) {

@@ -4,6 +4,7 @@ import { fillTemplate, labelFor } from "../../hostowners/utils/ownerText";
 import { linkSummaryOf } from "../utils/documentFilters";
 import { displayStatusOf } from "../utils/documentStatus";
 import { DOCUMENT_DISPLAY_STATUSES } from "../utils/documentConstants";
+import DocumentFileActions from "./DocumentFileActions";
 
 const DETAIL_SEPARATOR = " · ";
 
@@ -63,6 +64,11 @@ const DocumentCard = ({ document, lookups, t, formatDate, now }) => {
       <p className="host-documents-card-category">{labelFor(t.categories, document.category)}</p>
       <p className="host-documents-card-links">{linkSummaryText(linkSummaryOf(document, lookups), t)}</p>
       {details.length > 0 ? <p className="host-documents-card-details">{details.join(DETAIL_SEPARATOR)}</p> : null}
+      {document.current_version ? (
+        <DocumentFileActions documentId={document.id} title={document.title} t={t} />
+      ) : (
+        <p className="host-documents-card-details">{t.noFile}</p>
+      )}
     </article>
   );
 };
