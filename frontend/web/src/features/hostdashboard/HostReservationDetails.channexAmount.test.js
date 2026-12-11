@@ -84,6 +84,13 @@ describe("HostReservationDetails payment of a Channex booking (#3483)", () => {
     expect(screen.queryByText("€250.00")).toBeNull();
   });
 
+  test("shows the total with a thousands separator, like the reservations list", async () => {
+    renderDetailsFor({ ...channexBooking, total_price: 19131 });
+
+    await screen.findAllByText("Test Apartment");
+    expect(screen.getByText("€19,131.00")).toBeTruthy();
+  });
+
   test("the receipt carries the currency of the total", async () => {
     renderDetailsFor({ ...channexBooking, total_price: 250, currency: "GBP" });
 
@@ -94,6 +101,14 @@ describe("HostReservationDetails payment of a Channex booking (#3483)", () => {
     await waitFor(() =>
       expect(downloadReservationReceiptPdf).toHaveBeenCalledWith(expect.objectContaining({ total: 250, currency: "GBP" }))
     );
+  });
+
+  test("keeps the channel payment of a booking that was paid and then cancelled", async () => {
+    renderDetailsFor({ ...channexBooking, status: "Cancelled", cancelled_at: Date.UTC(2026, 9, 14, 12) });
+
+    await screen.findAllByText("Test Apartment");
+    expect(screen.getByText("Paid via Booking.com")).toBeTruthy();
+    expect(screen.getByText("Reservation cancelled").nextElementSibling.textContent).toBe("14 Oct");
   });
 
   test("keeps the card payment texts for a Domits booking", async () => {

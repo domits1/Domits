@@ -92,11 +92,12 @@ export const formatPublishedAtLabel = (publishedAt) => {
 export const resolveLiveSiteStaleness = (siteSummary, currentDetails) => {
   const site = siteSummary?.site;
   if (!isObject(site) || site.status !== SITE_STATUS_PUBLISHED) {
-    return { isStale: false, publishedAt: null };
+    return { isStale: false, isPublished: false, publishedAt: null };
   }
 
   return {
     isStale: hasListingChangedSincePublish(site.publishedPropertySnapshot, currentDetails),
+    isPublished: true,
     publishedAt:
       Number.isFinite(Number(site.publishedAt)) && Number(site.publishedAt) > 0 ? Number(site.publishedAt) : null,
   };

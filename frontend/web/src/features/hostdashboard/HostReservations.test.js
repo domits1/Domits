@@ -9,12 +9,15 @@ import { MemoryRouter } from "react-router-dom";
 import HostReservations from "./HostReservations";
 import getReservationsFromToken from "./services/getReservationsFromToken.js";
 import { updateInquiryStatus } from "./services/reservationService.js";
+import { fetchPropertySummaries } from "../guestdashboard/services/propertySummaryService";
 
 jest.mock("./services/getReservationsFromToken.js", () => jest.fn());
 jest.mock("../../services/getAccessToken.js", () => ({ getAccessToken: () => "token" }));
-jest.mock("../guestdashboard/services/propertySummaryService", () => ({ fetchPropertySummaries: async () => ({}) }));
+jest.mock("../guestdashboard/services/propertySummaryService", () => ({ fetchPropertySummaries: jest.fn() }));
 jest.mock("react-toastify", () => ({ toast: { error: jest.fn(), success: jest.fn(), warning: jest.fn() } }));
 jest.mock("./services/reservationService.js", () => ({ updateInquiryStatus: jest.fn() }));
+
+beforeEach(() => fetchPropertySummaries.mockResolvedValue({}));
 
 const buildReservationsResponse = (statuses) => ({
   response: [
@@ -163,13 +166,13 @@ describe("HostReservations commission", () => {
 
     const siteRow = (await screen.findByText("Site Guest")).closest("tr");
     expect(within(siteRow).getByText("€110.25")).toBeInTheDocument();
-    expect(within(siteRow).getByText("€2450")).toBeInTheDocument();
+    expect(within(siteRow).getByText("€2,450.00")).toBeInTheDocument();
     const requestRow = screen.getByText("Request Guest").closest("tr");
     expect(within(requestRow).getByText("Set on accept")).toBeInTheDocument();
     expect(within(requestRow).queryByText("€245.00")).toBeNull();
     const marketplaceRow = screen.getByText("Marketplace Guest").closest("tr");
     expect(within(marketplaceRow).getByText("€20.00")).toBeInTheDocument();
-    expect(within(marketplaceRow).getByText("€200")).toBeInTheDocument();
+    expect(within(marketplaceRow).getByText("€200.00")).toBeInTheDocument();
   });
 
   test("shows no commission for a website booking whose payment link expired, as nothing was charged", async () => {
@@ -181,6 +184,67 @@ describe("HostReservations commission", () => {
     });
     expect(within(row).getByText("–")).toBeInTheDocument();
     expect(within(row).queryByText("€110.25")).toBeNull();
+  });
+});
+
+describe("HostReservations search", () => {
+  test.each(["dbw-abcdefghjk", " DBW-ABCDEFGHJK ", "site-ref-id", "SITE-REF-ID", "site guest"])(
+    "finds a website booking by %p",
+    async (query) => {
+      getReservationsFromToken.mockResolvedValue(
+        propertyWith([
+          websiteBooking({
+            id: "SITE-REF-ID",
+            status: "Inquiry",
+            guestname: "Site Guest",
+            public_booking_ref: "DBW-ABCDEFGHJK",
+          }),
+          websiteBooking({ id: "other-booking", status: "Inquiry", guestname: "Other Guest" }),
+        ])
+      );
+      renderReservations();
+      await screen.findByText("Site Guest");
+
+      fireEvent.change(screen.getByPlaceholderText(/^Search guest/), { target: { value: query } });
+
+      expect(screen.getByText("Site Guest")).toBeInTheDocument();
+      expect(screen.queryByText("Other Guest")).toBeNull();
+    }
+  );
+
+  test("shows the match of a search started from the second page", async () => {
+    const references = "ABCDEFGHJKL";
+    getReservationsFromToken.mockResolvedValue(
+      propertyWith(
+        [...references].map((letter, index) =>
+          websiteBooking({ id: `booking-${index}`, guestname: `Guest ${letter}`, public_booking_ref: `DBW-${letter}` })
+        )
+      )
+    );
+    renderReservations();
+    await screen.findByText("Guest A");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("Guest L");
+
+    fireEvent.change(screen.getByPlaceholderText(/^Search guest/), { target: { value: "DBW-A" } });
+
+    expect(screen.getByText("Guest A")).toBeInTheDocument();
+  });
+});
+
+describe("HostReservations public listing summaries", () => {
+  test("are not asked for a website booking", async () => {
+    await renderWebsiteBookingRow({ id: "site", status: "Inquiry", guestname: "Site Guest" });
+
+    expect(fetchPropertySummaries).not.toHaveBeenCalled();
+  });
+
+  test("are still asked for a marketplace booking without an image", async () => {
+    const marketplaceBooking = { ...websiteBooking({}), booking_source: null, guestname: "A" };
+    getReservationsFromToken.mockResolvedValue(propertyWith([marketplaceBooking]));
+    renderReservations();
+
+    await waitFor(() => expect(fetchPropertySummaries).toHaveBeenCalledWith(["property-1"]));
   });
 });
 

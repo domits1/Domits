@@ -303,8 +303,12 @@ export async function downloadReservationReceiptPdf(receipt) {
   if (receipt.refundStatusText) {
     writeWrappedValue(doc, cursor, receipt.refundStatusLabel || "Refund status", receipt.refundStatusText);
   }
-  writeWrappedValue(doc, cursor, receipt.paymentDateLabel || "Payment date", formatDate(receipt.paymentDate));
-  writeWrappedValue(doc, cursor, "Payment method", receipt.paymentMethod);
+  if (receipt.paymentDate) {
+    writeWrappedValue(doc, cursor, receipt.paymentDateLabel || "Payment date", formatDate(receipt.paymentDate));
+  }
+  if (receipt.paymentMethod) {
+    writeWrappedValue(doc, cursor, "Payment method", receipt.paymentMethod);
+  }
 
   writeSectionHeader(doc, cursor, "Policies");
   writeWrappedValue(doc, cursor, "Cancellation type", receipt.cancellationType);

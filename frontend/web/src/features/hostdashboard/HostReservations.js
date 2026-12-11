@@ -20,7 +20,7 @@ import {
   resolveWebsiteBookingCommission,
   resolveWebsiteBookingTotal,
 } from "./utils/reservationCalculations.js";
-import { bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
+import { formatBookingAmount } from "./utils/bookingCurrency.js";
 import GuestScreeningBadge from "./hostreservations/components/GuestScreeningBadge";
 import screeningStyles from "./hostreservations/styles/GuestScreening.module.scss";
 import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
@@ -191,23 +191,27 @@ TabButton.propTypes = {
 
 const NO_COMMISSION = "–";
 
-const describeMarketplaceCommission = (total) => `€${(total * 0.1).toFixed(2)}`;
+const calculateListingRateTotal = (booking) =>
+  booking.rate === null || booking.rate === undefined || booking.rate === ""
+    ? null
+    : calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate);
+
+const describeMarketplaceCommission = (booking, total) =>
+  formatBookingAmount(booking, total === null ? null : total * 0.1);
 
 const describeWebsiteCommission = (booking) => {
   if (booking.status === "FAILED") return NO_COMMISSION;
   const commission = resolveWebsiteBookingCommission(booking);
-  if (commission !== null) return `${bookingCurrencyPrefix(booking)}${commission.toFixed(2)}`;
+  if (commission !== null) return formatBookingAmount(booking, commission);
   if (booking.status === "INQUIRY") return "Set on accept";
   if (booking.status === "DECLINED") return NO_COMMISSION;
-  return describeMarketplaceCommission(
-    calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate)
-  );
+  return describeMarketplaceCommission(booking, calculateListingRateTotal(booking));
 };
 
 const describeCommission = (booking, total) => {
   if (isChannexBooking(booking)) return NO_COMMISSION;
   if (isWebsiteBooking(booking)) return describeWebsiteCommission(booking);
-  return describeMarketplaceCommission(total);
+  return describeMarketplaceCommission(booking, total);
 };
 
 const commissionFixedOnAccept = (result) => {
@@ -332,7 +336,7 @@ const HostReservations = () => {
                   const hasCity = Boolean(b.city || prop?.city || prop?.location?.city);
 
                   // fetch summaries when images, title or city are missing
-                  return (!hasPropImages || !hasTitle || !hasCity) && b.property_id;
+                  return (!hasPropImages || !hasTitle || !hasCity) && b.property_id && !isWebsiteBooking(b);
                 })
                 .map((b) => b.property_id)
                 .filter(Boolean)
@@ -365,14 +369,12 @@ const HostReservations = () => {
     }
 
     if (search) {
-      const normalizedSearch = search.toLowerCase();
+      const normalizedSearch = search.trim().toLowerCase();
 
-      result = result.filter(
-        (booking) =>
-          booking.title?.toLowerCase().includes(normalizedSearch) ||
-          booking.city?.toLowerCase().includes(normalizedSearch) ||
-          booking.guestname?.toLowerCase().includes(normalizedSearch) ||
-          (booking.id && String(booking.id).includes(normalizedSearch))
+      result = result.filter((booking) =>
+        [booking.title, booking.city, booking.guestname, booking.id, booking.public_booking_ref].some((value) =>
+          String(value ?? "").toLowerCase().includes(normalizedSearch)
+        )
       );
     }
 
@@ -520,9 +522,12 @@ const HostReservations = () => {
             <div className={styles.searchBox}>
               <FiSearch className={styles.searchIcon} />
               <input
-                placeholder="Search guest, property, or reservation ID"
+                placeholder="Search guest, property, reservation ID or website reference"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  goToPage(1);
+                }}
               />
             </div>
 
@@ -627,7 +632,7 @@ const HostReservations = () => {
                         const total =
                           resolveChannexBookingTotal(booking) ??
                           resolveWebsiteBookingTotal(booking) ??
-                          calculateTotalPayment(booking.rate, booking.arrivaldate, booking.departuredate);
+                          calculateListingRateTotal(booking);
                         const commission = describeCommission(booking, total);
                         const isInquiryPending = inquiryLoading[booking.id] || false;
 
@@ -671,10 +676,7 @@ const HostReservations = () => {
                                 {labelMap[toDisplayStatus(booking)]}
                               </span>
                             </td>
-                            <td data-label="Total">
-                              {bookingCurrencyPrefix(booking)}
-                              {total}
-                            </td>
+                            <td data-label="Total">{formatBookingAmount(booking, total)}</td>
                             <td data-label="Commission">{commission}</td>
                             <td data-label="Policy">{renderPolicyDisplay(booking.cancellationType)}</td>
                             <td data-label="Reservation">{booking.id}</td>
