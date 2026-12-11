@@ -37,7 +37,7 @@ export const isDirectBookingWebsiteHostName = (hostName) => {
 };
 
 export const resolveDirectBookingWebsiteSurface = ({ hostname = "", pathname = "" } = {}) => {
-  const normalizedPathname = String(pathname || "");
+  const normalizedPathname = String(pathname || "").toLowerCase();
   const isPreviewPath = normalizedPathname.startsWith(WEBSITE_PREVIEW_PATH_PREFIX);
   const isLivePath = normalizedPathname.startsWith(WEBSITE_LIVE_PATH_PREFIX);
   const isHost = isDirectBookingWebsiteSurfaceForced() || isDirectBookingWebsiteHostName(hostname);
@@ -49,3 +49,12 @@ export const resolveDirectBookingWebsiteSurface = ({ hostname = "", pathname = "
     isSurface: isHost || isPreviewPath || isLivePath,
   };
 };
+
+const SITE_PATH_PATTERN = /^\/website-(live|preview)(\/|$)/i;
+const USER_PATH_PATTERN = /^\/(hostdashboard|guestdashboard|login|register|employeechat|team\/accept)(\/|$)/i;
+
+export const isPublicWebsitePage = ({ hostname = "", pathname = "" } = {}) =>
+  !USER_PATH_PATTERN.test(pathname) &&
+  (SITE_PATH_PATTERN.test(pathname) ||
+    isDirectBookingWebsiteSurfaceForced() ||
+    isDirectBookingWebsiteHostName(hostname));

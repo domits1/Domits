@@ -82,9 +82,9 @@ describe("QuotePanel", () => {
 
   it("renders the server price breakdown and its validity", () => {
     renderPanel({ range: COMPLETE_RANGE, quoteState: { ...IDLE, status: QUOTE_STATUS.SUCCESS, quote: QUOTE } });
-    expect(screen.getByText("€190.00 × 4 nights")).toBeInTheDocument();
-    expect(screen.getByText("€50.00")).toBeInTheDocument();
-    expect(screen.getByText("€810.00")).toBeInTheDocument();
+    expect(screen.getByText("€190 × 4 nights")).toBeInTheDocument();
+    expect(screen.getByText("€50")).toBeInTheDocument();
+    expect(screen.getByText("€810")).toBeInTheDocument();
     expect(screen.getByText(/^valid until/i)).toBeInTheDocument();
   });
 
@@ -284,7 +284,7 @@ describe("QuotePanel", () => {
         />
       );
       expect(requestButton()).toBeInTheDocument();
-      expect(screen.getByText("€810.00")).toBeInTheDocument();
+      expect(screen.getByText("€810")).toBeInTheDocument();
     });
 
     it("hands the guest details and the submit up to the section", () => {
@@ -304,7 +304,7 @@ describe("QuotePanel", () => {
       expect(screen.getByText("DBW-ABCDEFGHJK")).toBeInTheDocument();
       expect(screen.getByText(/still has to confirm/i)).toBeInTheDocument();
       expect(screen.getByText(/guest@example\.com/)).toBeInTheDocument();
-      expect(screen.getByText("€810.00")).toBeInTheDocument();
+      expect(screen.getByText("€810")).toBeInTheDocument();
       expect(actionButton()).not.toBeInTheDocument();
       expect(requestButton()).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /add a guest/i })).not.toBeInTheDocument();

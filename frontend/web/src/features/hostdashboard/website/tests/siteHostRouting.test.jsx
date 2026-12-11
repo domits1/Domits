@@ -29,10 +29,15 @@ jest.mock("react-modal", () => ({ __esModule: true, default: { setAppElement: ()
 jest.mock("@stripe/stripe-js", () => ({ loadStripe: () => Promise.resolve(null) }));
 jest.mock("@stripe/react-stripe-js", () => ({ Elements: mockPassThrough }));
 jest.mock("../../../auth/AuthContext", () => ({ AuthProvider: mockPassThrough }));
-jest.mock("../../../auth/UserContext", () => ({ UserProvider: mockPassThrough }));
+jest.mock("../../../auth/UserContext", () => ({
+  UserProvider: function MockUserProvider({ loadsUser, children }) {
+    mockUserLoads.push(loadsUser);
+    return children;
+  },
+}));
 jest.mock("../../../auth/guestauth/GuestProtectedRoute", () => mockPassThrough);
 jest.mock("../../../auth/hostauth/HostProtectedRoute", () => mockPassThrough);
-jest.mock("../../../../utils/userAttributes", () => ({ initializeUserAttributes: () => {} }));
+jest.mock("../../../../utils/userAttributes", () => ({ initializeUserAttributes: jest.fn() }));
 jest.mock("../../../../components/base/Footer", () => mockPage("Domits footer"));
 jest.mock("../../../../components/base/Header", () => mockPage("Domits header"));
 jest.mock("../../../../components/base/navbar", () => mockPage("Domits navbar"));
@@ -118,6 +123,8 @@ jest.mock("../rendering/templates/PanoramaLandingTemplate", () => {
 });
 
 const mockTemplateProps = [];
+const mockUserLoads = [];
+const { initializeUserAttributes } = jest.requireMock("../../../../utils/userAttributes");
 const { fetchPublicWebsiteRenderModel, PublicWebsiteRequestError } = jest.requireMock(
   "../services/websitePublicSiteService"
 );
@@ -212,6 +219,44 @@ afterEach(() => {
   delete process.env.REACT_APP_DIRECT_BOOKING_WEBSITE_SURFACE;
   delete globalThis.fetch;
   globalThis.history.replaceState(null, "", "/");
+});
+
+describe("the Domits user on a public site", () => {
+  beforeEach(() => {
+    mockUserLoads.length = 0;
+    initializeUserAttributes.mockClear();
+  });
+
+  it.each([
+    ["a site host", "/", "true"],
+    ["the live view", `/website-live/${SITE_DOMAIN}`, ""],
+    ["the live view written in mixed case", `/Website-Live/${SITE_DOMAIN}`, ""],
+  ])("is not loaded on %s", async (_name, url, surface) => {
+    process.env.REACT_APP_DIRECT_BOOKING_WEBSITE_SURFACE = surface;
+    renderAppAt(url);
+    await screen.findByTestId("quote-availability");
+
+    expect(initializeUserAttributes).not.toHaveBeenCalled();
+    expect([...new Set(mockUserLoads)]).toEqual([false]);
+    expect(document.body.textContent).not.toContain("Domits header");
+  });
+
+  it.each([["Domits", ""], ["a site host", "true"]])("is loaded on the host dashboard of %s", (_name, surface) => {
+    process.env.REACT_APP_DIRECT_BOOKING_WEBSITE_SURFACE = surface;
+    renderAppAt("/hostdashboard");
+
+    expect(initializeUserAttributes).toHaveBeenCalledTimes(1);
+    expect([...new Set(mockUserLoads)]).toEqual([true]);
+  });
+
+  it("is loaded when the live view moves on to the host dashboard", async () => {
+    renderAppAt(`/website-live/${SITE_DOMAIN}`);
+    await screen.findByTestId("quote-availability");
+    await moveTo("/hostdashboard");
+
+    expect(initializeUserAttributes).toHaveBeenCalledTimes(1);
+    expect(mockUserLoads.at(-1)).toBe(true);
+  });
 });
 
 describe("site host routing for a site without site pages", () => {
@@ -409,6 +454,20 @@ describe("marketplace routing for site paths", () => {
 
     expect(await readSiteHtml()).toBe(todaysHtml);
     expect(fetchPublicWebsiteRenderModel).toHaveBeenCalledWith({ siteId: SITE_ID, domain: SITE_DOMAIN });
+  });
+
+  it("writes the calendar text in the language of the site", async () => {
+    fetchPublicWebsiteRenderModel.mockResolvedValue({
+      ...renderPayload,
+      site: { ...renderPayload.site, primaryLocale: "nl" },
+    });
+
+    renderAppAt(`/website-live/${SITE_DOMAIN}?siteId=${SITE_ID}`);
+    await readSiteHtml();
+
+    expect(lastTemplateProps().model.calendarSection.description).toBe(
+      "Kies je data om de beschikbaarheid en de prijs van je verblijf te zien."
+    );
   });
 
   it.each(["unknown", "gallery/photos", "contact", "main", "%2F", "%2Fgallery"])(

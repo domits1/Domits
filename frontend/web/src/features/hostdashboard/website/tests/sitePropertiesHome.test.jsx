@@ -156,7 +156,7 @@ describe("the home page of an Elite website with its properties", () => {
       expect(readSentBodies()).toEqual([
         expect.objectContaining({ siteId: SITE_ID, propertyIds: [MAIN_ID, "property-b"], ...STAY, guests: 4 }),
       ]);
-      const freeLink = screen.getByRole("link", { name: /^Villa B.*€1,234\.00 for 7 nights/ });
+      const freeLink = screen.getByRole("link", { name: /^Villa B.*€1,234 for 7 nights/ });
       expect(freeLink).toHaveAttribute("href", `${href}${STAY_QUERY}`);
       expect(screen.getByText("Not free on these dates.")).toHaveTextContent("Wellness Villa Bisous");
 
@@ -252,13 +252,13 @@ describe("the home page of an Elite website with its properties", () => {
 
     searchFor();
     searchFor({ guests: "2" });
-    expect(await screen.findByText("€555.00 for 7 nights")).toBeInTheDocument();
+    expect(await screen.findByText("€555 for 7 nights")).toBeInTheDocument();
     await act(async () =>
       answerOlderSearch(answerOf([VILLA_B_FREE, { propertyId: MAIN_ID, quote: quoteOf(MAIN_ID, 900) }]))
     );
 
     expect(screen.getByRole("heading", { name: "1 of 2 properties is free" })).toBeInTheDocument();
-    expect(screen.queryByText(/€1,234\.00/)).toBeNull();
+    expect(screen.queryByText(/€1,234/)).toBeNull();
   });
 
   it("sends one request when the same search is sent twice", async () => {

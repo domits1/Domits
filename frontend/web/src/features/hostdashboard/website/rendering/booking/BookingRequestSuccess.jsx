@@ -1,7 +1,7 @@
 import React from "react";
 import PropTypes from "prop-types";
 import styles from "./QuoteAvailabilitySection.module.scss";
-import { formatMinorUnits } from "./quoteSelection";
+import { formatSiteMoney } from "../formatSiteMoney";
 
 const pluralizeGuests = (count) => `${count} ${count === 1 ? "guest" : "guests"}`;
 
@@ -18,7 +18,7 @@ export default function BookingRequestSuccess({ result, guestEmail = "" }) {
         </div>
         <div className={`${styles.breakdownRow} ${styles.breakdownTotal}`}>
           <dt>Total</dt>
-          <dd>{formatMinorUnits(result.total, result.currency)}</dd>
+          <dd>{formatSiteMoney(result.total, result.currency)}</dd>
         </div>
       </dl>
       <p className={styles.successNote}>The host still has to confirm your request — nothing is booked yet.</p>

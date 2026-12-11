@@ -61,7 +61,10 @@ import ChannelManager from "./pages/channelmanager/Channelmanager.js";
 import AdminProperty from "./pages/adminproperty/AdminProperty.js";
 import WebsitePublicPreviewPage from "./features/hostdashboard/website/WebsitePublicPreviewPage.jsx";
 import WebsiteSiteRoute from "./features/hostdashboard/website/WebsiteSiteRoute.jsx";
-import { resolveDirectBookingWebsiteSurface } from "./features/hostdashboard/website/directBookingWebsiteSurface";
+import {
+  isPublicWebsitePage,
+  resolveDirectBookingWebsiteSurface,
+} from "./features/hostdashboard/website/directBookingWebsiteSurface";
 import MarketplaceCanonicalLink from "./features/seo/MarketplaceCanonicalLink";
 import { isWebsitePublicSitePageActive } from "./features/hostdashboard/website/seo/websiteHeadTagsRegistry";
 import AcceptInvite from "./features/hostdashboard/AcceptInvite";
@@ -84,6 +87,19 @@ function RedirectHostOnboardingCatchAll() {
   return <Navigate to={`${newPath}${location.search}${location.hash}`} replace />;
 }
 
+function UserOfCurrentPage({ children }) {
+  const { pathname } = useLocation();
+  const loadsUser = !isPublicWebsitePage({ hostname: globalThis.location?.hostname, pathname });
+
+  useEffect(() => {
+    if (loadsUser) {
+      initializeUserAttributes();
+    }
+  }, [loadsUser]);
+
+  return <UserProvider loadsUser={loadsUser}>{children}</UserProvider>;
+}
+
 function App() {
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -97,14 +113,11 @@ function App() {
     document.title = "Domits";
   }, [searchResults]);
 
-  useEffect(() => {
-    initializeUserAttributes();
-  }, []);
-
   const currentPath = currentLocation.pathname;
   const currentHostName = currentLocation.hostname;
   const { isHost: isDirectBookingWebsiteHost, isSurface: isDirectBookingWebsiteSurface } =
     resolveDirectBookingWebsiteSurface({ hostname: currentHostName, pathname: currentPath });
+
   const shouldRenderStandardHeader = currentPath !== "/admin" && isDirectBookingWebsiteSurface === false;
   const shouldRenderNavbar = isDirectBookingWebsiteSurface === false;
 
@@ -188,7 +201,7 @@ function App() {
           <MarketplaceCanonicalLink />
           <ScrollToTop />
           <AuthProvider>
-            <UserProvider>
+            <UserOfCurrentPage>
               <div className="App" aria-busy={loading}>
                 {shouldRenderStandardHeader ? (
                   <Header setSearchResults={setSearchResults} setLoading={setLoading} />
@@ -305,7 +318,7 @@ function App() {
                 {renderFooter()}
                 {renderChatWidget()}
               </div>
-            </UserProvider>
+            </UserOfCurrentPage>
           </AuthProvider>
           {shouldRenderNavbar ? <Navbar /> : null}
         </Router>
