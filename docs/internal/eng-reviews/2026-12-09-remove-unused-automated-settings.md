@@ -1,6 +1,6 @@
 # chore(messages): remove the unused AutomatedSettings panel
 
-Pull request: to be opened
+Pull request: #4224
 Reviewed commits: the branch chore/remove-unused-automated-settings
 Result: no blocking findings
 
