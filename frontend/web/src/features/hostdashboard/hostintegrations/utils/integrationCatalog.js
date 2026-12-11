@@ -13,9 +13,31 @@ export const INTEGRATION_CATEGORY = Object.freeze({
 });
 
 export const TALK_TO_SALES_PATH = "/contact";
+export const DISTRIBUTION_PATH = "/hostdashboard/distribution";
 
-const integration = ({ id, name, category, status }) =>
-  Object.freeze({ id, name, category, status, logo: null, link: TALK_TO_SALES_PATH });
+const integration = ({ id, name, category, status, link = TALK_TO_SALES_PATH }) =>
+  Object.freeze({ id, name, category, status, logo: null, link });
+
+// The booking channels are connected on the Distribution page, so these cards go there instead of to Sales.
+const bookingChannel = ({ id, name }) =>
+  integration({
+    id,
+    name,
+    category: INTEGRATION_CATEGORY.CHANNEL_MANAGEMENT,
+    status: INTEGRATION_STATUS.AVAILABLE,
+    link: DISTRIBUTION_PATH,
+  });
+
+// Distribution is only open to accounts with Channex access (menu entry and route guard). A host without it is sent to
+// Sales and the card does not say "Available", so nobody lands on "Distribution isn't available for this account."
+export const withDistributionAccess = (catalog, hasAccess) =>
+  hasAccess
+    ? catalog
+    : catalog.map((entry) =>
+        entry.link === DISTRIBUTION_PATH
+          ? Object.freeze({ ...entry, status: INTEGRATION_STATUS.ON_REQUEST, link: TALK_TO_SALES_PATH })
+          : entry
+      );
 
 export const INTEGRATION_CATALOG = Object.freeze([
   integration({
@@ -36,6 +58,9 @@ export const INTEGRATION_CATALOG = Object.freeze([
     category: INTEGRATION_CATEGORY.CHANNEL_MANAGEMENT,
     status: INTEGRATION_STATUS.IN_DEVELOPMENT,
   }),
+  bookingChannel({ id: "airbnb", name: "Airbnb" }),
+  bookingChannel({ id: "bookingcom", name: "Booking.com" }),
+  bookingChannel({ id: "vrbo", name: "Vrbo" }),
   integration({
     id: "truvi",
     name: "Truvi",

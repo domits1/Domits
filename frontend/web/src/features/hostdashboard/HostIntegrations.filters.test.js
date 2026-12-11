@@ -5,9 +5,11 @@
 import React from "react";
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import HostIntegrations from "./HostIntegrations";
 import { LanguageContext } from "../../context/LanguageContext";
 import { getIdToken } from "../../services/getAccessToken";
+import { loadChannexAccess } from "./channexadmin/channexCertificationAccess";
 
 jest.mock("../../services/getAccessToken", () =>
   require("./testUtils/authorizedFetchMocks").createGetAccessTokenMock()
@@ -19,13 +21,17 @@ jest.mock("./hostmessages/context/AuthContext", () =>
 
 jest.mock("./hostmessages/hooks/useAuth", () => require("./testUtils/authorizedFetchMocks").createUseAuthMock());
 
+jest.mock("./channexadmin/channexCertificationAccess", () => ({ loadChannexAccess: jest.fn() }));
+
 const { mockJsonResponse } = require("./testUtils/authorizedFetchMocks");
 
 const renderPage = async (language = "en") => {
   render(
-    <LanguageContext.Provider value={{ language }}>
-      <HostIntegrations />
-    </LanguageContext.Provider>
+    <MemoryRouter>
+      <LanguageContext.Provider value={{ language }}>
+        <HostIntegrations />
+      </LanguageContext.Provider>
+    </MemoryRouter>
   );
   await screen.findByText("Connect your WhatsApp Business");
 };
@@ -47,13 +53,14 @@ describe("HostIntegrations search and filters", () => {
   beforeEach(() => {
     globalThis.fetch = jest.fn().mockResolvedValue(mockJsonResponse([]));
     getIdToken.mockReset().mockResolvedValue("id-token-1");
+    loadChannexAccess.mockReset().mockResolvedValue(true);
   });
 
-  test("shows all six integrations and their count before anything is filtered", async () => {
+  test("shows all nine integrations and their count before anything is filtered", async () => {
     await renderPage();
 
-    expect(shownNames()).toHaveLength(6);
-    expect(screen.getByRole("status")).toHaveTextContent("6 integrations");
+    expect(shownNames()).toHaveLength(9);
+    expect(screen.getByRole("status")).toHaveTextContent("9 integrations");
   });
 
   test("searches by name while the host types", async () => {
@@ -70,7 +77,7 @@ describe("HostIntegrations search and filters", () => {
 
     fireEvent.change(categoryFilter(), { target: { value: "channel_management" } });
 
-    expect(shownNames()).toEqual(["Channex", "SiteMinder"]);
+    expect(shownNames()).toEqual(["Channex", "SiteMinder", "Airbnb", "Booking.com", "Vrbo"]);
   });
 
   test("filters by status, offering only the statuses in use", async () => {
@@ -83,7 +90,7 @@ describe("HostIntegrations search and filters", () => {
 
     fireEvent.change(statusFilter(), { target: { value: "available" } });
 
-    expect(shownNames()).toEqual(["PriceLabs", "Channex", "WhatsApp"]);
+    expect(shownNames()).toEqual(["PriceLabs", "Channex", "Airbnb", "Booking.com", "Vrbo", "WhatsApp"]);
   });
 
   test("combines the search with both filters", async () => {
@@ -108,7 +115,7 @@ describe("HostIntegrations search and filters", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 
-    expect(shownNames()).toHaveLength(6);
+    expect(shownNames()).toHaveLength(9);
     expect(search()).toHaveValue("");
     expect(statusFilter()).toHaveValue("all");
     expect(search()).toHaveFocus();

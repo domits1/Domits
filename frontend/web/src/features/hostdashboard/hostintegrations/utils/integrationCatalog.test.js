@@ -3,10 +3,12 @@ import nl from "../../../../content/nl.json";
 import de from "../../../../content/de.json";
 import es from "../../../../content/es.json";
 import {
+  DISTRIBUTION_PATH,
   INTEGRATION_CATALOG,
   INTEGRATION_CATEGORY,
   INTEGRATION_STATUS,
   TALK_TO_SALES_PATH,
+  withDistributionAccess,
 } from "./integrationCatalog";
 
 const LANGUAGES = { en, nl, de, es };
@@ -14,11 +16,14 @@ const STATUSES = Object.values(INTEGRATION_STATUS);
 const CATEGORIES = Object.values(INTEGRATION_CATEGORY);
 
 describe("integration catalog", () => {
-  test("lists exactly the integrations Product approved for the first version", () => {
+  test("lists the integrations Product approved for the first version, with the three booking channels of #122", () => {
     expect(INTEGRATION_CATALOG.map((integration) => integration.id)).toEqual([
       "pricelabs",
       "channex",
       "siteminder",
+      "airbnb",
+      "bookingcom",
+      "vrbo",
       "truvi",
       "remotelock",
       "whatsapp",
@@ -47,15 +52,43 @@ describe("integration catalog", () => {
       pricelabs: INTEGRATION_STATUS.AVAILABLE,
       channex: INTEGRATION_STATUS.AVAILABLE,
       siteminder: INTEGRATION_STATUS.IN_DEVELOPMENT,
+      airbnb: INTEGRATION_STATUS.AVAILABLE,
+      bookingcom: INTEGRATION_STATUS.AVAILABLE,
+      vrbo: INTEGRATION_STATUS.AVAILABLE,
       truvi: INTEGRATION_STATUS.IN_DEVELOPMENT,
       remotelock: INTEGRATION_STATUS.IN_DEVELOPMENT,
       whatsapp: INTEGRATION_STATUS.AVAILABLE,
     });
   });
 
-  test("sends every integration to the Domits contact page, because none has its own connect flow in the catalog", () => {
+  test("sends the booking channels to the Distribution page, where they are connected", () => {
+    expect(DISTRIBUTION_PATH).toBe("/hostdashboard/distribution");
+    ["airbnb", "bookingcom", "vrbo"].forEach((id) =>
+      expect(INTEGRATION_CATALOG.find((integration) => integration.id === id).link).toBe(DISTRIBUTION_PATH)
+    );
+  });
+
+  test("sends every other integration to the Domits contact page, because none has its own connect flow in the catalog", () => {
     expect(TALK_TO_SALES_PATH).toBe("/contact");
-    INTEGRATION_CATALOG.forEach((integration) => expect(integration.link).toBe(TALK_TO_SALES_PATH));
+    INTEGRATION_CATALOG.filter((integration) => !["airbnb", "bookingcom", "vrbo"].includes(integration.id)).forEach(
+      (integration) => expect(integration.link).toBe(TALK_TO_SALES_PATH)
+    );
+  });
+
+  test("keeps the booking channels as they are for a host with Distribution access", () => {
+    expect(withDistributionAccess(INTEGRATION_CATALOG, true)).toBe(INTEGRATION_CATALOG);
+  });
+
+  test("sends the booking channels to Sales, with a status that is not Available, for a host without access", () => {
+    const catalog = withDistributionAccess(INTEGRATION_CATALOG, false);
+
+    ["airbnb", "bookingcom", "vrbo"].forEach((id) => {
+      const card = catalog.find((integration) => integration.id === id);
+      expect(card.link).toBe(TALK_TO_SALES_PATH);
+      expect(card.status).toBe(INTEGRATION_STATUS.ON_REQUEST);
+    });
+    expect(catalog).toHaveLength(INTEGRATION_CATALOG.length);
+    expect(catalog.find((integration) => integration.id === "channex").status).toBe(INTEGRATION_STATUS.AVAILABLE);
   });
 
   test("has no logo yet, so the card shows the first letter", () => {
@@ -74,6 +107,7 @@ describe("integration catalog", () => {
     CATEGORIES.forEach((category) => expect(texts.categories[category]?.trim()).toBeTruthy());
     INTEGRATION_CATALOG.forEach((integration) => expect(texts.descriptions[integration.id]?.trim()).toBeTruthy());
     expect(texts.talkToSales?.trim()).toBeTruthy();
+    expect(texts.connect?.trim()).toBeTruthy();
   });
   const keysOf = (value, prefix = "") =>
     Object.entries(value).flatMap(([key, child]) =>

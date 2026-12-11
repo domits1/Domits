@@ -2224,6 +2224,7 @@
     "subtitle": "Conecta con Domits las herramientas que ya usas y descubre lo que viene.",
     "listLabel": "Integraciones",
     "setUpWhatsApp": "Configurar WhatsApp",
+    "connect": "Conectar",
     "filtersLabel": "Buscar una integración",
     "searchLabel": "Buscar integraciones",
     "searchPlaceholder": "Buscar por nombre",
@@ -2255,7 +2256,10 @@
       "siteminder": "Conecta tus procesos de gestión y distribución con el ecosistema de tecnología hotelera de SiteMinder.",
       "truvi": "Ofrece reservas más seguras con la verificación de huéspedes y soluciones de gestión de riesgos.",
       "remotelock": "Simplifica el acceso a tu alojamiento con cerraduras inteligentes conectadas y gestión automática de accesos.",
-      "whatsapp": "Comunícate con los huéspedes por WhatsApp como parte de la gestión de tu alojamiento."
+      "whatsapp": "Comunícate con los huéspedes por WhatsApp como parte de la gestión de tu alojamiento.",
+      "airbnb": "Sincroniza la disponibilidad, las tarifas y las reservas con Airbnb a través de tu conexión de canales de Domits.",
+      "bookingcom": "Sincroniza la disponibilidad, las tarifas y las reservas con Booking.com a través de tu conexión de canales de Domits.",
+      "vrbo": "Sincroniza la disponibilidad, las tarifas y las reservas con Vrbo a través de tu conexión de canales de Domits."
     }
   },
   "ownerManagementNavigation": {
