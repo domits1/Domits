@@ -6,10 +6,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const ENDED_STAYS_KEPT_MS = 14 * DAY_MS;
 const MAX_STAYS = 50;
 
-const pickStay = (stays, now) =>
-  stays.find((stay) => stay.arrivaldate <= now && now <= stay.departuredate) ??
-  stays.find((stay) => stay.arrivaldate > now) ??
-  stays.at(-1);
+const endOf = (stay) => stay.checked_out_at ?? stay.departuredate;
+
+const latestEnded = (stays) => stays.reduce((latest, stay) => (endOf(stay) > endOf(latest) ? stay : latest));
+
+const pickStay = (stays, at) =>
+  stays.find((stay) => stay.arrivaldate <= at && at <= endOf(stay)) ??
+  stays.find((stay) => stay.arrivaldate > at) ??
+  latestEnded(stays);
 
 export default class WhatsAppGuestMatcher {
   constructor({
@@ -22,14 +26,14 @@ export default class WhatsAppGuestMatcher {
     this.now = now;
   }
 
-  async findStay({ hostId, whatsappNumber }) {
+  async findStay({ hostId, whatsappNumber, sentAt }) {
     const sender = toInternationalDigits(`+${whatsappNumber}`);
     if (!sender) return null;
 
-    const now = this.now();
+    const at = sentAt ?? this.now();
     const stays = await this.bookings.findStaysForHost({
       hostId,
-      departedAfter: now - ENDED_STAYS_KEPT_MS,
+      departedAfter: at - ENDED_STAYS_KEPT_MS,
       limit: MAX_STAYS + 1,
     });
     if (stays.length > MAX_STAYS) {
@@ -48,7 +52,7 @@ export default class WhatsAppGuestMatcher {
     if (guestCount > 1) console.warn("WHATSAPP_GUEST_MATCH_AMBIGUOUS", { hostId, stays: matches.length });
     if (guestCount !== 1) return null;
 
-    const match = pickStay(matches, now);
+    const match = pickStay(matches, at);
     return { bookingId: match.id, guestId: match.guestid, propertyId: match.property_id };
   }
 

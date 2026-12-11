@@ -108,6 +108,42 @@ describe("WhatsAppGuestMatcher", () => {
     await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: expected });
   });
 
+  test("picks the stay that ended last when ended stays overlap", async () => {
+    const { matcher } = createMatcher({
+      stays: [
+        stay("booking-1", "guest-1", NOW - 12 * DAY, NOW - 2 * DAY),
+        stay("booking-2", "guest-1", NOW - 5 * DAY, NOW - 3 * DAY),
+      ],
+      profilePhones: { "guest-1": "+31612345678" },
+    });
+
+    await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: "booking-1" });
+  });
+
+  test("treats a checked-out stay as ended and picks the next one", async () => {
+    const { matcher } = createMatcher({
+      stays: [
+        { ...stay("booking-1", "guest-1", NOW - DAY, NOW + DAY), checked_out_at: NOW - 60 * 60 * 1000 },
+        stay("booking-2", "guest-1", NOW + 5 * DAY, NOW + 6 * DAY),
+      ],
+      profilePhones: { "guest-1": "+31612345678" },
+    });
+
+    await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: "booking-2" });
+  });
+
+  test("picks the stay by the time the message was sent, not the time it arrived", async () => {
+    const { matcher, bookings } = createMatcher({
+      stays: [stay("booking-1", "guest-1", NOW - 3 * DAY, NOW - DAY), stay("booking-2", "guest-1", NOW, NOW + 2 * DAY)],
+      profilePhones: { "guest-1": "+31612345678" },
+    });
+
+    const found = await matcher.findStay({ hostId: "host-1", whatsappNumber: "31612345678", sentAt: NOW - 2 * DAY });
+
+    expect(found).toMatchObject({ bookingId: "booking-1" });
+    expect(bookings.findStaysForHost).toHaveBeenCalledWith(expect.objectContaining({ departedAfter: NOW - 16 * DAY }));
+  });
+
   test("finds nothing when two different guests have this number", async () => {
     const { matcher } = createMatcher({
       stays: [stay("booking-1", "guest-1", NOW, NOW + DAY), stay("booking-2", "guest-2", NOW, NOW + DAY)],
