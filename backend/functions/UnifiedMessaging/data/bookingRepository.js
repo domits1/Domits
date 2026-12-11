@@ -3,6 +3,7 @@ import { Booking } from "database/models/Booking";
 import { Property } from "database/models/Property";
 
 const GUEST_NAME_CHUNK_SIZE = 100;
+const CLOSED_BOOKING_STATUSES = ["Cancelled", "Canceled", "Declined", "Failed", "Expired"];
 
 const normalizeBooking = (booking) => {
   if (!booking) return null;
@@ -49,6 +50,32 @@ class BookingRepository {
       .createQueryBuilder("booking")
       .where("booking.guestid = :guestId", { guestId })
       .andWhere("booking.hostid = :hostId", { hostId })
+      .getMany();
+
+    return bookings.map(normalizeBooking).filter(Boolean);
+  }
+
+  async findStaysForHost({ hostId, departedAfter, limit }) {
+    if (!hostId) return [];
+
+    const client = await Database.getInstance();
+    const bookings = await client
+      .getRepository(Booking)
+      .createQueryBuilder("booking")
+      .select([
+        "booking.id",
+        "booking.guestid",
+        "booking.hostid",
+        "booking.property_id",
+        "booking.arrivaldate",
+        "booking.departuredate",
+        "booking.checked_out_at",
+      ])
+      .where("booking.hostid = :hostId", { hostId })
+      .andWhere("booking.departuredate >= :departedAfter", { departedAfter })
+      .andWhere("booking.status NOT IN (:...closedStatuses)", { closedStatuses: CLOSED_BOOKING_STATUSES })
+      .orderBy("booking.arrivaldate", "ASC")
+      .limit(limit)
       .getMany();
 
     return bookings.map(normalizeBooking).filter(Boolean);
