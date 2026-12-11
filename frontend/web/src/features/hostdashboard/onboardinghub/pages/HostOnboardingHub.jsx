@@ -121,7 +121,7 @@ const HostOnboardingHub = () => {
     ? {
         listProperty: "/hostdashboard/hostonboarding",
         website: websiteLink,
-        channels: "/hostdashboard/integrations-marketplace",
+        channels: "/hostdashboard/distribution",
         automate: "/hostdashboard/finance",
       }
     : null;
