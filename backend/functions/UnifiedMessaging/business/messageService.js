@@ -11,6 +11,7 @@ import publishRealtimeMessage from "./publishRealtimeMessage.js";
 import { badRequest, conflict, forbidden, notFound } from "../util/httpErrors.js";
 import { signMessage, signMessages } from "../util/attachmentUrlSigner.js";
 import { parseStoredAttachments } from "../util/storedAttachments.js";
+import { isWhatsAppGuestLinkOn } from "./whatsappGuestLink.js";
 
 const isExternalProviderPayload = (payload) => Boolean(payload.platform) && payload.platform !== "DOMITS";
 const resolveParticipantId = (explicitId, fallbackId) => explicitId || fallbackId;
@@ -95,6 +96,28 @@ const parseStoredMetadata = (metadata) => {
     return metadata;
   }
 };
+
+const WHATSAPP_REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const readWhatsAppReplyTarget = (message, now) => {
+  const metadata = parseStoredMetadata(message?.metadata);
+  if (metadata?.channel !== "WHATSAPP" || !metadata.whatsappNumber || !metadata.integrationAccountId) return null;
+  if (now - Number(message.createdAt) > WHATSAPP_REPLY_WINDOW_MS) return null;
+  return { whatsappNumber: metadata.whatsappNumber, integrationAccountId: metadata.integrationAccountId };
+};
+
+const toWhatsAppReplyPayload = (payload, target) => ({
+  ...payload,
+  platform: "WHATSAPP",
+  integrationAccountId: target.integrationAccountId,
+  externalThreadId: target.whatsappNumber,
+  metadata: {
+    ...(typeof payload.metadata === "string" ? { rawMetadata: payload.metadata } : payload.metadata),
+    channel: "WHATSAPP",
+    whatsappNumber: target.whatsappNumber,
+    integrationAccountId: target.integrationAccountId,
+  },
+});
 
 const buildStoredMetadata = (payload, providerResult) => {
   if (!isExternalProviderPayload(payload)) {
@@ -264,8 +287,20 @@ class MessageService {
     }
   }
 
+  async findWhatsAppReplyTarget(payload, threadId, senderId) {
+    if (!isWhatsAppGuestLinkOn()) return null;
+    if (!threadId || payload.platform !== "DOMITS" || !idsEqual(payload.hostId, senderId)) return null;
+    const latest = await this.messageRepository.getLatestIncomingMessage(threadId, senderId);
+    return readWhatsAppReplyTarget(latest, Date.now());
+  }
+
   async resolveDelivery(payload, threadId, senderId, recipientId) {
-    return { payload, providerRecipientId: recipientId };
+    const target = await this.findWhatsAppReplyTarget(payload, threadId, senderId);
+    if (!target) return { payload, providerRecipientId: recipientId };
+
+    const replyPayload = toWhatsAppReplyPayload(payload, target);
+    await this.assertNewExternalConversationOwnership(replyPayload, senderId);
+    return { payload: replyPayload, providerRecipientId: target.whatsappNumber };
   }
 
   async sendViaProviderAdapter(payload, recipientId) {
