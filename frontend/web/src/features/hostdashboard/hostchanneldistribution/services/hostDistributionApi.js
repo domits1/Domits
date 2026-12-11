@@ -11,9 +11,9 @@ import * as realApi from "./hostDistributionRealApi";
 //   refreshChannels({ propertyId })  POST /host/listings/{propertyId}/channels/refresh
 //   disconnectChannel({ propertyId, channexChannelId })  POST /host/listings/{propertyId}/channels/{channexChannelId}/disconnect
 
-// REACT_APP_REAL_DISTRIBUTION=true sends getHostListings, enableDistribution, createConnectSession and
-// refreshChannels to the real routes and shows the platform cards. Unset (production, Jest) the tab stays
-// off and Jest never reaches the network.
+// REACT_APP_REAL_DISTRIBUTION=true sends getHostListings, enableDistribution, createConnectSession,
+// refreshChannels and disconnectChannel to the real routes and shows the platform cards. Unset (Jest) the
+// tab stays off and Jest never reaches the network.
 export const USE_REAL_HOST_DISTRIBUTION_API = process.env.REACT_APP_REAL_DISTRIBUTION === "true";
 
 // While false, the Distribution tab shows none of this, so a real host never sees invented data.
