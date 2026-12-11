@@ -293,8 +293,9 @@ const mockEnableDistribution = async ({ propertyId, chosenTimezone } = {}) => {
 
 const mockError = (endpoint, status, error, errorCode) => buildMockRequestError({ endpoint, status, error, errorCode });
 
-// Answers like the real route. A channel that is already DISCONNECTING answers 202 again, so a
-// double click is not an error; one that is already off answers 200.
+const isOffOutsideDomits = (candidate) =>
+  candidate.label === "NEEDS_ATTENTION" && candidate.attentionReason === "DISCONNECTED_OUTSIDE_DOMITS";
+
 const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
   await mockDelay();
 
@@ -318,7 +319,10 @@ const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
   const target = found.channels.find((candidate) => candidate.channexChannelId === channexChannelId);
   if (!target) throw mockError(endpoint, 404, "Channel not found.", "DISTRIBUTION_CHANNEL_NOT_FOUND");
 
-  if (target.label !== "DISCONNECTED") {
+  if (isOffOutsideDomits(target)) {
+    target.label = "DISCONNECTED";
+    target.attentionReason = null;
+  } else if (target.label !== "DISCONNECTED") {
     target.label = "DISCONNECTING";
     target.attentionReason = null;
   }
