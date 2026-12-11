@@ -1,6 +1,6 @@
 # feat(messaging): put a known guest's WhatsApp messages in their booking conversation
 
-Pull request: to be opened
+Pull request: #4251
 Scope: Email, SMS and WhatsApp channels (step 2: WhatsApp)
 Follows: #4241 (find the guest's stay from a WhatsApp number)
 Reviewed commits: the branch feat/whatsapp-into-booking-chat
@@ -32,6 +32,10 @@ Two refactors make this easy and change no behaviour:
 | P1 (9/10) | messageService.js send path | A host reply in the booking conversation goes out on Domits only. A guest who wrote on WhatsApp would not get it. | Accepted for this PR: the switch stays off until the next PR sends the reply on WhatsApp. The runbook says so. |
 | P2 (8/10) | whatsappService.js `toBookingConversationPayload` | The reply needs the WhatsApp number and connection, but the booking conversation has neither. | Fixed: both are kept in the metadata of each message. Test added. |
 | P3 (8/10) | messageRepository.js `createMessageIfNotExists` | Meta sends a webhook again when it gets no answer in time. | Covered: the retry finds the same stay and thread, and the message id already exists there, so nothing is stored twice. |
+| P1 (9/10) | whatsappGuestMatcher.js | A failed profile lookup or a cut-off stay list could make the wrong guest look unique, and a Meta retry could then store the message in a second thread, because the duplicate check is per thread (review). | Fixed in #4241, merged into this branch: no match in both cases. Test added here with the real matcher. |
+| P2 (8/10) | whatsappService.js `resolveIntegrationAccount` | When the business number is unknown and there is only one WhatsApp connection, that host is used as a fallback. Linking to a booking on that path could put a message in the wrong host's inbox (review). | Fixed: only a thread whose business number belongs to the connection is linked. Tests added. |
+| P3 (8/10) | whatsappService.js `findGuestStay` | The stay was picked by the time the webhook arrived (review). | Fixed: the time on the message is passed to the matcher. Test added. |
+| P2 (7/10) | guestPhoneRepository.js | The profile phone is not checked for `phone_number_verified` (review). | Open: Domits has no phone verification yet, so requiring it would match nobody. The runbook lists it as a decision before the switch goes on. |
 | P3 (7/10) | guestMessageNotifier.js `isHiddenInInbox` | A host who hides WhatsApp in the inbox still sees these messages, because the booking conversation is always shown. | Accepted: the message is from the guest of a booking, which the host always sees. |
 | P3 (6/10) | whatsappService.js `ingestInboundThread` | Older messages of that number stay in the separate WhatsApp thread. | Accepted: nothing is moved, only new messages go to the booking conversation. |
 | P3 (6/10) | whatsappService.js `ingestInboundThread` | A closed booking conversation is not reopened by a new message. | Accepted: the same as a message sent on Domits. |
@@ -46,7 +50,9 @@ Two refactors make this easy and change no behaviour:
 
 | Path | Failure | Test | Handling | What the user sees |
 |---|---|---|---|---|
-| Find the stay | database or GetUserInfo error | yes | `WHATSAPP_GUEST_MATCH_FAILED` logged | the message goes to a separate WhatsApp thread |
+| Find the stay | database error | yes | `WHATSAPP_GUEST_MATCH_FAILED` logged | the message goes to a separate WhatsApp thread |
+| Read a guest profile | GetUserInfo error | yes | `WHATSAPP_GUEST_MATCH_LOOKUP_FAILED` logged, no match | the same |
+| Business number unknown | fallback connection | yes | not linked | the same |
 | No booking conversation yet | none exists | yes | started for the booking | a new booking conversation in the inbox |
 | Two webhooks start the conversation at once | unique index | yes (shared helper) | the second one uses the first one's thread | one conversation |
 | Store the message | database error | no | thrown, Meta retries | the message arrives on the retry |

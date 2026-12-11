@@ -4,9 +4,10 @@ Puts a WhatsApp message from a known guest in that guest's booking conversation 
 
 ## When a message goes into the booking conversation
 
-- The WhatsApp number matches the phone number on the profile of exactly one guest of that host.
-- That guest has a stay with the host that is not cancelled, declined or failed, and ended at most 14 days ago.
-- With several stays, it goes to the stay in progress, otherwise the next one, otherwise the latest ended one.
+- The message came in on the business number of the host's WhatsApp connection (not through the single-connection fallback).
+- The WhatsApp number matches the phone number on the profile of exactly one guest of that host, and every guest profile could be read.
+- That guest has a stay with the host that is not cancelled, declined, failed or expired, and ended at most 14 days before the message was sent. A host with more than 50 such stays gets no match.
+- With several stays, it goes to the stay in progress when the message was sent, otherwise the next one, otherwise the one that ended last. A checked-out stay ends at checkout.
 
 Otherwise the message goes to a separate WhatsApp thread, as before. The message keeps the WhatsApp number and connection in its metadata, so a reply can go back on WhatsApp.
 
@@ -16,13 +17,15 @@ Otherwise the message goes to a separate WhatsApp thread, as before. The message
 
 Do not turn it on before host replies go back on WhatsApp (the next PR). Until then, a reply in the booking conversation reaches the guest in Domits only.
 
+Decide before turning it on: profile phone numbers are not verified at sign-up, so a typo could match another person's number. Domits has no phone verification yet; once it has, only verified numbers should be compared.
+
 ## Turning it on
 
 1. In IAM, let the role of the UnifiedMessaging Lambda invoke `GetUserInfo` (`lambda:InvokeFunction`). The guest message email needs the same step.
 2. Under Configuration, Environment variables, add `WHATSAPP_GUEST_LINK_ENABLED` with the value `true`. Keep the other variables.
 3. Give a test guest a booking with a test host, and put the test guest's WhatsApp number on their Domits profile with the country code (`+31...`).
 4. Send a WhatsApp message from that number to the host's connected WhatsApp number. Check that it shows in the booking conversation, and that a message from another number still gets a separate WhatsApp thread.
-5. In CloudWatch, search the UnifiedMessaging log for `WHATSAPP_GUEST_MATCH_FAILED`, `WHATSAPP_GUEST_MATCH_LOOKUP_FAILED` and `WHATSAPP_GUEST_MATCH_AMBIGUOUS`. `AccessDeniedException` means step 1 is missing.
+5. In CloudWatch, search the UnifiedMessaging log for `WHATSAPP_GUEST_MATCH_FAILED`, `WHATSAPP_GUEST_MATCH_LOOKUP_FAILED`, `WHATSAPP_GUEST_MATCH_TOO_MANY_STAYS` and `WHATSAPP_GUEST_MATCH_AMBIGUOUS`. `AccessDeniedException` means step 1 is missing.
 
 ## Turning it off
 
