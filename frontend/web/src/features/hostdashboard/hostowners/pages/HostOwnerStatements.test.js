@@ -1,5 +1,5 @@
 import React from "react";
-import {fireEvent,render,screen} from "@testing-library/react";
+import {act,fireEvent,render,screen} from "@testing-library/react";
 import {MemoryRouter,Route,Routes} from "react-router-dom";
 import {LanguageContext} from "../../../../context/LanguageContext";
 import en from "../../../../content/en.json";
@@ -11,6 +11,7 @@ import HostOwnerStatements from "./HostOwnerStatements";
 jest.mock("../services/ownerService",()=>({getFinancialSourceData:jest.fn(),listOwners:jest.fn()}));
 
 const owner={id:"owner-1",first_name:"Anna",last_name:"de Vries",company_name:null,email:"anna@example.com",status:"active"};
+const secondOwner={id:"owner-2",first_name:"Omar",last_name:"Jansen",company_name:null,email:"omar@example.com",status:"active"};
 const preview={
   owner:{id:"owner-1",owner_type:"individual",status:"active"},
   reportingWindow:{startInclusiveMs:Date.UTC(2026,11,1),endExclusiveMs:Date.UTC(2027,0,1)},
@@ -63,6 +64,42 @@ describe("HostOwnerStatements",()=>{
     expect(screen.getByText(en.hostOwnerStatements.refundReview)).toBeTruthy();
     expect(screen.getByText(en.hostOwnerStatements.sourcePreviewNote)).toBeTruthy();
     expect(screen.queryByText(/net owner earnings|amount payable/i)).toBeNull();
+  });
+
+  test("ignores a late pagination response after a new owner preview is loaded",async()=>{
+    listOwners.mockResolvedValue([owner,secondOwner]);
+    const firstPreview={...preview,pagination:{...preview.pagination,hasMore:true,nextOffset:100}};
+    const secondPreview={
+      ...preview,
+      owner:{...preview.owner,id:"owner-2"},
+      bookingCandidates:[{...preview.bookingCandidates[0],bookingId:"booking-2"}],
+      invoiceSnapshots:[],
+      pagination:{...preview.pagination,hasMore:false,nextOffset:null},
+    };
+    const stalePage={
+      ...preview,
+      bookingCandidates:[{...preview.bookingCandidates[0],bookingId:"booking-old"}],
+      invoiceSnapshots:[],
+      pagination:{limit:100,offset:100,returned:1,hasMore:false,nextOffset:null},
+    };
+    let resolvePage;
+    const pendingPage=new Promise((resolve)=>{resolvePage=resolve;});
+    getFinancialSourceData.mockResolvedValueOnce(firstPreview).mockReturnValueOnce(pendingPage).mockResolvedValueOnce(secondPreview);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.loadMore}));
+
+    fireEvent.change(screen.getByRole("combobox",{name:en.hostOwnerStatements.ownerLabel}),{target:{value:"owner-2"}});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByText("booking-2");
+    expect(getFinancialSourceData).toHaveBeenLastCalledWith(expect.objectContaining({ownerId:"owner-2",offset:0}));
+
+    await act(async()=>{resolvePage(stalePage);await pendingPage;});
+    expect(screen.queryByText("booking-old")).toBeNull();
+    expect(screen.getByText("booking-2")).toBeTruthy();
   });
 
   test("shows the empty state when no owners exist",async()=>{
