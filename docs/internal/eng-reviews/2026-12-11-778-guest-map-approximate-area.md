@@ -1,5 +1,6 @@
 # feat(listing): centre the guest map on the approximate area (#778)
 
+Pull request: #4260
 Issue: #778
 Depends on: backend pull request #4257 (public location with rounded `latitude` and `longitude`). This change works before it is merged: without coordinates the map keeps the city query.
 Reviewed commit: `703630732`
