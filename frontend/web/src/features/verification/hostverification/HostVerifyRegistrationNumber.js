@@ -70,6 +70,7 @@ const RegistrationNumber = () => {
                   registrationNumber: normalizedRegistrationNumber,
                   status: "",
                   propertyType: accommodationType,
+                  bookingType: form.accommodationDetails.bookingType,
                   createdAt: Date.now(),
                   updatedAt: Date.now()
                 });

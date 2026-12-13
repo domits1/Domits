@@ -76,6 +76,15 @@ export const Booking = new EntitySchema({
       nullable: true,
       default: 0,
     },
+    total_price_minor: {
+      type: "bigint",
+      name: "total_price_minor",
+      nullable: true,
+      transformer: {
+        from: (value) => value === null || value === undefined ? null : String(value),
+        to: (value) => value,
+      },
+    },
     cancellation_policy: {
       type: "varchar",
       name: "cancellation_policy",
@@ -91,6 +100,15 @@ export const Booking = new EntitySchema({
       name: "refunded_amount",
       nullable: true,
       default: 0,
+    },
+    refund_requested_amount: {
+      type: "bigint",
+      name: "refund_requested_amount",
+      nullable: true,
+      transformer: {
+        from: (value) => value === null || value === undefined ? null : String(value),
+        to: (value) => value,
+      },
     },
     stripe_refund_id: {
       type: "varchar",
@@ -132,6 +150,15 @@ export const Booking = new EntitySchema({
       name: "idempotency_key",
       nullable: true,
     },
+    awaiting_payment_since: {
+      type: "bigint",
+      name: "awaiting_payment_since",
+      transformer: {
+        from: (value) => value !== null && value !== undefined ? Number(value) : null,
+        to: (value) => value,
+      },
+      nullable: true,
+    },
     checked_out_at: {
       type: "bigint",
       name: "checked_out_at",
@@ -145,6 +172,49 @@ export const Booking = new EntitySchema({
       type: "text",
       name: "special_request",
       nullable: true,
+    },
+    guest_phone: {
+      type: "varchar",
+      name: "guest_phone",
+      nullable: true,
+      select: false,
+      insert: false,
+    },
+    house_rules_accepted_at: {
+      type: "bigint",
+      name: "house_rules_accepted_at",
+      transformer: {
+        from: (value) => value !== null && value !== undefined ? Number(value) : null,
+        to: (value) => value,
+      },
+      nullable: true,
+      select: false,
+      insert: false,
+    },
+    commissionable_accommodation_cents: {
+      type: "bigint",
+      name: "commissionable_accommodation_cents",
+      nullable: true,
+      transformer: {
+        from: (value) => value === null || value === undefined ? null : String(value),
+        to: (value) => value,
+      },
+    },
+    commission_rate: {
+      type: "numeric",
+      name: "commission_rate",
+      precision: 5,
+      scale: 4,
+      nullable: true,
+    },
+    commission_amount_cents: {
+      type: "bigint",
+      name: "commission_amount_cents",
+      nullable: true,
+      transformer: {
+        from: (value) => value === null || value === undefined ? null : String(value),
+        to: (value) => value,
+      },
     },
     cancelled_at: {
       type: "bigint",

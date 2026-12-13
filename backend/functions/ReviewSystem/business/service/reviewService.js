@@ -1,6 +1,8 @@
 import { REVIEW_APPROVER_ROLES, isReviewAdministrator } from "../../auth/reviewAdministrator.js";
-import { ReviewRequestNotifier, reviewFrontendUrl } from "./reviewRequestNotifier.js";
 import { ReviewAlertProcessingService } from "./reviewAlertProcessingService.js";
+import { MAX_REVIEW_REQUEST_ATTEMPTS } from "../../util/constant/reviewRequest.js";
+import { ReviewRequestNotifier } from "./reviewRequestNotifier.js";
+import { reviewEmailUrl } from "./reviewInvitationEmail.js";
 import { randomUUID } from "node:crypto";
 import { ReviewRepository } from "../../data/reviewRepository.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
@@ -16,7 +18,6 @@ import { completedStayError } from "../../util/verifiedStay.js";
 
 const REVIEW_MIN_LENGTH = 1;
 const REVIEW_MAX_LENGTH = 500;
-
 const GUEST_REVIEW_TYPE = "GUEST_TO_PROPERTY";
 
 const EDITABLE_FIELDS = new Set(["overall_rating", "title", "public_review", "private_feedback", "category_ratings"]);
@@ -102,7 +103,6 @@ export class ReviewService {
     }
     const result = await this.repository.getPublicReviewPage(propertyId.trim(), Number(offset), {
       minRating, maxRating, start, endExclusive: end === undefined ? undefined : end + 86400000, sort, cursor,
-      verificationNow: this.now(),
     });
     if (!result) throw new NotFoundException("Property not found.");
     return result;
@@ -192,13 +192,30 @@ export class ReviewService {
       Number(booking.departuredate) + settings.delayHours * 3600000 <= now;
   }
 
-  async processReviewRequests() {
-    reviewFrontendUrl();
+  reviewRequestFrontendUrl() {
+    try {
+      const configured = process.env.FRONTEND_URL || "https://domits.com";
+      const validated = reviewEmailUrl(configured);
+      const url = new URL(validated);
+      if (!validated || /['"]/.test(configured) || !/^https?:\/\//i.test(configured)
+        || !["http:", "https:"].includes(url.protocol)) throw new Error();
+      return url;
+    } catch {
+      throw Object.assign(new Error("FRONTEND_URL must be an absolute HTTPS URL (HTTP localhost requires development mode and ALLOW_LOCAL_REVIEW_EMAIL_URLS=true)."), { code: "INVALID_FRONTEND_URL" });
+    }
+  }
+
+  async processReviewRequests(context) {
+    const frontendUrl = this.reviewRequestFrontendUrl();
     const bookings = await this.repository.findReviewRequestCandidates(this.now());
     const results = [];
     for (const booking of bookings) {
       try {
-        results.push(await this.processReviewRequest(booking));
+        const result = await this.processReviewRequest(booking, context, {
+          processedCount: results.length, unprocessedCandidateCount: bookings.length - results.length,
+        }, frontendUrl);
+        if (result.status === "TIME_BUDGET_EXHAUSTED") break;
+        results.push(result);
       } catch (error) {
         this.logReviewRequestFailure("REVIEW_REQUEST_PROCESSING_FAILED", booking.id, null, error);
         results.push({ bookingId: booking.id, status: "RECONCILIATION_REQUIRED" });
@@ -213,16 +230,23 @@ export class ReviewService {
       dependency: error?.dependency, requiresReconciliation: true }));
   }
 
-  async processReviewRequest(candidate) {
+  async processReviewRequest(candidate, context, progress = { processedCount: 0, unprocessedCandidateCount: 1 },
+    frontendUrl = this.reviewRequestFrontendUrl()) {
     if (!await this.isReviewRequestDue(candidate)) return { bookingId: candidate.id, status: "DEFERRED" };
+    const remainingTimeMs = context?.getRemainingTimeInMillis?.();
+    if (remainingTimeMs < 30000) {
+      console.warn(JSON.stringify({ event: "REVIEW_REQUEST_TIME_BUDGET_EXHAUSTED", remainingTimeMs, ...progress }));
+      return { bookingId: candidate.id, status: "TIME_BUDGET_EXHAUSTED" };
+    }
     const request = await this.repository.claimReviewRequest(candidate, this.now());
     if (!request) return { bookingId: candidate.id, status: "SKIPPED" };
     let status = "CANCELLED";
+    let deliveryStarted = false;
     try {
       const booking = await this.repository.findBookingById(candidate.id);
       const valid = booking && ["guestid", "hostid", "property_id"].every(key =>
         typeof booking[key] === "string" && booking[key].trim() && booking[key] === candidate[key]);
-      if (valid && Number.isSafeInteger(Number(booking.departuredate)) && !completedStayError(booking, this.now())) {
+      if (valid && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(booking.guestid) && Number.isSafeInteger(Number(booking.departuredate)) && !completedStayError(booking, this.now())) {
         const existing = await this.repository.findReviewByBookingTypeAndReviewer({
           booking_id: booking.id, reviewer_user_id: booking.guestid, review_type: "GUEST_TO_PROPERTY",
         });
@@ -232,15 +256,26 @@ export class ReviewService {
             return { bookingId: booking.id, status: "DEFERRED" };
           }
           this.notifier ??= new ReviewRequestNotifier();
-          await this.notifier.send(booking);
+          if (context?.getRemainingTimeInMillis?.() < 25000) {
+            throw Object.assign(new Error("Insufficient review request time budget."), { code: "TIME_BUDGET_EXHAUSTED" });
+          }
+          deliveryStarted = true;
+          await this.notifier.send(booking, frontendUrl);
           status = "SENT";
         }
       }
     } catch (error) {
-      status = "FAILED";
-      this.logReviewRequestFailure("REVIEW_REQUEST_DELIVERY_FAILED", candidate.id, request.id, error);
+      const retryable = !deliveryStarted || error.safeToRetry === true;
+      const exhausted = request.sendCount >= MAX_REVIEW_REQUEST_ATTEMPTS;
+      status = retryable && !exhausted ? "OPEN" : "FAILED";
+      if (!retryable && error.terminal !== true) {
+        this.logReviewRequestFailure("REVIEW_REQUEST_DELIVERY_FAILED", candidate.id, request.id, error);
+      } else {
+        console.error(JSON.stringify({ event: "REVIEW_REQUEST_PREPARATION_FAILED", status, attempts: request.sendCount,
+          terminal: error.terminal === true || exhausted, bookingId: candidate.id,
+          requestId: request.id, errorCode: error?.code || "UNKNOWN", dependency: error?.dependency, requiresReconciliation: false }));
+      }
     }
-    // Never resend a claimed request after an uncertain delivery or acknowledgement.
     await this.repository.finishReviewRequest(request.id, status, this.now());
     return { bookingId: candidate.id, requestId: request.id, status };
   }
@@ -405,8 +440,6 @@ export class ReviewService {
     return toReviewView(updated);
   }
 
-  // Expose private feedback only to authorized users.
-  // This keeps guest notes visible to the right audience without leaking them to the public review feed.
   async getDomitsPrivateFeedback(userId, reviewId, { isAuthorizedStaff = false } = {}) {
     this.assertCaller(userId);
     this.assertId(reviewId, "review ID");
@@ -518,7 +551,9 @@ export class ReviewService {
       this.validateReviewPayload({ ...current, overall_rating: Number(current.overall_rating) });
     };
     validate(review);
-    this.assertPublicationBooking(await this.repository.findBookingById(review.booking_id), review, this.now());
+    if (review.verification_status !== "VERIFIED_STAY") {
+      this.assertPublicationBooking(await this.repository.findBookingById(review.booking_id), review, this.now());
+    }
     const result = await this.repository.publishDraft({ reviewId: review.id,
       expectedUpdatedAt: version, updatedAt: this.now(), from, to, validate, authorize });
     if (!result) throw new ConflictException("Review changed. Reload before continuing.");
@@ -541,7 +576,7 @@ export class ReviewService {
       return toReviewView(review);
     }
 
-    if (review.status === "PENDING_APPROVAL" && await this.canPublishReview({ userId, review })) {
+    if (["PENDING_APPROVAL", "APPROVED"].includes(review.status) && await this.canPublishReview({ userId, review })) {
       return toReviewView(review);
     }
 
@@ -559,9 +594,17 @@ export class ReviewService {
     } catch (error) {
       if (error.statusCode !== 409) throw error;
       const current = await this.requireReview(review.id);
+      if (isPublished(current)) {
+        if (!(await this.canPublishReview({ userId, review: current }))) {
+          await this.assertReviewApprover(userId, username);
+        }
+        return toReviewView(current);
+      }
+      if (["PENDING_APPROVAL", "APPROVED"].includes(current.status)
+          && await this.canPublishReview({ userId, review: current })) return toReviewView(current);
       if (!(await authorize(current))) throw new ForbiddenException("You cannot publish this review.");
-      if (isPublished(current) || (review.status === "DRAFT" && current.status === "PENDING_APPROVAL"
-        && current.publication_status === "UNPUBLISHED")) return toReviewView(current);
+      if (review.status === "DRAFT" && current.status === "PENDING_APPROVAL"
+        && current.publication_status === "UNPUBLISHED") return toReviewView(current);
       throw error;
     }
   }
@@ -589,8 +632,22 @@ export class ReviewService {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new BadRequestException("Request body must be a JSON object.");
   }
 
+  async getActiveCategories(userId) {
+    this.assertCaller(userId);
+    return this.repository.findActiveCategories(GUEST_REVIEW_TYPE);
+  }
+
+  async getBookingReview(userId, bookingId) {
+    this.assertCaller(userId);
+    this.assertId(bookingId, "booking ID");
+    const review = await this.repository.findGuestReviewForBooking(bookingId.trim(), userId);
+    return review && review.status !== "DELETED" ? review : null;
+  }
+
   async createReview(callerUserId, reviewData) {
-    this.assertCaller(callerUserId);
+    if (typeof callerUserId !== "string" || !callerUserId.trim()) {
+      throw new UnauthorizedException("An authenticated caller is required.");
+    }
     const publicReview = this.validateReviewPayload(reviewData);
     const domitsPrivateFeedback = this.normalizeDomitsPrivateFeedback(reviewData.domits_private_feedback);
 
@@ -638,7 +695,7 @@ export class ReviewService {
           public_review: publicReview,
           private_feedback: this.normalizeOptionalText(reviewData.private_feedback),
           domits_private_feedback: domitsPrivateFeedback,
-          verification_status: "UNVERIFIED",
+          verification_status: "VERIFIED_STAY",
           publication_status: "UNPUBLISHED",
           status: "DRAFT",
           created_at: now,
@@ -710,7 +767,6 @@ export class ReviewService {
     return text;
   }
 
-  // Validate Domits notes separately to preserve existing Host feedback behavior.
   normalizeDomitsPrivateFeedback(value) {
     if (value === undefined || value === null) return null;
     if (typeof value !== "string" || INVALID_TEXT_CONTROLS.test(value)) {
@@ -723,7 +779,6 @@ export class ReviewService {
     return text;
   }
 
-  // Keep optional feedback consistent by storing blanks as null.
   normalizeOptionalText(value) {
     if (!value) return null;
 
@@ -731,7 +786,6 @@ export class ReviewService {
     return text || null;
   }
 
-  // Map a guest's own review to history fields, including response and editability.
   guestHistoryItem(review, timestamp) {
     const deadline = this.editDeadline(review);
     return { id: review.id, property_id: review.property_id, property_name: review.property_name,

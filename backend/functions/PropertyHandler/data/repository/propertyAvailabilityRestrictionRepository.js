@@ -5,7 +5,8 @@ import {Availability_Restrictions} from "database/models/Availability_Restrictio
 import { randomUUID } from "node:crypto";
 import { withDsqlRetry } from "../../.shared/dsqlRetry.js";
 import ChannexAriOutboxWriter, { buildForwardSyncRange } from "../../.shared/channelManagement/services/channexAriOutboxWriter.js";
-import { CHANNEX_ARI_CHANGE_TYPE, CHANNEX_ARI_OUTBOX_SOURCE } from "../../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { CHANNEX_ARI_CHANGE_TYPE } from "../../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { ARI_CHANGE_SOURCE } from "../../.shared/channelManagement/utils/ariChangeConstants.js";
 
 const RESTRICTION_NAME_FALLBACKS = Object.freeze({
     MinimumAdvanceReservation: ["MinimumAdvanceNoticeDays", "MinimumAdvanceBookingDays"],
@@ -30,8 +31,8 @@ export class PropertyAvailabilityRestrictionRepository {
         return result ? result : null;
     }
 
-    async getPropertyAvailabilityRestrictionById(id) {
-        const client = await Database.getInstance();
+    async getPropertyAvailabilityRestrictionById(id, transactionManager = null) {
+        const client = transactionManager || (await Database.getInstance());
         const result = await client
             .getRepository(Property_Availability_Restriction)
             .createQueryBuilder("property_availabilityrestriction")
@@ -50,8 +51,8 @@ export class PropertyAvailabilityRestrictionRepository {
         return result.length > 0 ? result.map(item => AvailabilityRestrictionMapping.mapDatabaseEntryToAvailabilityRestriction(item)) : null;
     }
 
-    async create(availabilityRestriction) {
-        const client = await Database.getInstance();
+    async create(availabilityRestriction, transactionManager = null) {
+        const client = transactionManager || (await Database.getInstance());
         await client
             .createQueryBuilder()
             .insert()
@@ -63,7 +64,7 @@ export class PropertyAvailabilityRestrictionRepository {
                 value: availabilityRestriction.value
             })
             .execute();
-        const result = await this.getPropertyAvailabilityRestrictionById(availabilityRestriction.id);
+        const result = await this.getPropertyAvailabilityRestrictionById(availabilityRestriction.id, transactionManager);
         return result ? result: null;
     }
 
@@ -179,7 +180,7 @@ export class PropertyAvailabilityRestrictionRepository {
                     domitsPropertyId: propertyId,
                     changeTypes: [CHANNEX_ARI_CHANGE_TYPE.RESTRICTIONS],
                     ...buildForwardSyncRange(),
-                    source: CHANNEX_ARI_OUTBOX_SOURCE.GLOBAL_SETTINGS,
+                    source: ARI_CHANGE_SOURCE.GLOBAL_SETTINGS,
                 });
 
                 const updatedRestrictions = await transactionManager

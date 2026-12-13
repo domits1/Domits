@@ -20,6 +20,7 @@ const baseProps = {
     authStatusLoading: false,
     authStatusError: false,
     mfaStatusError: false,
+    showAuthSms: true,
     labels,
 };
 
@@ -56,6 +57,7 @@ describe("AuthenticationStatusSection", () => {
         expect(screen.getAllByText(labels.unavailable)).toHaveLength(2);
         expect(screen.queryByText(labels.inactive)).not.toBeInTheDocument();
         expect(screen.getByText(labels.error)).toBeInTheDocument();
+        expect(screen.queryByText(labels.comingSoon)).not.toBeInTheDocument();
     });
 
     test("when only the MFA lookup failed, email keeps its real status", () => {
@@ -64,5 +66,35 @@ describe("AuthenticationStatusSection", () => {
         expect(screen.getByText(labels.verified)).toBeInTheDocument();
         expect(screen.getAllByText(labels.unavailable)).toHaveLength(1);
         expect(screen.getByText(labels.error)).toBeInTheDocument();
+        expect(screen.queryByText(labels.comingSoon)).not.toBeInTheDocument();
+    });
+
+    describe("with SMS hidden", () => {
+        test("shows the email row without the SMS row or its coming-soon note", () => {
+            render(<AuthenticationStatusSection {...baseProps} showAuthSms={false} />);
+            expect(screen.getByText(labels.emailLabel)).toBeInTheDocument();
+            expect(screen.getByText(labels.active)).toBeInTheDocument();
+            expect(screen.getByText(labels.verified)).toBeInTheDocument();
+            expect(screen.queryByText(labels.sms)).not.toBeInTheDocument();
+            expect(screen.queryByText(labels.comingSoon)).not.toBeInTheDocument();
+            expect(screen.queryByText(labels.inactive)).not.toBeInTheDocument();
+        });
+
+        test("still shows the error text when only the MFA lookup failed", () => {
+            render(<AuthenticationStatusSection {...baseProps} showAuthSms={false} mfaStatusError />);
+            expect(screen.getByText(labels.error)).toBeInTheDocument();
+            expect(screen.getByText(labels.active)).toBeInTheDocument();
+            expect(screen.queryByText(labels.unavailable)).not.toBeInTheDocument();
+            expect(screen.queryByText(labels.sms)).not.toBeInTheDocument();
+            expect(screen.queryByText(labels.comingSoon)).not.toBeInTheDocument();
+        });
+
+        test("still shows the error text and email Unavailable when the whole fetch failed", () => {
+            render(<AuthenticationStatusSection {...baseProps} showAuthSms={false} authStatusError />);
+            expect(screen.getByText(labels.error)).toBeInTheDocument();
+            expect(screen.getAllByText(labels.unavailable)).toHaveLength(1);
+            expect(screen.queryByText(labels.sms)).not.toBeInTheDocument();
+            expect(screen.queryByText(labels.comingSoon)).not.toBeInTheDocument();
+        });
     });
 });

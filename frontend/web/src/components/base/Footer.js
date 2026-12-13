@@ -12,6 +12,8 @@ import en from "../../content/en.json";
 import nl from "../../content/nl.json";
 import de from "../../content/de.json";
 import es from "../../content/es.json";
+import AskAiFooterRow from "../../features/askai/components/AskAiFooterRow";
+import { ASK_AI_FOOTER_ENABLED } from "../../features/askai/constants/askAiFeatureFlag";
 import { GUEST_FAQ_URL, HOST_FAQ_URL } from "../../constants/externalLinks";
 
 const contentByLanguage = {
@@ -219,6 +221,7 @@ const Footer = () => {
         </div>
       </div>
 
+      {ASK_AI_FOOTER_ENABLED && <AskAiFooterRow language={language} labels={footerContent.askAi} />}
       <div className="footer-terms">
         <div className="logo">
           <img src={logo} width={100} alt="Logo" />

@@ -1,0 +1,1 @@
+export const MAX_REVIEW_REQUEST_ATTEMPTS = 3;

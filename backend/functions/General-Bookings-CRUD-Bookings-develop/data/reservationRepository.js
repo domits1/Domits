@@ -9,9 +9,9 @@ import ConflictException from "../util/exception/ConflictException.js";
 import { Booking } from "database/models/Booking";
 import { Property_Rule } from "database/models/Property_Rule";
 import { withDsqlRetry } from "../.shared/dsqlRetry.js";
-import ChannexAriOutboxWriter from "../.shared/channelManagement/services/channexAriOutboxWriter.js";
+import AriChangeFanout from "../.shared/channelManagement/services/ariChangeFanout.js";
 import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/channexBookingChange.js";
-import { CHANNEX_ARI_OUTBOX_SOURCE } from "../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 import { BookingAutomationOutbox } from "database/models/automation/BookingAutomationOutbox";
 import { parseBookingDateToMs } from "../util/bookingDateParser.js";
 
@@ -25,7 +25,9 @@ const OWN_BOOKING_PAYMENT_READ_COLUMNS = [
   "status",
 ];
 
-const NON_BLOCKING_BOOKING_STATUSES = ["Failed", "Declined", "Inquiry", "Cancelled", "Canceled"];
+const AWAITING_PAYMENT_STATUS = "Awaiting Payment";
+const EXPIRED_STATUS = "Expired";
+const NON_BLOCKING_BOOKING_STATUSES = ["Failed", "Declined", "Inquiry", "Cancelled", "Canceled", EXPIRED_STATUS];
 const CANCELLED_STATUS = "Cancelled";
 const ALREADY_CANCELLED_STATUSES = new Set([CANCELLED_STATUS, "Canceled"]);
 
@@ -41,27 +43,61 @@ const SERIALIZATION_FAILURE_SQLSTATE = "40001";
 // definition here instead of a second, separately-maintained list of "blocking" statuses.
 const ACCEPT_INQUIRY_EXCLUDED_STATUSES = NON_BLOCKING_BOOKING_STATUSES.filter((status) => status !== "Inquiry");
 export const CONFLICT_EXISTING_BOOKING = "CONFLICT_EXISTING_BOOKING";
+export const STAY_CHANGED = "STAY_CHANGED";
 
 class ReservationRepository {
-  constructor({ channexAriOutboxWriter = new ChannexAriOutboxWriter() } = {}) {
-    this.channexAriOutboxWriter = channexAriOutboxWriter;
+  constructor({ ariChangeFanout = new AriChangeFanout() } = {}) {
+    this.ariChangeFanout = ariChangeFanout;
   }
 
-  // A booking change that opens or closes nights must reach Channex, so its outbox rows
+  // A booking change that opens or closes nights must reach Channex and SiteMinder, so their outbox rows
   // are saved in the same transaction (design D8). Without changes the write runs as before.
-  async #saveWithOutbox(channexChanges, work) {
+  async #saveWithOutbox(channexChanges, work, writeAutomationEvent = null) {
     const client = await Database.getInstance();
     const changes = channexChanges.filter(Boolean);
-    if (!changes.length) return work(client);
+    if (!changes.length && !writeAutomationEvent) return work(client);
     return withDsqlRetry(() =>
       client.transaction(async (manager) => {
         const result = await work(manager);
         for (const change of changes) {
-          await this.channexAriOutboxWriter.enqueueChannexAriChange(manager, change);
+          await this.ariChangeFanout.enqueueAriChange(manager, change);
         }
+        if (writeAutomationEvent) await writeAutomationEvent(manager);
         return result;
       })
     );
+  }
+
+  async #enqueueBookingDatesChanged(manager, bookingId) {
+    const latest = await manager
+      .createQueryBuilder()
+      .select("MAX(event.eventVersion)", "version")
+      .from(BookingAutomationOutbox, "event")
+      .where("event.bookingId = :bookingId AND event.eventType = :eventType", {
+        bookingId,
+        eventType: "BOOKING_DATES_CHANGED",
+      })
+      .getRawOne();
+    const changedAt = Date.now();
+
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(BookingAutomationOutbox)
+      .values({
+        id: randomUUID(),
+        bookingId,
+        eventType: "BOOKING_DATES_CHANGED",
+        eventVersion: Number(latest?.version || 0) + 1,
+        occurredAt: changedAt,
+        status: "PENDING",
+        attemptCount: 0,
+        failureReason: null,
+        createdAt: changedAt,
+        updatedAt: changedAt,
+        processedAt: null,
+      })
+      .execute();
   }
 
   // ---------
@@ -101,6 +137,7 @@ class ReservationRepository {
           tempPaymentId,
           property_id: requestBody.identifiers.property_Id,
           status: status,
+          awaiting_payment_since: status === AWAITING_PAYMENT_STATUS ? date : null,
           bookingtype: bookingType,
         })
         .execute()
@@ -269,9 +306,9 @@ class ReservationRepository {
       return uniqueRules.length > 0 ? uniqueRules : fallbackRules;
     };
 
-    const results = await Promise.all(
-      properties.map(async (property) => {
-        const bookings = await client
+    const propertyIds = properties.map((property) => property.id);
+    const bookings = propertyIds.length
+      ? await client
           .getRepository(Booking)
           .createQueryBuilder("booking")
           .leftJoinAndMapMany(
@@ -280,19 +317,25 @@ class ReservationRepository {
             "property_rule",
             "property_rule.property_id = booking.property_id"
           )
-          .where("booking.property_id = :property_id", { property_id: property.id })
-          .getMany();
+          .where("booking.property_id IN (:...propertyIds)", { propertyIds })
+          .andWhere("booking.hostid = :hostId", { hostId: host_Id })
+          .getMany()
+      : [];
 
-        const rules = buildPropertyRules(bookings, property.rules || []);
-        const normalizedBookings = bookings.map(({ rules: bookingRules, ...booking }) => booking);
+    const bookingsByProperty = new Map(propertyIds.map((propertyId) => [propertyId, []]));
+    bookings.forEach((booking) => bookingsByProperty.get(booking.property_id)?.push(booking));
 
-        return {
-          ...property,
-          rules,
-          res: { response: normalizedBookings },
-        };
-      })
-    );
+    const results = properties.map((property) => {
+      const propertyBookings = bookingsByProperty.get(property.id) || [];
+      const rules = buildPropertyRules(propertyBookings, property.rules || []);
+      const normalizedBookings = propertyBookings.map(({ rules: bookingRules, ...booking }) => booking);
+
+      return {
+        ...property,
+        rules,
+        res: { response: normalizedBookings },
+      };
+    });
     return {
       response: results,
       statusCode: 200,
@@ -395,6 +438,9 @@ class ReservationRepository {
         "booking.cancellation_policy",
         "booking.bookingtype",
         "booking.total_price",
+        "booking.total_price_minor",
+        "booking.currency",
+        "booking.refund_requested_amount",
         "booking.refunded_amount",
         "booking.stripe_refund_id",
         "booking.refund_error",
@@ -403,6 +449,8 @@ class ReservationRepository {
         "booking.site_id",
         "booking.guest_email",
         "booking.public_booking_ref",
+        "booking.checked_out_at",
+        "booking.commissionable_accommodation_cents",
       ])
       .where("booking.id = :id", { id: id })
       .getOne();
@@ -437,7 +485,7 @@ class ReservationRepository {
 
   async createPublicSiteBookingRequest(values) {
     const client = await Database.getInstance();
-    await client.createQueryBuilder().insert().into(Booking).values(values).execute();
+    await client.createQueryBuilder().insert().into(Booking, Object.keys(values)).values(values).execute();
     return values;
   }
 
@@ -446,6 +494,7 @@ class ReservationRepository {
     const booking = await client
       .getRepository(Booking)
       .createQueryBuilder("booking")
+      .addSelect(["booking.guest_phone", "booking.house_rules_accepted_at"])
       .where("booking.idempotency_key = :idempotencyKey", { idempotencyKey })
       .getOne();
     return booking || null;
@@ -479,6 +528,60 @@ class ReservationRepository {
     };
   }
 
+  // Pages by (createdat, id): a booking that is left (payment processing, or expiring failed) does not
+  // block the ones after it, because the next page starts after the last booking of this one.
+  async findOverdueAwaitingPaymentBookings(cutoffMs, { limit = 100, after = null } = {}) {
+    const client = await Database.getInstance();
+    const query = client
+      .getRepository(Booking)
+      .createQueryBuilder("booking")
+      .where("booking.status = :status", { status: AWAITING_PAYMENT_STATUS })
+      .andWhere("booking.latepayment = false")
+      .andWhere("(booking.booking_source IS NULL OR booking.booking_source <> :site)", { site: "STANDALONE_SITE" })
+      .andWhere("COALESCE(booking.awaiting_payment_since, booking.createdat) <= :cutoffMs", { cutoffMs });
+    if (after) {
+      query.andWhere(
+        "(booking.createdat > :afterCreatedAt OR (booking.createdat = :afterCreatedAt AND booking.id > :afterId))",
+        { afterCreatedAt: after.createdat, afterId: after.id }
+      );
+    }
+    return query.orderBy("booking.createdat", "ASC").addOrderBy("booking.id", "ASC").limit(limit).getMany();
+  }
+
+  async expireAwaitingPaymentBooking(id, paymentId, channexChanges = []) {
+    const client = await Database.getInstance();
+    return withDsqlRetry(() =>
+      client.transaction(async (manager) => {
+        const result = await manager
+          .createQueryBuilder()
+          .update(Booking)
+          .set({ status: EXPIRED_STATUS })
+          .where("id = :id", { id })
+          .andWhere("status = :status", { status: AWAITING_PAYMENT_STATUS })
+          .andWhere("paymentid = :paymentId", { paymentId })
+          .execute();
+        if (Number(result?.affected || 0) !== 1) return false;
+        for (const change of channexChanges.filter(Boolean)) {
+          await this.ariChangeFanout.enqueueAriChange(manager, change);
+        }
+        return true;
+      })
+    );
+  }
+  async declineInquiryIfOpen(id) {
+    const client = await Database.getInstance();
+    const result = await client
+      .getRepository(Booking)
+      .createQueryBuilder()
+      .update(Booking)
+      .set({ status: "Declined" })
+      .where("id = :id", { id })
+      .andWhere("status = :inquiry", { inquiry: "Inquiry" })
+      .execute();
+
+    return Number(result?.affected || 0) === 1;
+  }
+
   async markBookingCheckedOut(id) {
     const client = await Database.getInstance();
     const result = await client
@@ -502,7 +605,7 @@ class ReservationRepository {
         .update(Booking)
         .set({ status: "Paid" })
         .where("id = :id", { id })
-        .andWhere("status != :paidStatus", { paidStatus: "Paid" })
+        .andWhere("status NOT IN (:...lockedStatuses)", { lockedStatuses: ["Paid", EXPIRED_STATUS] })
         .execute();
 
       if (Number(updateResult?.affected || 0) !== 1) return false;
@@ -531,6 +634,89 @@ class ReservationRepository {
     });
   }
 
+  async listOpenSiteCheckouts(limit) {
+    const client = await Database.getInstance();
+    return client
+      .getRepository(Booking)
+      .createQueryBuilder("booking")
+      .select([
+        "booking.id",
+        "booking.property_id",
+        "booking.hostid",
+        "booking.arrivaldate",
+        "booking.departuredate",
+        "booking.paymentid",
+        "booking.total_price_minor",
+        "booking.guest_email",
+        "booking.guestname",
+        "booking.public_booking_ref",
+      ])
+      .where("booking.status = :status", { status: "Awaiting Payment" })
+      .andWhere("booking.booking_source = :source", { source: "STANDALONE_SITE" })
+      .andWhere("booking.paymentid LIKE :sessionPrefix", { sessionPrefix: "cs\\_%" })
+      .orderBy("booking.createdat", "ASC")
+      .take(limit)
+      .getMany();
+  }
+
+  async markSiteCheckoutPaid({ bookingId, sessionId, paymentIntentId }) {
+    const client = await Database.getInstance();
+    return withDsqlRetry(() =>
+      client.transaction(async (manager) => {
+        const result = await manager
+          .createQueryBuilder()
+          .update(Booking)
+          .set({ status: "Paid", paymentid: paymentIntentId })
+          .where("id = :id", { id: bookingId })
+          .andWhere("status = :awaiting", { awaiting: "Awaiting Payment" })
+          .andWhere("paymentid = :sessionId", { sessionId })
+          .execute();
+        if (Number(result?.affected || 0) !== 1) return false;
+
+        const transitionedAt = Date.now();
+        await manager
+          .createQueryBuilder()
+          .insert()
+          .into(BookingAutomationOutbox)
+          .values({
+            id: randomUUID(),
+            bookingId,
+            eventType: "BOOKING_PAID",
+            eventVersion: 1,
+            occurredAt: transitionedAt,
+            status: "PENDING",
+            attemptCount: 0,
+            failureReason: null,
+            createdAt: transitionedAt,
+            updatedAt: transitionedAt,
+            processedAt: null,
+          })
+          .orIgnore()
+          .execute();
+        return true;
+      })
+    );
+  }
+
+  async failSiteCheckout({ bookingId, sessionId, channexChange }) {
+    const client = await Database.getInstance();
+    return withDsqlRetry(() =>
+      client.transaction(async (manager) => {
+        const result = await manager
+          .createQueryBuilder()
+          .update(Booking)
+          .set({ status: "Failed" })
+          .where("id = :id", { id: bookingId })
+          .andWhere("status = :awaiting", { awaiting: "Awaiting Payment" })
+          .andWhere("paymentid = :sessionId", { sessionId })
+          .execute();
+        if (Number(result?.affected || 0) !== 1) return false;
+        if (channexChange) await this.ariChangeFanout.enqueueAriChange(manager, channexChange);
+        return true;
+      })
+    );
+  }
+
   // Aurora DSQL uses optimistic concurrency: nothing blocks. FOR UPDATE puts the target and its
   // overlapping Inquiry siblings in this transaction's conflict set, so when two overlapping
   // inquiries are accepted at once, the second commit fails with SQLSTATE 40001 (OC000) and rolls
@@ -547,7 +733,14 @@ class ReservationRepository {
     }
   }
 
-  async acceptInquiryWithOverlapDeclineOnce({ bookingId, propertyId, arrivalDateMs, departureDateMs }) {
+  async acceptInquiryWithOverlapDeclineOnce({
+    bookingId,
+    propertyId,
+    arrivalDateMs,
+    departureDateMs,
+    acceptedValues = {},
+    refuseChangedStay = false,
+  }) {
     const client = await Database.getInstance();
     return client.transaction(async (manager) => {
       const lockedRows = await manager
@@ -564,6 +757,12 @@ class ReservationRepository {
       if (!targetRow || targetRow.status !== "Inquiry") {
         return { accepted: false, declinedCount: 0 };
       }
+      const stayChanged =
+        Number(targetRow.arrivaldate) !== Number(arrivalDateMs) ||
+        Number(targetRow.departuredate) !== Number(departureDateMs);
+      if (refuseChangedStay && stayChanged) {
+        return { accepted: false, declinedCount: 0, reason: STAY_CHANGED };
+      }
 
       // A concurrent create() or accept() may have already moved an overlapping booking past
       // Inquiry before this transaction acquired the lock. Confirming here would double-book,
@@ -573,15 +772,20 @@ class ReservationRepository {
         return { accepted: false, declinedCount: 0, reason: CONFLICT_EXISTING_BOOKING };
       }
 
-      await manager.createQueryBuilder().update(Booking).set({ status: "Awaiting Payment" }).where("id = :id", { id: bookingId }).execute();
+      await manager
+        .createQueryBuilder()
+        .update(Booking)
+        .set({ ...acceptedValues, status: AWAITING_PAYMENT_STATUS, awaiting_payment_since: Date.now() })
+        .where("id = :id", { id: bookingId })
+        .execute();
 
-      // The accepted booking now blocks its nights, so Channex has to close them too. The
+      // The accepted booking now blocks its nights, so Channex and SiteMinder have to close them too. The
       // locked row has the current dates; the ones passed in were read before the lock.
-      const channexChange = bookingAvailabilityChange(propertyId, CHANNEX_ARI_OUTBOX_SOURCE.BOOKING, {
+      const channexChange = bookingAvailabilityChange(propertyId, ARI_CHANGE_SOURCE.BOOKING, {
         arrivalMs: Number(targetRow.arrivaldate),
         departureMs: Number(targetRow.departuredate),
       });
-      if (channexChange) await this.channexAriOutboxWriter.enqueueChannexAriChange(manager, channexChange);
+      if (channexChange) await this.ariChangeFanout.enqueueAriChange(manager, channexChange);
 
       const overlapping = lockedRows.filter((row) => row.id !== bookingId);
       for (const overlap of overlapping) {
@@ -592,17 +796,20 @@ class ReservationRepository {
     });
   }
 
-  async updateBookingDates(id, arrivalDateMs, departureDateMs, channexChanges = []) {
-    const query = await this.#saveWithOutbox(channexChanges, (manager) =>
-      manager
-        .createQueryBuilder()
-        .update(Booking)
-        .set({
-          arrivaldate: Number.parseFloat(arrivalDateMs),
-          departuredate: Number.parseFloat(departureDateMs),
-        })
-        .where("id = :id", { id })
-        .execute()
+  async updateBookingDates(id, arrivalDateMs, departureDateMs, channexChanges = [], { notifyAutomations = false } = {}) {
+    const query = await this.#saveWithOutbox(
+      channexChanges,
+      (manager) =>
+        manager
+          .createQueryBuilder()
+          .update(Booking)
+          .set({
+            arrivaldate: Number.parseFloat(arrivalDateMs),
+            departuredate: Number.parseFloat(departureDateMs),
+          })
+          .where("id = :id", { id })
+          .execute(),
+      notifyAutomations ? (manager) => this.#enqueueBookingDatesChanged(manager, id) : null
     );
 
     return {
@@ -661,6 +868,9 @@ class ReservationRepository {
   async recordGuestRefund(id, refundInfo = {}) {
     const client = await Database.getInstance();
     const updateData = {};
+    if (refundInfo.requestedAmount !== undefined) {
+      updateData.refund_requested_amount = refundInfo.requestedAmount;
+    }
     if (refundInfo.refundedAmount !== undefined) {
       updateData.refunded_amount = refundInfo.refundedAmount;
     }

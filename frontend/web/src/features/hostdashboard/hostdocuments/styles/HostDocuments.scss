@@ -1,0 +1,280 @@
+@use "../../../../styles/sass/variables" as *;
+
+.host-documents {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.75rem, 2vw, 1.25rem);
+  width: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  color: $text;
+}
+
+.host-documents-title {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.5vw, 1.5rem);
+  font-weight: 700;
+}
+
+.host-documents-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.host-documents-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid $border;
+  border-radius: 0.75rem;
+  color: $muted;
+
+  p {
+    margin: 0;
+  }
+}
+
+.host-documents-warning {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid $border;
+  border-left: 4px solid $green-dark;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.host-documents-button {
+  padding: 0.5rem 1rem;
+  border: 1px solid $green;
+  border-radius: 0.5rem;
+  background: $green;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid $green-dark;
+    outline-offset: 2px;
+  }
+}
+
+.host-documents-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.host-documents-search,
+.host-documents-filter select {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid $border;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: $text;
+  font: inherit;
+  box-sizing: border-box;
+
+  &:focus-visible {
+    outline: 2px solid $green;
+    outline-offset: 1px;
+  }
+}
+
+.host-documents-filter-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.host-documents-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.host-documents-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid $border;
+}
+
+.host-documents-tab {
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: $muted;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: $text;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $green;
+    outline-offset: 2px;
+  }
+
+  &.is-active {
+    border-bottom-color: $green;
+    color: $text;
+  }
+}
+
+.host-documents-tab-count {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: $border;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.host-documents-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: clamp(0.75rem, 2vw, 1rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: flex;
+  }
+}
+
+.host-documents-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: clamp(0.875rem, 2vw, 1.25rem);
+  border: 1px solid $border;
+  border-radius: 0.75rem;
+
+  p {
+    margin: 0;
+  }
+}
+
+.host-documents-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.host-documents-card-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.host-documents-card-category {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.host-documents-card-links,
+.host-documents-card-details {
+  color: $muted;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.host-documents-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.25rem;
+}
+
+.host-documents-card-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.host-documents-button-secondary {
+  flex: 1 1 auto;
+  padding: 0.5rem 1rem;
+  border: 1px solid $border;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: $text;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid $green-dark;
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.host-documents-card-error {
+  padding-left: 0.5rem;
+  border-left: 3px solid $muted;
+  color: $text;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.host-documents-status {
+  flex-shrink: 0;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid $border;
+  border-radius: 999px;
+  color: $muted;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.host-documents-status--active {
+  border-color: $green-light;
+  background: $green-light;
+  color: $green-dark;
+}
+
+.host-documents-status--expiring-soon {
+  border-style: dashed;
+  color: $text;
+}
+
+.host-documents-status--expired {
+  background: $border;
+  color: $text;
+}
+
+@media (max-width: 768px) {
+  .host-documents-grid {
+    grid-template-columns: 1fr;
+  }
+}

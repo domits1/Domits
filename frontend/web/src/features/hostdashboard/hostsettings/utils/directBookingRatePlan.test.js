@@ -1,30 +1,32 @@
 import {
   calculateDirectBookingCommission,
-  getDirectBookingPricingTier,
+  directBookingRateFor,
 } from "./directBookingRatePlan";
 
 describe("direct booking rate plan", () => {
-  test("calculates the standard 4.9% host fee in cents", () => {
-    expect(calculateDirectBookingCommission(50_000)).toBe(2_450);
-    expect(calculateDirectBookingCommission(200_000)).toBe(9_800);
+  test("uses 4.9% for Essentials and 4.5% for Elite", () => {
+    expect(directBookingRateFor("essentials")).toBe(0.049);
+    expect(directBookingRateFor("elite")).toBe(0.045);
   });
 
-  test("rounds commission to whole cents", () => {
-    expect(calculateDirectBookingCommission(110, 0.049)).toBe(5);
+  test("uses the Essentials rate for any other plan value", () => {
+    expect(directBookingRateFor(undefined)).toBe(0.049);
+    expect(directBookingRateFor("enterprise")).toBe(0.049);
   });
 
-  test("returns zero for an invalid commission rate", () => {
-    expect(calculateDirectBookingCommission(10_000, Number.NaN)).toBe(0);
+  test("calculates the host fee in cents per plan", () => {
+    expect(calculateDirectBookingCommission(50_000, "essentials")).toBe(2_450);
+    expect(calculateDirectBookingCommission(50_000, "elite")).toBe(2_250);
   });
 
-  test("uses both sides of every default volume tier boundary", () => {
-    expect(getDirectBookingPricingTier(24_999_999).rate).toBe(0.049);
-    expect(getDirectBookingPricingTier(25_000_000).rate).toBe(0.045);
+  test("rounds an exact half cent up like the booking backend", () => {
+    expect(calculateDirectBookingCommission(100, "elite")).toBe(5);
+    expect(calculateDirectBookingCommission(300, "elite")).toBe(14);
+    expect(calculateDirectBookingCommission(110, "essentials")).toBe(5);
+  });
 
-    expect(getDirectBookingPricingTier(99_999_999).rate).toBe(0.045);
-    expect(getDirectBookingPricingTier(100_000_000).rate).toBe(0.039);
-
-    expect(getDirectBookingPricingTier(499_999_999).rate).toBe(0.039);
-    expect(getDirectBookingPricingTier(500_000_000).enterprise).toBe(true);
+  test("returns zero for an amount that is not a positive number", () => {
+    expect(calculateDirectBookingCommission(-100, "elite")).toBe(0);
+    expect(calculateDirectBookingCommission("abc", "elite")).toBe(0);
   });
 });

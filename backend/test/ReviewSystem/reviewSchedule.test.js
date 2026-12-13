@@ -2,7 +2,7 @@ jest.mock("../../functions/ReviewSystem/data/reviewRepository.js", () => ({ Revi
 import { ReviewService } from "../../functions/ReviewSystem/business/service/reviewService.js";
 import { Controller } from "../../functions/ReviewSystem/controller/controller.js";
 const now = 1800000000000;
-const booking = { id: "b1", property_id: "p1", departuredate: now - 24 * 3600000, guestid: "g", hostid: "h", status: "paid" };
+const booking = { id: "b1", property_id: "p1", departuredate: now - 24 * 3600000, guestid: "12345678-1234-1234-1234-123456789abc", hostid: "h", status: "paid" };
 let repository, service, controller, settings;
 beforeEach(() => {
   settings = { enabled: true, delayHours: 24 };
@@ -58,4 +58,20 @@ test("a settings change before send releases the unsent claim", async () => {
 });
 test.each(["cancelled", "pending"])("ineligible status %s", async status => {
   expect(await service.isReviewRequestDue({ ...booking, status })).toBe(false);
+});
+
+test("a deleted property's lookup failure does not stop the next candidate", async () => {
+  const next = { ...booking, id: "b2" };
+  repository.findReviewRequestCandidates = jest.fn().mockResolvedValue([booking, next]);
+  repository.getReviewSchedule.mockRejectedValueOnce(new Error("Property not found."));
+  const log = jest.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await expect(service.processReviewRequests()).resolves.toEqual([
+      { bookingId: "b1", status: "RECONCILIATION_REQUIRED" },
+      { bookingId: "b2", requestId: "r1", status: "SENT" },
+    ]);
+    expect(service.notifier.send).toHaveBeenCalledTimes(1);
+  } finally {
+    log.mockRestore();
+  }
 });

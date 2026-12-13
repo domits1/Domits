@@ -1,7 +1,10 @@
 import React from "react";
 import PropTypes from "prop-types";
+import countryList from "react-select-country-list";
 import useSettingsTrans from "../hooks/useSettingsTrans";
 import SettingsSubPage from "./SettingsSubPage";
+
+const COUNTRY_OPTIONS = countryList().getLabels();
 
 const getSaveLabel = (isSaving, saveSuccess, t) => {
     if (isSaving) return t.buttons.saving;
@@ -25,6 +28,8 @@ const CompanyForm = ({
 }) => {
     const { t, hub } = useSettingsTrans("company");
     const { fields } = t;
+    const hasKnownCountry = COUNTRY_OPTIONS.includes(profile.country);
+    const hasInvalidCountry = Boolean(profile.country && !hasKnownCountry);
 
     return (
         <SettingsSubPage hubLabel={hub.breadcrumb} breadcrumb={t.breadcrumb} title={t.title} subtitle={t.subtitle}>
@@ -174,15 +179,20 @@ const CompanyForm = ({
                                 <label className="pd-field-label" htmlFor="company-country">
                                     {fields.country}
                                 </label>
-                                <input
+                                <select
                                     id="company-country"
-                                    type="text"
                                     name="country"
-                                    value={profile.country}
+                                    value={hasKnownCountry ? profile.country : ""}
                                     onChange={onFieldChange}
                                     className="pd-field-input"
-                                    placeholder={fields.countryPlaceholder}
-                                />
+                                >
+                                    <option value="">{fields.countryPlaceholder}</option>
+                                    {COUNTRY_OPTIONS.map((country) => (
+                                        <option key={country} value={country}>{country}</option>
+                                    ))}
+                                </select>
+                                <p className="settings-section-note">{fields.countryNote}</p>
+                                {hasInvalidCountry && <p className="pd-field-error">{fields.countryInvalid}</p>}
                             </div>
                         </div>
                     </div>

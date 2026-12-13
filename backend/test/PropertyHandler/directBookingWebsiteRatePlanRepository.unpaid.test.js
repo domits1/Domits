@@ -142,9 +142,11 @@ describe("DirectBookingWebsiteRatePlanRepository.replaceUnpaidPlan", () => {
     store.holdCommitsUntil(2);
     const paid = { accountId: "host-1", plan: "elite", priceCents: 4300, currency: "EUR", billingFrequency: "monthly" };
 
+    const afterActivationWaits = new Promise((resolve) => setImmediate(resolve));
+
     const [, result] = await Promise.all([
       repository.activatePaidPlan({ ...paid, status: "ACTIVE", effectiveFrom: new Date(), stripeSubscriptionId: "sub_1" }),
-      repository.replaceUnpaidPlan(TO_ELITE),
+      afterActivationWaits.then(() => repository.replaceUnpaidPlan(TO_ELITE)),
     ]);
 
     expect(result).toEqual({ outcome: "paid_plan_active" });
