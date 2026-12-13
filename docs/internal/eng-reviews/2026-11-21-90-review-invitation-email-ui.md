@@ -13,7 +13,7 @@ Pull request: #3648
 Issue: #90
 Reviewed commit: f513e3ccf
 Baseline: 09e06666b (reviewed in [2026-11-21-90-automated-review-requests.md](2026-11-21-90-automated-review-requests.md)); incremental scope is commit 9314b430a plus the merged URL-default fix d16116b5c.
-Result: pre-send diagnostics/configuration and missing-runbook findings fixed in working tree; remaining findings await owner decisions.
+Status: historical review; see current blocker corrections below.
 
 ## Findings
 
@@ -86,3 +86,87 @@ ReviewService.processReviewRequest ▶ ReviewRequestNotifier.send
 - Backend `npx jest --runInBand test/ReviewSystem`: 23 suites, 509 tests passed at f513e3ccf.
 - After the finding 1 fix: ReviewSystem 23 suites, 512 tests passed.
 - Full backend suite: 11 suites outside ReviewSystem fail with and without this change (infrastructure, ORM rate plan schema, PropertyHandler, General-Bookings, Truvi). They were already failing and are not caused by this branch's incremental diff.
+
+
+## Acceptance merge on 2026-12-02
+
+Merged origin/acceptance at 1448cfd1a into feat/review-invitation-email-ui.
+Conflict resolution retains acceptance's atomic three-attempt claim policy,
+terminal/transient preparation classification, pre-claim time budget warning,
+validated HTTP/HTTPS frontend URL reuse and data-layer Lambda invocation.
+The current branch's personalized HTML/text email and booked-property details
+remain intact. Property enrichment failures are retryable preparation failures;
+email invocation remains outside the retryable preparation catch.
+
+Restored acceptance's disabled schedule infrastructure/checklist and retained the
+deletion of the manual email JSON artifact. The email builder supports the same
+HTTP/HTTPS frontend origins as the batch validator; optional image/logo resources
+remain HTTPS-only. Tests use injected property and notification repositories.
+No deployment, real email sending, schedule activation or remote PR merge occurs.
+
+Merge validation: backend ReviewSystem **25 suites / 577 tests passed**.
+Resolved review files pass git diff --cached --check. Other incoming acceptance
+files retain their existing whitespace; no unrelated formatting changes made.
+
+
+## Remaining blocker corrections on 2026-12-02
+
+Scope: current PR #3648 follow-up after acceptance merge c27b5820f. Applied
+.claude/skills/eng-review/SKILL.md before updating the PR; fixes explicitly authorized.
+Earlier Open/working-tree statements above are historical.
+
+### Findings and decisions
+
+- [P2] (confidence: 10/10) EmailNotificationService-source/index.mjs:46 previously
+  returned `{ message: "Failed to send email.", error: error.message }` on 500.
+  Fixed: keep console.error diagnostics, return only the generic message. A mocked
+  SES rejection asserts exact response and confirms internal details are absent.
+  Text-only and optional HTML success payloads retain regression coverage.
+- [P2] (confidence: 10/10) .github/workflows/deploy.yml:127 loops through
+  `backend/functions/*/`, and line 145 reads each function's metadata.json. The
+  root-level EmailNotificationService-source copy is not packaged by that workflow.
+  Decision: retain the scoped manual deployment, explicitly owned by Puok Kamler
+  (@PuoK24), PR author, or an operator explicitly receiving the handoff. Deploy the
+  shared email consumer after approval, before the ReviewSystem HTML producer and
+  before activating the scheduler. Record environment/version/contract verification.
+- Evidence: rendered the actual buildReviewInvitationEmail HTML in headless Chrome
+  using synthetic Alex/Canal Loft data, no property photo or external logo supplied.
+  Visually inspected the complete 760px-wide screenshot: readable layout, CTA and
+  fallback link, no clipping. This is a browser preview, not Gmail/Outlook validation.
+  Screenshot: [rendered email](assets/review-invitation-email-desktop.png).
+- Already resolved: neither manual email JSON artifact is tracked; the restored
+  operational README is present. Their earlier personal data may persist in history;
+  squash merge only after approval. No merge or auto-merge is performed here.
+
+### Four passes and reuse
+
+Architecture: reuse the existing SES handler and optional htmlBody contract; no
+CD ownership move or new service. Code quality: remove response error leakage while
+preserving detailed server logs. Tests: mocked SES failure and text/HTML success,
+plus existing ReviewSystem suite. Performance: response-only change adds no work.
+No critical gap with absent handling, tests and visible symptom found.
+
+```text
+SES failure -> detailed server log -> generic 500 response
+PR approval -> owner manually deploys email Lambda -> verify contract
+            -> deploy HTML producer -> controlled scheduler activation
+builder + synthetic fixture -> local HTML -> Chrome screenshot -> PR evidence
+```
+
+Failure modes: SES failure returns generic500 and logs diagnostics (regression);
+missing htmlBody preserves text-only delivery (regression); absent consumer rollout
+silently falls back to text (deployment checklist requires contract verification).
+No actual service deployment or real delivery is established by mocked tests.
+
+Not in scope: deployments, scheduler activation, real emails, database changes,
+Gmail/Outlook client certification, or merging without approval. Full-batch runtime
+capacity remains a separate operational prerequisite.
+
+- [x] Engineering review applied and current findings/decisions recorded.
+- [x] Screenshot generated from actual template and visually verified.
+
+Validation: **26 ReviewSystem suites / 580 tests passed**, including the three
+shared-email-Lambda regressions. git diff --check passed. No deployment or email.
+
+Independent second opinion rechecked the source, tests, deployment order and
+screenshot: no verified actionable findings or design disagreement.

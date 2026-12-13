@@ -19,7 +19,7 @@ const readResponse = async (response) => {
       data?.message ||
       data?.error ||
       `Website rate plan request failed (${response.status}).`;
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
 
   return data;
@@ -43,6 +43,16 @@ export const changeWebsiteRatePlan = async (plan, { withoutPayment = false } = {
     method: "PATCH",
     headers: JSON_HEADERS,
     body: JSON.stringify(withoutPayment === true ? { plan, withoutPayment: true } : { plan }),
+  });
+
+  return readResponse(response);
+};
+
+export const openWebsiteBillingPortal = async () => {
+  const response = await fetchWithWebsiteSession(RATE_PLAN_URL, {
+    method: "PATCH",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ action: "billing_portal" }),
   });
 
   return readResponse(response);

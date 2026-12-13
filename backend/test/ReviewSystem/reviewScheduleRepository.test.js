@@ -6,6 +6,7 @@ import { Property } from "database/models/Property";
 import { Team_Member } from "database/models/Team_Member";
 import { ReviewRepository } from "../../functions/ReviewSystem/data/reviewRepository.js";
 import { ReviewRequestSchedule20261022 } from "../../ORM/migrations/20261022_review_request_schedule.js";
+import { ReviewService } from "../../functions/ReviewSystem/business/service/reviewService.js";
 test("releases a claimed unsent invitation when its schedule is deferred", async () => {
   const update = jest.fn().mockResolvedValue({ affected: 1 });
   const getRepository = jest.fn().mockReturnValue({ update });
@@ -17,7 +18,7 @@ test("releases a claimed unsent invitation when its schedule is deferred", async
   expect(getRepository).toHaveBeenCalledWith(Review_Request);
   expect(update).toHaveBeenCalledWith(
     { id: "request-1", status: "SENDING", lastSentAt: IsNull() },
-    { status: "OPEN", claimedAt: null, sendCount: 0, updatedAt: 1800000000000 },
+    { status: "OPEN", claimedAt: null, updatedAt: 1800000000000 },
   );
 });
 test("authorizes ownership or active operations membership with property scope", async () => {
@@ -34,7 +35,32 @@ test("authorizes ownership or active operations membership with property scope",
 test("migration installs defaults in both schemas", async () => {
   const runner = { query: jest.fn() };
   await new ReviewRequestSchedule20261022().up(runner);
-  expect(runner.query).toHaveBeenCalledTimes(4);
-  expect(runner.query.mock.calls.map(([sql]) => sql).join(" ")).toContain("main.property");
-  expect(runner.query.mock.calls.map(([sql]) => sql).join(" ")).toContain("test.property");
+  expect(new ReviewRequestSchedule20261022().transaction).toBe(false);
+  expect(runner.query.mock.calls.map(([sql]) => sql)).toEqual(["test", "main"].flatMap(schema => [
+    `ALTER TABLE ${schema}.property ADD COLUMN IF NOT EXISTS review_requests_enabled BOOLEAN`,
+    `ALTER TABLE ${schema}.property ALTER COLUMN review_requests_enabled SET DEFAULT TRUE`,
+    `ALTER TABLE ${schema}.property ADD COLUMN IF NOT EXISTS review_request_delay_hours INTEGER`,
+    `ALTER TABLE ${schema}.property ALTER COLUMN review_request_delay_hours SET DEFAULT 0`,
+  ]));
+});
+
+test.each(["up", "down"])("migration %s rejects a transaction before issuing DDL", async direction => {
+  const runner = { isTransactionActive: true, query: jest.fn() };
+  await expect(new ReviewRequestSchedule20261022()[direction](runner)).rejects.toThrow("autocommit");
+  expect(runner.query).not.toHaveBeenCalled();
+});
+
+test.each([
+  [null, null, true, 0, true],
+  [false, null, false, 0, false],
+  [null, 24, true, 24, false],
+  [true, 0, true, 0, true],
+])("legacy enabled=%s delay=%s preserves defaults and due behavior", async (enabled, delay, expectedEnabled, expectedDelay, due) => {
+  const findOne = jest.fn().mockResolvedValue({ review_requests_enabled: enabled, review_request_delay_hours: delay });
+  Database.getInstance.mockResolvedValue({ getRepository: () => ({ findOne }) });
+  const repository = new ReviewRepository();
+  await expect(repository.getReviewSchedule("p1")).resolves.toEqual({ enabled: expectedEnabled, delayHours: expectedDelay });
+  const now = 1800000000000;
+  const service = new ReviewService({ repository, now: () => now });
+  await expect(service.isReviewRequestDue({ property_id: "p1", departuredate: now - 1000, status: "paid" })).resolves.toBe(due);
 });

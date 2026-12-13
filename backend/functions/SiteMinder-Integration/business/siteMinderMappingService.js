@@ -1,5 +1,6 @@
 import { groupByRoomType, mapRoomRates } from "../util/roomRates.js";
 import { SITEMINDER_CHANNEL } from "../util/siteMinderConfig.js";
+import { MappingConflictError } from "../.shared/integrations/repositories/integrationPropertyRepository.js";
 
 const ACTIVE = "ACTIVE";
 const INACTIVE = "INACTIVE";
@@ -21,8 +22,8 @@ const requireText = (value, label) => {
 };
 
 export class SiteMinderMappingService {
-  constructor({ restClient, accounts, props, roomTypes, ratePlans, propertyLookup, pmsCode, credentialsRef, now = () => Date.now(), newId, logger = console }) {
-    Object.assign(this, { restClient, accounts, props, roomTypes, ratePlans, propertyLookup, pmsCode, credentialsRef, now, newId, logger });
+  constructor({ restClient, accounts, props, roomTypes, ratePlans, propertyLookup, fullSync, pmsCode, credentialsRef, now = () => Date.now(), newId, logger = console }) {
+    Object.assign(this, { restClient, accounts, props, roomTypes, ratePlans, propertyLookup, fullSync, pmsCode, credentialsRef, now, newId, logger });
   }
 
   async syncRoomType({ userId, domitsPropertyId, hotelCode, roomTypeCode }) {
@@ -50,8 +51,7 @@ export class SiteMinderMappingService {
     }
 
     const base = { integrationAccountId: account.id, domitsPropertyId: propertyId, externalPropertyId: hotel };
-    await this.props.upsert({ ...base, status: ACTIVE });
-    await this.roomTypes.upsert({ ...base, externalRoomTypeId: room.roomTypeCode, externalRoomTypeName: room.roomTypeName, status: ACTIVE });
+    await this.#linkProperty(base);
     for (const plan of room.ratePlans) {
       await this.ratePlans.upsert({
         ...base,
@@ -62,6 +62,7 @@ export class SiteMinderMappingService {
       });
     }
     const deactivated = await this.#deactivateRemoved(base, [room]);
+    const fullSyncQueued = await this.#linkRoomType(base, room);
 
     return {
       hotelCode: hotel,
@@ -69,6 +70,7 @@ export class SiteMinderMappingService {
       integrationAccountId: account.id,
       ratePlans: room.ratePlans.length,
       deactivated,
+      fullSyncQueued,
     };
   }
 
@@ -103,6 +105,36 @@ export class SiteMinderMappingService {
       createdAt: now,
       updatedAt: now,
     });
+  }
+
+  // The shared repository refuses a listing that is already linked to another hotel (#506, design
+  // note D2); SiteMinder has no flow to move a listing, so the refusal stays, with a SiteMinder code.
+  async #linkProperty(base) {
+    try {
+      await this.props.upsert({ ...base, status: ACTIVE });
+    } catch (error) {
+      if (!(error instanceof MappingConflictError)) throw error;
+      throw new SiteMinderMappingError(
+        "SITEMINDER_PROPERTY_ALREADY_MAPPED",
+        `Domits property ${base.domitsPropertyId} is already linked to SiteMinder hotel ${error.existingExternalPropertyId}`
+      );
+    }
+  }
+
+  async #linkRoomType(base, room) {
+    const link = { ...base, externalRoomTypeId: room.roomTypeCode, externalRoomTypeName: room.roomTypeName, status: ACTIVE };
+    const alreadyLinked = (await this.roomTypes.listByAccountId(base.integrationAccountId)).some(
+      (row) =>
+        row.domitsPropertyId === base.domitsPropertyId &&
+        row.externalPropertyId === base.externalPropertyId &&
+        row.externalRoomTypeId === room.roomTypeCode &&
+        isActive(row)
+    );
+    if (alreadyLinked) {
+      await this.roomTypes.upsert(link);
+      return false;
+    }
+    return this.fullSync.linkVilla(link);
   }
 
   async #checkHotelIsFree(hotelCode, accountId) {

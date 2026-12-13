@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
 import IngestionService from "./ingestionService.js";
+import GuestMessageNotifier from "./guestMessageNotifier.js";
 import IntegrationAccountRepository from "../.shared/integrations/repositories/integrationAccountRepository.js";
 import MessageRepository from "../data/messageRepository.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
@@ -137,10 +138,11 @@ const buildStatusUpdatePayload = (integration, status) => ({
 });
 
 export default class WhatsAppService {
-  constructor() {
+  constructor({ guestMessageNotifier = new GuestMessageNotifier() } = {}) {
     this.ingestionService = new IngestionService();
     this.integrationAccounts = new IntegrationAccountRepository();
     this.messageRepository = new MessageRepository();
+    this.guestMessageNotifier = guestMessageNotifier;
   }
 
   async publishInboundThreadMessages(threadPayload, resolvedThreadId) {
@@ -182,6 +184,18 @@ export default class WhatsAppService {
       const resolvedThreadId = result?.response?.threadId || null;
       if (insertedMessages > 0 && resolvedThreadId) {
         await this.publishInboundThreadMessages(threadPayload, resolvedThreadId);
+      }
+
+      if (result?.statusCode === 200 && resolvedThreadId) {
+        for (const stored of result.storedInboundMessages ?? []) {
+          await this.guestMessageNotifier.notify({
+            messageId: stored.messageId,
+            threadId: resolvedThreadId,
+            hostId: threadPayload.hostId,
+            propertyId: threadPayload.propertyId ?? null,
+            createdAt: stored.createdAt,
+          });
+        }
       }
     }
 

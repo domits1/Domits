@@ -103,6 +103,28 @@ describe("HostSettingsCompany page", () => {
         }));
     });
 
+    test("requires a country selected from the canonical country list for Stripe setup", async () => {
+        fetchCompanyProfile.mockResolvedValueOnce({
+            ...emptyProfile,
+            companyName: "Acme Rentals",
+            country: "Holland",
+        });
+
+        renderPage();
+
+        await waitFor(() => expect(screen.getByLabelText("Company name")).toHaveValue("Acme Rentals"));
+        const country = screen.getByLabelText("Country");
+        expect(country).toHaveValue("");
+        expect(screen.getByText(/saved value is not a recognized country/i)).toBeInTheDocument();
+
+        fireEvent.change(country, { target: { value: "Netherlands" } });
+        fireEvent.click(screen.getByRole("button", { name: /save/i }));
+
+        await waitFor(() => expect(saveCompanyProfile).toHaveBeenCalledWith(
+            expect.objectContaining({ country: "Netherlands" })
+        ));
+    });
+
     test("failed save shows a safe error and keeps the unsaved value", async () => {
         saveCompanyProfile.mockRejectedValueOnce(new Error("network failed"));
 

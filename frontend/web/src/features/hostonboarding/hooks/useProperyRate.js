@@ -11,5 +11,9 @@ export const usePricing = () => {
     (state) => state.calculateServiceFee,
   )
 
-  return { pricing, updatePricing, calculateServiceFee }
+  const setBookingType = useFormStoreHostOnboarding(
+    (state) => state.setBookingType,
+  )
+
+  return { pricing, updatePricing, calculateServiceFee, setBookingType }
 }

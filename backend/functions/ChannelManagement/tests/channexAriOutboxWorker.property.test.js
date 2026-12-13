@@ -48,6 +48,29 @@ const createWorker = (overrides = {}) => {
   return { worker: new ChannexAriOutboxWorker(deps), ...deps };
 };
 
+// Design note D5: while one of the listing's channels is DISCONNECTING its rows wait, so a price or calendar
+// change cannot reopen the dates before that OTA is taken off. The switch-off's full sync releases them.
+describe("ChannexAriOutboxWorker.processProperty, hold during a switch-off", () => {
+  test("holds a listing while one of its channels is disconnecting: nothing is claimed", async () => {
+    const channels = {
+      listByDomitsPropertyId: jest.fn(async () => [{ status: "DISCONNECTED" }, { status: "DISCONNECTING" }]),
+    };
+    const { worker, outbox, sync } = createWorker({ channels });
+
+    await expect(worker.processProperty("property-1", { runStartedAt: NOW })).resolves.toBe("HELD");
+    expect(channels.listByDomitsPropertyId).toHaveBeenCalledWith("property-1");
+    expect(outbox.claim).not.toHaveBeenCalled();
+    expect(sync.tryAcquireLock).not.toHaveBeenCalled();
+  });
+
+  test("a listing whose switch-offs have ended is sent as usual", async () => {
+    const channels = { listByDomitsPropertyId: jest.fn(async () => [{ status: "DISCONNECTED" }, { status: "ERROR" }]) };
+    const { worker } = createWorker({ channels });
+
+    await expect(worker.processProperty("property-1", { runStartedAt: NOW })).resolves.toBe("PROCESSED");
+  });
+});
+
 describe("ChannexAriOutboxWorker.processProperty", () => {
   test("sends the claimed change as the account owner, with a timeout, and marks it PROCESSED", async () => {
     const { worker, syncCalendarChange, outbox, log } = createWorker();

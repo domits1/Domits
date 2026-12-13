@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { UserContactRepository } from "../../functions/Truvi-Integration/data/userContactRepository.js";
+import { ContactLookupError, UserContactRepository } from "../../functions/Truvi-Integration/data/userContactRepository.js";
 
 const lambdaAnswer = (statusCode, attributes) => ({
   Payload: new TextEncoder().encode(JSON.stringify({ statusCode, body: JSON.stringify([{ Attributes: attributes }]) })),
@@ -46,6 +46,17 @@ describe("UserContactRepository", () => {
     const client = { send: jest.fn(async () => lambdaAnswer(500, [])) };
     const repository = new UserContactRepository({ client });
 
-    await expect(repository.getHost("host-1")).rejects.toThrow("GetUserInfo returned status 500");
+    await expect(repository.getHost("host-1")).rejects.toThrow(new ContactLookupError("GetUserInfo returned status 500"));
+  });
+
+  it.each([
+    ["the call fails", async () => Promise.reject(Object.assign(new Error("denied for jane@example.com"), { name: "AccessDeniedException" })), "AccessDeniedException"],
+    ["the answer is not JSON", async () => ({ Payload: new TextEncoder().encode("jane@example.com") }), "SyntaxError"],
+  ])("throws a ContactLookupError without the answer in it when %s", async (_, send, reason) => {
+    const lookup = new UserContactRepository({ client: { send: jest.fn(send) } }).getGuestEmail("guest-1");
+
+    await expect(lookup).rejects.toBeInstanceOf(ContactLookupError);
+    await expect(lookup).rejects.toThrow(`GetUserInfo could not be read (${reason})`);
+    await expect(lookup).rejects.not.toThrow("jane@example.com");
   });
 });
