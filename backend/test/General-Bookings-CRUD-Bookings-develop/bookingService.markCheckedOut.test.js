@@ -20,6 +20,7 @@ const BOOKING = {
   hostid: "host-1",
   property_id: "property-1",
   status: "Paid",
+  arrivaldate: Date.parse("2026-06-01T00:00:00.000Z"),
   checked_out_at: null,
 };
 
@@ -91,6 +92,17 @@ describe("BookingService.markCheckedOut", () => {
     });
 
     await expect(service.markCheckedOut("booking-1", "token-1")).rejects.toBeInstanceOf(BadRequestException);
+    expect(reservationRepository.markBookingCheckedOut).not.toHaveBeenCalled();
+  });
+
+  test("throws BadRequestException before the arrival date, so a future booking cannot be closed by mistake", async () => {
+    const { service, reservationRepository } = buildService({
+      getBookingByIdResult: { response: { ...BOOKING, arrivaldate: Date.now() + 24 * 60 * 60 * 1000 } },
+    });
+
+    await expect(service.markCheckedOut("booking-1", "token-1")).rejects.toThrow(
+      "A booking can only be checked out from its arrival date."
+    );
     expect(reservationRepository.markBookingCheckedOut).not.toHaveBeenCalled();
   });
 

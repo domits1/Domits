@@ -5,6 +5,18 @@ import { MemoryRouter } from "react-router-dom";
 import Footer from "./Footer";
 import { LanguageContext } from "../../context/LanguageContext";
 
+let mockAskAiFlag = false;
+
+jest.mock("../../features/askai/constants/askAiFeatureFlag", () => ({
+  get ASK_AI_FOOTER_ENABLED() {
+    return mockAskAiFlag;
+  },
+}));
+
+afterEach(() => {
+  mockAskAiFlag = false;
+});
+
 const renderFooter = () =>
   render(
     <LanguageContext.Provider value={{ language: "en" }}>
@@ -31,5 +43,22 @@ describe("Footer helpdesk links", () => {
 
     const footerLinks = screen.getAllByRole("link").map((link) => link.textContent);
     expect(footerLinks.indexOf("Helpdesk for hosts")).toBe(footerLinks.indexOf("Become a host") + 1);
+  });
+});
+
+describe("Footer Ask AI row", () => {
+  test("shows no Ask AI row while the flag is off", () => {
+    renderFooter();
+
+    expect(screen.queryByRole("heading", { name: "Ask AI about Domits" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Ask ChatGPT about Domits/ })).not.toBeInTheDocument();
+  });
+
+  test("shows the heading and the six links when the flag is on", () => {
+    mockAskAiFlag = true;
+    renderFooter();
+
+    expect(screen.getByRole("heading", { name: "Ask AI about Domits" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /^Ask .* about Domits \(opens in a new tab\)$/ })).toHaveLength(6);
   });
 });

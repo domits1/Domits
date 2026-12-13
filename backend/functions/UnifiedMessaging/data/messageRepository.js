@@ -1,5 +1,6 @@
 import Database from "../.shared/integrations/ORM/index.js";
 import { UnifiedMessage } from "database/models/unified/messaging/UnifiedMessage";
+import { UnifiedThread } from "database/models/unified/messaging/UnifiedThread";
 import { randomUUID } from "node:crypto";
 import { serializeAttachments } from "../util/storedAttachments.js";
 
@@ -253,6 +254,47 @@ class MessageRepository {
       .orderBy("message.createdAt", "DESC")
       .addOrderBy("message.id", "DESC")
       .getOne();
+  }
+
+  async hasOlderUnreadMessage({ messageId, threadId, recipientId, createdAt, since }) {
+    const client = await Database.getInstance();
+    const older = await client
+      .getRepository(UnifiedMessage)
+      .createQueryBuilder("message")
+      .select("message.id")
+      .where("message.threadId = :threadId", { threadId })
+      .andWhere("message.recipientId = :recipientId", { recipientId })
+      .andWhere("message.isRead = :isRead", { isRead: false })
+      .andWhere("message.createdAt >= :since", { since })
+      .andWhere("(message.createdAt < :createdAt OR (message.createdAt = :createdAt AND message.id < :messageId))", {
+        createdAt,
+        messageId,
+      })
+      .limit(1)
+      .getOne();
+    return Boolean(older);
+  }
+
+  async findUnreadGuestConversations({ since, until }) {
+    const client = await Database.getInstance();
+    const rows = await client
+      .getRepository(UnifiedMessage)
+      .createQueryBuilder("message")
+      .innerJoin(UnifiedThread, "thread", "thread.id = message.threadId")
+      .select("thread.hostId", "hostId")
+      .addSelect("thread.id", "threadId")
+      .addSelect("thread.platform", "platform")
+      .addSelect("thread.bookingId", "bookingId")
+      .addSelect("COUNT(message.id)", "unread")
+      .where("message.recipientId = thread.hostId")
+      .andWhere("message.isRead = :isRead", { isRead: false })
+      .andWhere("message.createdAt >= :since AND message.createdAt < :until", { since, until })
+      .groupBy("thread.id")
+      .addGroupBy("thread.hostId")
+      .addGroupBy("thread.platform")
+      .addGroupBy("thread.bookingId")
+      .getRawMany();
+    return rows.map((row) => ({ ...row, unread: Number(row.unread) }));
   }
 
   async getMessageById(messageId) {

@@ -43,6 +43,25 @@ $text-muted: #6b7280;
 
 .guest-booking-error {
   color: #b91c1c;
+
+  p {
+    margin: 0 0 12px;
+  }
+}
+
+.guest-booking-retry {
+  padding: 8px 16px;
+  border: 1px solid #b91c1c;
+  border-radius: 8px;
+  background: transparent;
+  color: #b91c1c;
+  font-size: 14px;
+  cursor: pointer;
+
+  &:hover {
+    background: #b91c1c;
+    color: #fff;
+  }
 }
 
 .guest-booking-loader-inline {

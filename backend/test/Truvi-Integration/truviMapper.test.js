@@ -1,4 +1,9 @@
-import { bookingToCreateRequest, mapCreateResponse, toCountryAlpha3 } from "../../functions/Truvi-Integration/util/truviMapper.js";
+import {
+  TruviInputError,
+  bookingToCreateRequest,
+  mapCreateResponse,
+  toCountryAlpha3,
+} from "../../functions/Truvi-Integration/util/truviMapper.js";
 
 const input = () => ({
   booking: {
@@ -40,6 +45,24 @@ describe("bookingToCreateRequest", () => {
     });
     expect(req.guest).toEqual({ firstName: "John", lastName: "Van Doe", email: "john@example.com" });
     expect(req.protection).toEqual({ type: "Complete Protection", extendedAmount: 1000 });
+  });
+
+  test.each([
+    [{ housenumber: null, housenumberextension: null }, "Kinderhuissingel"],
+    [{ housenumber: undefined, housenumberextension: undefined }, "Kinderhuissingel"],
+    [{ housenumber: 6, housenumberextension: null }, "Kinderhuissingel 6"],
+    [{ housenumber: "6", housenumberextension: " " }, "Kinderhuissingel 6"],
+    [{ street: " Kinderhuissingel ", housenumber: 6, housenumberextension: "k" }, "Kinderhuissingel 6k"],
+  ])("never writes null or extra spaces in addressLine1 for %p", (parts, addressLine1) => {
+    const data = input();
+    Object.assign(data.location, parts);
+    expect(bookingToCreateRequest(data).listing.address.addressLine1).toBe(addressLine1);
+  });
+
+  test.each([null, undefined, "  "])("rejects a property address without a street (%p)", (street) => {
+    const data = input();
+    data.location.street = street;
+    expect(() => bookingToCreateRequest(data)).toThrow("Property address needs a street");
   });
 
   test("sets petsAllowed to true when the PetsAllowed rule is true", () => {
@@ -132,6 +155,18 @@ describe("mapCreateResponse", () => {
     expect(result).toEqual({ providerAssessmentId: "v-1", status: domitsStatus, flaggedReason: null });
   });
 
+  test.each([
+    ["APPROVED", "PASSED"],
+    ["flagged", "FLAGGED"],
+    [" Rejected ", "FAILED"],
+  ])("maps Truvi status %p to %s whatever its case", (truviStatus, domitsStatus) => {
+    expect(mapCreateResponse({ verification: { verificationId: "v-1", status: truviStatus } }).status).toBe(domitsStatus);
+  });
+
+  test.each(["constructor", "toString", 1, null])("returns ERROR for the status %p that is not a Truvi status", (truviStatus) => {
+    expect(mapCreateResponse({ verification: { verificationId: "v-1", status: truviStatus } }).status).toBe("ERROR");
+  });
+
   test("returns ERROR with the unknown status in the message", () => {
     const result = mapCreateResponse({ verification: { verificationId: "v-1", status: "Pending" } });
     expect(result).toEqual({
@@ -154,5 +189,31 @@ describe("mapCreateResponse", () => {
   test("keeps the flagged reason", () => {
     const result = mapCreateResponse({ verification: { verificationId: "v-1", status: "Flagged", flaggedReason: "Invalid Email" } });
     expect(result.flaggedReason).toBe("Invalid Email");
+  });
+});
+
+describe("TruviInputError", () => {
+  const thrownBy = (change) => {
+    const data = input();
+    change(data);
+    try {
+      bookingToCreateRequest(data);
+    } catch (error) {
+      return error;
+    }
+    throw new Error("expected bookingToCreateRequest to throw");
+  };
+
+  test.each([
+    ["an unknown country", (data) => (data.location.country = "Atlantis")],
+    ["no street", (data) => (data.location.street = " ")],
+    ["no last name", (data) => (data.booking.guestname = "John")],
+    ["no email and no phone", (data) => delete data.booking.guest_email],
+  ])("marks a booking with %s as input Truvi cannot take", (_label, change) => {
+    expect(thrownBy(change)).toBeInstanceOf(TruviInputError);
+  });
+
+  test("does not mark a wrong extendedAmount as booking input, because it is a setting for every booking", () => {
+    expect(thrownBy((data) => (data.protection.extendedAmount = 123))).not.toBeInstanceOf(TruviInputError);
   });
 });

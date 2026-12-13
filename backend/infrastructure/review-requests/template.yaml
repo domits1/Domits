@@ -1,0 +1,107 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Scheduled review requests using the existing ReviewSystem Lambda.
+Parameters:
+  ReviewSystemLambdaArn:
+    Type: String
+    Description: Unqualified ARN of this environment's existing ReviewSystem Lambda.
+  ReviewSystemRoleName:
+    Type: String
+  AlarmTopicArn:
+    Type: String
+    Description: Environment-specific SNS topic with confirmed operator subscriptions.
+  ScheduleState:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [DISABLED, ENABLED]
+Resources:
+  Schedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: domits-review-requests
+      ScheduleExpression: rate(15 minutes)
+      State: !Ref ScheduleState
+      Targets:
+        - Id: ReviewRequests
+          Arn: !Ref ReviewSystemLambdaArn
+  Permission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ReviewSystemLambdaArn
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt Schedule.Arn
+      SourceAccount: !Ref AWS::AccountId
+  EmailInvocation:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: review-request-email
+      Roles: [!Ref ReviewSystemRoleName]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:GetUserInfo'
+              - !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:EmailNotificationService'
+  ReconciliationMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Sub
+        - '/aws/lambda/${FunctionName}'
+        - FunctionName: !Select [6, !Split [':', !Ref ReviewSystemLambdaArn]]
+      FilterPattern: '{ $.requiresReconciliation = true }'
+      MetricTransformations:
+        - MetricNamespace: Domits/ReviewRequests
+          MetricName: !Sub
+            - '${FunctionName}-RequiresReconciliation'
+            - FunctionName: !Select [6, !Split [':', !Ref ReviewSystemLambdaArn]]
+          MetricValue: '1'
+          DefaultValue: 0
+  ReconciliationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Review request delivery requires manual reconciliation.
+      Namespace: Domits/ReviewRequests
+      MetricName: !Sub
+        - '${FunctionName}-RequiresReconciliation'
+        - FunctionName: !Select [6, !Split [':', !Ref ReviewSystemLambdaArn]]
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopicArn]
+  FunctionErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ReviewSystem invocation failed or timed out.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Select [6, !Split [':', !Ref ReviewSystemLambdaArn]]
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopicArn]
+  ScheduleDeliveryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: EventBridge could not invoke ReviewSystem.
+      Namespace: AWS/Events
+      MetricName: FailedInvocations
+      Dimensions:
+        - Name: RuleName
+          Value: !Ref Schedule
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopicArn]

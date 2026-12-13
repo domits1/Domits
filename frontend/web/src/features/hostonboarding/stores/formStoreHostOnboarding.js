@@ -61,6 +61,7 @@ const createInitialAccommodationDetails = () => ({
   description: "",
   boatSpecifications: {},
   camperSpecifications: {},
+  bookingType: "inquiry",
   Rent: 100,
   CleaningFee: 0,
   ServiceFee: 0,
@@ -353,6 +354,11 @@ const useFormStoreHostOnboarding = create((set) => ({
         ...state.accommodationDetails,
         registrationNumber,
       },
+    })),
+
+  setBookingType: (bookingType) =>
+    set((state) => ({
+      accommodationDetails: { ...state.accommodationDetails, bookingType },
     })),
 
   setOwnerId: (id) =>

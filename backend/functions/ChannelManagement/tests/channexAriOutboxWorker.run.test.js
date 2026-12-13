@@ -76,6 +76,41 @@ describe("ChannexAriOutboxWorker.run", () => {
     await expect(worker.run()).resolves.toMatchObject({ properties: 1, cleaned: 0 });
   });
 
+  // Design note D5: switch-offs run first but get at most 15 s, so the outbox keeps most of the minute and a
+  // slow last row (4 Channex calls of up to 8 s) still ends before the Lambda's 60 s.
+  test("runs the channel disconnects first, with at most 15 seconds of the run", async () => {
+    const { worker } = createWorker({ clock: [1000] });
+    const order = [];
+    worker.disconnects = { run: jest.fn(async () => order.push("disconnects") && { CLOSED: 1 }) };
+    worker.processProperty.mockImplementation(async () => order.push("property") && "PROCESSED");
+
+    const summary = await worker.run({ timeBudgetMs: 45_000 });
+
+    expect(worker.disconnects.run).toHaveBeenCalledWith({ deadline: 16_000 });
+    expect(order).toEqual(["disconnects", "property"]);
+    expect(summary.disconnects).toEqual({ CLOSED: 1 });
+  });
+
+  test("a run with less than 15 seconds gives the disconnects no more than the run has", async () => {
+    const { worker } = createWorker({ clock: [1000] });
+    worker.disconnects = { run: jest.fn(async () => ({})) };
+
+    await worker.run({ timeBudgetMs: 5_000 });
+
+    expect(worker.disconnects.run).toHaveBeenCalledWith({ deadline: 6_000 });
+  });
+
+  test("a failing disconnect step is logged and the outbox still runs", async () => {
+    const { worker } = createWorker();
+    worker.disconnects = { run: jest.fn(async () => Promise.reject(new Error("boom"))) };
+
+    const summary = await worker.run();
+
+    expect(worker.processProperty).toHaveBeenCalledTimes(1);
+    expect(summary.disconnects).toEqual({ failed: true });
+    expect(worker.log.error).toHaveBeenCalled();
+  });
+
   test("with no time left it starts no property at all", async () => {
     const { worker } = createWorker();
 

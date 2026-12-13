@@ -29,19 +29,27 @@ describe("DirectBookingWebsiteRatePlanService", () => {
   beforeEach(() => {
     repository = {
       findCurrentByAccountId: jest.fn(),
+      findCurrentPaidByAccountId: jest.fn(),
       findLatestByAccountId: jest.fn(),
       createPlan: jest.fn(),
       updatePlanById: jest.fn(),
+      updatePlanFromLiveRead: jest.fn(),
       findByStripeSubscriptionId: jest.fn(),
       activatePaidPlan: jest.fn(),
       expireSubscriptionAndCreateEssentials: jest.fn(),
     };
     stripeRepository = {
+      findWebsiteCustomer: jest.fn().mockResolvedValue(null),
+      createWebsiteCustomer: jest.fn().mockResolvedValue({ id: "cus_1" }),
+      listSubscriptions: jest.fn().mockResolvedValue([]),
+      listOpenCheckoutSessions: jest.fn().mockResolvedValue([]),
+      expireCheckoutSession: jest.fn(),
       createEliteCheckoutSession: jest.fn(),
       cancelSubscriptionAtPeriodEnd: jest.fn(),
       resumeSubscription: jest.fn(),
       constructWebhookEvent: jest.fn(),
       getSubscription: jest.fn(),
+      getTaxRate: jest.fn().mockResolvedValue({ id: "txr_vat", active: true, inclusive: false, percentage: 21 }),
     };
     service = new DirectBookingWebsiteRatePlanService(repository, stripeRepository);
   });
@@ -49,10 +57,12 @@ describe("DirectBookingWebsiteRatePlanService", () => {
   afterEach(() => {
     delete process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS;
     delete process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID;
+    delete process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID;
     delete process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL;
     delete process.env.DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL;
     delete process.env.STRIPE_WEBHOOK_SECRET;
     delete process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED;
+    delete process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS;
   });
 
   it("defines pricing and the entitlement boundary", () => {
@@ -109,6 +119,8 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID = "price_elite";
     process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED = "true";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+    process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID = "txr_vat";
+    process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS = "host-1";
 
     await expect(service.getCurrentPlan("host-1")).resolves.toMatchObject({
       elitePriceCents: 4300,
@@ -157,11 +169,13 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       id: "cs_1", url: "https://checkout.stripe.com/cs_test"
     });
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID = "price_elite";
+    process.env.DIRECT_BOOKING_WEBSITE_ELITE_TAX_RATE_ID = "txr_vat";
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS = "4300";
     process.env.DIRECT_BOOKING_WEBSITE_STRIPE_SUCCESS_URL = "https://example.com/success?session_id={CHECKOUT_SESSION_ID}";
     process.env.DIRECT_BOOKING_WEBSITE_STRIPE_CANCEL_URL = "https://example.com/cancel?source=plans#checkout";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
     process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ENABLED = "true";
+    process.env.DIRECT_BOOKING_WEBSITE_CHECKOUT_ACCOUNT_IDS = "host-1";
 
     await expect(service.changePlan({
       accountId: "host-1", targetPlan: "elite", customerEmail: "host@example.com"
@@ -218,7 +232,9 @@ describe("DirectBookingWebsiteRatePlanService", () => {
 
   it("activates Elite after a paid checkout webhook", async () => {
     process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_CENTS = "4300";
+    process.env.DIRECT_BOOKING_WEBSITE_ELITE_PRICE_ID = "price_elite";
     repository.findByStripeSubscriptionId.mockResolvedValue(null);
+    repository.findLatestByAccountId.mockResolvedValue(plan({ stripe_customer_id: "cus_1" }));
     stripeRepository.constructWebhookEvent.mockResolvedValue({
       type: "checkout.session.completed",
       data: { object: {
@@ -231,7 +247,7 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     });
     stripeRepository.getSubscription.mockResolvedValue({
       id: "sub_1", customer: "cus_1", status: "active",
-      items: { data: [{ current_period_start: 1791283200, current_period_end: 1793961600 }] },
+      items: { data: [{ price: { id: "price_elite" }, current_period_start: 1791283200, current_period_end: 1793961600 }] },
     });
     repository.activatePaidPlan.mockResolvedValue(plan({
       plan: "elite", price_cents: 4300, stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1"
@@ -322,7 +338,6 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       plan: "elite", price_cents: 4300, stripe_subscription_id: "sub_1"
     });
     repository.findByStripeSubscriptionId.mockResolvedValue(current);
-    repository.updatePlanById.mockResolvedValue(current);
 
     await expect(service.activateEliteFromSubscription("host-1", {
       id: "sub_1", customer: "cus_1", status: "active",
@@ -330,9 +345,9 @@ describe("DirectBookingWebsiteRatePlanService", () => {
     })).resolves.toBe(current);
 
     expect(repository.activatePaidPlan).not.toHaveBeenCalled();
-    expect(repository.updatePlanById).toHaveBeenCalledWith("plan-1", expect.objectContaining({
+    expect(repository.updatePlanFromLiveRead).toHaveBeenCalledWith("plan-1", expect.objectContaining({
       status: "ACTIVE", effective_until: null, stripe_customer_id: "cus_1"
-    }));
+    }), expect.any(Date));
   });
 
   it("schedules Elite downgrade for the paid period end", async () => {
@@ -385,8 +400,17 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       },
     });
 
+    stripeRepository.getSubscription.mockResolvedValue({
+      id: "sub_1", customer: "cus_1", status: "past_due", cancel_at_period_end: false,
+      metadata: { accountId: "host-1" },
+      items: { data: [{ current_period_start: 1791283200, current_period_end: 1793961600 }] },
+    });
+
     await expect(service.handleStripeWebhook("raw", "sig")).resolves.toEqual({ handled: true });
-    expect(repository.updatePlanById).toHaveBeenCalledWith("plan-1", { status: "PAST_DUE" });
+    expect(stripeRepository.getSubscription).toHaveBeenCalledWith("sub_1");
+    expect(repository.updatePlanFromLiveRead).toHaveBeenCalledWith("plan-1", {
+      status: "PAST_DUE", effective_until: null, stripe_customer_id: "cus_1",
+    }, expect.any(Date));
   });
 
   it("returns Essentials after Elite is deleted", async () => {
@@ -394,11 +418,15 @@ describe("DirectBookingWebsiteRatePlanService", () => {
       type: "customer.subscription.deleted",
       data: { object: { id: "sub_1" } },
     });
+    repository.findByStripeSubscriptionId.mockResolvedValue(plan({ stripe_subscription_id: "sub_1" }));
     repository.expireSubscriptionAndCreateEssentials.mockResolvedValue(plan());
+    stripeRepository.getSubscription.mockResolvedValue({
+      id: "sub_1", customer: "cus_1", status: "canceled", ended_at: 1793961600, metadata: { accountId: "host-1" },
+    });
 
     await expect(service.handleStripeWebhook("raw", "sig")).resolves.toEqual({ handled: true });
     expect(repository.expireSubscriptionAndCreateEssentials).toHaveBeenCalledWith(
-      "sub_1", expect.any(Date)
+      "sub_1", new Date(1793961600 * 1000)
     );
   });
 

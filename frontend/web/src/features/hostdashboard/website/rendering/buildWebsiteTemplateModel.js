@@ -34,6 +34,7 @@ import {
 } from "../config/websiteAmenitiesConfig";
 import { DEFAULT_WEBSITE_HERO_CONTENT_ALIGNMENT } from "../config/websiteHeroSectionConfig";
 import { normalizeWebsiteImageRotationSettings } from "./websiteImageSlotUtils";
+import { formatClockTime } from "./formatClockTime";
 
 const DEFAULT_LOCALE = "en";
 const MAX_FEATURED_POLICIES = 3;
@@ -316,11 +317,11 @@ const buildArrivalSummary = (checkInLabel, checkOutLabel) => {
   const arrivalParts = [];
 
   if (checkInLabel) {
-    arrivalParts.push(`check-in ${checkInLabel}`);
+    arrivalParts.push(`check-in ${formatClockTime(checkInLabel)}`);
   }
 
   if (checkOutLabel) {
-    arrivalParts.push(`check-out ${checkOutLabel}`);
+    arrivalParts.push(`check-out ${formatClockTime(checkOutLabel)}`);
   }
 
   return joinListWithAnd(arrivalParts);
@@ -573,6 +574,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
         buildAccommodationImageAssetFromUrl(placeholderImage),
       galleryImages,
       galleryImageAssets,
+      listingGalleryImages: galleryImages,
       imageRotation: normalizeWebsiteImageRotationSettings(),
       previewImages,
       featuredGalleryImages,
@@ -639,6 +641,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
       featured: policyHighlights.slice(0, MAX_FEATURED_POLICIES),
       all: policyHighlights,
       summary: policyHighlights.slice(0, MAX_FEATURED_POLICIES).join(", "),
+      rules: Array.isArray(propertyDetails?.rules) ? propertyDetails.rules : [],
     },
     availability: availabilitySnapshot,
     gallery: {

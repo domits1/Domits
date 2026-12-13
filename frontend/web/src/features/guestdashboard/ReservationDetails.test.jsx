@@ -135,6 +135,24 @@ describe("ReservationDetails", () => {
     });
   });
 
+  describe("cancel reservation", () => {
+    test("offers cancelling for a paid stay that is not checked out", async () => {
+      renderReservation();
+      await waitForReservation();
+
+      expect(screen.getByRole("heading", { name: "Cancel reservation" })).toBeInTheDocument();
+    });
+
+    test("does not offer cancelling for a closed stay the host checked out", async () => {
+      getGuestBookings.mockResolvedValue([{ ...booking, checked_out_at: Date.UTC(2027, 0, 13) }]);
+
+      renderReservation();
+      await waitForReservation();
+
+      expect(screen.queryByRole("heading", { name: "Cancel reservation" })).not.toBeInTheDocument();
+    });
+  });
+
   describe("check-in line", () => {
     test("shows the window without seconds when both from and till exist", async () => {
       renderReservation();
@@ -186,6 +204,29 @@ describe("ReservationDetails", () => {
         expect.stringContaining("Falling back to booking-only reservation details"),
         expect.any(Error)
       );
+    });
+  });
+
+  describe("cancellation policy", () => {
+    const POLICY_HINT = "Review the cancellation policy above before cancelling this booking.";
+
+    test("shows the policy saved on the booking and tells the guest to review it before cancelling", async () => {
+      getGuestBookings.mockResolvedValue([{ ...booking, cancellation_policy: "firm" }]);
+
+      renderReservation();
+      await waitForReservation();
+
+      expect(screen.getByRole("heading", { name: "Cancellation Policy" })).toBeInTheDocument();
+      expect(screen.getByText(POLICY_HINT)).toBeInTheDocument();
+    });
+
+    test("shows no policy, and not the property's current one, for a booking without a saved policy", async () => {
+      renderReservation();
+      await waitForReservation();
+
+      expect(screen.queryByRole("heading", { name: "Cancellation Policy" })).not.toBeInTheDocument();
+      expect(screen.queryByText(POLICY_HINT)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Cancel Booking" })).toBeInTheDocument();
     });
   });
 
