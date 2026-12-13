@@ -9,6 +9,10 @@ export const fetchProperties = async (lastEvaluatedKeyCreatedAt, lastEvaluatedKe
     if (lastEvaluatedKeyId) url.searchParams.set("lastEvaluatedKeyId", lastEvaluatedKeyId);
 
     const response = await fetch(url.toString());
+    const isLaterPage = Boolean(lastEvaluatedKeyCreatedAt || lastEvaluatedKeyId);
+    if (response.status === 404 && isLaterPage) {
+      return { properties: [], lastEvaluatedKey: null };
+    }
     // An error body has no properties/lastEvaluatedKey, so parsing it anyway would
     // look like an empty last page and silently truncate the catalog walk.
     if (!response.ok) {

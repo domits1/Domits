@@ -76,7 +76,11 @@ const humanizeStatus = (value) =>
     .trim()
     .replaceAll(/\b\w/g, (character) => character.toUpperCase());
 
-const getReservationStatus = (reservation, today) => {
+const RESERVATION_STATUS_LABELS = {
+  "awaiting payment": "Reserved",
+};
+
+export const getReservationStatus = (reservation, today) => {
   if (isSameDay(reservation.arrivalDate, today)) {
     return "Arriving today";
   }
@@ -100,7 +104,8 @@ const getReservationStatus = (reservation, today) => {
     return "Checking out today";
   }
 
-  return humanizeStatus(reservation.statusRaw);
+  const statusKey = String(reservation.statusRaw || "").trim().toLowerCase();
+  return RESERVATION_STATUS_LABELS[statusKey] || humanizeStatus(reservation.statusRaw);
 };
 
 const flattenBookingsPayload = (payload) => {

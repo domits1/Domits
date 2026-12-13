@@ -24,6 +24,16 @@ export default class Controller {
         };
       }
 
+      if (metric === "monthlyTrend") {
+        const result = await this.service.getMonthlyTrend(event);
+
+        return {
+          statusCode: 200,
+          headers: responseHeaders,
+          body: JSON.stringify(result),
+        };
+      }
+
       const result = await this.service.getKpiMetric(event, metric);
 
       return {

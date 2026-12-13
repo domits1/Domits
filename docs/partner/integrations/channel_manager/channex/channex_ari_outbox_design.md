@@ -260,7 +260,8 @@ Each property is handled in its own `try`, oldest pending row first, so an error
 
 | Result from Channex | The claimed rows become | And |
 |---|---|---|
-| Success (2xx), including a push Channex accepted with warnings | `PROCESSED` | What was sent is stored in `sentsummary` |
+| Success (2xx), including a push Channex accepted with warnings and a task | `PROCESSED` | What was sent is stored in `sentsummary` |
+| Success (2xx) with a warning and no task: Channex ignored the change | `FAILED` | Reason `CHANNEX_WARNING <field>: <message>`. Found in the monitoring test of 30 Nov 2026: for a property it does not know, Channex answers 200 "Success" with `data: []` and the warning "Not found property for this change", so the change reached no one. Like `CHANNEX_NOTHING_SENT`, a change that went nowhere must be visible, and `FAILED` fires the failed-changes alarm. A rate limit or outage in the same answer still wins, so its unsent part is retried |
 | API key rejected (401, 403) | `FAILED` | The worker does **not** yet stop for the whole account in this run; only this property's claimed rows become `FAILED` (edge case b tracks the account-wide stop as future work) |
 | Other client error (4xx) | `FAILED` | The reason is stored in `failurereason` |
 | Too many requests (429), server error (5xx), timeout, or a local error before any provider call (for example a secret that could not be read) | `PENDING` | With a `nextAttemptAt`: the wait doubles from 1 minute (1, 2, 4, 8, 16, 32, capped at 60) plus up to 10% jitter, or follows Channex's `Retry-After` when it sends one, capped at 60 minutes. Each bucket gets its own wait, so a `Retry-After` on prices does not delay availability. After 8 attempts a row becomes `FAILED` with `MAX_ATTEMPTS_EXCEEDED`; exhaustion is decided per row. While a row waits, only rows of the same call type are held back (section 8.2, step 1), as #3280 asks after a 429 |

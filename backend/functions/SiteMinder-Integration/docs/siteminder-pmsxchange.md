@@ -17,8 +17,13 @@ Docs: https://developer.siteminder.com/pmsxchange-api
 | Checked sending | `business/siteMinderInventoryService.js` | Domits -> SiteMinder | - |
 | Reading reservations | `util/reservationsMessage.js` | SiteMinder -> Domits | `OTA_ResRetrieveRS` |
 | Asking for, confirming and failing reservations | `util/reservationsMessage.js`, `business/siteMinderReservationsReader.js` | both | `OTA_ReadRQ`, `OTA_NotifReportRQ` |
+| Saving reservations as Domits bookings | `util/reservationBookings.js`, `business/siteMinderReservationImporter.js` | SiteMinder -> Domits | shared booking import |
+| One reservations run: read, save, confirm or fail | `business/siteMinderReservationSync.js` | both | `OTA_ReadRQ`, `OTA_NotifReportRQ` |
+| One availability run: the changed villas from `siteminder_ari_outbox` | `business/siteMinderAvailabilityWorker.js`, `util/villaAvailability.js`, `data/siteMinderOutboxQueueRepository.js`, `data/villaAvailabilityRepository.js` | Domits -> SiteMinder | `OTA_HotelAvailNotifRQ` |
+| Full sync: queues every night of a villa, when it is linked or by hand | `business/siteMinderFullSync.js`, `data/siteMinderFullSyncRepository.js` | - | - |
+| Lambda handler, the tasks `read-reservations`, `push-availability` and `full-sync`, each behind a kill switch | `index.js` | both | - |
 
-Not built yet: saving reservations as bookings, the Lambda handler and schedule, and the host screen.
+Not built yet: the EventBridge schedules themselves (set up by hand, see `siteminder-reservations-schedule.md` and `siteminder-availability-schedule.md`) and the host screen.
 
 ## Receiving reservations
 
@@ -50,13 +55,62 @@ A reservation that is not confirmed comes back on the next `OTA_ReadRQ`. After 2
 
 | Call | Sends | Notes |
 | ---- | ----- | ----- |
-| `readUndelivered()` | `OTA_ReadRQ` for the whole PMS (`RequestorID` = `SITEMINDER_PMS_CODE`, no `HotelCode`) | SiteMinder asks for one level only, and ARI already works per PMS. Returns the list from `readReservations` |
+| `readUndelivered()` | `OTA_ReadRQ` for the whole PMS (`RequestorID` = `SITEMINDER_PMS_CODE`, no `HotelCode`) | SiteMinder asks for one level only, and ARI already works per PMS. Returns what `readReservations` returns: the reservations and how many were skipped |
 | `confirm(reservations)` | one `OTA_NotifReportRQ` with `<Success/>` | per reservation: status, message id, the Domits booking id as `ResID_Value` (`ResID_Type="14"`), and the time Domits saved it (`CreateDateTime` for `Book`, `LastModifyDateTime` for `Modify` and `Cancel`). Sends nothing when the list is empty |
 | `reportFailure(reservation, error)` | one `OTA_NotifReportRQ` with `<Errors>` and that one reservation, without a booking id | the error type and code come from SiteMinder's error tables. The text is cut to 200 characters and must not contain guest data, because the hotel can see it |
 
 Each call has its own `EchoToken`. A refused or failed call throws `SiteMinderSoapError`, like the ARI calls.
 
-`readReservations` never reads `Guarantee` or `PaymentCard`, so card details do not end up in Domits even when a channel sends them. A reservation without a SiteMinder id or message id throws, because it can be neither saved nor confirmed. A response with a `DOCTYPE` is refused.
+`readReservations` never reads `Guarantee` or `PaymentCard`, so card details do not end up in Domits even when a channel sends them. A reservation without a SiteMinder id or message id can be neither saved nor confirmed, so it is skipped and counted in `skipped`; the other reservations in the same answer are still read. A response with a `DOCTYPE` is refused.
+
+## Saving reservations
+
+`SiteMinderReservationSync.run()` does steps 1 to 4 above. `reservationSync` in `createSiteMinderServices` builds it. The Lambda handler runs it for the task `read-reservations`, behind the kill switch `SITEMINDER_RESERVATIONS_ENABLED`. How to schedule it is in `siteminder-reservations-schedule.md`.
+
+Every room of a reservation becomes one Domits booking, because one SiteMinder room type is one Domits property (see Mapping). The bookings are written by the shared `ChannexExternalBookingImportRepository` with `SITEMINDER_BOOKING_PROFILE`: host name `SiteMinder`, booking type `siteminder`, guest id `SITEMINDER_GUEST:<room key>` and payment id `SITEMINDER:<room key>`.
+
+| Thing | Value |
+| ----- | ----- |
+| Room key | `<siteMinderId>:<roomTypeCode>:<n>`, where `n` counts rooms of the same room type in the reservation. It does not depend on the room order, so a later change finds the same room |
+| Domits booking id | `buildDeterministicBookingId("SITEMINDER", <account id>, <room key>)`, so saving the same room again never makes a second booking |
+| Reservation link | one `channel_reservation_link` row per reservation (`externalReservationId` = `siteMinderId`) with the room keys in `rawPayload`. A change or cancel reads the rooms from here, so it still finds them after the host unlinked a room type |
+| Booking id sent to SiteMinder | the booking of the first room. A cancel for a reservation Domits never saved is confirmed with the deterministic id of the reservation itself |
+| Guest | first and last name of the primary guest, else `SiteMinder guest`. Email and phone are not saved |
+| Guests | adults plus children of the room, or 1 when both are 0 |
+| Price | the room total after tax, else before tax, only when it is in `SITEMINDER_CURRENCY`. Another currency saves no price rather than a wrong one |
+| Source | the booking channel name, else its code, else `SiteMinder` |
+
+| Status | What Domits does |
+| ------ | ---------------- |
+| `Book` | saves every room. A room that already exists (the same reservation delivered again) is updated, not saved twice |
+| `Modify` | updates the rooms that exist, saves new rooms, and cancels rooms that are no longer in the reservation. A change for a reservation Domits never saved is saved as new |
+| `Cancel` | cancels every room in the reservation link. A room that is already cancelled is left alone |
+
+A change keeps a booking on the Domits property it was saved on, also when its room type was linked to another property since; the nights change on that same property. A room that an earlier change removed and a later change adds back is booked again.
+
+Every save, change and cancel also writes a `SITEMINDER_IMPORT` row to the Channex ARI outbox in the same transaction: the new nights close and the old nights open again on Channex. `SITEMINDER_IMPORT` is urgent like `CHANNEX_IMPORT`, so it skips the quiet period. A property without a Channex mapping is skipped by the worker (`NOT_MAPPED`).
+
+Everything is checked before anything is written. A reservation Domits can never save is reported to SiteMinder with a fixed text (no guest data), and nothing is saved:
+
+| Problem | Type | Code | Text |
+| ------- | ---- | ---- | ---- |
+| The hotel is not linked to a Domits host through SiteMinder | 3 | 392 | Hotel is not linked to a Domits host |
+| A room type is not linked, its link is turned off, or its Domits property no longer exists | 3 | 402 | Room type is not linked to a Domits property |
+| No rooms, a room without a room type, or no valid stay (departure must be after arrival) | 3 | 321 | Reservation has no rooms or no valid stay dates |
+| A `ResStatus` other than `Book`, `Modify` or `Cancel`, or none at all. Checked first, before anything is read or saved. The error report echoes the status SiteMinder sent, or leaves `ResStatus` out when it was empty | 3 | 321 | Reservation has no valid status |
+
+Type 3 is the OTA type "Biz rule", and the codes come from SiteMinder's [error codes](https://developer.siteminder.com/pmsxchange-api/additional-resources/reference-tables/error-codes). Check them in the certification.
+
+Any other error, for example the database, is not reported. The reservation stays unconfirmed and comes back on the next read. The run logs `SITEMINDER_RESERVATION_RETRY_LATER` with the message id, status and error code or name, and at the end `SITEMINDER_RESERVATIONS_RUN` with only counts: `read`, `skipped`, `saved`, `failed`, `retryLater`. It never logs the SiteMinder answer or guest data. When the confirmation itself does not reach SiteMinder, the run fails; the saved reservations come back and are saved again without a second booking.
+
+Once a message of a reservation has to wait, the later messages of the same reservation in that run wait too (logged with reason `EARLIER_MESSAGE_PENDING`). Otherwise a `Cancel` could be saved before its `Book`, and the `Book` would come back on the next read and book the nights again. A message that was refused to SiteMinder does not hold the later ones, because SiteMinder will not deliver it again.
+
+Not built yet:
+
+- Turning on the schedule (every 3 minutes): done by hand with `siteminder-reservations-schedule.md`.
+- Turning on step 5, sending the new availability after a reservation (every minute): done by hand with `siteminder-availability-schedule.md`.
+- What to do when the nights are already taken in Domits (an overbooking). The booking is saved like a Channex import; how to warn the host is still a product decision.
+- The frontend shows `bookingtype = siteminder` like any other booking. `isChannexBooking` only knows `channex`.
 
 ## When a send is tried again
 
@@ -82,7 +136,7 @@ The mapping uses the shared `channel_integration_*` tables that Channex also use
 
 One SiteMinder room type is one Domits property. In SiteMinder a host sells villas, apartments and holiday homes as room types inside one property (the API calls it a hotel), each with a number of units. In Domits one property is one rentable unit. So a villa park with two villas is one SiteMinder hotel with two room types, linked to two Domits properties, and a reservation for both villas becomes two Domits bookings. Decided with Stefan on 9 November 2026; refusing multi-room reservations is not an option, and SiteMinder tests them in its certification.
 
-Availability for a linked room type must be sent as 1 or 0 per date, taken from the calendar of its Domits property, so SiteMinder never sells one villa twice, even when the room type says more units. The part that builds availability from the calendar is not built yet.
+Availability for a linked room type must be sent as 1 or 0 per date, taken from the calendar of its Domits property, so SiteMinder never sells one villa twice, even when the room type says more units. `util/villaAvailability.js` does this with the same rules as the Channex payload.
 
 `SiteMinderMappingService.syncRoomType({ userId, domitsPropertyId, hotelCode, roomTypeCode })`:
 
@@ -90,8 +144,11 @@ Availability for a linked room type must be sent as 1 or 0 per date, taken from 
 2. A hotel belongs to one Domits host. Another host gets `SITEMINDER_HOTEL_ALREADY_MAPPED`.
 3. A room type can be linked to only one Domits property at a time (`SITEMINDER_ROOM_TYPE_ALREADY_MAPPED`), so one villa never gets two calendars.
 4. Reads Rooms and Rates from SiteMinder. A room type that SiteMinder does not have gives `SITEMINDER_ROOM_TYPE_NOT_FOUND` and nothing is stored.
-5. Stores the hotel, the room type and its rate plans as `ACTIVE` for this Domits property.
-6. Sets everything else of this Domits property in this hotel to `INACTIVE`: the room it was linked to before, and rate plans SiteMinder no longer returns. Linking the same room again is safe.
+5. Stores the hotel and the rate plans as `ACTIVE` for this Domits property.
+6. Sets everything else of this Domits property in this hotel to `INACTIVE`: the room it was linked to before, and rate plans SiteMinder no longer returns.
+7. Stores the room type as `ACTIVE` and, if it was not linked yet, queues a full sync of the villa (`fullSyncQueued` in the answer). A new link and its full sync are written in one transaction: when queueing fails, the room type is not stored either, so linking again queues it after all.
+
+Linking the same room again is safe and queues no second full sync. SiteMinder keeps the last availability of a room type that is no longer linked; close it in SiteMinder.
 
 The ARI check (`SiteMinderInventoryService`) accepts the room types of every Domits property of the host in that hotel.
 
@@ -120,6 +177,7 @@ Rates go out as `AmountBeforeTax`: the Domits base rate is the net nightly accom
 | `SITEMINDER_CURRENCY` | `EUR` | Currency of every rate |
 | `SITEMINDER_BASE_URL` | pre-production | `https://tpi-pmsx.preprod.siteminderlabs.com` until go-live. Must start with `https://`, because the Basic and WS-Security credentials go with every request; anything else makes `createSiteMinderServices` throw before the secret is read |
 | `SITEMINDER_SECRET_NAME` | `domits/siteminder/pmsxchange` | Secrets Manager secret (eu-north-1) with `{"username": "...", "password": "..."}` |
+| `SITEMINDER_RESERVATIONS_ENABLED` | off | Only `true` lets the handler read and save reservations. Anything else skips the run without reading the secret |
 
 One PMS-level login covers all hotels. It never goes into code, logs or errors.
 

@@ -62,6 +62,19 @@ class BookingRepository {
     return count === 1;
   }
 
+  async getPropertyTitle(propertyId) {
+    if (!propertyId) return null;
+
+    const client = await Database.getInstance();
+    const property = await client
+      .getRepository(Property)
+      .createQueryBuilder("property")
+      .select(["property.id", "property.title"])
+      .where("property.id = :propertyId", { propertyId })
+      .getOne();
+    return property?.title || null;
+  }
+
   async findBookingDetailsForHostBookings({ hostId, bookingIds }) {
     if (!hostId || !Array.isArray(bookingIds) || bookingIds.length === 0) return {};
 

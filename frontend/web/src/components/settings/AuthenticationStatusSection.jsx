@@ -7,6 +7,7 @@ const AuthenticationStatusSection = ({
     authStatusLoading,
     authStatusError,
     mfaStatusError,
+    showAuthSms,
     labels,
 }) => {
     if (authStatusLoading) {
@@ -14,6 +15,7 @@ const AuthenticationStatusSection = ({
     }
 
     const mfaUnavailable = authStatusError || mfaStatusError;
+    const showComingSoon = showAuthSms && !mfaUnavailable;
 
     return (
         <>
@@ -38,14 +40,17 @@ const AuthenticationStatusSection = ({
                 )}
             </div>
 
-            <div className="pd-auth-row">
-                <span className="pd-pref-label">{labels.sms}</span>
-                <span className={`pd-status-pill ${!mfaUnavailable && authStatus.preferredMFA === "SMS" ? "pd-status-pill--active" : "pd-status-pill--inactive"}`}>
-                    {mfaUnavailable ? labels.unavailable : (authStatus.preferredMFA === "SMS" ? labels.active : labels.inactive)}
-                </span>
-            </div>
+            {showAuthSms && (
+                <div className="pd-auth-row">
+                    <span className="pd-pref-label">{labels.sms}</span>
+                    <span className={`pd-status-pill ${!mfaUnavailable && authStatus.preferredMFA === "SMS" ? "pd-status-pill--active" : "pd-status-pill--inactive"}`}>
+                        {mfaUnavailable ? labels.unavailable : (authStatus.preferredMFA === "SMS" ? labels.active : labels.inactive)}
+                    </span>
+                </div>
+            )}
 
-            <p className="pd-auth-subtext">{mfaUnavailable ? labels.error : labels.comingSoon}</p>
+            {mfaUnavailable && <p className="pd-auth-subtext">{labels.error}</p>}
+            {showComingSoon && <p className="pd-auth-subtext">{labels.comingSoon}</p>}
         </>
     );
 };
@@ -55,6 +60,7 @@ AuthenticationStatusSection.propTypes = {
     authStatusLoading: PropTypes.bool.isRequired,
     authStatusError: PropTypes.bool.isRequired,
     mfaStatusError: PropTypes.bool.isRequired,
+    showAuthSms: PropTypes.bool.isRequired,
     labels: PropTypes.shape({
         emailLabel: PropTypes.string.isRequired,
         active: PropTypes.string.isRequired,

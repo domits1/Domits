@@ -1,29 +1,114 @@
-import stripeRepository from "../data/stripeRepository.js";
+import { randomUUID } from "node:crypto";
+import StripeRepository from "../data/stripeRepository.js";
 import NotFoundException from "../util/exception/NotFoundException.js";
 
+const isReadablePaymentId = (paymentId) =>
+  typeof paymentId === "string" && paymentId.trim() && !paymentId.trim().startsWith("FAILED");
+
 class PaymentService {
-  constructor() {
-    this.stripeRepository = new stripeRepository();
+  constructor({ stripeRepository = new StripeRepository() } = {}) {
+    this.stripeRepository = stripeRepository;
   }
 
-  async create(hostId, bookingId, propertyId, dates) {
+  async create(hostId, bookingId, propertyId, dates, { existingPaymentId = null, commission = null } = {}) {
     if (!hostId || !bookingId || !propertyId || !dates) {
       throw new NotFoundException("Missing required parameters: hostId, bookingId, propertyId, or dates.");
     }
 
-    const account_Id = await this.stripeRepository.getStripeAccountId(hostId);
+    const hasExistingPayment = isReadablePaymentId(existingPaymentId);
+    if (hasExistingPayment) {
+      const existingIntent = await this.stripeRepository.getPaymentIntentByPaymentId(existingPaymentId);
+      if (!existingIntent?.client_secret) {
+        throw new Error("The existing payment could not be recovered.");
+      }
 
-    const paymentData = await this.stripeRepository.createPaymentIntent(account_Id, propertyId, dates, bookingId);
+      const expectedAmount = await this.stripeRepository.getPaymentIntentAmount(propertyId, dates, bookingId);
+      if (!Number.isSafeInteger(expectedAmount) || expectedAmount < 0) {
+        throw new Error("The current booking amount could not be verified.");
+      }
+
+      if (existingIntent.amount === expectedAmount && existingIntent.status !== "canceled") {
+        const paymentIntentId = existingIntent.id || existingPaymentId;
+        const paymentIdClaimed = await this.stripeRepository.updatePaymentId(
+          bookingId,
+          paymentIntentId,
+          null,
+          { expectedPaymentId: existingPaymentId }
+        );
+        if (!paymentIdClaimed) {
+          throw new Error("The existing payment is no longer assigned to this booking.");
+        }
+
+        const paymentData = {
+          stripePaymentId: paymentIntentId,
+          stripeClientSecret: existingIntent.client_secret,
+        };
+        await this.stripeRepository.addPaymentToTable(paymentData);
+        return {
+          stripeClientSecret: paymentData.stripeClientSecret,
+          stripePaymentId: paymentData.stripePaymentId,
+          bookingId,
+        };
+      }
+
+      const cancellableStatuses = new Set([
+        "requires_payment_method",
+        "requires_confirmation",
+        "requires_action",
+        "requires_capture",
+      ]);
+      if (existingIntent.status !== "canceled") {
+        if (!cancellableStatuses.has(existingIntent.status)) {
+          throw new Error("The existing payment has progressed and cannot be replaced safely.");
+        }
+        await this.stripeRepository.cancelPaymentIntent(existingIntent.id || existingPaymentId);
+      }
+    }
+
+    const accountId = await this.stripeRepository.getStripeAccountId(hostId);
+    const attemptId = randomUUID();
+    const paymentData = await this.stripeRepository.createPaymentIntent(
+      accountId,
+      propertyId,
+      dates,
+      bookingId,
+      { hostId, commission, attemptId }
+    );
 
     const totalCents = paymentData?.breakdown?.customerPays ?? null;
-    await this.stripeRepository.updatePaymentId(bookingId, paymentData.stripePaymentId, totalCents);
+    let paymentIdClaimed = null;
+    try {
+      paymentIdClaimed = await this.stripeRepository.updatePaymentId(
+        bookingId,
+        paymentData.stripePaymentId,
+        totalCents,
+        {
+          expectedPaymentId: hasExistingPayment ? existingPaymentId : null,
+          commission: paymentData.commission || commission,
+        }
+      );
+      if (!paymentIdClaimed) {
+        throw new Error("Another payment attempt already owns this booking.");
+      }
 
-    await this.stripeRepository.addPaymentToTable(paymentData);
+      await this.stripeRepository.addPaymentToTable(paymentData);
+    } catch (error) {
+      if (paymentData?.stripePaymentId && paymentIdClaimed === false) {
+        try {
+          await this.stripeRepository.cancelPaymentIntent(paymentData.stripePaymentId);
+        } catch (cleanupError) {
+          console.error("Failed to cancel a competing Stripe payment intent:", cleanupError);
+        }
+      }
+      throw error;
+    }
 
     return {
       stripeClientSecret: paymentData.stripeClientSecret,
-      bookingId: bookingId,
+      stripePaymentId: paymentData.stripePaymentId,
+      bookingId,
     };
   }
 }
+
 export default PaymentService;

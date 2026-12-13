@@ -1,13 +1,13 @@
-// Data layer for the Distribution tab. getChannexStatus, getMappedProperties and
-// getLatestSyncEvidence below call the real backend, read-only, via the existing
+// Data layer for the Distribution tab. getChannexStatus, getMappedProperties and getSyncHistory
+// below call the real backend, read-only, via the existing
 // hostintegrations/channexApi.js helpers (which already send Authorization: Bearer <Cognito ID
 // token> -- no new fetch code here, and the token is never logged). Every other function stays a
 // mock, mirroring the response shape of its matching real endpoint in
 // hostintegrations/channexApi.js, until each is wired the same way.
 import {
   getChannexStatus as fetchRealChannexStatus,
-  getLatestChannexSyncEvidence,
   getLinkedChannexRoomTypes,
+  listChannexSyncEvidence,
 } from "../../hostintegrations/channexApi";
 import { getAccessToken } from "../../../../services/getAccessToken";
 import { fetchListingsFromHostDashboard } from "../../../../services/hostPropertyService";
@@ -155,15 +155,14 @@ export const getMappedProperties = async () => {
   return listings.filter((listing) => linkedPropertyIds.has(listing?.property?.id));
 };
 
-// Real endpoint, read-only: GET /integrations/channex/sync-evidence/latest?domitsPropertyId=
-// domitsPropertyId is required by the endpoint (400 without it), so the tab scopes the latest sync
-// to the property picked in the view. No userId: the backend takes the user from the token.
-// Resolves to { channel, integrationAccountId, domitsPropertyId, item }, where item is null when
-// the property has no evidence yet. Rejects with the HTTP status and body on the error, so the
-// caller can tell a 404 CHANNEX_NOT_FOUND (no integration, which the status card explains) from a
-// real failure.
-export const getLatestSyncEvidence = async ({ domitsPropertyId } = {}) =>
-  getLatestChannexSyncEvidence({ domitsPropertyId });
+export const SYNC_HISTORY_LIMIT = 10;
+
+export const getSyncHistory = async ({ domitsPropertyId } = {}) => {
+  if (!domitsPropertyId) {
+    throw new Error("getSyncHistory needs a property id.");
+  }
+  return listChannexSyncEvidence({ domitsPropertyId, limit: SYNC_HISTORY_LIMIT });
+};
 
 // Not a single real endpoint yet -- see the comment on MOCK_PROPERTY_MAPPING_ROWS above.
 export const getPropertyMappingRows = async () => MOCK_PROPERTY_MAPPING_ROWS;

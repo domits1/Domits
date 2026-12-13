@@ -218,7 +218,7 @@ export const getEditableReview = async (reviewId) => {
 
   return readEditResponse(
     await fetch(
-      `${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}`,
+      `${API_REVIEW_BASE}/reviews?reviewId=${encodeURIComponent(reviewId)}`,
       {
         method: "GET",
         headers: {
@@ -240,7 +240,7 @@ export const updateReview = async ({
 
   return readEditResponse(
     await fetch(
-      `${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}`,
+      `${API_REVIEW_BASE}/reviews?reviewId=${encodeURIComponent(reviewId)}`,
       {
         method: "PATCH",
         headers: {
@@ -264,11 +264,14 @@ export const requestReview = async (method = "GET", query = {}, body) => {
   const { reviewId, ...parameters } = query;
 
   const path =
-    reviewId === undefined
+    reviewId === undefined || parameters.view === "history"
       ? "/reviews"
       : `/reviews/${encodeURIComponent(reviewId)}`;
 
-  const search = new URLSearchParams(parameters).toString();
+  const search = new URLSearchParams({
+    ...parameters,
+    ...(reviewId !== undefined && parameters.view === "history" ? { reviewId } : {}),
+  }).toString();
 
   const queryString = search ? "?" + search : "";
   return fetch(
@@ -293,6 +296,16 @@ export const submitReviewForApproval = async (reviewId) => {
   if (!response.ok) throw new Error(getReviewErrorMessage(response.status, payload));
   return payload;
 };
+
+const getReviewFormData = async query => {
+  const response = await requestReview("GET", query);
+  const payload = await parseResponse(response);
+  if (!response.ok) throw new Error(payload?.message || "Could not load review details. Please try again.");
+  return payload;
+};
+
+export const getActiveReviewCategories = () => getReviewFormData({ scope: "active-categories" });
+export const getBookingReview = bookingId => getReviewFormData({ scope: "booking-review", bookingId });
 
 // Create a new review
 export const createReview = async ({
@@ -326,7 +339,7 @@ export const createReview = async ({
   const payload = await parseResponse(response);
 
   if (!response.ok) {
-    throw new Error(getReviewErrorMessage(response.status, payload));
+    throw Object.assign(new Error(getReviewErrorMessage(response.status, payload)), { status: response.status });
   }
 
   return payload;
@@ -340,6 +353,7 @@ export async function reviewSchedule(propertyId, settings, signal) {
     ...(settings === undefined ? {} : { body: JSON.stringify(settings) }),
   });
   const payload = await parseResponse(response);
+  if (response.status === 404) throw new Error("Review preferences are unavailable for this property. Only property owners and active Property Operations Managers can manage them.");
   if (!response.ok) throw new Error(payload?.message || "Could not save review preferences.");
   return payload;
 }
@@ -352,7 +366,7 @@ export const publishReview = async (reviewId) => {
   const payload = await parseResponse(response);
   if (!response.ok) throw new Error(payload?.message || "Could not publish your review. Please try again.");
   const published = payload?.status === "PUBLISHED" && payload?.publication_status === "PUBLISHED";
-  const pending = payload?.status === "PENDING_APPROVAL" && payload?.publication_status === "UNPUBLISHED";
+  const pending = ["PENDING_APPROVAL", "APPROVED"].includes(payload?.status) && payload?.publication_status === "UNPUBLISHED";
   if (!published && !pending) {
     throw new Error("Publication could not be confirmed. Please retry.");
   }

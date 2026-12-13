@@ -54,6 +54,7 @@ export default class IngestionService {
     const incoming = Array.isArray(payload?.messages) ? payload.messages : [];
     let inserted = 0;
     const insertedMessageIds = {};
+    const storedInboundMessages = [];
     let lastSuccessfulItemAt = null;
 
     for (const m of incoming) {
@@ -85,6 +86,9 @@ export default class IngestionService {
       if (storedMessage) {
         inserted += 1;
         if (platformMessageId) insertedMessageIds[platformMessageId] = storedMessage.id;
+        if (direction === "INBOUND") {
+          storedInboundMessages.push({ messageId: storedMessage.id, createdAt: storedMessage.createdAt });
+        }
         if (Number.isFinite(externalCreatedAt)) {
           lastSuccessfulItemAt = Math.max(lastSuccessfulItemAt ?? 0, externalCreatedAt);
         }
@@ -106,6 +110,7 @@ export default class IngestionService {
         insertedMessageIds,
         lastSuccessfulItemAt,
       },
+      storedInboundMessages,
     };
   }
 }

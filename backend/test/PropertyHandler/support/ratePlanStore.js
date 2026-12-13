@@ -37,6 +37,7 @@ const CONDITIONS = {
   "stripe_subscription_id = :stripeSubscriptionId": (row, params) =>
     row.stripe_subscription_id === params.stripeSubscriptionId,
   "effective_from <= CURRENT_TIMESTAMP": (row, params, now) => row.effective_from <= now,
+  "updated_at < :readAt": (row, params) => row.updated_at < params.readAt,
   "(effective_until IS NULL OR effective_until > CURRENT_TIMESTAMP)": (row, params, now) =>
     row.effective_until === null || row.effective_until > now,
 };

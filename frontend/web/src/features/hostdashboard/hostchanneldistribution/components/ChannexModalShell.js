@@ -7,8 +7,19 @@ const FOCUSABLE_SELECTOR =
 // Shared accessible dialog shell for the Distribution tab's connect/reconnect/disconnect
 // modals. Focuses the dialog (or initialFocusRef) on open, restores focus to whatever triggered
 // it on close, traps Tab within the dialog, and closes on Escape or a backdrop click -- unless
-// closeDisabled is set, so a host can't dismiss it mid-request.
-function ChannexModalShell({ titleId, title, onClose, closeDisabled = false, initialFocusRef = null, children }) {
+// closeDisabled is set, so a host can't dismiss it mid-request. `wide` is for content that needs
+// more room than a form, such as the embedded Channex screen. `icon` sits above the title, such as
+// the platform logo when connecting.
+function ChannexModalShell({
+  titleId,
+  title,
+  onClose,
+  closeDisabled = false,
+  wide = false,
+  initialFocusRef = null,
+  icon = null,
+  children,
+}) {
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -83,7 +94,7 @@ function ChannexModalShell({ titleId, title, onClose, closeDisabled = false, ini
         once the jsdom version this project's jest environment resolves supports it.
       */}
       <div
-        className="chdist-modal"
+        className={wide ? "chdist-modal chdist-modal--wide" : "chdist-modal"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -91,9 +102,12 @@ function ChannexModalShell({ titleId, title, onClose, closeDisabled = false, ini
         tabIndex={-1}
       >{/* NOSONAR: role="dialog" kept intentionally -- see the jsdom explanation just above. */}
         <div className="chdist-modal__header">
-          <h3 className="chdist-modal__title" id={titleId}>
-            {title}
-          </h3>
+          <div className="chdist-modal__heading">
+            {icon}
+            <h3 className="chdist-modal__title" id={titleId}>
+              {title}
+            </h3>
+          </div>
           <button
             type="button"
             className="chdist-modal__close"
@@ -115,7 +129,9 @@ ChannexModalShell.propTypes = {
   title: PropTypes.string.isRequired,
   onClose: PropTypes.func.isRequired,
   closeDisabled: PropTypes.bool,
+  wide: PropTypes.bool,
   initialFocusRef: PropTypes.shape({ current: PropTypes.any }),
+  icon: PropTypes.node,
   children: PropTypes.node.isRequired,
 };
 
