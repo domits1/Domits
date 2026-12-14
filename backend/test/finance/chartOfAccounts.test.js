@@ -39,9 +39,24 @@ describe("ledger account definitions", () => {
     const account = createLedgerAccount(
       makeAccount({
         id: "cash",
-        code: "  ",
+        code: "1000",
+        name: "Cash on hand",
       })
     );
+
+    expect(account).toMatchObject({
+      id: "cash",
+      code: "1000",
+      name: "Cash on hand",
+      category: ACCOUNT_CATEGORIES.ASSET,
+      normalBalance: ACCOUNT_NORMAL_BALANCES.DEBIT,
+      isContraAccount: false,
+      parentAccountId: null,
+      description: null,
+    });
+    expect(account.scope).toEqual(SCOPE);
+    expect(Object.isFrozen(account)).toBe(true);
+    expect(Object.isFrozen(account.scope)).toBe(true);
   });
 
   test.each([
@@ -77,10 +92,10 @@ describe("ledger account definitions", () => {
 
   it("normalizes the code and name while preserving leading zeroes", () => {
     const account = createLedgerAccount(
-      makeAccount({ code: " 0010 ", name: "  Cash on hand  " })
+      makeAccount({ code: "ab-0010", name: "  Cash on hand  " })
     );
 
-    expect(account.code).toBe("0010");
+    expect(account.code).toBe("AB-0010");
     expect(account.name).toBe("Cash on hand");
     expect(account.description).toBeNull();
     expect(account.parentAccountId).toBeNull();
