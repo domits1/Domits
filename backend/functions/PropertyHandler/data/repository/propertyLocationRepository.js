@@ -7,6 +7,7 @@ import {
     orderByListingPosition,
 } from "./listingPosition.js";
 import { geocodeAddress } from "../../util/geocoding.js";
+import { toExactCoordinates } from "../../util/exactCoordinates.js";
 import Database from "database";
 import {Property_Location} from "database/models/Property_Location";
 import {Property} from "database/models/Property";
@@ -35,6 +36,18 @@ export class PropertyLocationRepository {
             .where("property_id = :id", { id: id })
             .getOne();
         return result ? LocationMapping.mapDatabaseEntryToFullLocation(result) : null;
+    }
+
+    // The stored point without rounding, for the owner and co-host route only. The guest mappings in
+    // LocationMapping round the point or leave it out, and must stay that way.
+    async getExactCoordinatesById(id) {
+        const client = await Database.getInstance();
+        const result = await client
+            .getRepository(Property_Location)
+            .createQueryBuilder("property_location")
+            .where("property_id = :id", { id: id })
+            .getOne();
+        return toExactCoordinates(result?.latitude, result?.longitude);
     }
 
     // `coordinates` is the answer of a geocode the caller already ran (null when it found nothing).
