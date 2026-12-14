@@ -2267,9 +2267,6 @@
   "hostOwnerStatements": {
     "title": "Eigentümerabrechnungen",
     "description": "Buchungs- und Rechnungsdaten eines Eigentümers ansehen. Dies ist eine Vorschau der Quelldaten, keine Finanzabrechnung.",
-    "emptyTitle": "Noch keine Abrechnungen erstellt",
-    "emptyDescription": "Sobald die Erstellung von Abrechnungen verfügbar ist, werden hier je Eigentümer der Berichtszeitraum, Einnahmen, Abzüge, Nettoerlöse und offene Beträge angezeigt.",
-    "payoutNote": "Diese Vorschau erstellt keine Eigentümerabrechnungen und löst keine Zahlungen aus.",
     "loadingOwners": "Eigentümer werden geladen…",
     "noOwnersTitle": "Keine Eigentümer verfügbar",
     "noOwnersDescription": "Fügen Sie zuerst einen Eigentümer hinzu und ordnen Sie eine Unterkunft zu.",
