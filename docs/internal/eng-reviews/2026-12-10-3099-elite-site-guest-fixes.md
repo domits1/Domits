@@ -44,7 +44,6 @@ Branch: `3099-elite-site-guest-fixes`, base `acceptance`. Issue: #3099. Reviewed
 | Not taken over | websiteCalendarSectionConfig.js | A host text equal to the exact default sentence is swapped for the read-only text | That text is the default |
 | Not taken over | buildWebsiteTemplateModel.js | Cents of a fractional base rate are cut before formatting | Existing truncation; the pricing schema stores integers |
 | Not taken over | formatSiteMoney.js | KWD shows three decimals | Correct for that currency; sites quote in EUR only today |
-| Note | full suite run b6c | Two editor page tests timed out once under load | Passed alone and on every later run |
 
 ## Not in scope
 

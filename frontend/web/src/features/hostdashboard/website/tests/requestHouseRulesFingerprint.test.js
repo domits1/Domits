@@ -77,7 +77,7 @@ describe("the fingerprint of the house rules the request page sends", () => {
     expect(fingerprintRequestHouseRules(formInputOf({ rules, checkIn }))).toBe(fingerprint);
   });
 
-  it("differs for every other shown list, also when a listing stores both check-out times", () => {
+  it("is another one for every other list the request form shows", () => {
     const listings = NAMES.flatMap((name) =>
       VALUES.flatMap((value) => TIMES.map((checkIn) => ({ rules: [{ rule: name, value }], checkIn })))
     );
