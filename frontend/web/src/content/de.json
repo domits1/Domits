@@ -2347,6 +2347,7 @@
       "noOwner": "Kein Eigentümer",
       "titlePlaceholder": "Zum Beispiel: Mietvertrag 2026",
       "descriptionPlaceholder": "Worum geht es in diesem Dokument?",
+      "saved": "Dein Dokument wurde gespeichert.",
       "reloadWarning": "Dein Dokument wurde gespeichert, aber wir konnten die Liste nicht neu laden. Lade die Seite neu, um es zu sehen.",
       "labels": {
         "file": "Datei",
@@ -2368,7 +2369,7 @@
         "tooLong": "Verwende höchstens {max} Zeichen.",
         "invalidDate": "Gib ein gültiges Datum ein.",
         "beforeIssueDate": "Das Ablaufdatum darf nicht vor dem Ausstellungsdatum liegen.",
-        "uploadExpired": "Der Upload-Link ist abgelaufen. Versuche es erneut.",
+        "uploadExpired": "Der Upload-Link wurde abgelehnt oder ist abgelaufen. Versuche es erneut.",
         "uploadFailed": "Wir konnten deine Datei nicht hochladen. Bitte versuche es erneut.",
         "uploadAgain": "Wir konnten die hochgeladene Datei nicht finden. Lade die Datei erneut hoch.",
         "alreadySaved": "Diese Datei ist vielleicht schon gespeichert. Schließe das Fenster und lade die Liste neu; wenn sie dort nicht steht, lade sie erneut hoch.",

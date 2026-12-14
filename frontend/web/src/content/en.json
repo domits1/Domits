@@ -2346,6 +2346,7 @@
       "noOwner": "No owner",
       "titlePlaceholder": "For example: Lease agreement 2026",
       "descriptionPlaceholder": "What is this document about?",
+      "saved": "Your document was saved.",
       "reloadWarning": "Your document was saved, but we could not reload the list. Reload the page to see it.",
       "labels": {
         "file": "File",
@@ -2367,7 +2368,7 @@
         "tooLong": "Use at most {max} characters.",
         "invalidDate": "Enter a valid date.",
         "beforeIssueDate": "The expiration date cannot be before the issue date.",
-        "uploadExpired": "The upload link expired. Try again.",
+        "uploadExpired": "The upload link was refused or has expired. Try again.",
         "uploadFailed": "We could not upload your file. Please try again.",
         "uploadAgain": "We could not find the uploaded file. Upload the file again.",
         "alreadySaved": "This file may already be saved. Close and reload the list; if it is not there, upload it again.",

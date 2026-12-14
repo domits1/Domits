@@ -2347,6 +2347,7 @@
       "noOwner": "Sin propietario",
       "titlePlaceholder": "Por ejemplo: Contrato de alquiler 2026",
       "descriptionPlaceholder": "¿De qué trata este documento?",
+      "saved": "Tu documento se ha guardado.",
       "reloadWarning": "Tu documento se ha guardado, pero no pudimos recargar la lista. Recarga la página para verlo.",
       "labels": {
         "file": "Archivo",
@@ -2368,7 +2369,7 @@
         "tooLong": "Usa como máximo {max} caracteres.",
         "invalidDate": "Introduce una fecha válida.",
         "beforeIssueDate": "La fecha de vencimiento no puede ser anterior a la fecha de emisión.",
-        "uploadExpired": "El enlace de subida ha caducado. Inténtalo de nuevo.",
+        "uploadExpired": "El enlace de subida ha sido rechazado o ha caducado. Inténtalo de nuevo.",
         "uploadFailed": "No pudimos subir tu archivo. Inténtalo de nuevo.",
         "uploadAgain": "No encontramos el archivo subido. Vuelve a subir el archivo.",
         "alreadySaved": "Es posible que este archivo ya esté guardado. Cierra esta ventana y recarga la lista; si no aparece, vuelve a subirlo.",
