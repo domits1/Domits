@@ -5,9 +5,12 @@ export const CHANNEX_BOOKING_PULL_PROVIDER_ENDPOINT = "/api/v1/booking_revisions
 
 const CHANNEX_BOOKING_POLL_TRIGGER = "EVENTBRIDGE_POLL";
 const CHANNEX_BOOKING_POLL_LOCK_STALE_MS = 5 * 60 * 1000;
-// The Lambda stops at 60 seconds. After 45 the poll starts no new listing; the rest waits 15 minutes
-// for the next run instead of being cut off mid-listing (11 Dec 2026, 10:11 UTC).
-export const CHANNEX_BOOKING_POLL_TIME_BUDGET_MS = 45_000;
+// The Lambda stops at 60 seconds; a slow Channex must not let AWS cut a poll off.
+// After 30 s no new listing starts; after 40 s no new booking inside a listing starts. The worst case,
+// one booking fetched and acknowledged at 8 s each after 40 s, still ends before 60. The rest waits
+// 15 minutes for the next run.
+export const CHANNEX_BOOKING_POLL_TIME_BUDGET_MS = 30_000;
+export const CHANNEX_BOOKING_POLL_REVISION_DEADLINE_MS = 40_000;
 const CHANNEX_BOOKING_PULL_COUNT_FIELDS = [
   "fetchedCount",
   "rawPersistedCount",

@@ -300,9 +300,11 @@ const fetchPages = async ({ url, apiKey, signal }) => {
 // Returns { rows }, { httpStatus, parsed } for an error answer, { invalidResponse: true } or { tooManyPages: true }.
 // Throws an error with code CHANNEX_LIST_TIMEOUT when the deadline passes.
 const readAllPages = async ({ url, apiKey, requestTimeoutMs = LIST_REQUEST_TIMEOUT_MS }) => {
-  const { timedOut, value } = await runWithTimeout(requestTimeoutMs, (signal) => fetchPages({ url, apiKey, signal }));
+  // Always limited: a missing or zero value falls back to the default instead of meaning "no limit".
+  const limitMs = requestTimeoutMs || LIST_REQUEST_TIMEOUT_MS;
+  const { timedOut, value } = await runWithTimeout(limitMs, (signal) => fetchPages({ url, apiKey, signal }));
   if (!timedOut) return value;
-  const timeoutError = new Error(`Channex list request timed out after ${requestTimeoutMs} ms.`);
+  const timeoutError = new Error(`Channex list request timed out after ${limitMs} ms.`);
   timeoutError.code = "CHANNEX_LIST_TIMEOUT";
   throw timeoutError;
 };
@@ -370,7 +372,8 @@ const OTA_CODE_BY_CHANNEX_CODE = Object.freeze({
 });
 
 const getChannexWithTimeout = async ({ apiKey, url, requestTimeoutMs }) => {
-  const { timedOut, value } = await runWithTimeout(requestTimeoutMs, async (signal) => {
+  // Always limited: a missing or zero value falls back to the default instead of meaning "no limit".
+  const { timedOut, value } = await runWithTimeout(requestTimeoutMs || CREATE_REQUEST_TIMEOUT_MS, async (signal) => {
     const response = await fetch(url, {
       method: "GET",
       headers: { "Content-Type": "application/json", "user-api-key": apiKey },
@@ -1118,7 +1121,6 @@ export default class ChannexProviderClient {
     });
   }
 
-  // 11 Dec 2026: a slow Channex let AWS cut a booking poll off at 60 seconds (BOOKING_REQUEST_TIMEOUT_MS).
   async listBookingRevisionFeed(
     credentials,
     { externalPropertyId, page = null, requestTimeoutMs = BOOKING_REQUEST_TIMEOUT_MS } = {}

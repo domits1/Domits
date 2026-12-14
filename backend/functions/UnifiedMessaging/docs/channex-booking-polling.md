@@ -7,7 +7,7 @@ Bookings reach Domits through the Channex booking webhook (#3281). Polling is th
 ## How it works
 
 - Every `CONNECTED` Channex account and every `ACTIVE` property mapping is polled, one property at a time.
-- A run has a budget of 45 seconds (the Lambda stops at 60). After it, no new property starts; the response shows `stoppedEarly: true` and `propertiesDeferredCount`, and those properties are polled in the next run (#3927).
+- A run starts no new property after 30 seconds and no new booking inside a property after 40 seconds (the Lambda stops at 60; one booking fetched and acknowledged at 8 s each still fits). Properties and bookings left over are polled in the next run; a booking left over stays unacknowledged in the feed. A run that stopped early logs `{"event":"CHANNEX_BOOKING_POLL_STOPPED_EARLY","propertiesDeferredCount":N}` (#3927).
 - Properties that were never polled go first, then the one polled longest ago (the `lastSyncedAt` of its lock row), so a slow period never skips the same properties run after run.
 - Each Channex booking request (feed, revision, acknowledge) stops after 8 seconds; a property whose request timed out is released as `FAILED` and polled again in the next run.
 - Each property reads the Channex booking revision feed with the host's own API key, imports mapped bookings, and acknowledges a revision only after it is stored.

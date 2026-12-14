@@ -25,7 +25,7 @@ describe("Channex booking feed timeout", () => {
   });
 
   // The booking poll polls listing after listing; one feed request that never answers would
-  // otherwise use up the whole Lambda run (11 Dec 2026, 10:11 UTC).
+  // otherwise use up the whole Lambda run.
   test("gives up on a feed request that does not answer within 8 seconds", async () => {
     global.fetch = hangingFetch();
     const pending = new ChannexProviderClient().listBookingRevisionFeed(CREDENTIALS, FEED);

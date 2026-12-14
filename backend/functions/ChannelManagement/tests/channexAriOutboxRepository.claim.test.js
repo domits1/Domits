@@ -56,7 +56,7 @@ describe("ChannexAriOutboxRepository.claim", () => {
     expect(params).toEqual(["PROCESSING", NOW, "property-1", "PENDING", RUN_STARTED_AT, 500]);
   });
 
-  // #3927: Aurora DSQL refuses more than 3,000 changed rows in one transaction; without a cap a very
+  // Aurora DSQL refuses more than 3,000 changed rows in one transaction; without a cap a very
   // large backlog for one listing would fail every run and never drain.
   test("claims at most 500 rows per run, the oldest first", async () => {
     const client = mockClient();

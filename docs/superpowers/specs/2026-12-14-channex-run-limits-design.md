@@ -34,10 +34,10 @@ Booking poll:
 - Order: listings without a poll state row first, then by `lastSyncedAt` ascending. One query per account for the state rows, not one per listing.
 - The summary gets `stoppedEarly` and `propertiesDeferredCount`, so a run that stopped in time is visible in the poll log.
 - If reading the last-poll times fails, the poll logs `CHANNEX_BOOKING_POLL_ORDER_UNAVAILABLE` and polls in the original order (eng-review, Enes: the backup must never stop for the order).
-- The budget is checked before each listing, not inside one: passing it into the pull would switch the poll from one feed page to all pages, a change beyond this issue. Inside a listing, the 8 s limit per call caps the work (eng-review, Enes).
+- PR review (Mounir, Karim, Puok, Mehedi, elcoleta): the budget must also hold inside a listing. The poll starts no new listing after 30 s and no new booking after 40 s; the 40 s deadline goes into the one-page pull (`collectPulledChannexBookingImports` already stops on it), so the poll stays on one feed page. A run that stops early logs `CHANNEX_BOOKING_POLL_STOPPED_EARLY`.
 
 Outbox worker:
-- Check the budget before every Channex call, not only between listings. A group that can't start in time gets the existing `DEFERRED` outcome: the rows wait for the next run and no attempt is counted.
+- Check the budget before every Channex call, not only between listings. A group sends one request per call type (up to 8 s each); its last request must still start before the deadline (PR review). A group that can't start in time gets the existing `DEFERRED` outcome: the rows wait for the next run and no attempt is counted.
 - A row that was partly sent before the deadline keeps its attempt, the same rule as the per-run call limit; after 8 such runs it ends `FAILED` and the `channex-outbox-rows-failed` alarm emails (eng-review, Enes: accepted, unlikely and repairable with a full sync).
 - Checked before the PR: `EXPLAIN` of both new statements on production Aurora DSQL (14 Dec 2026) returns a plan (`Limit`, `Sort`, `Nested Loop Anti Join`), so DSQL accepts `IN (SELECT … ORDER BY … LIMIT)` in an `UPDATE`.
 - `claim` and `recoverStaleProcessing` get a `LIMIT` (row cap well under 3,000, same approach as `cleanup`), so a large backlog drains over several runs.

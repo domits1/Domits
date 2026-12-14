@@ -1,7 +1,7 @@
 import ChannexBookingPollingService from "../../.shared/channelManagement/services/channexBookingPollingService.js";
 import { orderMappingsForPoll } from "../../.shared/channelManagement/utils/channexBookingPollUtils.js";
 
-const START_MS = 1_765_447_860_000; // 11 Dec 2026, 10:11 UTC
+const START_MS = 1_765_447_860_000;
 const SECOND = 1_000;
 
 const account = (id) => ({ id, userId: `user-${id}`, status: "CONNECTED", credentialsRef: `secret-${id}` });
@@ -23,14 +23,15 @@ const buildService = ({ accounts, mappingsByAccount, states = [], secondsPerList
     Date.now.mockReturnValue(Date.now() + secondsPerListing * SECOND);
     return pullResponse ?? { statusCode: 200, response: { overallSuccess: true } };
   });
+  const credentialStore = { readSecretOrNull: jest.fn(async () => ({ apiKey: "test-key" })) };
   const service = new ChannexBookingPollingService({
     accounts: { listByChannel: jest.fn(async () => accounts) },
     props: { listByAccountId: jest.fn(async (accountId) => mappingsByAccount[accountId] ?? []) },
     sync,
-    channexCredentialStore: { readSecretOrNull: jest.fn(async () => ({ apiKey: "test-key" })) },
+    channexCredentialStore: credentialStore,
     pullLatestChannexBookingsForResolvedContext: pull,
   });
-  return { service, sync, pull };
+  return { service, sync, pull, credentialStore };
 };
 
 const polledListings = (pull) => pull.mock.calls.map(([args]) => args.normalizedDomitsPropertyId);
@@ -48,8 +49,9 @@ describe("Channex booking poll budget", () => {
     jest.restoreAllMocks();
   });
 
-  // 11 Dec 2026: a slow Channex let the poll run past 60 seconds and AWS cut it off.
-  test("starts no listing after 45 seconds and counts the rest as deferred", async () => {
+  // 30 s to start a listing, 40 s to start a booking inside it: the worst case (8 s fetch + 8 s acknowledge
+  // after 40 s) still ends before the Lambda's 60 s.
+  test("starts no listing after 30 seconds and counts the rest as deferred", async () => {
     const { service, pull } = buildService({
       accounts: [account("a")],
       mappingsByAccount: { a: ["p1", "p2", "p3", "p4"].map(mapping) },
@@ -57,21 +59,48 @@ describe("Channex booking poll budget", () => {
 
     const { response } = await service.pollLatestChannexBookings({ enabled: true });
 
-    expect(polledListings(pull)).toEqual(["p1", "p2", "p3"]);
+    expect(polledListings(pull)).toEqual(["p1", "p2"]);
     expect(response.stoppedEarly).toBe(true);
-    expect(response.propertiesDeferredCount).toBe(1);
+    expect(response.propertiesDeferredCount).toBe(2);
   });
 
-  test("a second account starts nothing once the budget is spent", async () => {
+  // The poll response is not stored; one log line makes a run that stopped in time visible in CloudWatch.
+  test("logs one line when it stops early, with the number of deferred listings", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const { service } = buildService({
+      accounts: [account("a")],
+      mappingsByAccount: { a: ["p1", "p2", "p3"].map(mapping) },
+    });
+
+    await service.pollLatestChannexBookings({ enabled: true });
+
+    const lines = warn.mock.calls.map(([line]) => JSON.parse(line));
+    expect(lines).toContainEqual({ event: "CHANNEX_BOOKING_POLL_STOPPED_EARLY", propertiesDeferredCount: 1 });
+  });
+
+  test("gives every listing's import the run's revision deadline of 40 seconds", async () => {
     const { service, pull } = buildService({
+      accounts: [account("a")],
+      mappingsByAccount: { a: [mapping("p1")] },
+      secondsPerListing: 1,
+    });
+
+    await service.pollLatestChannexBookings({ enabled: true });
+
+    expect(pull).toHaveBeenCalledWith(expect.objectContaining({ revisionDeadlineMs: START_MS + 40 * SECOND }));
+  });
+
+  test("a second account starts nothing once the budget is spent, and its secret is not read", async () => {
+    const { service, pull, credentialStore } = buildService({
       accounts: [account("a"), account("b")],
-      mappingsByAccount: { a: ["p1", "p2", "p3"].map(mapping), b: ["p4", "p5"].map(mapping) },
+      mappingsByAccount: { a: ["p1", "p2"].map(mapping), b: ["p4", "p5"].map(mapping) },
     });
 
     const { response } = await service.pollLatestChannexBookings({ enabled: true });
 
-    expect(polledListings(pull)).toEqual(["p1", "p2", "p3"]);
+    expect(polledListings(pull)).toEqual(["p1", "p2"]);
     expect(response.propertiesDeferredCount).toBe(2);
+    expect(credentialStore.readSecretOrNull).toHaveBeenCalledTimes(1);
   });
 
   test("polls every listing and reports no deferral when there is time", async () => {

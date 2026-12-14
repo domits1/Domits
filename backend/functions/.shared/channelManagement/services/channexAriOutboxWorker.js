@@ -114,9 +114,12 @@ export default class ChannexAriOutboxWorker {
         continue;
       }
 
-      // #3927: one listing can need up to 20 calls of 8 seconds, past the Lambda's 60. A call that
-      // cannot start before the run's deadline waits for the next run, like a call above the limit.
-      if (deadline !== undefined && this.now() >= deadline) {
+      // One listing can need up to 20 calls of 8 seconds, past the Lambda's 60. A group sends one
+      // request per call type, each up to 8 s; if its last request could not start before the run's
+      // deadline, the group waits for the next run, like a call above the limit.
+      const lastRequestStartsAt =
+        this.now() + (buckets.length - 1) * CHANNEX_ARI_OUTBOX_DEFAULTS.PROVIDER_REQUEST_TIMEOUT_MS;
+      if (deadline !== undefined && lastRequestStartsAt >= deadline) {
         sends.push({ group, sent: false, result: { outcome: OUTCOME.DEFERRED, reason: null, taskIds: [] } });
         continue;
       }

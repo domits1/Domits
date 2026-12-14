@@ -39,7 +39,7 @@ export const CHANNEX_ARI_OUTBOX_DEFAULTS = Object.freeze({
   // Aurora DSQL refuses a transaction that changes more than 3,000 rows.
   CLEANUP_BATCH: 1_000,
   // Same limit for claiming and for stale recovery, so a very large backlog drains over several runs
-  // instead of failing every run (#3927). 500 claimed rows is far more than one run can send.
+  // instead of failing every run. 500 claimed rows is far more than one run can send.
   CLAIM_BATCH: 500,
   RECOVER_BATCH: 1_000,
   PROCESSED_RETENTION_MS: 30 * 24 * 60 * 60 * 1000,
