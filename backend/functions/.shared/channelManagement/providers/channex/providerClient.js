@@ -314,6 +314,9 @@ const readAllPages = async ({ url, apiKey, requestTimeoutMs = LIST_REQUEST_TIMEO
 // A timeout, a 5xx, a network error or a success without an id may still have created it in Channex,
 // so those report outcomeUnknown and the caller must look before it creates again.
 const CREATE_REQUEST_TIMEOUT_MS = 8000;
+// The booking feed, fetching one revision and acknowledging it: the poll makes these calls listing
+// after listing, so one that never answers must not hold up the whole run.
+const BOOKING_REQUEST_TIMEOUT_MS = 8000;
 
 const createChannexObject = async ({ credentials, endpointPath, requestBody, requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS }) => {
   const apiKey = requireStr(credentials?.apiKey);
@@ -1124,7 +1127,11 @@ export default class ChannexProviderClient {
     });
   }
 
-  async listBookingRevisionFeed(credentials, { externalPropertyId, page = null } = {}) {
+  // 11 Dec 2026: a slow Channex let AWS cut a booking poll off at 60 seconds (BOOKING_REQUEST_TIMEOUT_MS).
+  async listBookingRevisionFeed(
+    credentials,
+    { externalPropertyId, page = null, requestTimeoutMs = BOOKING_REQUEST_TIMEOUT_MS } = {}
+  ) {
     const apiKey = requireStr(credentials?.apiKey);
     const propertyId = requireStr(externalPropertyId);
 
@@ -1148,6 +1155,8 @@ export default class ChannexProviderClient {
       };
     }
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
     try {
       const url = new URL("/api/v1/booking_revisions/feed", CHANNEX_BASE_URL);
       url.searchParams.set("filter[property_id]", propertyId);
@@ -1164,6 +1173,7 @@ export default class ChannexProviderClient {
           "Content-Type": "application/json",
           "user-api-key": apiKey,
         },
+        signal: controller.signal,
       });
 
       const rawText = await response.text();
@@ -1196,6 +1206,17 @@ export default class ChannexProviderClient {
         errorMessage: null,
       };
     } catch (error) {
+      if (controller.signal.aborted) {
+        return {
+          success: false,
+          revisions: [],
+          httpStatus: null,
+          timedOut: true,
+          providerStatus: "BOOKING_FEED_FAILED",
+          errorCode: "CHANNEX_BOOKING_FEED_TIMEOUT",
+          errorMessage: `Channex booking revision feed request timed out after ${requestTimeoutMs} ms.`,
+        };
+      }
       return {
         success: false,
         revisions: [],
@@ -1204,10 +1225,12 @@ export default class ChannexProviderClient {
         errorCode: error?.code || error?.name || "CHANNEX_BOOKING_FEED_REQUEST_FAILED",
         errorMessage: error?.message || "Channex booking revision feed request failed.",
       };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
-  async getBookingRevision(credentials, revisionId) {
+  async getBookingRevision(credentials, revisionId, { requestTimeoutMs = BOOKING_REQUEST_TIMEOUT_MS } = {}) {
     const apiKey = requireStr(credentials?.apiKey);
     const normalizedRevisionId = requireStr(revisionId);
 
@@ -1231,6 +1254,8 @@ export default class ChannexProviderClient {
       };
     }
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
     try {
       const url = new URL(`/api/v1/booking_revisions/${normalizedRevisionId}`, CHANNEX_BASE_URL);
       const response = await fetch(url, {
@@ -1239,6 +1264,7 @@ export default class ChannexProviderClient {
           "Content-Type": "application/json",
           "user-api-key": apiKey,
         },
+        signal: controller.signal,
       });
 
       const rawText = await response.text();
@@ -1280,6 +1306,16 @@ export default class ChannexProviderClient {
         errorMessage: null,
       };
     } catch (error) {
+      if (controller.signal.aborted) {
+        return {
+          success: false,
+          revision: null,
+          timedOut: true,
+          providerStatus: "BOOKING_REVISION_GET_FAILED",
+          errorCode: "CHANNEX_BOOKING_REVISION_TIMEOUT",
+          errorMessage: `Channex booking revision request timed out after ${requestTimeoutMs} ms.`,
+        };
+      }
       return {
         success: false,
         revision: null,
@@ -1287,10 +1323,12 @@ export default class ChannexProviderClient {
         errorCode: error?.code || error?.name || "CHANNEX_BOOKING_REVISION_REQUEST_FAILED",
         errorMessage: error?.message || "Channex booking revision request failed.",
       };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
-  async acknowledgeBookingRevision(credentials, revisionId) {
+  async acknowledgeBookingRevision(credentials, revisionId, { requestTimeoutMs = BOOKING_REQUEST_TIMEOUT_MS } = {}) {
     const apiKey = requireStr(credentials?.apiKey);
     const normalizedRevisionId = requireStr(revisionId);
 
@@ -1314,6 +1352,8 @@ export default class ChannexProviderClient {
       };
     }
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
     try {
       const url = new URL(`/api/v1/booking_revisions/${normalizedRevisionId}/ack`, CHANNEX_BASE_URL);
       const response = await fetch(url, {
@@ -1322,6 +1362,7 @@ export default class ChannexProviderClient {
           "Content-Type": "application/json",
           "user-api-key": apiKey,
         },
+        signal: controller.signal,
       });
 
       const rawText = await response.text();
@@ -1352,6 +1393,17 @@ export default class ChannexProviderClient {
         errorMessage: null,
       };
     } catch (error) {
+      if (controller.signal.aborted) {
+        return {
+          success: false,
+          revisionId: normalizedRevisionId,
+          httpStatus: null,
+          timedOut: true,
+          providerStatus: "BOOKING_REVISION_ACK_FAILED",
+          errorCode: "CHANNEX_BOOKING_ACK_TIMEOUT",
+          errorMessage: `Channex booking revision acknowledge timed out after ${requestTimeoutMs} ms.`,
+        };
+      }
       return {
         success: false,
         revisionId: normalizedRevisionId,
@@ -1360,6 +1412,8 @@ export default class ChannexProviderClient {
         errorCode: error?.code || error?.name || "CHANNEX_BOOKING_ACK_REQUEST_FAILED",
         errorMessage: error?.message || "Channex booking revision acknowledge request failed.",
       };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
