@@ -5,6 +5,9 @@ import { toInternationalDigits } from "../util/phoneDigits.js";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ENDED_STAYS_KEPT_MS = 14 * DAY_MS;
 const MAX_STAYS = 50;
+const GUEST_WITHOUT_PROFILE = /^(?:dbw-|[A-Z]+_GUEST:)/;
+
+const hasProfile = (guestId) => Boolean(guestId) && !GUEST_WITHOUT_PROFILE.test(guestId);
 
 const endOf = (stay) => stay.checked_out_at ?? stay.departuredate;
 
@@ -57,7 +60,7 @@ export default class WhatsAppGuestMatcher {
   }
 
   async readProfilePhones(hostId, stays) {
-    const guestIds = [...new Set(stays.map((stay) => stay.guestid).filter(Boolean))];
+    const guestIds = [...new Set(stays.map((stay) => stay.guestid).filter(hasProfile))];
     const results = await Promise.allSettled(guestIds.map((guestId) => this.guestPhones.getGuestPhone(guestId)));
 
     const failed = results.filter((result) => result.status === "rejected").length;
