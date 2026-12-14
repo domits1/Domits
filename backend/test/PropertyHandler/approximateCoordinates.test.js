@@ -1,0 +1,78 @@
+import { describe, expect, it } from "@jest/globals";
+import fc from "fast-check";
+import { toApproximateCoordinates } from "../../functions/PropertyHandler/util/approximateCoordinates.js";
+import { LocationMapping } from "../../functions/PropertyHandler/util/mapping/location.js";
+import { EXACT_LOCATION_ROW } from "./support/publicLocation.js";
+
+const decimalsOf = (value) => (String(value).split(".")[1] ?? "").length;
+
+describe("toApproximateCoordinates", () => {
+  it("rounds to two decimals", () => {
+    expect(toApproximateCoordinates(52.37403, 4.88969)).toEqual({ latitude: 52.37, longitude: 4.89 });
+  });
+
+  it("rounds negative values to the nearest hundredth", () => {
+    expect(toApproximateCoordinates(-8.5069, -73.9857)).toEqual({ latitude: -8.51, longitude: -73.99 });
+  });
+
+  it("accepts the decimal strings the database returns", () => {
+    expect(toApproximateCoordinates("-8.5069123", "115.2625987")).toEqual({ latitude: -8.51, longitude: 115.26 });
+  });
+
+  it("never returns negative zero", () => {
+    expect(Object.is(toApproximateCoordinates(-0.001, -0.002).latitude, 0)).toBe(true);
+  });
+
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["an empty string", ""],
+    ["a blank string", "  "],
+    ["NaN", Number.NaN],
+    ["text", "abc"],
+    ["Infinity", Infinity],
+  ])("answers null coordinates for %s", (_label, bad) => {
+    expect(toApproximateCoordinates(bad, 4.89)).toEqual({ latitude: null, longitude: null });
+    expect(toApproximateCoordinates(52.37, bad)).toEqual({ latitude: null, longitude: null });
+  });
+
+  it("never returns more than two decimals and stays within 0.005 degrees of the input", () => {
+    fc.assert(
+      fc.property(fc.double({ min: -180, max: 180, noNaN: true }), fc.double({ min: -180, max: 180, noNaN: true }), (lat, lng) => {
+        const result = toApproximateCoordinates(lat, lng);
+        expect(decimalsOf(result.latitude)).toBeLessThanOrEqual(2);
+        expect(decimalsOf(result.longitude)).toBeLessThanOrEqual(2);
+        expect(Math.abs(result.latitude - lat)).toBeLessThanOrEqual(0.005 + 1e-9);
+        expect(Math.abs(result.longitude - lng)).toBeLessThanOrEqual(0.005 + 1e-9);
+      })
+    );
+  });
+});
+
+describe("LocationMapping coordinates", () => {
+  it("gives guests the rounded point and never the exact one", () => {
+    const location = LocationMapping.mapDatabaseEntryToLocation(EXACT_LOCATION_ROW);
+    expect(location).toEqual({
+      property_id: "property-1",
+      country: "Indonesia",
+      city: "Ubud",
+      latitude: -8.51,
+      longitude: 115.26,
+    });
+    const serialized = JSON.stringify(location);
+    expect(serialized).not.toContain("8.5069");
+    expect(serialized).not.toContain("115.2625");
+  });
+
+  it("keeps null coordinates null so the city can be used instead", () => {
+    const location = LocationMapping.mapDatabaseEntryToLocation({ ...EXACT_LOCATION_ROW, latitude: null, longitude: null });
+    expect(location).toMatchObject({ latitude: null, longitude: null });
+  });
+
+  it("does not put coordinates in the full address", () => {
+    const location = LocationMapping.mapDatabaseEntryToFullLocation(EXACT_LOCATION_ROW);
+    expect(location).not.toHaveProperty("latitude");
+    expect(location).not.toHaveProperty("longitude");
+    expect(JSON.stringify(location)).not.toMatch(/8\.50|115\.26/);
+  });
+});
