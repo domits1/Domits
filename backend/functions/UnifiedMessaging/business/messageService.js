@@ -115,6 +115,7 @@ const readWhatsAppReplyTarget = (message, now) => {
 const toWhatsAppReplyPayload = (payload, target) => ({
   ...payload,
   platform: "WHATSAPP",
+  content: payload.content ?? payload.text ?? "",
   integrationAccountId: target.integrationAccountId,
   externalThreadId: target.whatsappNumber,
   metadata: {

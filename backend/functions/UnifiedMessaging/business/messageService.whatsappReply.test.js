@@ -128,6 +128,15 @@ describe("MessageService.sendMessage reply to a guest who wrote on WhatsApp", ()
     expect(savedRow()).toMatchObject({ threadId: "thread-1", deliveryStatus: "sent" });
   });
 
+  test("sends the text on WhatsApp when the request has text instead of content", async () => {
+    const { service, whatsapp } = buildService();
+
+    await service.sendMessage({ threadId: "thread-1", text: "From 15:00." }, hostAuth);
+
+    expect(whatsapp.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ content: "From 15:00." }));
+    expect(savedRow()).toMatchObject({ content: "From 15:00.", deliveryStatus: "sent" });
+  });
+
   test("keeps the reply in the booking conversation as failed when WhatsApp refuses it", async () => {
     const { service } = buildService({
       sendMessage: async () => {
