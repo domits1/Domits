@@ -57,6 +57,15 @@ describe("getGuestMap", () => {
     expect(circleDiameterPixels).toBeGreaterThan(0);
   });
 
+  test.each([
+    ["positive", { latitude: 52.37403, longitude: 4.88969 }, "52.37,4.89"],
+    ["negative", { latitude: -8.5069123, longitude: -73.9857 }, "-8.51,-73.99"],
+    ["close to zero", { latitude: -0.001, longitude: 0.002 }, "0,0"],
+  ])("rounds %s coordinates to two decimals in the url", (_label, coordinates, expected) => {
+    const { url } = getGuestMap({ ...address, ...coordinates });
+    expect(new URL(url).searchParams.get("ll")).toBe(expected);
+  });
+
   test("falls back to the city and country when coordinates are not valid", () => {
     const { url, circleDiameterPixels } = getGuestMap({ ...address, latitude: null, longitude: null });
     const params = new URL(url).searchParams;
