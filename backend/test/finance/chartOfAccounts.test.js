@@ -156,8 +156,8 @@ describe("chart of accounts", () => {
 
     expect(() =>
       makeChart([
-        makeAccount({ id: "cash-a", code: "1000" }),
-        makeAccount({ id: "cash-b", code: "1000" }),
+        makeAccount({ id: "cash-a", code: "cash" }),
+        makeAccount({ id: "cash-b", code: "CASH" }),
       ])
     ).toThrow("codes must be unique");
   });
@@ -179,6 +179,18 @@ describe("chart of accounts", () => {
         makeAccount({ id: "b", code: "1001", parentAccountId: "a" }),
       ])
     ).toThrow("parent-account cycles");
+  });
+
+  it("validates deep account hierarchies without recursive traversal", () => {
+    const accounts = Array.from({ length: 2500 }, (_, index) =>
+      makeAccount({
+        id: "account-" + index,
+        code: String(index + 1).padStart(4, "0"),
+        parentAccountId: index === 0 ? null : "account-" + (index - 1),
+      })
+    );
+
+    expect(makeChart(accounts).accounts).toHaveLength(2500);
   });
 
   it("allows an empty chart as a valid book-scoped catalogue", () => {
