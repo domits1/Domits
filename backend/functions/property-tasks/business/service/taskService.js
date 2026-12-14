@@ -58,6 +58,8 @@ export const createTask = async (hostId, taskData) => {
         parent_task_id: parentTaskId,
         attachments: attachments.length > 0 ? JSON.stringify(attachments) : null,
         source: taskData.source || null,
+        guest_id: taskData.guest_id || null,
+        booking_id: taskData.booking_id || null,
         created_at: Date.now(),
         updated_at: Date.now()
     };
