@@ -282,6 +282,17 @@ describe("MessageService.retryMessage for a failed WhatsApp reply", () => {
     expect(whatsapp.sendMessage).not.toHaveBeenCalled();
   });
 
+  test("refuses the retry with a clear message when the host disconnected WhatsApp", async () => {
+    const { service, whatsapp } = buildService({ integrationStatus: "DISCONNECTED" });
+
+    await expect(service.retryMessage("reply-1", hostAuth)).rejects.toMatchObject({
+      statusCode: 409,
+      message: "WhatsApp is not connected. Connect it again to retry this message.",
+    });
+    expect(mockMessageRepository.claimFailedMessageForRetry).not.toHaveBeenCalled();
+    expect(whatsapp.sendMessage).not.toHaveBeenCalled();
+  });
+
   test("refuses the retry through a WhatsApp connection of another host", async () => {
     const { service, whatsapp } = buildService({ integrationOwner: "host-2" });
 

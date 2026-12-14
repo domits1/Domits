@@ -293,6 +293,16 @@ class MessageService {
     }
   }
 
+  async assertWhatsAppConnected(integrationAccountId, userId) {
+    const integration = await this.integrationAccounts.getById(integrationAccountId);
+    if (!integration || !idsEqual(integration.userId, userId)) {
+      throw forbidden("You do not own this integration account.");
+    }
+    if (integration.status !== "CONNECTED") {
+      throw conflict("WhatsApp is not connected. Connect it again to retry this message.");
+    }
+  }
+
   async findWhatsAppReplyTarget(payload, threadId, senderId) {
     if (!isWhatsAppGuestLinkOn()) return null;
     if (!threadId || payload.platform !== "DOMITS" || !idsEqual(payload.hostId, senderId)) return null;
@@ -591,7 +601,9 @@ class MessageService {
       throw conflict("Only a failed message on a connected channel can be retried.");
     }
     this.assertSupportedProvider(retryPayload);
-    if (whatsappTarget) await this.assertNewExternalConversationOwnership(retryPayload, authenticatedUser.userId);
+    if (whatsappTarget) {
+      await this.assertWhatsAppConnected(whatsappTarget.integrationAccountId, authenticatedUser.userId);
+    }
 
     const claimed = await this.messageRepository.claimFailedMessageForRetry(message.id);
     if (!claimed) throw conflict("This message is already being retried.");
