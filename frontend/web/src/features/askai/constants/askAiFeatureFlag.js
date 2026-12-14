@@ -1,1 +1,1 @@
-export const ASK_AI_FOOTER_ENABLED = false;
+export const ASK_AI_FOOTER_ENABLED = true;

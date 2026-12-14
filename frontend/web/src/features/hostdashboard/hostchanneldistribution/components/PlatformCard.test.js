@@ -22,6 +22,23 @@ describe("PlatformCard", () => {
     expect(screen.getByRole("switch", { name: "Booking.com distribution" })).toBeChecked();
   });
 
+  test("shows the state's sentence under the name, and none when the state has no sentence", () => {
+    const { rerender } = render(
+      <PlatformCard platform={PLATFORM} state={state({ description: "Prices are in sync." })} onToggle={jest.fn()} />
+    );
+    expect(screen.getByText("Prices are in sync.")).toHaveClass("chdist-card__description");
+
+    rerender(<PlatformCard platform={PLATFORM} state={state({ description: null })} onToggle={jest.fn()} />);
+    expect(document.querySelector(".chdist-card__description")).toBeNull();
+  });
+
+  test("puts the switch at the bottom of the tile, after the sentence", () => {
+    render(<PlatformCard platform={PLATFORM} state={state({ description: "Prices are in sync." })} onToggle={jest.fn()} />);
+
+    const sentence = screen.getByText("Prices are in sync.");
+    expect(sentence.compareDocumentPosition(screen.getByRole("switch")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test.each([
     ["success", "chdist-badge--success"],
     ["error", "chdist-badge--error"],
@@ -53,39 +70,6 @@ describe("PlatformCard", () => {
     expect(screen.queryByText("Close your dates yourself.")).not.toBeInTheDocument();
   });
 
-  describe("the platform's own note", () => {
-    const VRBO = {
-      otaCode: "Vrbo",
-      name: "Vrbo",
-      note: "Existing Vrbo bookings are not imported; only new bookings come in.",
-    };
-
-    test("shows it on a card whose platform has one", () => {
-      render(<PlatformCard platform={VRBO} state={state()} onToggle={jest.fn()} />);
-
-      expect(screen.getByText(VRBO.note)).toBeInTheDocument();
-    });
-
-    test("shows nothing for a platform without one", () => {
-      render(<PlatformCard platform={PLATFORM} state={state()} onToggle={jest.fn()} />);
-
-      expect(screen.queryByText(VRBO.note)).not.toBeInTheDocument();
-    });
-
-    test("shows it next to the state's note without replacing either", () => {
-      render(
-        <PlatformCard
-          platform={VRBO}
-          state={state({ tone: "error", note: "Something needs your attention on Vrbo." })}
-          onToggle={jest.fn()}
-        />
-      );
-
-      expect(screen.getByText("Something needs your attention on Vrbo.")).toBeInTheDocument();
-      expect(screen.getByText(VRBO.note)).toBeInTheDocument();
-    });
-  });
-
   test("disables the switch when the state locks it", () => {
     render(<PlatformCard platform={PLATFORM} state={state({ switchDisabled: true })} onToggle={jest.fn()} />);
 
@@ -113,7 +97,7 @@ describe("PlatformCard", () => {
     expect(onToggle).toHaveBeenLastCalledWith({ otaCode: "BookingCom", turnOn: false });
   });
 
-  test("keeps a switch that is on disabled by default, even with a handler, because turning off does not exist yet", async () => {
+  test("keeps a switch that is on disabled by default, even with a handler, because turnOffEnabled is not set", async () => {
     const user = userEvent.setup();
     const onToggle = jest.fn();
     render(<PlatformCard platform={PLATFORM} state={state({ switchOn: true })} onToggle={onToggle} />);
@@ -142,29 +126,14 @@ describe("PlatformCard", () => {
     expect(screen.getByRole("switch")).toBeDisabled();
   });
 
-  test("says turning off isn't available yet for a switch that is on without turnOffEnabled", () => {
+  test("shows no note for a locked switch that is on without turnOffEnabled", () => {
     render(<PlatformCard platform={PLATFORM} state={state({ switchOn: true })} onToggle={jest.fn()} />);
 
-    expect(screen.getByText("Turning off isn't available yet.")).toBeInTheDocument();
-  });
-
-  test.each([
-    ["turnOffEnabled is set", { switchOn: true }, true],
-    ["the switch is off", { switchOn: false }, false],
-  ])("does not say turning off isn't available when %s", (_name, overrides, turnOffEnabled) => {
-    render(
-      <PlatformCard
-        platform={PLATFORM}
-        state={state(overrides)}
-        onToggle={jest.fn()}
-        turnOffEnabled={turnOffEnabled}
-      />
-    );
-
+    expect(screen.getByRole("switch")).toBeDisabled();
     expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
   });
 
-  test("keeps the state's own note and does not add the unavailable note next to it", () => {
+  test("shows the state's own note", () => {
     const note = "We couldn't check this connection. Click Refresh to try again.";
     render(
       <PlatformCard
@@ -175,7 +144,6 @@ describe("PlatformCard", () => {
     );
 
     expect(screen.getByText(note)).toBeInTheDocument();
-    expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
   });
 
   test("an off switch with a handler is enabled without turnOffEnabled", () => {

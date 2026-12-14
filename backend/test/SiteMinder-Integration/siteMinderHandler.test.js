@@ -234,4 +234,10 @@ describe("SiteMinder-Integration handler, full-sync", () => {
       "SiteMinder full sync queued only 1 of 2 villa(s)"
     );
   });
+
+  it("names the villas that could not be queued, so only those are run again", async () => {
+    const { handler } = buildFullSync({ runResult: { villas: 2, queued: 1, failed: ["villa-1"] } });
+
+    await expect(handler({ task: FULL_SYNC_TASK, domitsPropertyId: "all" })).rejects.toThrow('"failed":["villa-1"]');
+  });
 });

@@ -13,15 +13,10 @@ import PlatformCardsSection from "../components/PlatformCardsSection";
 import ChannexStatusCard from "../components/ChannexStatusCard";
 import LastSyncCard from "../components/LastSyncCard";
 import SyncHistoryCard from "../components/SyncHistoryCard";
-import ComingSoonCard from "../components/ComingSoonCard";
 import ConnectChannexModal from "../components/ConnectChannexModal";
 import DisconnectChannexModal from "../components/DisconnectChannexModal";
 import PropertyMappingTable from "../components/PropertyMappingTable";
 import "../styles/HostChannelDistribution.css";
-
-const COMING_SOON_CARDS = [
-  { title: "Room & rate mapping", description: "Map your Domits rooms and rates to each channel's rooms and rates." },
-];
 
 const FORBIDDEN_STATUS = 403;
 const LOAD_ERROR_MESSAGE = "Something went wrong loading your Channex connection.";
@@ -121,9 +116,9 @@ function HostChannelDistribution() {
       <div className="host-chdist__header">
         <div className="host-chdist__heading">
           <h2 className="host-chdist__title">Connected channels</h2>
-          <p className="host-chdist__description">
-            Connect your channel manager to distribute availability, prices and bookings
-          </p>
+          {!showAccountLevel && (
+            <p className="host-chdist__subtitle">Show your listings on Booking.com, Airbnb and Vrbo.</p>
+          )}
         </div>
         {showAccountLevel && (
           <button
@@ -203,12 +198,6 @@ function HostChannelDistribution() {
           )}
         </div>
       )}
-
-      <div className="chdist-card-list">
-        {COMING_SOON_CARDS.map((card) => (
-          <ComingSoonCard key={card.title} title={card.title} description={card.description} />
-        ))}
-      </div>
 
       {showPropertyMapping && (
         <div className="chdist-property-section">

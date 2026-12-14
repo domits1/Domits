@@ -54,3 +54,27 @@ test("does not substitute another property's photo when the booked property has 
   const { body } = JSON.parse(Buffer.from(client.send.mock.calls[1][0].input.Payload).toString());
   expect(body.htmlBody).not.toContain("<img");
 });
+
+
+test.each(["production", "development"])("gates local frontend and image-base URLs before sending: %s", async mode => {
+  process.env.NODE_ENV = mode;
+  process.env.ALLOW_LOCAL_REVIEW_EMAIL_URLS = "true";
+  process.env.EMAIL_PROPERTY_IMAGE_BASE_URL = "http://localhost:3000";
+  const repository = {
+    getGuest: jest.fn().mockResolvedValue([{ Attributes: [{ Name: "email", Value: "guest@example.com" }] }]),
+    sendEmail: jest.fn(),
+  };
+  const notifier = new ReviewRequestNotifier({ repository, invitationRepository: {
+    getDetails: jest.fn().mockResolvedValue({ imageKey: "image.jpg" }),
+  } });
+  const result = notifier.send({ id: "b1", guestid: "g1", property_id: "p1" }, "http://localhost:3000");
+  if (mode === "production") {
+    await expect(result).rejects.toThrow("HTTPS");
+    expect(repository.sendEmail).not.toHaveBeenCalled();
+  } else {
+    await result;
+    expect(repository.sendEmail).toHaveBeenCalledWith(expect.objectContaining({
+      htmlBody: expect.stringContaining("http://localhost:3000/image.jpg"),
+    }));
+  }
+});

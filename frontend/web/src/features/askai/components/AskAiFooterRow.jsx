@@ -64,7 +64,11 @@ const AskAiFooterRow = ({ language, labels }) => {
         ))}
       </ul>
       <p className={styles.hint}>{labels.pasteHint}</p>
-      {toast.message && <Toast message={toast.message} status={toast.status} onClose={() => setToast(NO_TOAST)} />}
+      {toast.message && (
+        <div className={styles.toastAnchor}>
+          <Toast message={toast.message} status={toast.status} onClose={() => setToast(NO_TOAST)} />
+        </div>
+      )}
     </section>
   );
 };

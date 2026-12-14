@@ -205,8 +205,34 @@ describe("AskAiFooterRow tracking", () => {
 
     fireEvent.click(getLink(providerById("chatgpt")));
 
-    expect(JSON.stringify(globalThis.dataLayer)).not.toContain(buildDomitsPrompt("en").slice(0, 40));
+    expect(globalThis.dataLayer).toHaveLength(1);
+    expect(Object.keys(globalThis.dataLayer[0]).sort()).toEqual(
+      ["event", "ai_provider", "ai_strategy", "site_language", "click_location"].sort()
+    );
+    expect(JSON.stringify(globalThis.dataLayer[0])).not.toContain(buildDomitsPrompt("en").slice(0, 40));
     await screen.findByText(labelsFor("en").toastCopiedToo);
+  });
+
+  test("still pushes exactly one ask_ai_click when the clipboard is missing", async () => {
+    setClipboard(undefined);
+    renderRow();
+
+    fireEvent.click(getLink(providerById("gemini")));
+
+    expect(globalThis.dataLayer).toHaveLength(1);
+    expect(globalThis.dataLayer[0]).toMatchObject({ event: "ask_ai_click", ai_provider: "gemini" });
+    await screen.findByText(labelsFor("en").toastCopyFailed);
+  });
+
+  test("still pushes exactly one ask_ai_click when the browser denies the clipboard write", async () => {
+    writeText.mockRejectedValue(new Error("denied"));
+    renderRow();
+
+    fireEvent.click(getLink(providerById("chatgpt")));
+
+    expect(globalThis.dataLayer).toHaveLength(1);
+    expect(globalThis.dataLayer[0]).toMatchObject({ event: "ask_ai_click", ai_provider: "chatgpt" });
+    await screen.findByText(labelsFor("en").toastCopyFailed);
   });
 
   test("still copies and shows the toast when the dataLayer push throws", async () => {

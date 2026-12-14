@@ -39,6 +39,7 @@ export const BOOKING_EXCLUDED_STATUSES = new Set([
   "canceled",
   "denied",
   "rejected",
+  "expired",
 ]);
 export const SELECTED_PROPERTY_STORAGE_PREFIX = "host-calendar:selected-property";
 export const CALENDAR_FOCUS_CONTEXT_STORAGE_PREFIX = "host-calendar:focus-context";

@@ -39,12 +39,12 @@ const buildBooking = (overrides = {}) => ({
   ...overrides,
 });
 
-const buildService = ({ booking = buildBooking(), userSub = HOST_ID } = {}) => {
+const buildService = ({ booking = buildBooking(), userSub = HOST_ID, stillOpen = true } = {}) => {
   const reservationRepository = {
     getBookingById: jest
       .fn()
       .mockResolvedValue(booking ? { response: booking } : { message: "No bookings found", statusCode: 204 }),
-    updateBookingStatus: jest.fn(),
+    declineInquiryIfOpen: jest.fn(async () => stillOpen),
   };
   const authManager = { authenticateUser: jest.fn().mockResolvedValue({ sub: userSub }) };
   const service = new BookingService({ reservationRepository, authManager });
@@ -74,7 +74,7 @@ describe("BookingService.declineInquiry", () => {
 
     await expect(service.declineInquiry(INQUIRY_ID, "Bearer token")).rejects.toThrow(expectedError);
 
-    expect(reservationRepository.updateBookingStatus).not.toHaveBeenCalled();
+    expect(reservationRepository.declineInquiryIfOpen).not.toHaveBeenCalled();
   });
 
   it("sets only the declined booking to Declined", async () => {
@@ -83,7 +83,16 @@ describe("BookingService.declineInquiry", () => {
     const result = await service.declineInquiry(INQUIRY_ID, "Bearer token");
 
     expect(result).toEqual({ bookingId: INQUIRY_ID, status: "Declined" });
-    expect(reservationRepository.updateBookingStatus).toHaveBeenCalledTimes(1);
-    expect(reservationRepository.updateBookingStatus).toHaveBeenCalledWith(INQUIRY_ID, "Declined");
+    expect(reservationRepository.declineInquiryIfOpen).toHaveBeenCalledTimes(1);
+    expect(reservationRepository.declineInquiryIfOpen).toHaveBeenCalledWith(INQUIRY_ID);
+  });
+
+  it("refuses the decline when the request was accepted in another tab in the meantime", async () => {
+    const { service } = buildService({ stillOpen: false });
+
+    await expect(service.declineInquiry(INQUIRY_ID, "Bearer token")).rejects.toMatchObject({
+      statusCode: 400,
+      message: "This request is no longer open: it was accepted or changed in the meantime. Reload to see its status.",
+    });
   });
 });

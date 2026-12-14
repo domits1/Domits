@@ -74,6 +74,23 @@ describe("HostChannelDistribution with MOCK_HOST_DISTRIBUTION_ENABLED", () => {
     expect(screen.queryByRole("button", { name: "+ Add channel" })).not.toBeInTheDocument();
   });
 
+  test("with the flag on, a sentence under the title says what the page is for", async () => {
+    hostApi.MOCK_HOST_DISTRIBUTION_ENABLED = true;
+
+    render(<HostChannelDistribution />);
+
+    expect(await screen.findByText("Show your listings on Booking.com, Airbnb and Vrbo.")).toBeInTheDocument();
+  });
+
+  test("with the flag off, the old view gets no new sentence", async () => {
+    getChannexStatus.mockRejectedValue(Object.assign(new Error("forbidden"), { status: 403 }));
+
+    render(<HostChannelDistribution />);
+
+    expect(await screen.findByText("No channel connected yet")).toBeInTheDocument();
+    expect(screen.queryByText("Show your listings on Booking.com, Airbnb and Vrbo.")).not.toBeInTheDocument();
+  });
+
   test("with the flag off, the + Add channel button stays", async () => {
     getChannexStatus.mockRejectedValue(Object.assign(new Error("forbidden"), { status: 403 }));
 

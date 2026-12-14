@@ -26,6 +26,16 @@ describe("the text of a guest screening", () => {
     expect(withNextStep).toEqual(["FLAGGED", "FAILED"]);
   });
 
+  test.each(LANGUAGES)("a guest that was not screened is told Truvi could not check the booking in %s", (language) => {
+    expect(resolveGuestScreening({ status: "NOT_SCREENED" }, language).text).toMatch(/^Truvi /);
+  });
+
+  test("a guest that was not screened gets no cause, because the backend skips for more than one reason", () => {
+    expect(resolveGuestScreening({ status: "NOT_SCREENED" }, "en").text).toBe(
+      "Truvi could not check this booking. This says nothing about the guest."
+    );
+  });
+
   test.each([undefined, "fr"])("falls back to English for language %p", (language) => {
     expect(resolveGuestScreening({ status: "PASSED" }, language).label).toBe("Screening passed");
   });

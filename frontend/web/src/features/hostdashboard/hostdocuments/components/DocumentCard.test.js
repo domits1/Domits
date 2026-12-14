@@ -149,6 +149,21 @@ describe("DocumentCard", () => {
     expect(card.queryByText(/Uploaded|v\d/)).toBeNull();
   });
 
+  test("offers Open and Download for a document with a current version", () => {
+    renderCard(documentWith());
+
+    expect(screen.getByRole("button", { name: "Open Lease 2026" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download Lease 2026" })).toBeTruthy();
+    expect(screen.queryByText(en.hostDocuments.noFile)).toBeNull();
+  });
+
+  test("says no file is uploaded, without buttons, for a document without a current version", () => {
+    renderCard(documentWith({ current_version: null }));
+
+    expect(screen.getByText(en.hostDocuments.noFile)).toBeTruthy();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
   test("formats the upload date with the formatter it is given", () => {
     const formatDate = jest.fn(() => "the first of December");
     render(

@@ -75,6 +75,15 @@ export const listOtherSitePropertyIds = (overrides, mainPropertyId) => {
     .filter((propertyId) => propertyId !== cleanText(mainPropertyId));
 };
 
+export const findMainSitePropertySlug = (overrides, mainPropertyId) => {
+  const storedList = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
+  const mainEntry = (Array.isArray(storedList) ? storedList : []).find(
+    (entry) => isPlainObject(entry) && cleanText(entry.propertyId) === cleanText(mainPropertyId)
+  );
+  const slug = cleanText(mainEntry?.slug).toLowerCase();
+  return slug.length <= MAX_SITE_PROPERTY_SLUG_LENGTH && SITE_PROPERTY_SLUG_PATTERN.test(slug) ? slug : "";
+};
+
 const readStoredSitePropertyIds = (overrides) => {
   const storedList = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
   return Array.isArray(storedList) ? storedList.filter(isPlainObject).map((entry) => cleanText(entry.propertyId)) : [];

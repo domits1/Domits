@@ -7,27 +7,31 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { LanguageContext } from "../../context/LanguageContext";
 import HostReservationDetails from "./HostReservationDetails";
+import { getAccessToken } from "../../services/getAccessToken.js";
+import getReservationsFromToken from "./services/getReservationsFromToken.js";
 
 jest.mock("../../services/getAccessToken.js", () => ({
-  getAccessToken: () => null,
+  getAccessToken: jest.fn(() => null),
   getCognitoUserId: () => null,
 }));
 jest.mock("../guestdashboard/services/propertySummaryService", () => ({ fetchPropertySummaries: async () => ({}) }));
-jest.mock("./services/getReservationsFromToken.js", () => async () => ({}));
+jest.mock("./services/getReservationsFromToken.js", () => jest.fn(async () => []));
 jest.mock("react-toastify", () => ({ toast: { error: () => {}, success: () => {} } }));
 
+const bookingWith = (guestScreening) => ({
+  id: "booking-1",
+  status: "Paid",
+  property_id: "property-1",
+  title: "Test Apartment",
+  city: "Amsterdam",
+  country: "Netherlands",
+  arrivaldate: "2026-12-10",
+  departuredate: "2026-12-12",
+  guestScreening,
+});
+
 const renderDetailsWith = async (guestScreening) => {
-  const booking = {
-    id: "booking-1",
-    status: "Paid",
-    property_id: "property-1",
-    title: "Test Apartment",
-    city: "Amsterdam",
-    country: "Netherlands",
-    arrivaldate: "2026-12-10",
-    departuredate: "2026-12-12",
-    guestScreening,
-  };
+  const booking = bookingWith(guestScreening);
   render(
     <LanguageContext.Provider value={{ language: "en" }}>
       <MemoryRouter initialEntries={[{ pathname: "/reservations/booking-1", state: { booking } }]}>
@@ -73,5 +77,24 @@ describe("the guest screening on the reservation details", () => {
     await renderDetailsWith(guestScreening);
 
     expect(screen.queryByText("Guest screening")).toBeNull();
+  });
+
+  test("a reload shows the result of now, not the one from when the list was opened", async () => {
+    getAccessToken.mockReturnValue("token");
+    getReservationsFromToken.mockResolvedValue([
+      {
+        id: "property-1",
+        title: "Test Apartment",
+        city: "Amsterdam",
+        country: "Netherlands",
+        res: { response: [bookingWith({ status: "FAILED", reason: "Invalid Email" })] },
+      },
+    ]);
+
+    await renderDetailsWith({ status: "PENDING", reason: null });
+
+    expect(getReservationsFromToken).toHaveBeenCalledWith("token");
+    expect(within(card()).getByText("Screening failed")).toBeInTheDocument();
+    expect(within(card()).queryByText(/do not have to do anything/i)).toBeNull();
   });
 });

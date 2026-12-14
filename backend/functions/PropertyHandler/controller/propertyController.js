@@ -25,6 +25,7 @@ import { WebsiteElitePageSettings } from "../business/service/websiteElitePageSe
 import {
     MAX_SITE_PROPERTIES,
     SITE_PROPERTIES_OVERRIDE_KEY,
+    findMainSitePropertySlug,
     listNewSitePropertyIds,
     withNormalizedSiteProperties,
 } from "../business/service/websiteSiteProperties.js";
@@ -55,6 +56,7 @@ import {
 import { toHostWebsiteDomainView, toPublicWebsiteDomainView } from "../util/websiteDomainView.js";
 import { toPublicWebsiteSiteView } from "../util/websiteSiteView.js";
 import { toPublicWebsitePropertySnapshotView } from "../util/websitePropertySnapshotView.js";
+import { toCancellationPolicyRuleName } from "../util/constant/cancellationPolicies.js";
 import {
     WebsitePublicHostService,
     buildEmptyPublicWebsiteHost,
@@ -621,6 +623,7 @@ export class PropertyController {
                     checkIn: normalizedOverviewPayload.checkIn,
                     amenities: normalizedOverviewPayload.amenities,
                     rules: normalizedOverviewPayload.rules,
+                    cancellationPolicy: normalizedOverviewPayload.cancellationPolicy,
                     bookingType: normalizedOverviewPayload.bookingType,
                     customRules: normalizedOverviewPayload.customRules,
                 }
@@ -850,6 +853,7 @@ export class PropertyController {
             checkIn: body.checkIn,
             amenities: body.amenities,
             rules: body.rules,
+            cancellationPolicy: body.cancellationPolicy,
             bookingType: body.bookingType,
             customRules: body.customRules,
         };
@@ -864,6 +868,7 @@ export class PropertyController {
             this.validateCheckInPayload(payload.checkIn) ||
             this.validateAmenitiesPayload(payload.amenities) ||
             this.validateRulesPayload(payload.rules) ||
+            this.validateCancellationPolicyPayload(payload.cancellationPolicy) ||
             this.validateOverviewTextContent(payload) ||
             this.validateCapacitySpaceType(payload.capacity) ||
             null
@@ -996,6 +1001,16 @@ export class PropertyController {
         );
     }
 
+    validateCancellationPolicyPayload(cancellationPolicy) {
+        if (cancellationPolicy === undefined) {
+            return null;
+        }
+        if (typeof cancellationPolicy !== "string" || !toCancellationPolicyRuleName(cancellationPolicy)) {
+            return "Cancellation policy must be one of: flexible, moderate, limited, firm, semi-strict, strict, super-strict, non-refundable.";
+        }
+        return null;
+    }
+
     validateCheckInPayload(checkIn) {
         if (checkIn === undefined) {
             return null;
@@ -1085,6 +1100,8 @@ export class PropertyController {
                     ).values()
                 )
                 : undefined,
+            cancellationPolicy:
+                typeof payload.cancellationPolicy === "string" ? payload.cancellationPolicy.trim() : undefined,
             bookingType: this.resolveBookingType(payload.bookingType),
         };
     }
@@ -1796,13 +1813,15 @@ export class PropertyController {
         primaryDomain = null,
         host = null,
         contentOverrides = site?.publishedContentOverrides,
-        siteProperties = []
+        siteProperties = [],
+        allowsEliteSiteFeatures = false
     ) {
         const resolution = this.buildPublicDirectBookingWebsiteResolution(site, domain);
         if (!resolution) {
             return null;
         }
 
+        const mainPropertySlug = findMainSitePropertySlug(contentOverrides, site.propertyId);
         const publicContentOverrides = Object.fromEntries(
             Object.entries(contentOverrides || {}).filter(([key]) => key !== SITE_PROPERTIES_OVERRIDE_KEY)
         );
@@ -1821,7 +1840,12 @@ export class PropertyController {
             themeOverrides: site.publishedThemeOverrides || {},
             renderSource: "published_site",
         };
-        return siteProperties.length > 0 ? { ...payload, siteProperties } : payload;
+        return {
+            ...payload,
+            ...(siteProperties.length > 0 ? { siteProperties } : {}),
+            ...(allowsEliteSiteFeatures ? { allowsEliteSiteFeatures: true } : {}),
+            ...(mainPropertySlug ? { mainPropertySlug } : {}),
+        };
     }
 
     async buildPublicPropertySnapshotForWebsiteRender(site) {
@@ -3322,15 +3346,16 @@ export class PropertyController {
                 },
             });
 
-            const [propertySnapshot, primaryDomain, host, contentOverrides] = await Promise.all([
+            const [propertySnapshot, primaryDomain, host, siteSettings] = await Promise.all([
                 this.buildPublicPropertySnapshotForWebsiteRender(resolutionResult.site),
                 this.loadPublicDirectBookingWebsiteMainAddress(resolutionResult.site, resolutionResult.siteDomains),
                 this.loadPublicWebsiteHostSafely(resolutionResult.site),
-                this.getWebsiteElitePageSettings().servePageSettingsForHost({
+                this.getWebsiteElitePageSettings().servePublicSiteSettings({
                     hostId: resolutionResult.site.hostId,
                     overrides: resolutionResult.site.publishedContentOverrides,
                 }),
             ]);
+            const contentOverrides = siteSettings.overrides;
             const siteProperties = await this.getWebsiteSitePropertySnapshots().serveForRender({
                 site: resolutionResult.site,
                 overrides: contentOverrides,
@@ -3346,7 +3371,8 @@ export class PropertyController {
                     primaryDomain,
                     servePublicWebsiteHostForSite(host, contentOverrides),
                     contentOverrides,
-                    siteProperties
+                    siteProperties,
+                    siteSettings.allowsEliteSiteFeatures
                 )),
             };
         } catch (error) {
