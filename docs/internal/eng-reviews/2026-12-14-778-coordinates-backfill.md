@@ -1,6 +1,6 @@
 # feat(scripts): backfill the coordinates of old listings (#778)
 
-Pull request: not opened yet
+Pull request: #4270
 Issue: #778 (related only)
 Reviewed commit: b48abadd5
 Result: no blocking findings
