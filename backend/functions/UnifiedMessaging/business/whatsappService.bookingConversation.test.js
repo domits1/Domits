@@ -34,7 +34,7 @@ const stored = {
   storedInboundMessages: [{ messageId: "stored-1", createdAt: 5000 }],
 };
 
-const buildService = ({ findStay = async () => stay, existingThread = bookingThread } = {}) => {
+const buildService = ({ findStay = async () => stay, existingThread = bookingThread, storedBefore = null } = {}) => {
   const notify = jest.fn(async () => {});
   const guestMatcher = { findStay: jest.fn(findStay) };
   const threads = {
@@ -42,6 +42,7 @@ const buildService = ({ findStay = async () => stay, existingThread = bookingThr
     createThread: jest.fn(async (data) => ({ id: "new-thread-1", ...data })),
   };
   const service = new WhatsAppService({ guestMessageNotifier: { notify }, guestMatcher, threads });
+  service.messageRepository = { findByPlatformMessageId: jest.fn(async () => storedBefore) };
   service.ingestionService = {
     ingestExternalThread: jest.fn(async () => ({
       statusCode: 200,
@@ -90,6 +91,30 @@ describe("WhatsAppService.processInboundThreads into the guest's booking convers
           whatsappNumber: "31612345678",
           integrationAccountId: "integration-1",
         },
+      }),
+    ]);
+  });
+
+  test.each([
+    ["the match comes out different", async () => null],
+    ["the match is the same", async () => stay],
+  ])("does not store a message again that WhatsApp sends twice, when %s", async (_label, findStay) => {
+    const { service, notify } = buildService({
+      findStay,
+      storedBefore: { id: "stored-1", threadId: "booking-thread-1" },
+    });
+
+    const results = await service.processInboundThreads([threadPayload]);
+
+    expect(service.messageRepository.findByPlatformMessageId).toHaveBeenCalledWith("wamid-1");
+    expect(service.ingestionService.ingestExternalThread).not.toHaveBeenCalled();
+    expect(service.ingestionService.storeMessages).not.toHaveBeenCalled();
+    expect(publishRealtimeMessage).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(results).toEqual([
+      expect.objectContaining({
+        statusCode: 200,
+        response: expect.objectContaining({ threadId: "booking-thread-1", insertedMessages: 0 }),
       }),
     ]);
   });

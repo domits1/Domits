@@ -191,7 +191,18 @@ export default class WhatsAppService {
     }
   }
 
+  async findStoredMessage(threadPayload) {
+    if (!isGuestLinkOn()) return null;
+    return this.messageRepository.findByPlatformMessageId(asArray(threadPayload.messages)[0]?.platformMessageId);
+  }
+
   async ingestInboundThread(threadPayload) {
+    const storedMessage = await this.findStoredMessage(threadPayload);
+    if (storedMessage) {
+      const response = { ok: true, threadId: storedMessage.threadId, insertedMessages: 0 };
+      return { payload: threadPayload, result: { statusCode: 200, response } };
+    }
+
     const stay = await this.findGuestStay(threadPayload);
     if (!stay) {
       return { payload: threadPayload, result: await this.ingestionService.ingestExternalThread(threadPayload) };
