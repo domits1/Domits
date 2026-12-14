@@ -511,6 +511,26 @@ describe("ChatScreen reservation messaging", () => {
       expect(channelLabels()[0].closest(".chat-message")).toHaveTextContent("What time can we check in?");
     });
 
+    test.each([
+      ["sent on WhatsApp", { channel: "WHATSAPP", whatsappNumber: "31612345678" }, 1],
+      ["sent on Domits", { isAutomated: false }, 0],
+    ])("labels the host's reply right after it was %s", async (_label, metadata, labelCount) => {
+      mockSendMessage.mockResolvedValue({
+        success: true,
+        saved: {
+          id: "reply-1",
+          threadId: "thread-1",
+          deliveryStatus: "sent",
+          metadata: JSON.stringify(metadata),
+        },
+      });
+      renderHostChat("DOMITS");
+      typeAndSend("From 15:00.");
+
+      expect(await screen.findByText("✓", { selector: ".message-status" })).toBeInTheDocument();
+      expect(channelLabels()).toHaveLength(labelCount);
+    });
+
     test("does not label each message in a separate WhatsApp thread, because the contact already has the label", () => {
       mockMessagesByThread = { "thread-1": [whatsAppMessage] };
       renderHostChat("WHATSAPP");

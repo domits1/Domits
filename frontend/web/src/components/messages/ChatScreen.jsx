@@ -60,6 +60,7 @@ const buildSettledMessage = (pending, result, fallbackPlatform) => {
     threadId: saved.threadId || pending.threadId,
     bookingId: saved.bookingId || pending.bookingId,
     platform: saved.platform || fallbackPlatform,
+    metadata: saved.metadata ?? pending.metadata,
     deliveryStatus: result.success ? saved.deliveryStatus : "failed",
   };
 };
