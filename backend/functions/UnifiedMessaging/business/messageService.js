@@ -104,8 +104,10 @@ const readWhatsAppTarget = (metadata) => {
   return { whatsappNumber: metadata.whatsappNumber, integrationAccountId: metadata.integrationAccountId };
 };
 
+const cameInFromWhatsApp = (message) => message?.direction === "INBOUND" && message.externalSenderType === "GUEST";
+
 const readWhatsAppReplyTarget = (message, now) => {
-  if (!message || now - Number(message.createdAt) > WHATSAPP_REPLY_WINDOW_MS) return null;
+  if (!cameInFromWhatsApp(message) || now - Number(message.createdAt) > WHATSAPP_REPLY_WINDOW_MS) return null;
   return readWhatsAppTarget(parseStoredMetadata(message.metadata));
 };
 

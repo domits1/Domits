@@ -35,6 +35,8 @@ const guestMessage = ({ createdAt = NOW - HOUR, metadata } = {}) => ({
   threadId: "thread-1",
   senderId: "guest-1",
   recipientId: "host-1",
+  direction: "INBOUND",
+  externalSenderType: "GUEST",
   createdAt,
   metadata: JSON.stringify(
     metadata ?? { channel: "WHATSAPP", whatsappNumber: "31612345678", integrationAccountId: "integration-1" }
@@ -130,6 +132,16 @@ describe("MessageService.sendMessage reply to a guest who wrote on WhatsApp", ()
     ["the guest last wrote on Domits", guestMessage({ metadata: { isAutomated: false } })],
     ["the guest's WhatsApp message is older than 24 hours", guestMessage({ createdAt: NOW - 25 * HOUR })],
     ["the guest has not written yet", null],
+    [
+      "the guest's Domits message carries WhatsApp metadata",
+      {
+        ...guestMessage({
+          metadata: { channel: "WHATSAPP", whatsappNumber: "31699999999", integrationAccountId: "integration-1" },
+        }),
+        direction: "OUTBOUND",
+        externalSenderType: null,
+      },
+    ],
   ])("sends on Domits when %s", async (_label, latest) => {
     mockMessageRepository.getLatestIncomingMessage.mockResolvedValue(latest);
     const { service, whatsapp } = buildService();
