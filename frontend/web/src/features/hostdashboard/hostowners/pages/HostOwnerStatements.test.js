@@ -66,6 +66,67 @@ describe("HostOwnerStatements",()=>{
     expect(screen.queryByText(/net owner earnings|amount payable/i)).toBeNull();
   });
 
+  test("clears the preview when the owner or reporting dates change",async()=>{
+    listOwners.mockResolvedValue([owner,secondOwner]);
+    const secondOwnerPreview={
+      ...preview,
+      owner:{...preview.owner,id:"owner-2"},
+      ownershipAssignments:[],
+      bookingCandidates:[{...preview.bookingCandidates[0],bookingId:"booking-2"}],
+      invoiceSnapshots:[],
+    };
+    getFinancialSourceData.mockResolvedValueOnce(preview).mockResolvedValueOnce(secondOwnerPreview);
+
+    renderAt();
+    const ownerSelect=await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    const previewButton=()=>screen.getByRole("button",{name:en.hostOwnerStatements.previewButton});
+
+    fireEvent.click(previewButton());
+    await screen.findByText("booking-1");
+
+    fireEvent.change(ownerSelect,{target:{value:"owner-2"}});
+    expect(await screen.findByText(en.hostOwnerStatements.previewPromptTitle)).toBeTruthy();
+    expect(screen.queryByText("booking-1")).toBeNull();
+
+    fireEvent.click(previewButton());
+    await screen.findByText("booking-2");
+
+    fireEvent.change(screen.getByLabelText(en.hostOwnerStatements.startDateLabel),{target:{value:"2026-12-02"}});
+    expect(await screen.findByText(en.hostOwnerStatements.previewPromptTitle)).toBeTruthy();
+    expect(screen.queryByText("booking-2")).toBeNull();
+  });
+
+  test("does not restore an in-flight preview after its criteria change",async()=>{
+    listOwners.mockResolvedValue([owner,secondOwner]);
+    let resolvePreview;
+    const pendingPreview=new Promise((resolve)=>{resolvePreview=resolve;});
+    getFinancialSourceData.mockReturnValueOnce(pendingPreview);
+
+    renderAt();
+    const ownerSelect=await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    fireEvent.change(ownerSelect,{target:{value:"owner-2"}});
+
+    expect(await screen.findByText(en.hostOwnerStatements.previewPromptTitle)).toBeTruthy();
+    await act(async()=>{resolvePreview(preview);await pendingPreview;});
+
+    expect(screen.queryByText("booking-1")).toBeNull();
+    expect(screen.getByText(en.hostOwnerStatements.previewPromptTitle)).toBeTruthy();
+  });
+
+  test("marks the booking count as partial when more candidates are available",async()=>{
+    getFinancialSourceData.mockResolvedValueOnce({
+      ...preview,
+      pagination:{...preview.pagination,hasMore:true,nextOffset:100},
+    });
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+
+    expect(await screen.findByText(en.hostOwnerStatements.moreBookingCandidatesAvailable)).toBeTruthy();
+  });
+
   test("ignores a late pagination response after a new owner preview is loaded",async()=>{
     listOwners.mockResolvedValue([owner,secondOwner]);
     const firstPreview={...preview,pagination:{...preview.pagination,hasMore:true,nextOffset:100}};

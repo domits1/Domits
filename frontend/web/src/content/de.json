@@ -2290,6 +2290,7 @@
     "sourcePreviewNote": "Dies sind mögliche Quelldatensätze für den gewählten Zeitraum, keine endgültigen Eigentümereinnahmen. Provisionen, Steuern, Auszahlungen oder Abrechnungssummen werden hier nicht berechnet.",
     "summaryTitle": "Übersicht der Quelldaten",
     "bookingCandidates": "Mögliche Buchungen",
+    "moreBookingCandidatesAvailable": "Es sind weitere mögliche Buchungen verfügbar. Die Zahl oben zeigt nur die geladenen Buchungen.",
     "completeSourceData": "Buchungen mit Betrag und Währung",
     "bookingsToReview": "Zu prüfende Buchungen",
     "ownershipTitle": "Eigentumsdaten",

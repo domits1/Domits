@@ -2289,6 +2289,7 @@
     "sourcePreviewNote": "These are possible source records for the selected period. They are not final owner earnings. No commission, tax, payout or statement total is calculated here.",
     "summaryTitle": "Source data summary",
     "bookingCandidates": "Booking candidates",
+    "moreBookingCandidatesAvailable": "More booking candidates are available. The count above shows only the loaded bookings.",
     "completeSourceData": "Bookings with amount and currency",
     "bookingsToReview": "Bookings to review",
     "ownershipTitle": "Ownership records",

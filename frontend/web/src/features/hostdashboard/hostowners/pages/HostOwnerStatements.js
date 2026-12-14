@@ -84,6 +84,14 @@ const HostOwnerStatements=()=>{
 
   useEffect(()=>{void loadOwners();},[loadOwners]);
 
+  const clearPreviewForCriteriaChange = () => {
+    ++previewRequestId.current;
+    ++loadMoreRequestId.current;
+    setPreviewState({status:"idle"});
+    setLoadingMore(false);
+    setLoadMoreError("");
+  };
+
   const handlePreview=async(event)=>{
     event.preventDefault();
     const requestId=++previewRequestId.current;
@@ -147,12 +155,12 @@ const HostOwnerStatements=()=>{
     {ownersState.status==="ready"&&ownersState.owners.length>0?<>
       <form className="host-owner-statements-form" onSubmit={handlePreview}>
         <label><span>{t.ownerLabel}</span>
-          <select value={selectedOwnerId} onChange={(event)=>setSelectedOwnerId(event.target.value)} required>
+          <select value={selectedOwnerId} onChange={(event)=>{setSelectedOwnerId(event.target.value);clearPreviewForCriteriaChange();}} required>
             {ownersState.owners.map((owner)=><option key={owner.id} value={owner.id}>{ownerDisplayName(owner)}</option>)}
           </select>
         </label>
-        <label><span>{t.startDateLabel}</span><input type="date" value={period.startDate} onChange={(event)=>setPeriod((current)=>({...current,startDate:event.target.value}))} required/></label>
-        <label><span>{t.endDateLabel}</span><input type="date" value={period.endDate} onChange={(event)=>setPeriod((current)=>({...current,endDate:event.target.value}))} required/></label>
+        <label><span>{t.startDateLabel}</span><input type="date" value={period.startDate} onChange={(event)=>{setPeriod((current)=>({...current,startDate:event.target.value}));clearPreviewForCriteriaChange();}} required/></label>
+        <label><span>{t.endDateLabel}</span><input type="date" value={period.endDate} onChange={(event)=>{setPeriod((current)=>({...current,endDate:event.target.value}));clearPreviewForCriteriaChange();}} required/></label>
         <button type="submit" className="host-owner-statements-button" disabled={previewState.status==="loading"}>{previewState.status==="loading"?t.loadingPreview:t.previewButton}</button>
       </form>
 
@@ -163,7 +171,11 @@ const HostOwnerStatements=()=>{
       {data?<>
         <section className="host-owner-statements-preview-note"><h3>{t.sourcePreviewTitle}</h3><p>{t.sourcePreviewNote}</p></section>
         <section className="host-owner-statements-summary" aria-label={t.summaryTitle}>
-          <div><span>{t.bookingCandidates}</span><strong>{data.bookingCandidates.length}</strong></div>
+          <div>
+            <span>{t.bookingCandidates}</span>
+            <strong>{data.bookingCandidates.length}</strong>
+            {data.pagination?.hasMore?<small>{t.moreBookingCandidatesAvailable}</small>:null}
+          </div>
           <div><span>{t.completeSourceData}</span><strong>{summary.bookingsWithCompleteAmountAndCurrency||0}</strong></div>
           <div><span>{t.bookingsToReview}</span><strong>{bookingsToReview}</strong></div>
         </section>

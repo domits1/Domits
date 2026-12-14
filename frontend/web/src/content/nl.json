@@ -2290,6 +2290,7 @@
     "sourcePreviewNote": "Dit zijn mogelijke brongegevens voor de gekozen periode. Het zijn geen definitieve inkomsten van de eigenaar. Er worden hier geen commissies, belastingen, uitbetalingen of eindbedragen berekend.",
     "summaryTitle": "Overzicht van brongegevens",
     "bookingCandidates": "Mogelijke boekingen",
+    "moreBookingCandidatesAvailable": "Er zijn meer mogelijke boekingen. Het aantal hierboven toont alleen de geladen boekingen.",
     "completeSourceData": "Boekingen met bedrag en valuta",
     "bookingsToReview": "Boekingen om te controleren",
     "ownershipTitle": "Eigendomsgegevens",

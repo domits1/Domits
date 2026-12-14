@@ -2290,6 +2290,7 @@
     "sourcePreviewNote": "Estos son posibles registros de origen del periodo seleccionado. No son los ingresos definitivos del propietario. Aquí no se calculan comisiones, impuestos, pagos ni totales.",
     "summaryTitle": "Resumen de datos de origen",
     "bookingCandidates": "Posibles reservas",
+    "moreBookingCandidatesAvailable": "Hay más reservas candidatas disponibles. El número anterior solo muestra las reservas cargadas.",
     "completeSourceData": "Reservas con importe y moneda",
     "bookingsToReview": "Reservas por revisar",
     "ownershipTitle": "Datos de propiedad",

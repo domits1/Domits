@@ -95,6 +95,11 @@
 .host-owner-statements-empty,
 .host-owner-statements-message,
 .host-owner-statements-preview-note,
+.host-owner-statements-summary small {
+  color: $muted;
+  font-size: 0.75rem;
+}
+
 .host-owner-statements-section {
   display: flex;
   flex-direction: column;
