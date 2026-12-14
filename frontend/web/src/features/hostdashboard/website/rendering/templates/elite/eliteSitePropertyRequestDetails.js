@@ -71,13 +71,13 @@ const fingerprintText = (text) => {
   return (hash >>> 0).toString(16).padStart(8, "0");
 };
 
-export const fingerprintRequestHouseRules = ({ rules, checkInLabel, checkOutByLabel }) => {
+export const fingerprintRequestHouseRules = ({ rules, checkInLabel, checkOutLabel }) => {
   const ruleList = Array.isArray(rules) ? rules : [];
   return fingerprintText(
     JSON.stringify([
       ...new Set(ruleList.filter(showsHouseRule).map(toFingerprintEntry)),
       ...(checkInLabel ? [`checkIn=${checkInLabel}`] : []),
-      ...(checkOutByLabel ? [`checkOut=${checkOutByLabel}`] : []),
+      ...(checkOutLabel ? [`checkOut=${checkOutLabel}`] : []),
     ])
   );
 };

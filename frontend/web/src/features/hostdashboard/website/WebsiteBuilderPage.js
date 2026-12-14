@@ -333,7 +333,6 @@ const buildDraftCardFallbackPreviewModel = (draft) => {
         minimumStayLabel: "",
         checkInLabel: "",
         checkOutLabel: "",
-        checkOutByLabel: "",
         stats: [],
       },
       location: {

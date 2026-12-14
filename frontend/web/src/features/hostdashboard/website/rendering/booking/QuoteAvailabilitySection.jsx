@@ -59,14 +59,14 @@ export default function QuoteAvailabilitySection({
   const [guests, setGuests] = useState(() => resolveDefaultGuestCount(capacity));
   const [guest, setGuest] = useState(EMPTY_BOOKING_GUEST);
   const [guestErrors, setGuestErrors] = useState({});
-  const { checkInLabel, checkOutByLabel, checkInTime, checkOutTime } = model?.stay ?? {};
+  const { checkInLabel, checkOutLabel, checkInTime, checkOutTime } = model?.stay ?? {};
   const houseRules = useMemo(
     () => listRequestHouseRules({ rules: model?.policies?.rules, checkInTime, checkOutTime }),
     [model?.policies?.rules, checkInTime, checkOutTime]
   );
   const houseRulesFingerprint = useMemo(
-    () => fingerprintRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutByLabel }),
-    [model?.policies?.rules, checkInLabel, checkOutByLabel]
+    () => fingerprintRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutLabel }),
+    [model?.policies?.rules, checkInLabel, checkOutLabel]
   );
   const houseRulesKey = [houseRulesFingerprint, ...houseRules].join("\n");
   const [acceptedHouseRulesKey, setAcceptedHouseRulesKey] = useState(null);
@@ -260,7 +260,7 @@ QuoteAvailabilitySection.propTypes = {
       guests: PropTypes.number,
       minimumStay: PropTypes.number,
       checkInLabel: PropTypes.string,
-      checkOutByLabel: PropTypes.string,
+      checkOutLabel: PropTypes.string,
       checkInTime: PropTypes.string,
       checkOutTime: PropTypes.string,
     }),

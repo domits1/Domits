@@ -545,8 +545,7 @@ export const buildWebsiteTemplateModel = ({
 
   const normalizedCheckIn = propertyDetails?.checkIn || { checkIn: {}, checkOut: {} };
   const checkInLabel = cleanText(normalizedCheckIn?.checkIn?.from);
-  const checkOutLabel = cleanText(normalizedCheckIn?.checkOut?.till || normalizedCheckIn?.checkOut?.from);
-  const checkOutByLabel = readSiteCheckOutText(normalizedCheckIn);
+  const checkOutLabel = readSiteCheckOutText(normalizedCheckIn);
   const { checkInTime, checkOutTime } = readSiteStayTimes(normalizedCheckIn);
 
   const importedAmenities = buildAmenityItems(propertyDetails?.amenities);
@@ -614,7 +613,6 @@ export const buildWebsiteTemplateModel = ({
       minimumStayLabel,
       checkInLabel,
       checkOutLabel,
-      checkOutByLabel,
       checkInTime,
       checkOutTime,
       stats: buildStatItems({
