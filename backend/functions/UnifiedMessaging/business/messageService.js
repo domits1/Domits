@@ -106,9 +106,11 @@ const readWhatsAppTarget = (metadata) => {
 
 const cameInFromWhatsApp = (message) => message?.direction === "INBOUND" && message.externalSenderType === "GUEST";
 
+const isReplyWindowClosed = (message, now) =>
+  now - Number(message.externalCreatedAt ?? message.createdAt) > WHATSAPP_REPLY_WINDOW_MS;
+
 const readWhatsAppReplyTarget = (message, now) => {
-  if (!cameInFromWhatsApp(message)) return null;
-  if (now - Number(message.externalCreatedAt ?? message.createdAt) > WHATSAPP_REPLY_WINDOW_MS) return null;
+  if (!cameInFromWhatsApp(message) || isReplyWindowClosed(message, now)) return null;
   return readWhatsAppTarget(parseStoredMetadata(message.metadata));
 };
 
@@ -301,6 +303,15 @@ class MessageService {
     }
     if (integration.status !== "CONNECTED") {
       throw conflict("WhatsApp is not connected. Connect it again to retry this message.");
+    }
+  }
+
+  async assertReplyWindowOpen(threadId, userId) {
+    const latest = await this.messageRepository.getLatestIncomingMessage(threadId, userId);
+    if (cameInFromWhatsApp(latest) && isReplyWindowClosed(latest, Date.now())) {
+      throw conflict(
+        "The guest's last WhatsApp message is more than 24 hours old. Send a new message to reply on Domits."
+      );
     }
   }
 
@@ -604,6 +615,7 @@ class MessageService {
     this.assertSupportedProvider(retryPayload);
     if (whatsappTarget) {
       await this.assertWhatsAppConnected(whatsappTarget.integrationAccountId, authenticatedUser.userId);
+      await this.assertReplyWindowOpen(message.threadId, authenticatedUser.userId);
     }
 
     const claimed = await this.messageRepository.claimFailedMessageForRetry(message.id);

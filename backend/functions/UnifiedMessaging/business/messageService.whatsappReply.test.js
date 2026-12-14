@@ -250,6 +250,8 @@ describe("MessageService.retryMessage for a failed WhatsApp reply", () => {
   beforeEach(() => {
     process.env.WHATSAPP_GUEST_LINK_ENABLED = "true";
     jest.clearAllMocks();
+    jest.spyOn(Date, "now").mockReturnValue(NOW);
+    mockMessageRepository.getLatestIncomingMessage.mockResolvedValue(guestMessage());
     mockThreadRepository.getThreadById.mockResolvedValue(bookingThread);
     mockMessageRepository.getMessageById.mockResolvedValue(failedReply());
     mockMessageRepository.claimFailedMessageForRetry.mockResolvedValue(1);
@@ -262,6 +264,7 @@ describe("MessageService.retryMessage for a failed WhatsApp reply", () => {
 
   afterEach(() => {
     process.env.WHATSAPP_GUEST_LINK_ENABLED = originalSwitch;
+    jest.restoreAllMocks();
   });
 
   test("resends the reply to the guest's WhatsApp number", async () => {
@@ -281,6 +284,18 @@ describe("MessageService.retryMessage for a failed WhatsApp reply", () => {
       expect.objectContaining({ deliveryStatus: "sent", platformMessageId: "wamid-out-1" })
     );
     expect(result.statusCode).toBe(200);
+  });
+
+  test("refuses a retry more than 24 hours after the guest's WhatsApp message, with the reason", async () => {
+    mockMessageRepository.getLatestIncomingMessage.mockResolvedValue(guestMessage({ createdAt: NOW - 25 * HOUR }));
+    const { service, whatsapp } = buildService();
+
+    await expect(service.retryMessage("reply-1", hostAuth)).rejects.toMatchObject({
+      statusCode: 409,
+      message: "The guest's last WhatsApp message is more than 24 hours old. Send a new message to reply on Domits.",
+    });
+    expect(mockMessageRepository.claimFailedMessageForRetry).not.toHaveBeenCalled();
+    expect(whatsapp.sendMessage).not.toHaveBeenCalled();
   });
 
   test("refuses the retry when the switch is off", async () => {
