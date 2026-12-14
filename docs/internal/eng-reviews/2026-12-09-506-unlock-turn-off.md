@@ -1,5 +1,6 @@
 # feat(distribution): unlock turning a channel off on the real Distribution tab (#506)
 
+Pull request: #4238
 Issue: #506
 Reviewed commit: staged diff on acceptance (5 files)
 Result: see the findings table
@@ -7,14 +8,14 @@ Result: see the findings table
 The backend (Enes) confirmed the real turn-off route works live. The frontend kept it locked behind `DISCONNECT_AVAILABLE`, so a host with `REACT_APP_REAL_DISTRIBUTION=true` saw a locked switch and "Turning off isn't available yet."
 
 ```
-REACT_APP_REAL_DISTRIBUTION=true  ─▶ disconnectChannel = real route   (changed, was rejected)
-unset (production today)          ─▶ disconnectChannel = mock         (as before)
+REACT_APP_REAL_DISTRIBUTION=true  ─▶ disconnectChannel = real route   (changed, was rejected; production sets it, so turn-off is live on domits.com after the next release)
+unset (Jest, local)               ─▶ disconnectChannel = mock         (as before)
 ```
 
 ## What changed
 
 - `DISCONNECT_AVAILABLE` is `true`. `chooseDisconnectChannel` already picks the real route or the mock from `REACT_APP_REAL_DISTRIBUTION`, so no new branching.
-- `PlatformCard` no longer has the "Turning off isn't available yet." note or its fallback. With the flag on it could never show.
+- `PlatformCard` no longer has the "Turning off isn't available yet." note or its fallback. With the flag on it showed only for a channel without a `channexChannelId`, and there its text was wrong, because turning off is available. A later change adds a note for that case (`2026-12-11-506-unlock-follow-ups.md`).
 - `turnOffEnabled` and the switch lock stay: `PlatformCardsSection` passes `DISCONNECT_AVAILABLE && Boolean(channexChannelId)`, so a channel without a `channexChannelId` still cannot be turned off. That card now shows no note while locked.
 - The stale comments about the lock were deleted, not replaced (team rule: no comments in code). This document is the reason.
 
