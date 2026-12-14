@@ -15,7 +15,7 @@ Otherwise the message goes to a separate WhatsApp thread, as before. The message
 
 - The reply goes to the guest on WhatsApp when the guest's last message in the booking conversation came in on WhatsApp less than 24 hours ago and the host's WhatsApp is still connected. It stays in the booking conversation too.
 - Otherwise it goes on Domits, as before. After 24 hours WhatsApp only accepts approved templates, which Domits does not send yet.
-- A reply that failed on WhatsApp can be retried from the chat, and goes to WhatsApp again.
+- A reply that failed on WhatsApp can be retried from the chat, and goes to WhatsApp again. When the host disconnected WhatsApp, the retry is refused until it is connected again.
 
 ## Why it starts off
 

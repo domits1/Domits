@@ -1,6 +1,6 @@
 # feat(messaging): send the host's reply on WhatsApp when the guest last wrote there
 
-Pull request: fill in when opened
+Pull request: #4259
 Scope: Email, SMS and WhatsApp channels (step 3: WhatsApp replies)
 Follows: #4251 (a known guest's WhatsApp messages in the booking conversation)
 Reviewed commits: the branch feat/whatsapp-reply-from-booking-chat
@@ -42,7 +42,10 @@ Two refactors make this easy and change no behaviour:
 | P1 (9/10) | messageService.js `retryMessage` | A failed WhatsApp reply could not be retried, because retry used the platform of the thread (Domits) and refused with 409. | Fixed: retry reads the WhatsApp number and connection from the message. Tests added. |
 | P2 (8/10) | integrationAccountRepository.js `disconnect` | A disconnect keeps the row with status `DISCONNECTED` and no credentials. For 24 hours every host reply would fail on WhatsApp. | Fixed: a disconnected connection sends on Domits. Test added. |
 | P2 (8/10) | messageService.js `resolveDelivery` | The connection in the message metadata could belong to another host. | Covered: 403 and nothing stored. Test added. |
-| P3 (7/10) | messageService.js `readWhatsAppReplyTarget` | The 24 hours count from when Domits stored the guest's message, not from when WhatsApp received it. A late webhook makes the window a little longer than Meta's. | Accepted: Meta refuses, the reply is stored as failed with the error, and the host can send again. |
+| P1 (9/10) | messageService.js `readWhatsAppReplyTarget` | A Domits message stores the metadata from the request body, so a guest could put a WhatsApp number in it and decide where the host's reply goes (review). | Fixed: the target is only read from a row with direction INBOUND and sender type GUEST, which only the webhook sets. Test added. |
+| P2 (8/10) | messageService.js `sendMessage` | A host reply sent with only a booking id always went on Domits, because the delivery used the thread id from the request (review). | Fixed: the delivery uses the resolved thread. Test added. |
+| P3 (7/10) | messageService.js `readWhatsAppReplyTarget` | The 24 hours counted from when Domits stored the guest's message, not from when the guest sent it (review). | Fixed: the time on the message is used, and the stored time only when it is missing. Test added. |
+| P3 (7/10) | messageService.js `retryMessage` | A retry after the host disconnected WhatsApp failed at WhatsApp without a clear message (review). | Fixed: refused with 409 and a message that says to connect WhatsApp again. Test added. |
 | P3 (6/10) | messageService.js `findWhatsAppReplyTarget` | With the switch on, each host message in a booking conversation reads one extra row. | Accepted: one row by thread and recipient, ordered by time. |
 | P3 (6/10) | WhatsApp text limit | WhatsApp refuses text over 4096 characters, Domits does not. | Accepted: refused as a failed reply with the WhatsApp error. |
 
@@ -59,6 +62,8 @@ Two refactors make this easy and change no behaviour:
 | Send on WhatsApp | Meta refuses or times out | yes | stored as failed with the error, 502 | a failed reply with retry |
 | Retry on WhatsApp | Meta refuses again | yes (existing retry tests) | stored as failed again | the same |
 | Host disconnected WhatsApp | no credentials | yes | sent on Domits | the reply in Domits |
+| Retry after a disconnect | no credentials | yes | refused with 409, message stays failed | a failed reply that can be retried after connecting again |
+| Guest puts WhatsApp details in a Domits message | false metadata | yes | ignored, sent on Domits | the reply in Domits |
 | Switch turned off | none | yes | sent on Domits, retry refused with 409 | the reply in Domits |
 | Connection of another host | wrong metadata | yes | 403, nothing stored | an error, nothing sent |
 | Guest wrote more than 24 hours ago | outside the window | yes | sent on Domits | the reply in Domits |
