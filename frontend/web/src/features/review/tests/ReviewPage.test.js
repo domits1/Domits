@@ -317,8 +317,9 @@ it("submits optional Domits feedback separately from Host feedback", async () =>
     const field = screen.getByLabelText("Private Feedback to Domits");
     expect(field).not.toBeRequired();
     expect(field).toHaveAttribute("maxLength", "500");
-    expect(field).toHaveAccessibleDescription(/Visible only to you and authorized Domits staff/);
+    expect(field).toHaveAccessibleDescription(/Only accessible to you and authorized Domits staff/);
     fireEvent.change(field, { target: { value: "  Platform\r\nconcern  " } });
+    expect(document.getElementById("domitsFeedback-count")).toHaveTextContent("16/500 characters");
     fireEvent.change(screen.getByLabelText(/Private feedback for your host/), { target: { value: "Host note" } });
   });
   await screen.findByRole("heading", { name: "Your review is awaiting approval" });
@@ -908,7 +909,7 @@ it("recovers a draft even when category loading is unavailable", async () => {
   const path = require("path");
   const css = fs.readFileSync(path.join(__dirname, "../styles/ReviewPage.module.css"), "utf8");
   const save = name => fs.writeFileSync(path.join(process.env.REVIEW_PREVIEW_DIR, `${name}.html`),
-    `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;padding:24px;font-family:Arial,sans-serif;background:#fff}${css}</style>${document.querySelector("main").outerHTML}`);
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;padding:24px;font-family:Arial,sans-serif;background:#fff}${css}</style>${document.querySelector("main").outerHTML}`);
   const { unmount } = render(<ReviewPage />);
   await screen.findByLabelText(/Written review.*\(required\)/);
   save("review-form");

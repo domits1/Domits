@@ -87,3 +87,17 @@ A separate read-only reviewer examined the three-file diff and backend contract.
 - Backend, from `backend`: `TEST=true node node_modules/jest/bin/jest.js --silent --runInBand --runTestsByPath test/ReviewSystem/domitsPrivateFeedback.test.js` — 28 passed.
 - Total: 129 passed, 1 skipped. No application source changes made during review.
 - Reviewed against the locally available acceptance reference named above; this review did not refresh the remote reference or certify a newer remote tip.
+
+
+## Reviewer feedback follow-up (2026-12-14)
+
+- Confirmed received/Host/public review projections exclude Domits feedback; existing ORM exclusion and explicit DTOs remain intact.
+- Reworded visibility as access: the author is permitted by the backend, but there is currently no frontend retrieval view.
+- Counter now uses normalized, trimmed length, matching validation.
+- Extracted validateDomitsFeedback with early returns; removed the nested ternary. No new Sonar score is claimed.
+- Linked parent issue #90 and completed PR #3718 title.
+- Added [desktop component screenshot](evidence/private-feedback-ui/review-form-desktop.png), rendered by headless Chrome from the actual React test export with repository CSS and fixture data. This verifies the isolated form appearance, not a live authenticated flow or mobile layout.
+- Frontend suite rerun with screenshot export enabled: 102 passed, none skipped. Includes the normalized-counter assertion. Added UTF-8 metadata to the HTML export so non-ASCII stars render correctly.
+- These are local follow-up changes to reviewed commit fc078e87b; backend behavior is unchanged.
+
+Final source verification after the UTF-8 export adjustment: 101 frontend tests passed, 1 opt-in export test skipped; whitespace checks passed.
