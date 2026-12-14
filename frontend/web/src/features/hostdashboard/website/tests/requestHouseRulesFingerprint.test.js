@@ -17,7 +17,7 @@ const SHARED_WITH_THE_SERVER = [
     "1d27328a",
   ],
   ["only times", [], { checkIn: { from: "15:00" }, checkOut: { till: "11:00" } }, "bb80e6f6"],
-  ["a check-out window, by its latest time", [], { checkOut: { from: "08:00", till: "10:45" } }, "a6fc2662"],
+  ["a check-out time with a late check-out", [], { checkOut: { from: "08:00", till: "10:45" } }, "49fa7ce2"],
   ["events banned", [{ rule: "EventsAllowed", value: false }], undefined, "1a655600"],
   ["parties banned", [{ rule: "PartiesAllowed", value: false }], undefined, "250bb0db"],
   [

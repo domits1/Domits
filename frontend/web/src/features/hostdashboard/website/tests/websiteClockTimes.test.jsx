@@ -45,7 +45,7 @@ describe("check-in and check-out times on published websites", () => {
     jest.useRealTimers();
   });
 
-  it("shows the latest check-out time as HH:MM on the Panorama site", () => {
+  it("shows the check-out time, not the late check-out time, as HH:MM on the Panorama site", () => {
     const model = buildModel();
 
     const { container } = render(
@@ -60,13 +60,13 @@ describe("check-in and check-out times on published websites", () => {
     );
 
     expect(container.textContent).toContain("09:00");
-    expect(container.textContent).toContain("10:45");
-    expect(container.textContent).not.toMatch(/08:00|18:00/);
+    expect(container.textContent).toContain("08:00");
+    expect(container.textContent).not.toMatch(/10:45|18:00/);
     expect(container.textContent).not.toMatch(/\d{2}:\d{2}:\d{2}/);
   });
 
   it("writes the check-out time in the house rules of the request page", () => {
-    expect(listShownHouseRules(buildModel().stay)).toEqual(["Check-in from 09:00", "Check-out by 10:45"]);
+    expect(listShownHouseRules(buildModel().stay)).toEqual(["Check-in from 09:00", "Check-out by 08:00"]);
   });
 
   it("writes the check-out time on the Elite facts row and in the arrival text", () => {
@@ -75,13 +75,13 @@ describe("check-in and check-out times on published websites", () => {
     expect(buildEliteFacts(model.stay)).toContainEqual({
       id: "arrival",
       label: "Check-in / out",
-      value: "09:00 · 10:45",
+      value: "09:00 · 08:00",
     });
-    expect(model.journeyStops[0].description).toBe("check-in 09:00 and check-out 10:45");
+    expect(model.journeyStops[0].description).toBe("check-in 09:00 and check-out 08:00");
   });
 
-  it("shows the check-out from time when the listing stores no till, as the server reads it", () => {
-    expect(listShownHouseRules(buildModel({ checkOut: { from: "11:00:00" } }).stay)).toEqual(["Check-out by 11:00"]);
+  it("shows the late check-out time when the listing stores no check-out time, as the server reads it", () => {
+    expect(listShownHouseRules(buildModel({ checkOut: { till: "11:00:00" } }).stay)).toEqual(["Check-out by 11:00"]);
   });
 
   it("leaves the check-out line out when the listing has no check-out time", () => {
@@ -98,6 +98,6 @@ describe("check-in and check-out times on published websites", () => {
     const backendFingerprint = fingerprintGuestHouseRules(listGuestHouseRules({ rules: [], checkIn: STORED_TIMES }));
 
     expect(frontendFingerprint).toBe(backendFingerprint);
-    expect(backendFingerprint).toBe(fingerprintGuestHouseRules(["checkIn=09:00:00", "checkOut=10:45:00"]));
+    expect(backendFingerprint).toBe(fingerprintGuestHouseRules(["checkIn=09:00:00", "checkOut=08:00:00"]));
   });
 });
