@@ -27,6 +27,7 @@ const INITIAL_FORM = {
   title: "",
   publicReview: "",
   privateFeedback: "",
+  domitsPrivateFeedback: "",
 };
 
 // Retain the existing nonblank requirement and 500-character limit.
@@ -45,6 +46,16 @@ const validateWrittenReview = value => {
   return "";
 };
 
+const validateDomitsFeedback = value => {
+  if (INVALID_TEXT_CONTROLS.test(value)) {
+    return "Please remove unsupported control characters from your Domits feedback.";
+  }
+  if (normalizeReviewText(value).length > REVIEW_MAX_LENGTH) {
+    return `Domits feedback must be ${REVIEW_MAX_LENGTH} characters or fewer.`;
+  }
+  return "";
+};
+
 const validateReviewForm = ({ form, reviewId, categories, categoryRatings }) => {
   if (!/^[1-5]$/.test(form.rating)) {
     return { field: "rating", message: "Please select an overall experience rating from 1 to 5 stars.", selector: 'input[name="stars"]' };
@@ -55,6 +66,8 @@ const validateReviewForm = ({ form, reviewId, categories, categoryRatings }) => 
   const message = validateWrittenReview(form.publicReview);
   if (message) return { field: "review", message, selector: "#publicReview" };
   if (reviewId) return null;
+  const feedbackError = validateDomitsFeedback(form.domitsPrivateFeedback);
+  if (feedbackError) return { field: "domitsFeedback", message: feedbackError, selector: "#domitsPrivateFeedback" };
   const missing = categories.find(category => ![1, 2, 3, 4, 5].includes(categoryRatings[category.key]));
   if (missing) return { field: "category", message: "Please rate every category before submitting your review.", selector: `input[name="category-${missing.key}"]` };
   return null;
@@ -82,7 +95,7 @@ const ReviewStayCard = ({ stay, propertyTitle, bookingId }) => {
 };
 
 const ReviewFormContent = ({
-  navigate, reviewId, stay, propertyTitle, bookingId, handleSubmit, isSubmitting, displayedRating, setHoveredRating, renderRatingInput, ratingError, categories, hoveredCategories, setHoveredCategories, categoryRatings, setCategoryRatings, setCategoryError, categoryError, form, updateField, reviewError, submitError, submitLabel
+  navigate, reviewId, stay, propertyTitle, bookingId, handleSubmit, isSubmitting, displayedRating, setHoveredRating, renderRatingInput, ratingError, categories, hoveredCategories, setHoveredCategories, categoryRatings, setCategoryRatings, setCategoryError, categoryError, form, updateField, reviewError, domitsFeedbackError, submitError, submitLabel
 }) => {
   return (
     <main className={`${styles.main} ${styles.publicationPage}`}>
@@ -163,6 +176,31 @@ const ReviewFormContent = ({
           <p className={styles.characterCount}>{form.privateFeedback.length}/500 characters</p>
         </section>}
 
+        {!reviewId && <section className={styles.content}>
+          <label htmlFor="domitsPrivateFeedback">Private Feedback to Domits</label>
+          <p id="domitsFeedback-help">
+            Optional. Share concerns, suggestions, or experiences about your booking,
+            property, or the platform. Only accessible to you and authorized Domits staff.
+            This feedback will not be shared with your Host or published.
+          </p>
+          <textarea
+            id="domitsPrivateFeedback"
+            className={styles.textarea}
+            value={form.domitsPrivateFeedback}
+            onChange={updateField("domitsPrivateFeedback")}
+            placeholder="What would you like Domits to know?"
+            maxLength={REVIEW_MAX_LENGTH}
+            rows={3}
+            disabled={isSubmitting}
+            aria-invalid={Boolean(domitsFeedbackError)}
+            aria-describedby={`domitsFeedback-help domitsFeedback-count${domitsFeedbackError ? " domitsFeedback-error" : ""}`}
+          />
+          <p id="domitsFeedback-count" className={styles.characterCount}>
+            {normalizeReviewText(form.domitsPrivateFeedback).length}/{REVIEW_MAX_LENGTH} characters
+          </p>
+          {domitsFeedbackError && <p id="domitsFeedback-error" role="alert">{domitsFeedbackError}</p>}
+        </section>}
+
         {submitError && <p role="alert">{submitError}</p>}
 
         <div className={styles.buttonBox}>
@@ -184,7 +222,7 @@ const ReviewFormContent = ({
         <p>Your perspective helps hosts improve and fellow travellers feel at home.</p>
         <div className={styles.tip}><span className={styles.tipIcon}><MessageSquare aria-hidden="true" /></span><div><h3>Keep it personal</h3><p>Share what stood out, from a warm welcome to a favourite corner.</p></div></div>
         <div className={styles.tip}><span className={styles.tipIcon}><ShieldCheck aria-hidden="true" /></span><div><h3>Keep it helpful</h3><p>Describe your experience honestly, including what could be better.</p></div></div>
-        <div className={styles.tip}><span className={styles.tipIcon}><LockKeyhole aria-hidden="true" /></span><div><h3>Keep some things private</h3><p>Use private feedback for details you only want your host to see.</p></div></div>
+        <div className={styles.tip}><span className={styles.tipIcon}><LockKeyhole aria-hidden="true" /></span><div><h3>Keep some things private</h3><p>Use Host feedback for notes to your Host, or Private Feedback to Domits for concerns intended for authorized Domits staff.</p></div></div>
         <p className={styles.guidanceFooter}>Every experience has a story.</p>
       </aside>
       </div>
@@ -241,6 +279,7 @@ const ReviewForm = () => {
   const [hoveredRating, setHoveredRating] = useState(0);
   const displayedRating = hoveredRating || Number(form.rating);
   const [reviewError, setReviewError] = useState("");
+  const [domitsFeedbackError, setDomitsFeedbackError] = useState("");
 
   const restoreSavedReview = useCallback(review => {
     if (review.status === "DRAFT") {
@@ -275,6 +314,7 @@ const ReviewForm = () => {
     setRatingError("");
     setHoveredRating(0);
     setReviewError("");
+    setDomitsFeedbackError("");
 
     const enrichStay = booking => {
       const propertyId = getPropertyId(booking);
@@ -334,7 +374,7 @@ const ReviewForm = () => {
           const review = await getEditableReview(reviewId);
           if (!active) return;
           setEditingReview(review);
-          setForm({ title: "", rating: String(review.overall_rating), publicReview: review.public_review || "", privateFeedback: "" });
+          setForm({ ...INITIAL_FORM, rating: String(review.overall_rating), publicReview: review.public_review || "" });
           return;
         }
         if (!bookingId) {
@@ -376,6 +416,7 @@ const ReviewForm = () => {
     }
     setForm((current) => ({ ...current, [field]: value }));
     if (field === "publicReview") setReviewError("");
+    if (field === "domitsPrivateFeedback") setDomitsFeedbackError("");
   };
 
   // Server writes may finish after navigation; only the current attempt may update this form.
@@ -406,6 +447,7 @@ const ReviewForm = () => {
       rating: Number(form.rating),
       publicReview,
       privateFeedback: form.privateFeedback.trim(),
+      ...(normalizeReviewText(form.domitsPrivateFeedback) ? { domitsPrivateFeedback: normalizeReviewText(form.domitsPrivateFeedback) } : {}),
       ...(Object.keys(categoryRatings).length ? { categoryRatings } : {}),
     });
     if (submissionGeneration.current !== generation) return;
@@ -440,7 +482,7 @@ const ReviewForm = () => {
 
     const validation = validateReviewForm({ form, reviewId, categories, categoryRatings });
     if (validation) {
-      const setters = { rating: setRatingError, review: setReviewError, category: setCategoryError, submit: setSubmitError };
+      const setters = { domitsFeedback: setDomitsFeedbackError, rating: setRatingError, review: setReviewError, category: setCategoryError, submit: setSubmitError };
       setters[validation.field](validation.message);
       if (validation.selector) event.currentTarget.querySelector(validation.selector)?.focus();
       return;
@@ -561,6 +603,7 @@ const ReviewForm = () => {
     form={form}
     updateField={updateField}
     reviewError={reviewError}
+    domitsFeedbackError={domitsFeedbackError}
     submitError={submitError}
     submitLabel={submitLabel}
   />;
