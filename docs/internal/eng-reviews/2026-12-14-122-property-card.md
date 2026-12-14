@@ -1,8 +1,8 @@
 # fix(property-card): icons for guests, bedrooms and bathrooms, the location instead of the description, arrows between photos (#122)
 
-Pull request: #
+Pull request: #4263
 Issue: #122
-Reviewed commit:
+Reviewed commit: ad6eb8fe2
 Result: no blocking findings
 
 ## Findings
