@@ -1,6 +1,6 @@
 # feat(hostproperty): show the stored location with a pin in the listing editor (#778)
 
-Pull request: not opened yet
+Pull request: #4275
 Issue: #778 (related only)
 Reviewed commit: e7fcbd850
 Result: no blocking findings. Three reviews, one per commit, each on the staged diff.
