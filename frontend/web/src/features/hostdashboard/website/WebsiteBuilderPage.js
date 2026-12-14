@@ -95,13 +95,13 @@ const LISTING_DATA_REUSE_TEXT =
   "We use the property information you already manage in Domits, so the website setup begins from real listing data instead of manual re-entry.";
 const OWN_LISTINGS_ONLY_TEXT = "This page only shows listings that belong to your host account.";
 const BUILDER_TEXT_BY_PLAN = Object.freeze({
-  essentials: {
+  [WEBSITE_PLAN_CARD_IDS.ESSENTIALS]: {
     heroTitle: "Build your own free website for one of your listings",
     heroIntro: "Choose one of your Domits listings to start a direct booking website.",
     listingStepTitle: "Choose your listing",
     listingStepIntro: "Pick the property you want to use as the base for your website.",
   },
-  elite: {
+  [WEBSITE_PLAN_CARD_IDS.ELITE]: {
     heroTitle: "Build your own website for your listings",
     heroIntro: "Choose the listing your direct booking website starts with, then add your other properties.",
     listingStepTitle: "Choose your main listing",
@@ -654,7 +654,7 @@ function WebsiteBuilderPage() {
   const selectedPlanCardId = websitePlan.isElitePlan ? WEBSITE_PLAN_CARD_IDS.ELITE : WEBSITE_PLAN_CARD_IDS.ESSENTIALS;
   const selectedPlanCard = templateCopy.plans[selectedPlanCardId];
   const showsPropertiesStep = websitePlan.isElitePlan;
-  const builderText = websitePlan.isElitePlan ? BUILDER_TEXT_BY_PLAN.elite : BUILDER_TEXT_BY_PLAN.essentials;
+  const builderText = BUILDER_TEXT_BY_PLAN[selectedPlanCardId];
   const isPlanRead = websitePlan.status === WEBSITE_ENTITLEMENTS_STATUS.READY;
   const sitePropertiesChoice = useWebsiteBuilderSiteProperties({
     mainPropertyId: selectedPropertyId,
