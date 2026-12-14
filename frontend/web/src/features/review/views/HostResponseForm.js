@@ -33,6 +33,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
     const text = normalizedMessage;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       const saved = action === "publish" ? await saveHostResponse(review.id, text)
         : await saveHostResponse(review.id, text, action);
@@ -53,6 +54,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
     if (!canDelete || !confirmDelete) return;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await deleteHostResponse(review.id);
       setResponse(null);
@@ -60,6 +62,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
       setMessage("");
       setEditing(true);
       setConfirmDelete(false);
+      setNotice("Response deleted.");
     } catch (cause) {
       setError(
         cause instanceof Error && cause.message ? cause.message : "Could not delete your response. Please try again."

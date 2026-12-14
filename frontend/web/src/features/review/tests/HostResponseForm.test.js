@@ -121,3 +121,23 @@ test("saves, edits and publishes a private draft", async () => {
   expect(await screen.findByText("Published")).toBeInTheDocument();
   expect(onResponseChange).toHaveBeenLastCalledWith(expect.objectContaining({ status: "published" }));
 });
+
+
+test.each(["draft", "published"])("replaces the %s success notice when deleting a response", async (status) => {
+  saveHostResponse.mockResolvedValueOnce({ id: "response-1", status, message: "Thanks" });
+  let finishDelete;
+  deleteHostResponse.mockImplementationOnce(() => new Promise(resolve => { finishDelete = resolve; }));
+  render(<HostResponseForm review={{ id: "r1" }} />);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Thanks" } });
+  fireEvent.click(screen.getByRole("button", { name: status === "draft" ? "Save Draft" : "Publish" }));
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    status === "draft" ? "Draft saved." : "Response published."
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Delete Response" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  await act(async () => finishDelete());
+  expect(screen.getByRole("status")).toHaveTextContent("Response deleted.");
+  expect(screen.getByRole("textbox")).toHaveValue("");
+  expect(screen.queryByText(/Draft saved|Response published/)).not.toBeInTheDocument();
+});
