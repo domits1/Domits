@@ -53,7 +53,27 @@ describe("ChannexAriOutboxRepository.claim", () => {
     expect(sql).toContain("target.createdat <= $5");
     expect(sql).toContain("RETURNING");
     expect(sql).toContain(claimableRowSql("main.channex_ari_outbox", { pending: "$4", now: "$2" }));
-    expect(params).toEqual(["PROCESSING", NOW, "property-1", "PENDING", RUN_STARTED_AT]);
+    expect(params).toEqual(["PROCESSING", NOW, "property-1", "PENDING", RUN_STARTED_AT, 500]);
+  });
+
+  // #3927: Aurora DSQL refuses more than 3,000 changed rows in one transaction; without a cap a very
+  // large backlog for one listing would fail every run and never drain.
+  test("claims at most 500 rows per run, the oldest first", async () => {
+    const client = mockClient();
+
+    await new ChannexAriOutboxRepository().claim("property-1", { now: NOW, runStartedAt: RUN_STARTED_AT });
+
+    const [sql, params] = client.query.mock.calls[0];
+    expect(sql).toMatch(/target\.id IN \(\s*SELECT[\s\S]*ORDER BY target\.createdat[\s\S]*LIMIT \$6/);
+    expect(params[5]).toBe(500);
+  });
+
+  test("passes an explicit batch size through", async () => {
+    const client = mockClient();
+
+    await new ChannexAriOutboxRepository().claim("property-1", { now: NOW, runStartedAt: RUN_STARTED_AT, batch: 20 });
+
+    expect(client.query.mock.calls[0][1][5]).toBe(20);
   });
 
   test("a waiting row only holds back rows of the same call type, matched on whole type names", () => {
@@ -84,8 +104,18 @@ describe("ChannexAriOutboxRepository.recoverStaleProcessing", () => {
 
     const [sql, params] = client.query.mock.calls[0];
     expect(sql).toContain("UPDATE main.channex_ari_outbox");
-    expect(params).toEqual(["PENDING", NOW, "PROCESSING", NOW - 300_000]);
+    expect(params).toEqual(["PENDING", NOW, "PROCESSING", NOW - 300_000, 1_000]);
     expect(recovered).toBe(2);
+  });
+
+  test("recovers at most 1,000 rows per run; the rest follow in the next run", async () => {
+    const client = mockClient([]);
+
+    await new ChannexAriOutboxRepository().recoverStaleProcessing({ now: NOW, batch: 1_000 });
+
+    const [sql, params] = client.query.mock.calls[0];
+    expect(sql).toMatch(/id IN \(\s*SELECT[\s\S]*LIMIT \$5/);
+    expect(params[4]).toBe(1_000);
   });
 
   test("reports zero when there is nothing stale", async () => {
