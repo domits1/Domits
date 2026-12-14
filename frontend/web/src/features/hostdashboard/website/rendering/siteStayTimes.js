@@ -6,7 +6,7 @@ const cleanTime = (value) =>
     .trim();
 
 export const readSiteCheckOutText = (checkInDetails) =>
-  cleanTime(checkInDetails?.checkOut?.from) || cleanTime(checkInDetails?.checkOut?.till);
+  cleanTime(checkInDetails?.checkOut?.till || checkInDetails?.checkOut?.from);
 
 export const readSiteStayTimes = (checkInDetails) => ({
   checkInTime: formatClockTime(cleanTime(checkInDetails?.checkIn?.from)),
