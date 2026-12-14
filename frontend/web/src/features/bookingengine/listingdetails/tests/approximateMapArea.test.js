@@ -42,7 +42,8 @@ describe("hasValidCoordinates", () => {
 describe("getGuestMap", () => {
   const address = {
     street: "Damstraat",
-    houseNumber: "1",
+    houseNumber: "4711",
+    houseNumberExtension: "zwart",
     postalCode: "1012AB",
     city: "Amsterdam",
     country: "Netherlands",
@@ -78,9 +79,9 @@ describe("getGuestMap", () => {
   test.each([
     ["with coordinates", { latitude: 52.37, longitude: 4.89 }],
     ["without coordinates", {}],
-  ])("never puts the street, house number or postal code in the url %s", (_label, coordinates) => {
+  ])("never puts the street, house number, extension or postal code in the url %s", (_label, coordinates) => {
     const { url } = getGuestMap({ ...address, ...coordinates });
-    expect(decodeURIComponent(url)).not.toMatch(/Damstraat|1012AB/);
+    expect(decodeURIComponent(url)).not.toMatch(/Damstraat|4711|zwart|1012AB/);
   });
 });
 
