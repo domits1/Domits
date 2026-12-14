@@ -171,14 +171,16 @@ class PropertyRepository {
 
   async getCancellationPolicyByPropertyId(propertyId) {
     const client = await Database.getInstance();
-    const rule = await client
+    const rows = await client
       .createQueryBuilder()
       .select("pr.rule", "rule")
+      .addSelect("pr.value_new", "value_new")
       .from("property_rule", "pr")
       .where("pr.property_id = :propertyId", { propertyId })
       .andWhere("pr.rule LIKE 'CancellationPolicy:%'")
-      .andWhere("pr.value = :value", { value: true })
-      .getRawOne();
+      .andWhere("(pr.value = :value OR pr.value_new = :valueNew)", { value: true, valueNew: "true" })
+      .getRawMany();
+    const rule = rows.find((row) => row.value_new === "true") || rows[0];
     return rule ? rule.rule.replace("CancellationPolicy:", "") : null;
   }
 }

@@ -154,6 +154,12 @@ class ReservationController {
 
   // POST
 
+  async expireOverdueBookings() {
+    const result = await this.bookingService.expireOverdueBookings();
+    console.info("Booking expiry run finished.", result);
+    return result;
+  }
+
   async create(event) {
     try {
       const returnInfo = await this.bookingService.create(event.event);
@@ -332,6 +338,9 @@ class ReservationController {
 
   async acceptInquiry(bookingId, authToken) {
     const result = await this.bookingService.acceptInquiry(bookingId, authToken);
+    if (result.paymentLink) {
+      return { statusCode: 200, headers: responseHeaderJSON, response: result };
+    }
     try {
       const paymentData = await this.paymentSerivce.create(
         result.hostId,

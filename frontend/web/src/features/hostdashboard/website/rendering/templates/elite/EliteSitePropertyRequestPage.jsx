@@ -14,6 +14,7 @@ const LazyRequestContent = lazy(() => import("./EliteSitePropertyRequestContent"
 export default function EliteSitePropertyRequestPage({ sitePropertyPage, headerTone, model, viewState, headerRef }) {
   const { key: locationKey } = useLocation();
   const { title, overviewHref, propertyHref, sentHref, booking, stay, rules, buildRequestHref } = sitePropertyPage;
+  const { overviewLabel, hasOtherProperties } = sitePropertyPage;
   const location = resolveEliteLocation(model);
 
   return (
@@ -25,7 +26,7 @@ export default function EliteSitePropertyRequestPage({ sitePropertyPage, headerT
         eyebrow={
           <>
             <PanoramaPageLink href={overviewHref} className={styles.eliteCrumbLink}>
-              Our properties
+              {overviewLabel}
             </PanoramaPageLink>
             {" / "}
             <PanoramaPageLink href={propertyHref} className={styles.eliteCrumbLink}>
@@ -49,7 +50,7 @@ export default function EliteSitePropertyRequestPage({ sitePropertyPage, headerT
               stay={stay}
               rules={rules}
               propertyHref={propertyHref}
-              overviewHref={overviewHref}
+              otherPropertiesHref={hasOtherProperties ? overviewHref : ""}
               sentHref={sentHref}
               buildRequestHref={buildRequestHref}
             />

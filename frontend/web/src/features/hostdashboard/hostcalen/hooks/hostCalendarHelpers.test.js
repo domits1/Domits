@@ -9,6 +9,7 @@ describe("host calendar booking status filters", () => {
     ["Inquiry", false],
     ["Cancelled", false],
     ["Canceled", false],
+    ["Expired", false],
   ])("treats %s booked status as %s", (status, expected) => {
     expect(isBookedStatus(status)).toBe(expected);
   });

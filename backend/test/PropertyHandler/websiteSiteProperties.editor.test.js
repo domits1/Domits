@@ -455,6 +455,7 @@ describe("serving the properties of a live website", () => {
     expect(rendered.statusCode).toBe(200);
     expect(flow.store.sitePropertySnapshots).toHaveLength(1);
     expect(JSON.parse(rendered.body)).not.toHaveProperty("siteProperties");
+    expect(JSON.parse(rendered.body)).not.toHaveProperty("mainPropertySlug");
   });
 
   it("stops serving a property deactivated after publish, and the site falls back to one property", async () => {
@@ -467,6 +468,7 @@ describe("serving the properties of a live website", () => {
 
     expect(rendered.statusCode).toBe(200);
     expect(JSON.parse(rendered.body)).not.toHaveProperty("siteProperties");
+    expect(JSON.parse(rendered.body)).toMatchObject({ allowsEliteSiteFeatures: true, mainPropertySlug: "villa-main" });
   });
 
   it("refuses to publish while a listed property is not active, and keeps the last published version", async () => {
@@ -506,6 +508,7 @@ describe("serving the properties of a live website", () => {
     expect(rendered.statusCode).toBe(200);
     expect(servedOverrides(rendered)).toEqual({ heroTitle: "Villa" });
     expect(JSON.parse(rendered.body)).not.toHaveProperty("siteProperties");
+    expect(JSON.parse(rendered.body)).not.toHaveProperty("mainPropertySlug");
   });
 });
 
@@ -515,17 +518,18 @@ describe("serving the property list next to page settings", () => {
   const overrides = () => ({ heroTitle: "Villa", sitePages: SITE_PAGES, siteProperties: ownList() });
 
   it.each([
-    [["website.unlimited_pages", "website.multi_property"], ["heroTitle", "sitePages", "siteProperties"]],
-    [["website.unlimited_pages"], ["heroTitle", "sitePages"]],
-    [["website.multi_property"], ["heroTitle", "siteProperties"]],
-    [[], ["heroTitle"]],
-  ])("keeps only what the entitlements %p allow", async (entitlements, keys) => {
-    const served = await settingsWithEntitlements(entitlements).servePageSettingsForHost({
+    [["website.unlimited_pages", "website.multi_property"], ["heroTitle", "sitePages", "siteProperties"], true],
+    [["website.unlimited_pages"], ["heroTitle", "sitePages"], false],
+    [["website.multi_property"], ["heroTitle", "siteProperties"], false],
+    [[], ["heroTitle"], false],
+  ])("keeps only what the entitlements %p allow", async (entitlements, keys, allowsEliteSiteFeatures) => {
+    const served = await settingsWithEntitlements(entitlements).servePublicSiteSettings({
       hostId: HOST,
       overrides: overrides(),
     });
 
-    expect(Object.keys(served)).toEqual(keys);
+    expect(Object.keys(served.overrides)).toEqual(keys);
+    expect(served.allowsEliteSiteFeatures).toBe(allowsEliteSiteFeatures);
   });
 
   it("drops the list from both overrides of a draft preview for a host without the entitlement", async () => {
@@ -546,9 +550,9 @@ describe("serving the property list next to page settings", () => {
       }),
     });
 
-    const served = await settings.servePageSettingsForHost({ hostId: HOST, overrides: overrides() });
+    const served = await settings.servePublicSiteSettings({ hostId: HOST, overrides: overrides() });
 
-    expect(served).toEqual({ heroTitle: "Villa" });
+    expect(served).toEqual({ overrides: { heroTitle: "Villa" }, allowsEliteSiteFeatures: false });
     expect(consoleError).toHaveBeenCalledTimes(1);
   });
 });

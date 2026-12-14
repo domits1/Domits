@@ -2,6 +2,7 @@ import { ChannelIntegrationAccount } from "database/models/unified/integrations/
 import { ChannelIntegrationRoomType } from "database/models/unified/integrations/ChannelIntegrationRoomType";
 
 import Database from "../.shared/integrations/ORM/index.js";
+import IntegrationRoomTypeRepository from "../.shared/integrations/repositories/integrationRoomTypeRepository.js";
 import { withDsqlRetry } from "../.shared/dsqlRetry.js";
 import SiteMinderAriOutboxWriter from "../.shared/channelManagement/services/siteMinderAriOutboxWriter.js";
 import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
@@ -9,8 +10,9 @@ import { CHANNEX_ARI_CHANGE_TYPE } from "../.shared/channelManagement/utils/chan
 import { SITEMINDER_CHANNEL } from "../util/siteMinderConfig.js";
 
 export class SiteMinderFullSyncRepository {
-  constructor({ writer = new SiteMinderAriOutboxWriter() } = {}) {
+  constructor({ writer = new SiteMinderAriOutboxWriter(), roomTypes = new IntegrationRoomTypeRepository() } = {}) {
     this.writer = writer;
+    this.roomTypes = roomTypes;
   }
 
   async listLinkedVillas() {
@@ -26,16 +28,30 @@ export class SiteMinderFullSyncRepository {
     return [...new Set(rows.map(({ domitsPropertyId }) => domitsPropertyId))];
   }
 
-  async add(domitsPropertyId, { dateFrom, dateTo }) {
-    const client = await Database.getInstance();
-    const change = {
+  add(domitsPropertyId, nights) {
+    return this.#inTransaction((manager) => this.#enqueue(manager, domitsPropertyId, nights));
+  }
+
+  linkAndAdd(roomType, nights) {
+    return this.#inTransaction(async (manager) => {
+      await this.roomTypes.upsert(roomType, { manager });
+      return this.#enqueue(manager, roomType.domitsPropertyId, nights);
+    });
+  }
+
+  #enqueue(manager, domitsPropertyId, { dateFrom, dateTo }) {
+    return this.writer.enqueueAriChange(manager, {
       domitsPropertyId,
       changeTypes: [CHANNEX_ARI_CHANGE_TYPE.AVAILABILITY],
       dateFrom,
       dateTo,
       source: ARI_CHANGE_SOURCE.GO_LIVE,
-    };
-    return withDsqlRetry(() => client.transaction((manager) => this.writer.enqueueAriChange(manager, change)));
+    });
+  }
+
+  async #inTransaction(work) {
+    const client = await Database.getInstance();
+    return withDsqlRetry(() => client.transaction(work));
   }
 }
 

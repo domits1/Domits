@@ -113,15 +113,16 @@ describe("HostChannelDistribution", () => {
     service.MOCK_PREVIEW_SECTIONS_ENABLED = false;
   });
 
-  test("keeps the Coming soon cards for what does not exist yet, without one for the per-channel switches or the sync health", async () => {
+  test("promises nothing the host cannot use: no Coming soon cards and no channel-manager subtitle", async () => {
     getChannexStatus.mockRejectedValue(Object.assign(new Error("forbidden"), { status: 403 }));
 
     render(<HostChannelDistribution />);
     await screen.findByText("No channel connected yet");
 
-    expect(screen.getByText("Room & rate mapping")).toBeInTheDocument();
-    expect(screen.queryByText("Sync health")).not.toBeInTheDocument();
-    expect(screen.queryByText("Per-channel toggles")).not.toBeInTheDocument();
+    expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
+    expect(screen.queryByText("Room & rate mapping")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Connect your channel manager/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Connected channels" })).toBeInTheDocument();
   });
 
   test("treats a 403 as the normal not-connected state, not as an error", async () => {

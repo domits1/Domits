@@ -11,8 +11,8 @@ class IntegrationRoomTypeRepository {
     externalRoomTypeId,
     externalRoomTypeName,
     status,
-  }) {
-    const client = await Database.getInstance();
+  }, { manager = null } = {}) {
+    const client = manager ?? (await Database.getInstance());
 
     const existing = await client
       .getRepository(ChannelIntegrationRoomType)

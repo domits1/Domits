@@ -138,6 +138,16 @@ describe("SiteMinderAvailabilityWorker", () => {
     expect(locks.releaseLock).toHaveBeenCalled();
   });
 
+  test("gives the rows back when reading the villa loses a DSQL race, so the next run sends them instead of waiting five minutes", async () => {
+    const { inventory, queue, villas, worker } = setup();
+    villas.read.mockRejectedValueOnce(conflict());
+
+    await expect(worker.run()).resolves.toMatchObject({ busy: 1, retryLater: 0, needsAttention: 0 });
+
+    expect(queue.retryLater).toHaveBeenCalledWith(["row-1"], { now: NOW, reason: "DSQL_CONFLICT", nextAttemptAt: NOW });
+    expect(inventory.pushAvailability).not.toHaveBeenCalled();
+  });
+
   test("skips the rows of a villa that is no longer linked to SiteMinder", async () => {
     const { inventory, queue, worker } = setup({ links: [] });
 

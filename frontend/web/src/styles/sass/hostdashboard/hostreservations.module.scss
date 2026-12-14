@@ -495,3 +495,15 @@ $border-color: #e5e7eb;
     justify-content: center;
   }
 }
+
+.toastCloseButton {
+  align-self: flex-start;
+  margin-left: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid $border-color;
+  border-radius: 6px;
+  background: transparent;
+  color: $secondary-color;
+  font: inherit;
+  cursor: pointer;
+}

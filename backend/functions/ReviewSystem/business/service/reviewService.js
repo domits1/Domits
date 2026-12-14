@@ -1,5 +1,6 @@
 import { MAX_REVIEW_REQUEST_ATTEMPTS } from "../../util/constant/reviewRequest.js";
 import { ReviewRequestNotifier } from "./reviewRequestNotifier.js";
+import { reviewEmailUrl } from "./reviewInvitationEmail.js";
 import { randomUUID } from "node:crypto";
 import { ReviewRepository } from "../../data/reviewRepository.js";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
@@ -196,12 +197,13 @@ export class ReviewService {
   reviewRequestFrontendUrl() {
     try {
       const configured = process.env.FRONTEND_URL || "https://domits.com";
-      const url = new URL(configured);
-      if (/['"]/.test(configured) || !/^https?:\/\//i.test(configured)
+      const validated = reviewEmailUrl(configured);
+      const url = new URL(validated);
+      if (!validated || /['"]/.test(configured) || !/^https?:\/\//i.test(configured)
         || !["http:", "https:"].includes(url.protocol)) throw new Error();
       return url;
     } catch {
-      throw new Error("FRONTEND_URL must be an absolute HTTP or HTTPS URL.");
+      throw new Error("FRONTEND_URL must be an absolute HTTPS URL (HTTP localhost requires development mode and ALLOW_LOCAL_REVIEW_EMAIL_URLS=true).");
     }
   }
 
@@ -440,6 +442,18 @@ export class ReviewService {
     return toReviewView(updated);
   }
 
+  async getDomitsPrivateFeedback(userId, reviewId, { isAuthorizedStaff = false } = {}) {
+    this.assertCaller(userId);
+    this.assertId(reviewId, "review ID");
+    const review = await this.repository.findDomitsPrivateFeedbackByReviewId(reviewId.trim());
+    if (!review || ["DELETED", "REJECTED"].includes(review.status)) throw new NotFoundException("Review not found.");
+    if (review.reviewer_user_id !== userId && isAuthorizedStaff !== true) {
+      throw new ForbiddenException("You cannot access this Domits private feedback.");
+    }
+    return { review_id: review.id, booking_id: review.booking_id, property_id: review.property_id,
+      reviewer_user_id: review.reviewer_user_id, domits_private_feedback: review.domits_private_feedback ?? null };
+  }
+
   assertAdministrator(userId, username) {
     this.assertCaller(userId);
     const admins = String(process.env.PROPERTY_REVIEW_ADMIN_USER_IDS || "").split(/[,\s;]+/).filter(Boolean);
@@ -552,7 +566,7 @@ export class ReviewService {
       return toReviewView(review);
     }
 
-    if (review.status === "PENDING_APPROVAL" && await this.canPublishReview({ userId, review })) {
+    if (["PENDING_APPROVAL", "APPROVED"].includes(review.status) && await this.canPublishReview({ userId, review })) {
       return toReviewView(review);
     }
 
@@ -576,6 +590,8 @@ export class ReviewService {
         }
         return toReviewView(current);
       }
+      if (["PENDING_APPROVAL", "APPROVED"].includes(current.status)
+          && await this.canPublishReview({ userId, review: current })) return toReviewView(current);
       if (!(await authorize(current))) throw new ForbiddenException("You cannot publish this review.");
       if (review.status === "DRAFT" && current.status === "PENDING_APPROVAL"
         && current.publication_status === "UNPUBLISHED") return toReviewView(current);
@@ -606,11 +622,24 @@ export class ReviewService {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new BadRequestException("Request body must be a JSON object.");
   }
 
+  async getActiveCategories(userId) {
+    this.assertCaller(userId);
+    return this.repository.findActiveCategories(GUEST_REVIEW_TYPE);
+  }
+
+  async getBookingReview(userId, bookingId) {
+    this.assertCaller(userId);
+    this.assertId(bookingId, "booking ID");
+    const review = await this.repository.findGuestReviewForBooking(bookingId.trim(), userId);
+    return review && review.status !== "DELETED" ? review : null;
+  }
+
   async createReview(callerUserId, reviewData) {
     if (typeof callerUserId !== "string" || !callerUserId.trim()) {
       throw new UnauthorizedException("An authenticated caller is required.");
     }
     const publicReview = this.validateReviewPayload(reviewData);
+    const domitsPrivateFeedback = this.normalizeDomitsPrivateFeedback(reviewData.domits_private_feedback);
 
     const bookingId = reviewData.booking_id.trim();
     const booking = await this.repository.findBookingById(bookingId);
@@ -655,6 +684,7 @@ export class ReviewService {
           title: reviewData.title.trim(),
           public_review: publicReview,
           private_feedback: this.normalizeOptionalText(reviewData.private_feedback),
+          domits_private_feedback: domitsPrivateFeedback,
           verification_status: "VERIFIED_STAY",
           publication_status: "UNPUBLISHED",
           status: "DRAFT",
@@ -723,6 +753,18 @@ export class ReviewService {
     }
     if (text.length > REVIEW_MAX_LENGTH) {
       throw new BadRequestException(`Your written review must be ${REVIEW_MAX_LENGTH} characters or fewer.`);
+    }
+    return text;
+  }
+
+  normalizeDomitsPrivateFeedback(value) {
+    if (value === undefined || value === null) return null;
+    if (typeof value !== "string" || INVALID_TEXT_CONTROLS.test(value)) {
+      throw new BadRequestException("Domits feedback must contain supported plain text.");
+    }
+    const text = this.normalizeOptionalText(value.replace(/\r\n?/g, "\n"));
+    if (text !== null && text.length > REVIEW_MAX_LENGTH) {
+      throw new BadRequestException(`Domits feedback must be ${REVIEW_MAX_LENGTH} characters or fewer.`);
     }
     return text;
   }

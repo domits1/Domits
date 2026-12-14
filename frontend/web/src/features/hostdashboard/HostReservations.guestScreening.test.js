@@ -24,9 +24,9 @@ const booking = (id, guestname, extra = {}) => ({
 });
 
 const renderListWith = (bookings, language = "en") => {
-  getReservationsFromToken.mockResolvedValue({
-    response: [{ id: "property-1", title: "Villa", city: "Amsterdam", country: "Netherlands", rate: 100, photos: [], res: { response: bookings } }],
-  });
+  getReservationsFromToken.mockResolvedValue([
+    { id: "property-1", title: "Villa", city: "Amsterdam", country: "Netherlands", rate: 100, photos: [], res: { response: bookings } },
+  ]);
   return render(
     <LanguageContext.Provider value={{ language }}>
       <MemoryRouter>

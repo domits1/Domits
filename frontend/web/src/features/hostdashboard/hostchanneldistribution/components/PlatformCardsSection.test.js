@@ -1,8 +1,8 @@
 import React from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render as renderWithoutRouter, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import PlatformCardsSection from "./PlatformCardsSection";
-import * as hostDistributionApi from "../services/hostDistributionApi";
 import { DISMISS_ACTIONS } from "./modalTestHelpers";
 import {
   createConnectSession,
@@ -13,6 +13,9 @@ import {
 } from "../services/hostDistributionApi";
 
 jest.mock("../services/hostDistributionApi");
+
+// The not-ready notice links to other dashboard pages, and a link needs a router around it.
+const render = (ui) => renderWithoutRouter(ui, { wrapper: MemoryRouter });
 
 const channel = (otaCode, label, mockOnly = {}) => ({ channexChannelId: `c-${otaCode}`, otaCode, label, ...mockOnly });
 const listing = (propertyId, title, overrides = {}) => ({
@@ -47,13 +50,89 @@ describe("PlatformCardsSection", () => {
     getHostListings.mockResolvedValue({ listings: [LIVE_LISTING] });
   });
 
-  test("shows the Vrbo note on the Vrbo card only", async () => {
+  test("no card carries the Vrbo bookings note: it shows in the Vrbo connect popup instead", async () => {
     render(<PlatformCardsSection />);
     await screen.findByText("Vrbo");
 
-    const note = "Existing Vrbo bookings are not imported; only new bookings come in.";
-    expect(within(cardFor("Vrbo")).getByText(note)).toBeInTheDocument();
-    expect(screen.getAllByText(note)).toHaveLength(1);
+    expect(within(cardFor("Vrbo")).queryByText(/Vrbo bookings/)).not.toBeInTheDocument();
+  });
+
+  test("puts Refresh on one line with the property picker, above the cards", async () => {
+    getHostListings.mockResolvedValue({ listings: [LIVE_LISTING, listing("p2", "City Loft")] });
+    render(<PlatformCardsSection />);
+
+    const picker = await screen.findByRole("combobox", { name: "Property" });
+    const toolbar = picker.closest(".host-chdist__toolbar");
+    expect(within(toolbar).getByRole("button", { name: "Refresh" })).toBeInTheDocument();
+    const firstCard = cardFor("Booking.com");
+    expect(toolbar.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("shows the three platforms side by side in one row of tiles", async () => {
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    const grid = cardFor("Booking.com").parentElement;
+    expect(grid).toHaveClass("chdist-tile-grid");
+    expect(grid.querySelectorAll(".chdist-card")).toHaveLength(3);
+  });
+
+  test("under the tiles, says that the sync status is coming soon", async () => {
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    const soon = screen.getByRole("heading", { name: "Sync status" }).closest(".chdist-card");
+    expect(within(soon).getByText("See when your calendar was last updated on each platform.")).toBeInTheDocument();
+    expect(within(soon).getByText("Coming soon")).toBeInTheDocument();
+  });
+
+  test("a listing that is not ready shows no coming-soon card", async () => {
+    getHostListings.mockResolvedValue({
+      listings: [listing("p2", "Draft", { distribution: { status: "NOT_ENABLED", missing: ["MISSING_PRICE"] } })],
+    });
+    render(<PlatformCardsSection />);
+    await screen.findByText("Add a price");
+
+    expect(screen.queryByRole("heading", { name: "Sync status" })).not.toBeInTheDocument();
+  });
+
+  test("a failed refresh shows its error above the cards, next to where Refresh was clicked", async () => {
+    const user = userEvent.setup();
+    refreshChannels.mockRejectedValue(new Error("boom"));
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    const error = await screen.findByText("We couldn't refresh your connections.");
+    expect(error.compareDocumentPosition(cardFor("Booking.com")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("opens on the first listing that is ready, not on a draft listed before it", async () => {
+    const draft = listing("p0", "", { distribution: { status: "NOT_ENABLED", missing: ["NOT_PUBLISHED"] } });
+    getHostListings.mockResolvedValue({ listings: [draft, LIVE_LISTING] });
+    render(<PlatformCardsSection />);
+
+    expect(await screen.findByRole("combobox", { name: "Property" })).toHaveValue("p1");
+    expect(screen.getByText("Booking.com")).toBeInTheDocument();
+    expect(screen.queryByText("Publish your listing first")).not.toBeInTheDocument();
+  });
+
+  test("opens on the first listing when none is ready", async () => {
+    const notReady = (id) => listing(id, `Draft ${id}`, { distribution: { status: "NOT_ENABLED", missing: ["NOT_PUBLISHED"] } });
+    getHostListings.mockResolvedValue({ listings: [notReady("p0"), notReady("p9")] });
+    render(<PlatformCardsSection />);
+
+    expect(await screen.findByRole("combobox", { name: "Property" })).toHaveValue("p0");
+  });
+
+  test("with one listing there is no picker, and Refresh still sits above the cards", async () => {
+    render(<PlatformCardsSection />);
+    await screen.findByText("Booking.com");
+
+    expect(screen.queryByRole("combobox", { name: "Property" })).not.toBeInTheDocument();
+    const toolbar = screen.getByRole("button", { name: "Refresh" }).closest(".host-chdist__toolbar");
+    expect(toolbar.compareDocumentPosition(cardFor("Booking.com")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test("shows a loading sentence, then the three OTA cards in a fixed order", async () => {
@@ -167,6 +246,25 @@ describe("PlatformCardsSection", () => {
 
         expect(screen.getByText("Setting up your listing…").tagName).toBe("OUTPUT");
         screen.getAllByRole("switch").forEach((control) => expect(control).toBeDisabled());
+      });
+
+      test("stays on the listing being turned on when it stops being ready, even if the host never picked it", async () => {
+        const user = userEvent.setup();
+        enableDistribution.mockResolvedValue({});
+        const otherReady = listing("p5", "Harbour Flat");
+        getHostListings.mockResolvedValue({ listings: [NOT_ENABLED, otherReady] });
+        render(<PlatformCardsSection />);
+        await screen.findByText("Booking.com");
+        await user.click(switchOf("Vrbo"));
+        getHostListings.mockResolvedValue({
+          listings: [listing("p2", "City Loft", { distribution: { status: "PROVISIONING", missing: [] } }), otherReady],
+        });
+        await tickAll(user);
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+        expect(screen.getByRole("combobox", { name: "Property" })).toHaveValue("p2");
       });
 
       test("stops at the Setting up notice when the fresh listing is not READY, with no Channex screen", async () => {
@@ -595,6 +693,19 @@ describe("PlatformCardsSection", () => {
     expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
   });
 
+  test("links each missing item to where the host fixes it for this listing", async () => {
+    getHostListings.mockResolvedValue({
+      listings: [listing("p2", "Beach Apartment", { distribution: { status: "NOT_ENABLED", missing: ["MISSING_PRICE"] } })],
+    });
+
+    render(<PlatformCardsSection />);
+
+    expect(await screen.findByRole("link", { name: "Add a price" })).toHaveAttribute(
+      "href",
+      "/hostdashboard/property?ID=p2"
+    );
+  });
+
   describe("turning a switch off", () => {
     const TURN_OFF_LISTING = listing("p1", "Canal House", {
       channels: [
@@ -622,10 +733,6 @@ describe("PlatformCardsSection", () => {
       await renderListings(listings);
       await user.click(switchOf(name));
     };
-    afterEach(() => {
-      hostDistributionApi.DISCONNECT_AVAILABLE = true;
-    });
-
     const confirmTurnOff = (user) => user.click(screen.getByRole("button", { name: "Turn off" }));
 
     test("a switch that is on stays disabled for a channel without an id, so no turn-off can be requested", async () => {
@@ -634,24 +741,11 @@ describe("PlatformCardsSection", () => {
       await renderListings([listing("p1", "Canal House", { channels: [noId, channel("Airbnb", "SYNCING")] })]);
 
       expect(switchOf("Booking.com")).toBeDisabled();
+      expect(screen.getByText("We couldn't identify this connection. Click Refresh to try again.")).toBeInTheDocument();
+      expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
       await user.click(switchOf("Booking.com"));
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(disconnectChannel).not.toHaveBeenCalled();
-    });
-
-    test("with the real routes the switch is locked and says turning off isn't available yet, so no flow starts", async () => {
-      hostDistributionApi.DISCONNECT_AVAILABLE = false;
-      const user = userEvent.setup();
-
-      await renderListings();
-
-      expect(switchOf("Booking.com")).toBeDisabled();
-      expect(within(cardFor("Booking.com")).getByText("Turning off isn't available yet.")).toBeInTheDocument();
-      await user.click(switchOf("Booking.com"));
-
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(screen.queryByText("Turning off…")).not.toBeInTheDocument();
       expect(disconnectChannel).not.toHaveBeenCalled();
     });
 
@@ -1110,7 +1204,7 @@ describe("PlatformCardsSection", () => {
     });
   });
 
-  test("while refreshing, Refresh is disabled and a sentence says so", async () => {
+  test("while refreshing, the button itself says Refreshing…, is disabled and its icon turns", async () => {
     const user = userEvent.setup();
     const pending = deferred();
     refreshChannels.mockReturnValue(pending.promise);
@@ -1119,11 +1213,16 @@ describe("PlatformCardsSection", () => {
     await screen.findByText("Booking.com");
     await user.click(screen.getByRole("button", { name: "Refresh" }));
 
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
-    expect(screen.getByText("Refreshing…").tagName).toBe("OUTPUT");
+    const busyButton = screen.getByRole("button", { name: "Refreshing…" });
+    expect(busyButton).toBeDisabled();
+    // An <output> inside the button, so a screen reader also hears that it started.
+    expect(within(busyButton).getByText("Refreshing…").tagName).toBe("OUTPUT");
+    expect(busyButton.querySelector(".host-chdist__refresh-icon--turning")).not.toBeNull();
 
     pending.resolve({ listing: LIVE_LISTING });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
+    const idleButton = await screen.findByRole("button", { name: "Refresh" });
+    expect(idleButton).toBeEnabled();
+    expect(idleButton.querySelector(".host-chdist__refresh-icon--turning")).toBeNull();
     expect(screen.queryByText("Refreshing…")).not.toBeInTheDocument();
   });
 
@@ -1153,9 +1252,8 @@ describe("PlatformCardsSection", () => {
       const syncedA = { ...LIVE_LISTING, channels: [channel("BookingCom", "LIVE"), channel("Airbnb", "LIVE")] };
       await act(async () => answerA.resolve({ listing: syncedA }));
 
-      expect(screen.getByText("Refreshing…")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
-      await user.click(screen.getByRole("button", { name: "Refresh" }));
+      expect(screen.getByRole("button", { name: "Refreshing…" })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: "Refreshing…" }));
       expect(refreshChannels).toHaveBeenCalledTimes(2);
 
       answerB.resolve({ listing: LISTING_B });
@@ -1185,8 +1283,7 @@ describe("PlatformCardsSection", () => {
       await act(async () => answerA.reject(new Error("boom")));
       expect(console.error).toHaveBeenCalled();
 
-      expect(screen.getByText("Refreshing…")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Refreshing…" })).toBeDisabled();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
   });
