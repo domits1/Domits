@@ -318,6 +318,30 @@ describe("uploadFile", () => {
 
     await expect(uploadFile(UPLOAD_URL, file, DOCX)).rejects.toBe(networkError);
   });
+
+  test("gives the abort signal of the caller to the PUT", async () => {
+    const { signal } = new AbortController();
+
+    await uploadFile(UPLOAD_URL, file, DOCX, { signal });
+
+    expect(global.fetch.mock.calls[0][1].signal).toBe(signal);
+  });
+
+  test("passes the AbortError of an aborted PUT on unchanged", async () => {
+    const abortError = new DOMException("The user aborted a request.", "AbortError");
+    global.fetch.mockImplementationOnce(
+      (_url, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(abortError));
+        })
+    );
+    const controller = new AbortController();
+
+    const upload = uploadFile(UPLOAD_URL, file, DOCX, { signal: controller.signal });
+    controller.abort();
+
+    await expect(upload).rejects.toBe(abortError);
+  });
 });
 
 describe("createDocument", () => {

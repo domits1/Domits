@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { createDocument, getUploadUrl, uploadFile } from "../services/documentService";
 import { buildCreatePayload, uploadTypeOf, validateUploadForm } from "../utils/documentUploadRules";
@@ -12,6 +12,7 @@ import {
   MAX_DOCUMENT_BYTES,
   MAX_FILE_NAME_LENGTH,
   MAX_TITLE_LENGTH,
+  UPLOAD_TIMEOUT_MS,
 } from "../utils/documentConstants";
 import { fillTemplate, ownerName } from "../../hostowners/utils/ownerText";
 import { propertyChoices, selectableOwners } from "../../hostowners/utils/shareRules";
@@ -87,6 +88,11 @@ const runStep = async (step, failureOf, t) => {
   }
 };
 
+const rejectOnAbort = (signal) =>
+  new Promise((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+
 const DocumentUploadModal = ({ owners, propertyOptions, t, onClose, onSaved }) => {
   const texts = t.upload;
   const [values, setValues] = useState(EMPTY_VALUES);
@@ -96,8 +102,10 @@ const DocumentUploadModal = ({ owners, propertyOptions, t, onClose, onSaved }) =
   const [phase, setPhase] = useState(PHASES.IDLE);
   const [uploadedKey, setUploadedKey] = useState(null);
   const fieldRefs = useRef({});
+  const uploadControllerRef = useRef(null);
 
   const isBusy = phase !== PHASES.IDLE;
+  const isSaving = phase === PHASES.SAVING;
   const needsExpirationDate = CATEGORIES_REQUIRING_EXPIRATION_DATE.includes(values.category);
 
   useEffect(() => {
@@ -110,15 +118,32 @@ const DocumentUploadModal = ({ owners, propertyOptions, t, onClose, onSaved }) =
     }
   }, [fileRejection]);
 
+  const cancelUpload = useCallback(() => {
+    const controller = uploadControllerRef.current;
+    uploadControllerRef.current = null;
+    controller?.abort();
+  }, []);
+
+  useEffect(() => cancelUpload, [cancelUpload]);
+
+  const closeModal = useCallback(() => {
+    const isUploadRunning = uploadControllerRef.current !== null;
+    if (isBusy && !isUploadRunning) {
+      return;
+    }
+    cancelUpload();
+    onClose();
+  }, [cancelUpload, isBusy, onClose]);
+
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === "Escape" && !isBusy) {
-        onClose();
+      if (event.key === "Escape") {
+        closeModal();
       }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isBusy, onClose]);
+  }, [closeModal]);
 
   const clearError = (name) =>
     setErrors((previous) => Object.fromEntries(Object.entries(previous).filter(([field]) => field !== name)));
@@ -129,23 +154,53 @@ const DocumentUploadModal = ({ owners, propertyOptions, t, onClose, onSaved }) =
     clearError(name);
   };
 
-  const handleFileChange = (event) => {
-    const [file = null] = event.target.files ?? [];
+  const replaceFile = (file) => {
     setValues((previous) => ({ ...previous, file }));
     setUploadedKey(null);
     setFileRejection(null);
     clearError("file");
   };
 
-  const upload = async () => {
+  const handleFileClick = (event) => {
+    event.target.value = "";
+    replaceFile(null);
+  };
+
+  const handleFileChange = (event) => {
+    const [file = null] = event.target.files ?? [];
+    replaceFile(file);
+  };
+
+  const upload = async (signal) => {
     const { file } = values;
     const fileType = uploadTypeOf(file);
-    const link = await runStep(() => getUploadUrl(fileType, file.size), uploadLinkFailure, t);
+    const link = await runStep(
+      () => Promise.race([getUploadUrl(fileType, file.size), rejectOnAbort(signal)]),
+      uploadLinkFailure,
+      t
+    );
     if (link.failure) {
       return link;
     }
-    const sent = await runStep(() => uploadFile(link.value.uploadUrl, file, fileType), fileUploadFailure, t);
+    const sent = await runStep(
+      () => uploadFile(link.value.uploadUrl, file, fileType, { signal }),
+      fileUploadFailure,
+      t
+    );
     return sent.failure ? sent : { value: link.value.key };
+  };
+
+  const uploadWithinTimeout = async () => {
+    const controller = new AbortController();
+    uploadControllerRef.current = controller;
+    const timeoutId = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+    const uploaded = await upload(controller.signal);
+    clearTimeout(timeoutId);
+    if (uploadControllerRef.current !== controller) {
+      return { isCancelled: true };
+    }
+    uploadControllerRef.current = null;
+    return uploaded;
   };
 
   const fail = (failure) => {
@@ -174,7 +229,10 @@ const DocumentUploadModal = ({ owners, propertyOptions, t, onClose, onSaved }) =
     let key = uploadedKey;
     if (key === null) {
       setPhase(PHASES.UPLOADING);
-      const uploaded = await upload();
+      const uploaded = await uploadWithinTimeout();
+      if (uploaded.isCancelled) {
+        return;
+      }
       if (uploaded.failure) {
         fail(uploaded.failure);
         return;
@@ -249,7 +307,13 @@ const DocumentUploadModal = ({ owners, propertyOptions, t, onClose, onSaved }) =
     if (field === "file") {
       return (
         <>
-          <input {...fieldProps(field)} type="file" accept={ACCEPTED_FILES} onChange={handleFileChange} />
+          <input
+            {...fieldProps(field)}
+            type="file"
+            accept={ACCEPTED_FILES}
+            onClick={handleFileClick}
+            onChange={handleFileChange}
+          />
           <p id={FILE_HELP_ID} className="host-documents-field-help">
             {fillTemplate(texts.fileHelp, FILE_LIMITS)}
           </p>
@@ -290,8 +354,8 @@ const DocumentUploadModal = ({ owners, propertyOptions, t, onClose, onSaved }) =
             type="button"
             className="host-owners-close-button"
             aria-label={texts.close}
-            onClick={onClose}
-            disabled={isBusy}>
+            onClick={closeModal}
+            disabled={isSaving}>
             <span aria-hidden="true">×</span>
           </button>
         </div>
@@ -318,7 +382,7 @@ const DocumentUploadModal = ({ owners, propertyOptions, t, onClose, onSaved }) =
             ))}
           </div>
           <div className="host-owners-modal-actions">
-            <button type="button" className="host-owners-button-secondary" onClick={onClose} disabled={isBusy}>
+            <button type="button" className="host-owners-button-secondary" onClick={closeModal} disabled={isSaving}>
               {texts.cancel}
             </button>
             <button type="submit" className="host-owners-button" disabled={isBusy}>
