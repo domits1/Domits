@@ -61,6 +61,27 @@ describe("AccommodationCard", () => {
     expect(screen.getByLabelText("0 bathrooms")).toBeInTheDocument();
   });
 
+  test("shows the city and country instead of the description", () => {
+    renderCard();
+
+    expect(screen.getByText("Amsterdam, Netherlands")).toBeInTheDocument();
+    expect(screen.queryByText(DESCRIPTION)).not.toBeInTheDocument();
+  });
+
+  test("shows only the part of the location that is known", () => {
+    renderCard(buildAccommodation({ propertyLocation: { city: "  ", country: "Spain" } }));
+
+    expect(screen.getByText("Spain")).toBeInTheDocument();
+  });
+
+  test("shows no location line when the property has no location, and still not the description", () => {
+    renderCard(buildAccommodation({ propertyLocation: null }));
+
+    expect(screen.queryByText(DESCRIPTION)).not.toBeInTheDocument();
+    expect(screen.queryByText("No description available")).not.toBeInTheDocument();
+    expect(document.querySelector(".accocard-location")).toBeNull();
+  });
+
   test("switches between photos with the arrows that Swiper draws, not with the words prev and next", () => {
     const styles = fs.readFileSync(
       path.join(__dirname, "../../styles/sass/node-modules/swiper/modules/navigation.scss"),
