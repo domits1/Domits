@@ -17,6 +17,7 @@ const SHARED_WITH_THE_PAGE = [
     "1d27328a",
   ],
   ["only times", [], { checkIn: { from: "15:00" }, checkOut: { till: "11:00" } }, "bb80e6f6"],
+  ["both check-out times, the shown from first", [], { checkOut: { from: "10:00", till: "11:00" } }, "446aa321"],
   ["events banned", [{ rule: "EventsAllowed", value: false }], undefined, "1a655600"],
   ["parties banned", [{ rule: "PartiesAllowed", value: false }], undefined, "250bb0db"],
   [

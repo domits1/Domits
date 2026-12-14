@@ -35,7 +35,7 @@ import {
 } from "../config/websiteAmenitiesConfig";
 import { DEFAULT_WEBSITE_HERO_CONTENT_ALIGNMENT } from "../config/websiteHeroSectionConfig";
 import { normalizeWebsiteImageRotationSettings } from "./websiteImageSlotUtils";
-import { readSiteStayTimes } from "./siteStayTimes";
+import { readSiteCheckOutText, readSiteStayTimes } from "./siteStayTimes";
 import { formatSiteMoney } from "./formatSiteMoney";
 
 const MAX_FEATURED_POLICIES = 3;
@@ -546,6 +546,7 @@ export const buildWebsiteTemplateModel = ({
   const normalizedCheckIn = propertyDetails?.checkIn || { checkIn: {}, checkOut: {} };
   const checkInLabel = cleanText(normalizedCheckIn?.checkIn?.from);
   const checkOutLabel = cleanText(normalizedCheckIn?.checkOut?.till || normalizedCheckIn?.checkOut?.from);
+  const checkOutByLabel = readSiteCheckOutText(normalizedCheckIn);
   const { checkInTime, checkOutTime } = readSiteStayTimes(normalizedCheckIn);
 
   const importedAmenities = buildAmenityItems(propertyDetails?.amenities);
@@ -613,6 +614,7 @@ export const buildWebsiteTemplateModel = ({
       minimumStayLabel,
       checkInLabel,
       checkOutLabel,
+      checkOutByLabel,
       checkInTime,
       checkOutTime,
       stats: buildStatItems({

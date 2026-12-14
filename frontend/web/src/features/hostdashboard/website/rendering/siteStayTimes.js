@@ -5,7 +5,10 @@ const cleanTime = (value) =>
     .replaceAll(/\s+/g, " ")
     .trim();
 
+export const readSiteCheckOutText = (checkInDetails) =>
+  cleanTime(checkInDetails?.checkOut?.from) || cleanTime(checkInDetails?.checkOut?.till);
+
 export const readSiteStayTimes = (checkInDetails) => ({
   checkInTime: formatClockTime(cleanTime(checkInDetails?.checkIn?.from)),
-  checkOutTime: formatClockTime(cleanTime(checkInDetails?.checkOut?.from) || cleanTime(checkInDetails?.checkOut?.till)),
+  checkOutTime: formatClockTime(readSiteCheckOutText(checkInDetails)),
 });

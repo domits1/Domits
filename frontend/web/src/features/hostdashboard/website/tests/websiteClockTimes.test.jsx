@@ -92,9 +92,9 @@ describe("check-in and check-out times on published websites", () => {
   });
 
   it("keeps the house rules fingerprint equal to the one the backend builds from the stored times", () => {
-    const { checkInLabel, checkOutLabel } = buildModel().stay;
+    const { checkInLabel, checkOutByLabel } = buildModel().stay;
 
-    const frontendFingerprint = fingerprintRequestHouseRules({ rules: [], checkInLabel, checkOutLabel });
+    const frontendFingerprint = fingerprintRequestHouseRules({ rules: [], checkInLabel, checkOutByLabel });
     const backendFingerprint = fingerprintGuestHouseRules(listGuestHouseRules({ rules: [], checkIn: STORED_TIMES }));
 
     expect(frontendFingerprint).toBe(backendFingerprint);

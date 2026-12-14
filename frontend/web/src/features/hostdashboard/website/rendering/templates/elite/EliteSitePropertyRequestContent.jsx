@@ -147,14 +147,14 @@ export default function EliteSitePropertyRequestContent({
     setFieldErrors(errors);
     setErrorFocusRequest((count) => count + 1);
   };
-  const { checkInLabel, checkOutLabel, checkInTime, checkOutTime } = model.stay ?? {};
+  const { checkInLabel, checkOutByLabel, checkInTime, checkOutTime } = model.stay ?? {};
   const houseRules = useMemo(
     () => listRequestHouseRules({ rules, checkInTime, checkOutTime }),
     [rules, checkInTime, checkOutTime]
   );
   const houseRulesFingerprint = useMemo(
-    () => fingerprintRequestHouseRules({ rules, checkInLabel, checkOutLabel }),
-    [rules, checkInLabel, checkOutLabel]
+    () => fingerprintRequestHouseRules({ rules, checkInLabel, checkOutByLabel }),
+    [rules, checkInLabel, checkOutByLabel]
   );
   const houseRulesKey = JSON.stringify([houseRulesFingerprint, ...houseRules]);
   const [shownHouseRulesKey, setShownHouseRulesKey] = useState(houseRulesKey);

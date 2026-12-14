@@ -17,6 +17,7 @@ const SHARED_WITH_THE_SERVER = [
     "1d27328a",
   ],
   ["only times", [], { checkIn: { from: "15:00" }, checkOut: { till: "11:00" } }, "bb80e6f6"],
+  ["both check-out times, the shown from first", [], { checkOut: { from: "10:00", till: "11:00" } }, "446aa321"],
   ["events banned", [{ rule: "EventsAllowed", value: false }], undefined, "1a655600"],
   ["parties banned", [{ rule: "PartiesAllowed", value: false }], undefined, "250bb0db"],
   [
@@ -61,12 +62,14 @@ const TIMES = [
   { checkIn: { from: "15:00" } },
   { checkOut: { till: "11:00" } },
   { checkOut: { from: "10:00" } },
+  { checkOut: { from: "10:00", till: "11:00" } },
+  { checkOut: { from: "09:00", till: "11:00" } },
 ];
 
 const formInputOf = ({ rules, checkIn }) => {
   const model = buildWebsiteTemplateModel({ propertyDetails: { property: {}, rules, checkIn } });
-  const { checkInLabel, checkOutLabel, checkInTime, checkOutTime } = model.stay;
-  return { rules: model.policies.rules, checkInLabel, checkOutLabel, checkInTime, checkOutTime };
+  const { checkInLabel, checkOutByLabel, checkInTime, checkOutTime } = model.stay;
+  return { rules: model.policies.rules, checkInLabel, checkOutByLabel, checkInTime, checkOutTime };
 };
 
 describe("the fingerprint of the house rules the request page sends", () => {
@@ -74,7 +77,7 @@ describe("the fingerprint of the house rules the request page sends", () => {
     expect(fingerprintRequestHouseRules(formInputOf({ rules, checkIn }))).toBe(fingerprint);
   });
 
-  it("differs for every other shown list while each listing stores at most one check-out time", () => {
+  it("differs for every other shown list, also when a listing stores both check-out times", () => {
     const listings = NAMES.flatMap((name) =>
       VALUES.flatMap((value) => TIMES.map((checkIn) => ({ rules: [{ rule: name, value }], checkIn })))
     );
