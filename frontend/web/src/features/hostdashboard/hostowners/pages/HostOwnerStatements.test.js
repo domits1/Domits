@@ -82,7 +82,7 @@ describe("HostOwnerStatements",()=>{
     const previewButton=()=>screen.getByRole("button",{name:en.hostOwnerStatements.previewButton});
 
     fireEvent.click(previewButton());
-    await screen.findByText("booking-1");
+    await screen.findAllByText("booking-1");
 
     fireEvent.change(ownerSelect,{target:{value:"owner-2"}});
     expect(await screen.findByText(en.hostOwnerStatements.previewPromptTitle)).toBeTruthy();
@@ -125,6 +125,28 @@ describe("HostOwnerStatements",()=>{
     fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
 
     expect(await screen.findByText(en.hostOwnerStatements.moreBookingCandidatesAvailable)).toBeTruthy();
+  });
+
+  test("rejects an initial preview response without invoice snapshots",async()=>{
+    getFinancialSourceData.mockResolvedValueOnce({...preview,invoiceSnapshots:undefined});
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    expect(await screen.findByRole("alert")).toHaveTextContent(en.hostOwnerStatements.previewLoadError);
+    expect(screen.queryByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle})).toBeNull();
+  });
+
+  test.each(["bookingCandidates","invoiceSnapshots"])("handles a pagination response without %s",async(missingField)=>{
+    const firstPage={...preview,pagination:{...preview.pagination,hasMore:true,nextOffset:100}};
+    const invalidNextPage={...preview,pagination:{...preview.pagination,offset:100},[missingField]:undefined};
+    getFinancialSourceData.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(invalidNextPage);
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.loadMore}));
+    expect(await screen.findByRole("alert")).toHaveTextContent(en.hostOwnerStatements.previewLoadError);
+    expect(screen.getAllByText("booking-1").length).toBeGreaterThan(0);
   });
 
   test("ignores a late pagination response after a new owner preview is loaded",async()=>{
