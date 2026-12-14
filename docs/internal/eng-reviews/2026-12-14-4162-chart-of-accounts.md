@@ -57,6 +57,7 @@ The implementation reuses the financial scope contract from #4160. It has no dat
 ### Code quality
 
 - Constructors reject unknown fields, missing identifiers, invalid category values, malformed descriptions and incorrect contra flags.
+- Shared object, identifier, unknown-field and optional-identifier validators are reused from the financial domain module by both the chart and journal ledger, avoiding duplicated validation code.
 - Account codes remain strings, preserve leading zeroes, normalize to uppercase and are unique within the book.
 - Normal balance is derived from category; contra accounts reverse the category's normal side. A supplied hydrated `normalBalance` is checked against the derived value during revalidation.
 - Account IDs and codes are unique within a chart. Parent references must resolve in that chart, and self-parenting/cycles are rejected.
@@ -110,8 +111,9 @@ No financial write occurs in these failure paths because this module is a pure d
 
 ## Verification gate
 
-- Source reviewed: `backend/ORM/finance/chartOfAccounts.js` lines 1–225.
-- Tests reviewed: `backend/test/finance/chartOfAccounts.test.js` lines 1–240.
+- Source reviewed: `backend/ORM/finance/chartOfAccounts.js` lines 1–209.
+- Shared validators reviewed in `backend/ORM/finance/domainModel.js` and reused by `backend/ORM/finance/doubleEntryLedger.js`.
+- Tests reviewed: `backend/test/finance/chartOfAccounts.test.js` lines 1–239.
 - Package export reviewed: `backend/ORM/package.json` line 18.
 - Focused isolated Node assertions passed.
 - Repository Jest and CI results must be checked on the actual PR head before merge.
