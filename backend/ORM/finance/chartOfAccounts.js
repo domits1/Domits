@@ -27,6 +27,7 @@ const ALLOWED_ACCOUNT_FIELDS = Object.freeze([
   "code",
   "name",
   "category",
+  "normalBalance",
   "isContraAccount",
   "parentAccountId",
   "description",
@@ -113,6 +114,10 @@ export const createLedgerAccount = (input = {}) => {
   if (typeof isContraAccount !== "boolean") {
     throw new TypeError("account.isContraAccount must be a boolean.");
   }
+  const normalBalance = resolveNormalBalance(category, isContraAccount);
+  if (input.normalBalance !== undefined && input.normalBalance !== normalBalance) {
+    throw new TypeError("account.normalBalance must match its category and contra-account flag.");
+  }
 
   return Object.freeze({
     id: requireIdentifier(input.id, "account.id"),
@@ -120,7 +125,7 @@ export const createLedgerAccount = (input = {}) => {
     code: requireAccountCode(input.code),
     name: requireName(input.name),
     category,
-    normalBalance: resolveNormalBalance(category, isContraAccount),
+    normalBalance,
     isContraAccount,
     parentAccountId: optionalIdentifier(input.parentAccountId, "account.parentAccountId"),
     description: optionalDescription(input.description),
