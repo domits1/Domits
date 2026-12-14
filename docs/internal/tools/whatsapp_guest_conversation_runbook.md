@@ -5,7 +5,7 @@ Puts a WhatsApp message from a known guest in that guest's booking conversation 
 ## When a message goes into the booking conversation
 
 - The message came in on the business number of the host's WhatsApp connection (not through the single-connection fallback).
-- The WhatsApp number matches the phone number on the profile of exactly one guest of that host, and every guest profile could be read.
+- The WhatsApp number matches the phone number on the profile of exactly one guest of that host, and every guest profile could be read. Guests from a host's own site or a channel have no Domits profile, so they are not compared.
 - That guest has a stay with the host that is not cancelled, declined, failed or expired, and ended at most 14 days before the message was sent. A host with more than 50 such stays gets no match.
 - With several stays, it goes to the stay in progress when the message was sent, otherwise the next one, otherwise the one that ended last. A checked-out stay ends at checkout.
 
