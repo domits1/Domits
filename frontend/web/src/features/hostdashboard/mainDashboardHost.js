@@ -36,6 +36,7 @@ import HostIntegrations from "./HostIntegrations";
 import WhatsAppConnectCallback from "./WhatsAppConnectCallback";
 import HostPriceLabs from "./hostpricelabs/views/HostPriceLabs";
 import HostChannelDistribution from "./hostchanneldistribution/views/HostChannelDistribution";
+import ConnectGuidePage from "./hostchanneldistribution/views/ConnectGuidePage";
 import ChannexInternalRoute from "./hostchanneldistribution/components/ChannexInternalRoute";
 import ChannexCertificationAdminPage from "./channexadmin/ChannexCertificationAdminPage";
 import {
@@ -169,6 +170,14 @@ function MainDashboardHost() {
             element={
               <ChannexInternalRoute>
                 <HostChannelDistribution />
+              </ChannexInternalRoute>
+            }
+          />
+          <Route
+            path="distribution/guide/:platform"
+            element={
+              <ChannexInternalRoute>
+                <ConnectGuidePage />
               </ChannexInternalRoute>
             }
           />

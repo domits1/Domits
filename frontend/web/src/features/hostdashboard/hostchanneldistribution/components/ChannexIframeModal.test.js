@@ -42,6 +42,29 @@ describe("ChannexIframeModal", () => {
     ).toBeInTheDocument();
   });
 
+  test("links above the frame to the Domits part of the platform's guide, in a new tab", () => {
+    renderModal();
+
+    const link = screen.getByRole("link", { name: "How to connect in this screen" });
+    expect(link).toHaveAttribute("href", "/hostdashboard/distribution/guide/vrbo#in-domits");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    const frame = screen.getByTitle("Connect Vrbo through Channex");
+    expect(link.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("shows no guide link when the Channex screen could not open", () => {
+    renderModal({ url: undefined });
+
+    expect(screen.queryByRole("link", { name: "How to connect in this screen" })).not.toBeInTheDocument();
+  });
+
+  test("shows no guide link for a platform without a guide", () => {
+    renderModal({ platform: { otaCode: "Expedia", name: "Expedia" } });
+
+    expect(screen.queryByRole("link", { name: "How to connect in this screen" })).not.toBeInTheDocument();
+  });
+
   test.each([
     ["the X button", (user) => user.click(screen.getByRole("button", { name: "Close" }))],
     ["Escape", (user) => user.keyboard("{Escape}")],

@@ -55,10 +55,11 @@ describe("StripeRepository payment ID claims", () => {
     });
     expect(updateBuilder.where).toHaveBeenCalledWith("id = :id", { id: "booking-1" });
     expect(updateBuilder.andWhere).toHaveBeenCalledWith(
-      "(paymentid = :expectedPaymentId OR paymentid = :stripePaymentId)",
+      "status = :awaitingPaymentStatus AND (paymentid = :expectedPaymentId OR paymentid = :stripePaymentId)",
       {
         id: "booking-1",
         stripePaymentId: "pi_new",
+        awaitingPaymentStatus: "Awaiting Payment",
         expectedPaymentId: "pi_old",
       }
     );
@@ -70,12 +71,26 @@ describe("StripeRepository payment ID claims", () => {
     await expect(repository.updatePaymentId("booking-1", "pi_new", 12500)).resolves.toBe(false);
 
     expect(updateBuilder.andWhere).toHaveBeenCalledWith(
-      "(paymentid IS NULL OR paymentid = :failedPaymentId OR paymentid = :stripePaymentId)",
+      "status = :awaitingPaymentStatus AND (paymentid IS NULL OR paymentid = :failedPaymentId OR paymentid = :stripePaymentId)",
       {
         id: "booking-1",
         stripePaymentId: "pi_new",
+        awaitingPaymentStatus: "Awaiting Payment",
         failedPaymentId: "FAILED: ",
       }
+    );
+  });
+
+  test("does not claim a booking that expired after the retry checked its status", async () => {
+    const { repository, updateBuilder } = setup(0);
+
+    await expect(repository.updatePaymentId("booking-1", "pi_new", 12500, {
+      expectedPaymentId: "pi_old",
+    })).resolves.toBe(false);
+
+    expect(updateBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringMatching(/^status = :awaitingPaymentStatus AND /),
+      expect.objectContaining({ awaitingPaymentStatus: "Awaiting Payment" })
     );
   });
 });

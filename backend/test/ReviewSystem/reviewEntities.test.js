@@ -87,7 +87,7 @@ describe('Review entities and creation persistence', () => {
     expect(metadata.tablePath).toBe("main.review");
     expect(metadata.columns.map((column) => column.databaseName)).toEqual([
       "id", "booking_id", "property_id", "host_id", "reviewer_user_id", "reviewee_user_id", "review_type",
-      "overall_rating", "title", "public_review", "private_feedback", "verification_status", "publication_status",
+      "overall_rating", "title", "public_review", "private_feedback", "domits_private_feedback", "verification_status", "publication_status",
       "status", "created_at", "updated_at",
     ]);
     expect(metadata.findColumnWithPropertyName("id")).toMatchObject({ type: "varchar", isGenerated: false });
@@ -420,7 +420,7 @@ describe('Review transactional writes', () => {
       const pending = committed.get(Review).find((item) => item.id === review.id);
       await expect(service.approveReview("staff", "admin", review.id, pending.updated_at))
         .resolves.toMatchObject({ status: "APPROVED", publication_status: "UNPUBLISHED" });
-      await expect(service.publishReview("guest", review.id)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.publishReview("guest", review.id)).resolves.toMatchObject({ status: "APPROVED", publication_status: "UNPUBLISHED" });
       await service.publishReview("staff", review.id, "admin");
     } finally {
       if (previousAllowlist === undefined) delete process.env.PROPERTY_REVIEW_ADMIN_USER_IDS;

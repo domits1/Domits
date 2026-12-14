@@ -157,7 +157,11 @@ describe("ReservationRepository website checkout writes", () => {
       acceptedValues: accepted,
     });
 
-    expect(update.set).toHaveBeenCalledWith({ status: "Awaiting Payment", ...accepted });
+    expect(update.set).toHaveBeenCalledWith({
+      ...accepted,
+      status: "Awaiting Payment",
+      awaiting_payment_since: expect.any(Number),
+    });
   });
 
   test("declines a request only while it is still a request", async () => {

@@ -208,6 +208,17 @@ describe("the request to book page of an Elite website", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  it("offers the other properties when the property cannot be booked", async () => {
+    answerWith({ quotes: [errorAnswer("property_not_found", 404)] });
+    renderSiteAt(REQUEST_URL);
+
+    expect(await screen.findByRole("link", { name: "See our other properties" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Back to Villa B" })).toHaveAttribute(
+      "href",
+      `/properties/villa-b?${STAY_QUERY}`
+    );
+  });
+
   it("sends one request for a double click", async () => {
     answerWith({ sends: [new Promise((resolve) => setTimeout(() => resolve(SENT), 20))] });
     renderSiteAt(REQUEST_URL);

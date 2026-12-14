@@ -68,7 +68,7 @@ ContactHostLink.propTypes = {
 export default function EliteSitePropertySentPage({ sitePropertyPage, headerTone, model, viewState, headerRef }) {
   const { state } = useLocation();
   const sentRequest = readSentRequest(state);
-  const { title, overviewHref, propertyHref, contactHref } = sitePropertyPage;
+  const { title, overviewHref, overviewLabel, hasOtherProperties, propertyHref, contactHref } = sitePropertyPage;
   const location = resolveEliteLocation(model);
   const stayText = sentRequest ? formatSentStay(sentRequest.checkIn, sentRequest.checkOut) : "";
 
@@ -81,7 +81,7 @@ export default function EliteSitePropertySentPage({ sitePropertyPage, headerTone
         eyebrow={
           <>
             <PanoramaPageLink href={overviewHref} className={styles.eliteCrumbLink}>
-              Our properties
+              {overviewLabel}
             </PanoramaPageLink>
             {" / "}
             <PanoramaPageLink href={propertyHref} className={styles.eliteCrumbLink}>
@@ -122,7 +122,7 @@ export default function EliteSitePropertySentPage({ sitePropertyPage, headerTone
         )}
         <div className={sentStyles.actions}>
           <PanoramaPageLink href={overviewHref} className={styles.eliteButton}>
-            Back to our properties
+            {hasOtherProperties ? "Back to our properties" : "Back to home"}
           </PanoramaPageLink>
           {sentRequest ? (
             <ContactHostLink contactHref={contactHref} whatsappHref={resolveHostContactHref(model)} />

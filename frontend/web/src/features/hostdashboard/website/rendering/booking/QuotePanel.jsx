@@ -4,6 +4,7 @@ import styles from "./QuoteAvailabilitySection.module.scss";
 import GuestCountField from "./GuestCountField";
 import BookingRequestForm, { NO_HOUSE_RULES_BOX, houseRulesBoxPropType } from "./BookingRequestForm";
 import BookingRequestSuccess from "./BookingRequestSuccess";
+import PanoramaPageLink from "../templates/PanoramaPageLink";
 import { QUOTE_STALE_REASONS, QUOTE_STATUS } from "./useWebsiteQuote";
 import { BOOKING_REQUEST_STATUS } from "./useWebsiteBookingRequest";
 import { QUOTE_ERROR_SCOPES, resolveQuoteErrorPresentation } from "./quoteErrorCopy";
@@ -226,6 +227,7 @@ function QuotePanelBody({
   hideAction,
   canRequestQuote,
   showRequestForm,
+  requestHref,
   houseRulesBox,
 }) {
   const { isLoading, isStale, showBreakdown, guestsError, panelError } = quoteView;
@@ -269,6 +271,12 @@ function QuotePanelBody({
           contactHref={contactHref}
           onRetry={onSubmitBookingRequest}
         />
+      ) : null}
+
+      {requestHref ? (
+        <PanoramaPageLink href={requestHref} className={`${styles.action} ${styles.requestLink}`}>
+          Request to book
+        </PanoramaPageLink>
       ) : null}
 
       {showRequestForm ? (
@@ -343,6 +351,7 @@ QuotePanelBody.propTypes = {
   hideAction: PropTypes.bool.isRequired,
   canRequestQuote: PropTypes.bool.isRequired,
   showRequestForm: PropTypes.bool.isRequired,
+  requestHref: PropTypes.string.isRequired,
   houseRulesBox: houseRulesBoxPropType.isRequired,
 };
 
@@ -361,6 +370,7 @@ export default function QuotePanel({
   onGuestChange = noop,
   onSubmitBookingRequest = noop,
   houseRulesBox = NO_HOUSE_RULES_BOX,
+  buildRequestHref = null,
 }) {
   const quoteView = deriveQuoteView(quoteState);
   const bookingView = deriveBookingView(bookingState);
@@ -373,7 +383,12 @@ export default function QuotePanel({
   const datesError = quoteView.datesError || bookingView.bookingDatesError;
   const hideAction = Boolean(quoteView.panelError?.hideAction || bookingView.bookingPanelError?.hideAction);
   const canRequestQuote = nights > 0 && guests >= 1 && !quoteView.isLoading && !bookingView.isSubmitting;
-  const showRequestForm = quoteView.isQuoted && !hideAction;
+  const canRequestToBook = quoteView.isQuoted && !hideAction;
+  const requestHref =
+    canRequestToBook && buildRequestHref
+      ? buildRequestHref({ ...quoteState.quote, guests: quoteState.quote.guestCount })
+      : "";
+  const showRequestForm = canRequestToBook && !buildRequestHref;
   const bookingRequestId = bookingState.error?.requestId || "";
 
   return (
@@ -411,6 +426,7 @@ export default function QuotePanel({
           hideAction={hideAction}
           canRequestQuote={canRequestQuote}
           showRequestForm={showRequestForm}
+          requestHref={requestHref}
           houseRulesBox={houseRulesBox}
         />
       )}
@@ -436,4 +452,5 @@ QuotePanel.propTypes = {
   onGuestChange: PropTypes.func,
   onSubmitBookingRequest: PropTypes.func,
   houseRulesBox: houseRulesBoxPropType,
+  buildRequestHref: PropTypes.func,
 };
