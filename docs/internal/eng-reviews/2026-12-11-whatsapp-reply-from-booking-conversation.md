@@ -73,6 +73,7 @@ Two refactors make this easy and change no behaviour:
 
 ## Not in scope
 
-- A WhatsApp mark on each message in the chat screen: a frontend PR.
+- A WhatsApp mark on each message in the chat screen: #4272.
+- An index on `platformMessageId`, a limit on profile reads at the same time, and a note for the host when WhatsApp is disconnected (review). They only matter with the switch on, so the runbook lists them as steps before that.
 - Template messages after 24 hours: needs approved templates in Meta.
 - Replies on WhatsApp in the separate WhatsApp thread: that already works through the existing external send path.

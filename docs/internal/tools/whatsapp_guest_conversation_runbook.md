@@ -27,6 +27,12 @@ Decide before turning it on: profile phone numbers are not verified at sign-up, 
 
 Also decide: a booking from a host's own site keeps the guest's phone on the booking, and that number is not compared. When a Domits guest has the same number on their profile, the message goes to the Domits guest's booking conversation.
 
+Also do before turning it on for every host:
+
+- Add an index on `platformMessageId` alone. With the switch on, every WhatsApp message is looked up by that id in all threads, and the index from migration 006 starts with `threadId`, so it does not help.
+- Limit how many guest profiles are read at once. One message can read up to 50 profiles at the same time.
+- Show the host a note when their WhatsApp is disconnected. The reply then goes on Domits only, while the guest may be waiting on WhatsApp.
+
 ## Turning it on
 
 1. In IAM, let the role of the UnifiedMessaging Lambda invoke `GetUserInfo` (`lambda:InvokeFunction`). The guest message email needs the same step.
