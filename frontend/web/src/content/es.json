@@ -2271,9 +2271,6 @@
   "hostOwnerStatements": {
     "title": "Liquidaciones de propietarios",
     "description": "Consulta los datos de reservas y facturas de un propietario. Esta es una vista previa de los datos de origen, no un estado financiero.",
-    "emptyTitle": "Todavía no se han generado extractos",
-    "emptyDescription": "Cuando esté disponible la generación de extractos, aquí se mostrarán por propietario el período, los ingresos, las deducciones, las ganancias netas y el saldo pendiente.",
-    "payoutNote": "Esta vista previa no crea liquidaciones ni inicia pagos.",
     "loadingOwners": "Cargando propietarios…",
     "noOwnersTitle": "No hay propietarios disponibles",
     "noOwnersDescription": "Añade primero un propietario y asígnale un alojamiento para consultar los datos.",

@@ -2271,9 +2271,6 @@
   "hostOwnerStatements": {
     "title": "Eigenaarsoverzichten",
     "description": "Bekijk boekings- en factuurgegevens die bij een eigenaar horen. Dit is een voorbeeld van de brongegevens, geen financiële afrekening.",
-    "emptyTitle": "Er zijn nog geen overzichten gegenereerd",
-    "emptyDescription": "Zodra het genereren van overzichten beschikbaar is, zie je hier per eigenaar de verslagperiode, inkomsten, inhoudingen, netto-opbrengst en het openstaande saldo.",
-    "payoutNote": "Dit voorbeeld maakt geen eigenaarsoverzichten aan en start geen betalingen.",
     "loadingOwners": "Eigenaren laden…",
     "noOwnersTitle": "Geen eigenaren gevonden",
     "noOwnersDescription": "Voeg eerst een eigenaar toe en koppel een accommodatie om de brongegevens te bekijken.",
