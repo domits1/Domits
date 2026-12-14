@@ -6,6 +6,7 @@ export const SITE_PAGES_OVERRIDE_KEY = "sitePages";
 export const SITE_PAGES_ENTITLEMENT = "website.unlimited_pages";
 export const SITE_PROPERTIES_ENTITLEMENT = "website.multi_property";
 export const WEBSITE_PLAN_READ_TIMEOUT_MS = 3000;
+export const WEBSITE_PLAN_CACHE_MS = 60_000;
 
 const ELITE_OVERRIDE_ENTITLEMENTS = Object.freeze([
   [SITE_PAGES_OVERRIDE_KEY, SITE_PAGES_ENTITLEMENT],
@@ -20,6 +21,9 @@ const listEliteKeys = (...overridesList) =>
 const listBlockedKeys = (eliteKeys, entitlements) =>
   eliteKeys.filter(([, entitlement]) => !entitlements.includes(entitlement)).map(([key]) => key);
 
+const allowsEliteSiteFeatures = (entitlements) =>
+  ELITE_OVERRIDE_ENTITLEMENTS.every(([, entitlement]) => entitlements.includes(entitlement));
+
 const withoutKeys = (overrides, keys) =>
   keys.some((key) => hasKey(overrides, key))
     ? Object.fromEntries(Object.entries(overrides).filter(([key]) => !keys.includes(key)))
@@ -32,12 +36,15 @@ export class WebsiteElitePageSettings {
   ) {
     this.ratePlanService = ratePlanService;
     this.planReadTimeoutMs = planReadTimeoutMs;
+    this.sharedPlanReads = new Map();
   }
 
-  async servePageSettingsForHost({ hostId, overrides }) {
-    const eliteKeys = listEliteKeys(overrides);
-    if (eliteKeys.length === 0) return overrides;
-    return withoutKeys(overrides, listBlockedKeys(eliteKeys, await this.readEntitlements(hostId)));
+  async servePublicSiteSettings({ hostId, overrides }) {
+    const entitlements = await this.readEntitlements(hostId, () => this.readSharedPlan(hostId));
+    return {
+      overrides: withoutKeys(overrides, listBlockedKeys(listEliteKeys(overrides), entitlements)),
+      allowsEliteSiteFeatures: allowsEliteSiteFeatures(entitlements),
+    };
   }
 
   async servePageSettingsOnDraft(draft) {
@@ -58,10 +65,36 @@ export class WebsiteElitePageSettings {
     return (await this.readEntitlements(hostId)).includes(SITE_PROPERTIES_ENTITLEMENT);
   }
 
-  async readEntitlements(hostId) {
+  readSharedPlan(hostId) {
+    const now = Date.now();
+    const shared = this.sharedPlanReads.get(hostId);
+    if (shared && shared.expiresAt > now) {
+      return shared.read;
+    }
+
+    this.sharedPlanReads.forEach(({ expiresAt }, sharedHostId) => {
+      if (expiresAt <= now) this.sharedPlanReads.delete(sharedHostId);
+    });
+    const entry = {
+      read: this.ratePlanService.getCurrentEntitlements(hostId),
+      expiresAt: now + WEBSITE_PLAN_CACHE_MS,
+    };
+    this.sharedPlanReads.set(hostId, entry);
+    entry.read.then(
+      () => {
+        entry.expiresAt = Date.now() + WEBSITE_PLAN_CACHE_MS;
+      },
+      () => {
+        if (this.sharedPlanReads.get(hostId) === entry) this.sharedPlanReads.delete(hostId);
+      }
+    );
+    return entry.read;
+  }
+
+  async readEntitlements(hostId, readPlan = () => this.ratePlanService.getCurrentEntitlements(hostId)) {
     try {
       const { entitlements } = await withinTimeLimit(
-        this.ratePlanService.getCurrentEntitlements(hostId),
+        readPlan(),
         this.planReadTimeoutMs,
         () => new Error("The website plan read did not answer in time.")
       );

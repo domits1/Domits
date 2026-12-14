@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import {
   MAX_SITE_PROPERTIES,
+  findMainSitePropertySlug,
   listNewSitePropertyIds,
   listOtherSitePropertyIds,
   normalizeSiteProperties,
@@ -84,6 +85,25 @@ describe("overrides that may carry a property list", () => {
     expect(() => withNormalizedSiteProperties({ siteProperties: [entry("property-2", "two")] }, MAIN)).toThrow(
       /must list the main property/
     );
+  });
+});
+
+describe("the slug the host gave the main property", () => {
+  it("reads it cleaned from the stored list", () => {
+    const overrides = { siteProperties: [entry("property-2", "two"), entry(` ${MAIN} `, " Villa-Main ")] };
+
+    expect(findMainSitePropertySlug(overrides, MAIN)).toBe("villa-main");
+  });
+
+  it.each([
+    ["no list", {}],
+    ["a list without the main property", { siteProperties: [entry("property-2", "two")] }],
+    ["a slug that is not a path segment", { siteProperties: [entry(MAIN, "../main")] }],
+    ["a list that is not an array", { siteProperties: "villa-main" }],
+    ["entries that are not objects", { siteProperties: [null, "villa-main"] }],
+    ["no overrides", null],
+  ])("finds none, without throwing, for %s", (_label, overrides) => {
+    expect(findMainSitePropertySlug(overrides, MAIN)).toBe("");
   });
 });
 
