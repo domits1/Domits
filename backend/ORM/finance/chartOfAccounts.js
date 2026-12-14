@@ -128,23 +128,26 @@ export const createLedgerAccount = (input = {}) => {
 };
 
 const assertAcyclicParents = (accountsById) => {
-  const visiting = new Set();
-  const visited = new Set();
+  const states = new Map();
 
-  const visit = (accountId) => {
-    if (visiting.has(accountId)) {
-      throw new RangeError("Chart of accounts cannot contain parent-account cycles.");
+  for (const accountId of accountsById.keys()) {
+    const path = [];
+    let currentAccountId = accountId;
+
+    while (currentAccountId !== null && states.get(currentAccountId) !== 2) {
+      if (states.get(currentAccountId) === 1) {
+        throw new RangeError("Chart of accounts cannot contain parent-account cycles.");
+      }
+
+      states.set(currentAccountId, 1);
+      path.push(currentAccountId);
+      currentAccountId = accountsById.get(currentAccountId).parentAccountId;
     }
-    if (visited.has(accountId)) return;
 
-    visiting.add(accountId);
-    const parentAccountId = accountsById.get(accountId).parentAccountId;
-    if (parentAccountId !== null) visit(parentAccountId);
-    visiting.delete(accountId);
-    visited.add(accountId);
-  };
-
-  for (const accountId of accountsById.keys()) visit(accountId);
+    for (const visitedAccountId of path) {
+      states.set(visitedAccountId, 2);
+    }
+  }
 };
 
 export const createChartOfAccounts = ({ scope, accounts } = {}) => {
