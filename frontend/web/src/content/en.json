@@ -2266,9 +2266,6 @@
   "hostOwnerStatements": {
     "title": "Owner Statements",
     "description": "Review booking and invoice data linked to an owner. This is a source-data preview, not a financial statement.",
-    "emptyTitle": "No statements generated yet",
-    "emptyDescription": "When statement generation is available, this area will show each owner's reporting period, income, deductions, net earnings and outstanding balance.",
-    "payoutNote": "This preview does not create owner statements or initiate payments.",
     "loadingOwners": "Loading owners…",
     "noOwnersTitle": "No owners available",
     "noOwnersDescription": "Add an owner and assign a property before reviewing source data.",
