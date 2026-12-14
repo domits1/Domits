@@ -13,6 +13,7 @@ import { FaPaperPlane, FaArrowLeft } from "react-icons/fa";
 import { useAuth } from "../../features/hostdashboard/hostmessages/hooks/useAuth";
 import { getMessageCapabilities } from "./messageCapabilities";
 import { extractFileUrls } from "../../features/hostdashboard/hostmessages/utils/extractFileUrls";
+import { isWhatsAppMessage } from "../../utils/messageChannel";
 
 import fallbackAvatar from "./domits-logo.jpg";
 
@@ -59,6 +60,7 @@ const buildSettledMessage = (pending, result, fallbackPlatform) => {
     threadId: saved.threadId || pending.threadId,
     bookingId: saved.bookingId || pending.bookingId,
     platform: saved.platform || fallbackPlatform,
+    metadata: saved.metadata ?? pending.metadata,
     deliveryStatus: result.success ? saved.deliveryStatus : "failed",
   };
 };
@@ -454,6 +456,7 @@ const ChatScreen = ({
               onRetry={handleRetry}
               onAttachmentError={handleAttachmentError}
               isRetrying={Boolean(retryingIds[message.id])}
+              channelLabel={resolvedPlatform === "DOMITS" && isWhatsAppMessage(message) ? "WhatsApp" : null}
             />
           ))
         )}
