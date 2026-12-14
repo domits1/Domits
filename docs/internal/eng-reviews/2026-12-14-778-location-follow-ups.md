@@ -1,6 +1,6 @@
 # fix(listing): location follow-ups for the approximate guest map (#778)
 
-Pull request: not opened yet
+Pull request: #4269
 Issue: #778 (related only, the backfill and the host-side map are still open there)
 Reviewed commit: 4d8837831
 Result: no blocking findings
