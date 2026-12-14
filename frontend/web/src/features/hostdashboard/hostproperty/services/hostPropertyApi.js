@@ -1,4 +1,5 @@
 import { getAccessToken } from "../../../../services/getAccessToken";
+import { getStoredPoint } from "../utils/hostLocationMap";
 import { getHouseNumberError } from "../../../../utils/houseNumber";
 import {
   MAX_PROPERTY_IMAGES,
@@ -123,6 +124,18 @@ const fetchPropertySnapshot = async (propertyId) => {
   }
 
   return response.json();
+};
+
+// Every save sends the location and the backend geocodes it again, so the stored point can change with any save.
+// A failure gives null: the old point next to a changed address would be wrong, and the note says to save again.
+export const fetchStoredLocationPoint = async (propertyId) => {
+  try {
+    const data = await fetchPropertySnapshot(propertyId);
+    return getStoredPoint(data?.location);
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
 };
 
 const buildRulesValueMap = (rules) =>

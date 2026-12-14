@@ -74,3 +74,22 @@ describe("map of the Overview tab", () => {
     expect(screen.queryByTitle(PIN_MAP_TITLE)).not.toBeInTheDocument();
   });
 });
+
+describe("hint under the map of the Overview tab", () => {
+  const HINT = "You changed the address. The pin still shows the saved address. Save your changes to update it.";
+
+  it("tells the host that the pin shows the saved address when the address was changed", () => {
+    renderOverview({ locationPoint: POINT, addressChanged: true });
+
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the address was not changed", { locationPoint: POINT, addressChanged: false }],
+    ["there is no pin", { locationPoint: null, addressChanged: true }],
+  ])("shows no hint when %s", (_label, props) => {
+    renderOverview(props);
+
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+});

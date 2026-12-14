@@ -1,10 +1,12 @@
 import {
+  ADDRESS_CHANGED_HINT,
   MISSING_POINT_NOTE,
   STORED_POINT_NOTE,
   buildCityMapUrl,
   buildStoredPointMapUrl,
   getHostMap,
   getStoredPoint,
+  isSameAddress,
 } from "./hostLocationMap";
 
 const ADDRESS = {
@@ -114,5 +116,55 @@ describe("getHostMap", () => {
     [getHostMap(POINT, ADDRESS), getHostMap(null, ADDRESS)].forEach((map) =>
       expect(map.note).not.toMatch(/only see the approximate/i)
     );
+  });
+});
+
+describe("isSameAddress", () => {
+  const SAVED = {
+    street: "Damstraat",
+    houseNumber: "1",
+    postalCode: "1012AB",
+    city: "Amsterdam",
+    country: "Netherlands",
+  };
+
+  test("is true for the same address, also with other spacing", () => {
+    expect(isSameAddress(SAVED, { ...SAVED })).toBe(true);
+    expect(isSameAddress(SAVED, { ...SAVED, street: " Damstraat ", city: "Amsterdam " })).toBe(true);
+  });
+
+  test.each([
+    ["street", { street: "Damrak" }],
+    ["house number", { houseNumber: "2" }],
+    ["postal code", { postalCode: "1012CD" }],
+    ["city", { city: "Utrecht" }],
+    ["country", { country: "Belgium" }],
+  ])("is false when the %s changed", (_label, change) => {
+    expect(isSameAddress(SAVED, { ...SAVED, ...change })).toBe(false);
+  });
+
+  test("is true when there is nothing to compare with", () => {
+    expect(isSameAddress(SAVED, null)).toBe(true);
+    expect(isSameAddress(null, SAVED)).toBe(true);
+  });
+});
+
+describe("getHostMap hint", () => {
+  test("tells the host that the pin shows the saved address when the address was changed", () => {
+    const map = getHostMap(POINT, ADDRESS, { addressChanged: true });
+
+    expect(map.hint).toBe(ADDRESS_CHANGED_HINT);
+    expect(ADDRESS_CHANGED_HINT).toBe(
+      "You changed the address. The pin still shows the saved address. Save your changes to update it."
+    );
+  });
+
+  test("has no hint for an unchanged address", () => {
+    expect(getHostMap(POINT, ADDRESS).hint).toBeNull();
+    expect(getHostMap(POINT, ADDRESS, { addressChanged: false }).hint).toBeNull();
+  });
+
+  test("has no hint without a pin, because the note already says to save", () => {
+    expect(getHostMap(null, ADDRESS, { addressChanged: true }).hint).toBeNull();
   });
 });

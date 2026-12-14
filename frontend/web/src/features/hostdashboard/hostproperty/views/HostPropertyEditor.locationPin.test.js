@@ -1,0 +1,104 @@
+import React from "react";
+import "@testing-library/jest-dom";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+import HostProperty from "./HostPropertyEditor";
+import { fetchPropertyAndListings, fetchStoredLocationPoint, savePropertyChanges } from "../services/hostPropertyApi";
+
+jest.mock("../services/hostPropertyApi", () => ({
+  ...jest.requireActual("../services/hostPropertyApi"),
+  fetchPropertyAndListings: jest.fn(),
+  fetchStoredLocationPoint: jest.fn(),
+  savePropertyChanges: jest.fn(),
+}));
+jest.mock("../../../../hooks/useEffectiveHostId", () => ({
+  __esModule: true,
+  default: () => ({ managedHostId: null }),
+}));
+jest.mock("../../../review/components/ReviewSchedule", () => ({ __esModule: true, default: () => null }));
+jest.mock("react-toastify", () => ({ toast: { success: jest.fn(), error: jest.fn(), info: jest.fn() } }));
+
+const PIN_MAP_TITLE = "Stored location of this property";
+const HINT = "You changed the address. The pin still shows the saved address. Save your changes to update it.";
+const MISSING_NOTE = "We couldn't place this address on the map yet. Save the address to try again.";
+const FORM = { title: "Canal house", subtitle: "", description: "Two floors by the water." };
+
+const loadedProperty = {
+  data: {
+    property: { id: "property-1", title: FORM.title, subtitle: "", description: FORM.description, status: "ACTIVE" },
+    location: {
+      street: "Damstraat",
+      houseNumber: 1,
+      postalCode: "1012AB",
+      city: "Amsterdam",
+      country: "Netherlands",
+      latitude: 52.3740312,
+      longitude: 4.8896901,
+    },
+  },
+  hostPropertiesData: [],
+};
+
+const renderEditor = async () => {
+  fetchPropertyAndListings.mockResolvedValue(loadedProperty);
+  savePropertyChanges.mockResolvedValue({
+    normalizedForm: FORM,
+    normalizedPricingForm: {},
+    successMessage: "Saved",
+  });
+  render(
+    <MemoryRouter initialEntries={["/hostdashboard/property?ID=property-1"]}>
+      <HostProperty />
+    </MemoryRouter>
+  );
+  await screen.findByTitle(PIN_MAP_TITLE);
+};
+
+const pinQuery = () => new URL(screen.getByTitle(PIN_MAP_TITLE).src).searchParams.get("q");
+
+const changeCityAndSave = async () => {
+  fireEvent.change(screen.getByLabelText("City"), { target: { value: "Utrecht" } });
+  fireEvent.click(await screen.findByRole("button", { name: /save/i }));
+};
+
+describe("the stored pin in the listing editor", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("shows the stored point when the editor opens, without a hint", async () => {
+    await renderEditor();
+
+    expect(pinQuery()).toBe("52.3740312,4.8896901");
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+
+  it("tells the host that the pin shows the saved address as soon as the address is changed", async () => {
+    await renderEditor();
+
+    fireEvent.change(screen.getByLabelText("City"), { target: { value: "Utrecht" } });
+
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    expect(pinQuery()).toBe("52.3740312,4.8896901");
+  });
+
+  it("reads the point again after a save, and drops the hint", async () => {
+    await renderEditor();
+    fetchStoredLocationPoint.mockResolvedValue({ latitude: 52.09, longitude: 5.12 });
+
+    await changeCityAndSave();
+
+    await waitFor(() => expect(pinQuery()).toBe("52.0900000,5.1200000"));
+    expect(fetchStoredLocationPoint).toHaveBeenCalledWith("property-1");
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+
+  it("shows the note instead of the old pin when the saved address could not be placed", async () => {
+    await renderEditor();
+    fetchStoredLocationPoint.mockResolvedValue(null);
+
+    await changeCityAndSave();
+
+    expect(await screen.findByText(MISSING_NOTE)).toBeInTheDocument();
+    expect(screen.queryByTitle(PIN_MAP_TITLE)).not.toBeInTheDocument();
+  });
+});

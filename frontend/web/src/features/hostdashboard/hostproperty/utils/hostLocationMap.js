@@ -7,6 +7,8 @@ const COORDINATE_DECIMALS = 7;
 
 export const STORED_POINT_NOTE =
   "The pin is the location stored for your property. Only you and your co-hosts see this exact point. Guests see an approximate area until their booking is confirmed.";
+export const ADDRESS_CHANGED_HINT =
+  "You changed the address. The pin still shows the saved address. Save your changes to update it.";
 export const MISSING_POINT_NOTE = "We couldn't place this address on the map yet. Save the address to try again.";
 
 const isCoordinate = (value, limit) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit;
@@ -27,7 +29,18 @@ export const buildCityMapUrl = ({ city, country }) => {
   return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&z=${CITY_MAP_ZOOM}&output=embed`;
 };
 
-export const getHostMap = (locationPoint, address) => {
+const ADDRESS_FIELDS = ["street", "houseNumber", "postalCode", "city", "country"];
+const normalizeAddressPart = (value) => String(value ?? "").trim();
+
+// The stored point belongs to the saved address. This tells whether the form still shows that address.
+export const isSameAddress = (savedAddress, currentAddress) =>
+  !savedAddress ||
+  !currentAddress ||
+  ADDRESS_FIELDS.every(
+    (field) => normalizeAddressPart(savedAddress[field]) === normalizeAddressPart(currentAddress[field])
+  );
+
+export const getHostMap = (locationPoint, address, { addressChanged = false } = {}) => {
   const point = getStoredPoint(locationPoint);
   if (point) {
     return {
@@ -36,6 +49,7 @@ export const getHostMap = (locationPoint, address) => {
       title: "Stored location of this property",
       label: "Map preview — stored location",
       note: STORED_POINT_NOTE,
+      hint: addressChanged ? ADDRESS_CHANGED_HINT : null,
     };
   }
   const hasCity = Boolean(address?.city || address?.country);
@@ -45,5 +59,6 @@ export const getHostMap = (locationPoint, address) => {
     title: "City map preview",
     label: "Map preview — city only",
     note: MISSING_POINT_NOTE,
+    hint: null,
   };
 };

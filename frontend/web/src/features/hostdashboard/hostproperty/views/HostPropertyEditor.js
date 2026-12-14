@@ -21,6 +21,7 @@ import {
   deletePropertyListing,
   deletePropertyPhoto,
   fetchPropertyAndListings,
+  fetchStoredLocationPoint,
   savePropertyChanges,
   savePropertyPhotos,
   updatePropertyLifecycleStatus,
@@ -51,6 +52,7 @@ import {
   resolveSaveErrorMessage,
 } from "../utils/hostPropertyUtils";
 import { getStatusChangeMessage, normalizeListingStatus } from "../utils/listingStatus";
+import { isSameAddress } from "../utils/hostLocationMap";
 
 const DELETE_PROPERTY_REASONS = [
   { id: "cannot-host", label: "I am no longer able to host." },
@@ -145,6 +147,7 @@ export default function HostProperty() {
   const [deletePropertyConfirmModalOpen, setDeletePropertyConfirmModalOpen] = useState(false);
   const [selectedDeletePropertyReasonIds, setSelectedDeletePropertyReasonIds] = useState([]);
   const savedOverviewSnapshotRef = useRef(null);
+  const savedAddressRef = useRef(null);
   const savedAmenityIdsRef = useRef([]);
   const savedPolicyRulesRef = useRef(
     buildPolicyEditorSnapshot(
@@ -265,6 +268,7 @@ export default function HostProperty() {
         setCapacity(fetchedPropertyData.capacity);
         setAddress(fetchedPropertyData.address);
         setLocationPoint(fetchedPropertyData.locationPoint);
+        savedAddressRef.current = fetchedPropertyData.address;
         setSelectedAmenityIds(fetchedPropertyData.selectedAmenityIds);
         setPolicyRules(fetchedPropertyData.policyRules);
         setCheckInDetails(fetchedPropertyData.checkInDetails);
@@ -516,6 +520,7 @@ export default function HostProperty() {
     normalizedPolicyAvailabilitySettings
   ) => {
     savedOverviewSnapshotRef.current = buildOverviewSnapshot(normalizedForm, capacity, address);
+    savedAddressRef.current = address;
     if (selectedTab === "Amenities") {
       savedAmenityIdsRef.current = normalizeAmenityIds(selectedAmenityIds);
     }
@@ -606,6 +611,8 @@ export default function HostProperty() {
         normalizedPolicyAvailabilitySettings
       );
       toast.success(successMessage);
+      // The backend geocodes the saved address again, so the pin is read again. Any save can change it.
+      setLocationPoint(await fetchStoredLocationPoint(propertyId));
     } catch (err) {
       console.error(err);
       const resolvedErrorMessage = resolveSaveErrorMessage(err, isDevelopment);
@@ -925,6 +932,7 @@ export default function HostProperty() {
             updateCapacityField={updateCapacityField}
             address={address}
             locationPoint={locationPoint}
+            addressChanged={!isSameAddress(savedAddressRef.current, address)}
             updateAddressField={updateAddressField}
             displayedPhotos={displayedPhotos}
             pendingPhotoCount={pendingPhotos.length}
