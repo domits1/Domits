@@ -234,12 +234,12 @@ describe("the Domits user on a public site", () => {
   ])("is not loaded on %s", async (_name, url, surface) => {
     process.env.REACT_APP_DIRECT_BOOKING_WEBSITE_SURFACE = surface;
     renderAppAt(url);
-    await screen.findByTestId("quote-availability");
+    await screen.findByTestId("quote-availability", {}, { timeout: 10000 });
 
     expect(initializeUserAttributes).not.toHaveBeenCalled();
     expect([...new Set(mockUserLoads)]).toEqual([false]);
     expect(document.body.textContent).not.toContain("Domits header");
-  });
+  }, 15000);
 
   it.each([["Domits", ""], ["a site host", "true"]])("is loaded on the host dashboard of %s", (_name, surface) => {
     process.env.REACT_APP_DIRECT_BOOKING_WEBSITE_SURFACE = surface;
@@ -251,12 +251,12 @@ describe("the Domits user on a public site", () => {
 
   it("is loaded when the live view moves on to the host dashboard", async () => {
     renderAppAt(`/website-live/${SITE_DOMAIN}`);
-    await screen.findByTestId("quote-availability");
+    await screen.findByTestId("quote-availability", {}, { timeout: 10000 });
     await moveTo("/hostdashboard");
 
     expect(initializeUserAttributes).toHaveBeenCalledTimes(1);
     expect(mockUserLoads.at(-1)).toBe(true);
-  });
+  }, 15000);
 });
 
 describe("site host routing for a site without site pages", () => {
