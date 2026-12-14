@@ -1,4 +1,11 @@
-import { assertFinancialScopeMatches, createFinancialScope } from "./domainModel.js";
+import {
+  assertFinancialScopeMatches,
+  createFinancialScope,
+  optionalIdentifier,
+  rejectUnknownFields,
+  requireIdentifier,
+  requireObject,
+} from "./domainModel.js";
 
 export const ACCOUNT_CATEGORIES = Object.freeze({
   ASSET: "ASSET",
@@ -33,26 +40,6 @@ const ALLOWED_ACCOUNT_FIELDS = Object.freeze([
   "description",
 ]);
 
-const requireObject = (value, fieldName) => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    throw new TypeError(fieldName + " must be an object.");
-  }
-  return value;
-};
-
-const rejectUnknownFields = (value, allowedFields, fieldName) => {
-  const unknownField = Object.keys(value).find((field) => !allowedFields.includes(field));
-  if (unknownField) {
-    throw new TypeError("Unsupported " + fieldName + " field: " + unknownField + ".");
-  }
-};
-
-const requireIdentifier = (value, fieldName) => {
-  if (typeof value !== "string" || value.trim() === "" || value !== value.trim()) {
-    throw new TypeError(fieldName + " must be a non-empty identifier without surrounding whitespace.");
-  }
-  return value;
-};
 
 const requireAccountCode = (value) => {
   if (typeof value !== "string" || value.trim() === "" || value !== value.trim()) {
@@ -87,8 +74,6 @@ const optionalDescription = (value) => {
   return normalized;
 };
 
-const optionalIdentifier = (value, fieldName) =>
-  value === null || value === undefined ? null : requireIdentifier(value, fieldName);
 
 const requireCategory = (value) => {
   if (!Object.values(ACCOUNT_CATEGORIES).includes(value)) {
