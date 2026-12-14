@@ -1,0 +1,49 @@
+const MAX_LATITUDE = 90;
+const MAX_LONGITUDE = 180;
+const STORED_POINT_ZOOM = 16;
+const CITY_MAP_ZOOM = 14;
+// The database column has seven decimals. toFixed also stops a very small number from printing as 1e-7.
+const COORDINATE_DECIMALS = 7;
+
+export const STORED_POINT_NOTE =
+  "The pin is the location stored for your property. Only you and your co-hosts see this exact point. Guests see an approximate area until their booking is confirmed.";
+export const MISSING_POINT_NOTE = "We couldn't place this address on the map yet. Save the address to try again.";
+
+const isCoordinate = (value, limit) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit;
+
+// Numbers only, as the backend sends them. A string or a half point is not trusted, and the editor falls back to the city.
+export const getStoredPoint = (location) =>
+  isCoordinate(location?.latitude, MAX_LATITUDE) && isCoordinate(location?.longitude, MAX_LONGITUDE)
+    ? { latitude: location.latitude, longitude: location.longitude }
+    : null;
+
+// q=<point> makes the embed show a pin. That is what the host wants to check, and only the host gets this url.
+export const buildStoredPointMapUrl = ({ latitude, longitude }) =>
+  `https://maps.google.com/maps?q=${latitude.toFixed(COORDINATE_DECIMALS)},${longitude.toFixed(COORDINATE_DECIMALS)}&z=${STORED_POINT_ZOOM}&output=embed`;
+
+// Only city and country, never the street, the house number or the postal code.
+export const buildCityMapUrl = ({ city, country }) => {
+  const query = [city, country].filter(Boolean).join(", ");
+  return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&z=${CITY_MAP_ZOOM}&output=embed`;
+};
+
+export const getHostMap = (locationPoint, address) => {
+  const point = getStoredPoint(locationPoint);
+  if (point) {
+    return {
+      kind: "stored",
+      url: buildStoredPointMapUrl(point),
+      title: "Stored location of this property",
+      label: "Map preview — stored location",
+      note: STORED_POINT_NOTE,
+    };
+  }
+  const hasCity = Boolean(address?.city || address?.country);
+  return {
+    kind: "city",
+    url: hasCity ? buildCityMapUrl(address) : null,
+    title: "City map preview",
+    label: "Map preview — city only",
+    note: MISSING_POINT_NOTE,
+  };
+};

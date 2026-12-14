@@ -129,6 +129,7 @@ export default function HostProperty() {
     city: "",
     country: "",
   });
+  const [locationPoint, setLocationPoint] = useState(null);
   const [existingPhotos, setExistingPhotos] = useState([]);
   const [pendingPhotos, setPendingPhotos] = useState([]);
   const [isPhotoDragOver, setIsPhotoDragOver] = useState(false);
@@ -263,6 +264,7 @@ export default function HostProperty() {
         setForm(fetchedPropertyData.form);
         setCapacity(fetchedPropertyData.capacity);
         setAddress(fetchedPropertyData.address);
+        setLocationPoint(fetchedPropertyData.locationPoint);
         setSelectedAmenityIds(fetchedPropertyData.selectedAmenityIds);
         setPolicyRules(fetchedPropertyData.policyRules);
         setCheckInDetails(fetchedPropertyData.checkInDetails);
@@ -922,6 +924,7 @@ export default function HostProperty() {
             adjustCapacityField={adjustCapacityField}
             updateCapacityField={updateCapacityField}
             address={address}
+            locationPoint={locationPoint}
             updateAddressField={updateAddressField}
             displayedPhotos={displayedPhotos}
             pendingPhotoCount={pendingPhotos.length}

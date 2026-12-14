@@ -15,6 +15,7 @@ import {
 } from "../constants";
 import { parseHouseNumber } from "../../../../utils/houseNumber";
 import { CANCELLATION_POLICIES } from "../../../../utils/policyDisplayUtils";
+import { getStoredPoint } from "./hostLocationMap";
 
 const POLICY_ADVANCE_NOTICE_RESTRICTION_KEYS = [
   "MinimumAdvanceReservation",
@@ -813,6 +814,8 @@ export const extractFetchedPropertyData = (data, hostPropertiesData) => {
       beds: findDetailValue(generalDetails, "Beds"),
       bathrooms: findDetailValue(generalDetails, "Bathrooms"),
     },
+    // Apart from the address on purpose: the address is what a save sends, and the point is only shown.
+    locationPoint: getStoredPoint(locationData),
     address: {
       street: locationData.street || "",
       houseNumber: buildHouseNumber(locationData),

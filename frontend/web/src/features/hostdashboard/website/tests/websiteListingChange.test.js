@@ -180,6 +180,18 @@ describe("hasListingChangedSincePublish", () => {
     expect(hasListingChangedSincePublish(LISTING, current)).toBe(false);
   });
 
+  // The host editor now receives the exact point from hostDashboard/single, and the published snapshot has none.
+  it("is not stale when only the current details carry the exact point", () => {
+    const published = Object.fromEntries(
+      Object.entries(LISTING.location).filter(([key]) => key !== "latitude" && key !== "longitude")
+    );
+    const current = { ...published, latitude: -8.5069123, longitude: 115.2625987 };
+
+    expect(
+      hasListingChangedSincePublish(withChanges({ location: published }), withChanges({ location: current }))
+    ).toBe(false);
+  });
+
   it("is never stale without a snapshot or without current details", () => {
     expect(hasListingChangedSincePublish({}, LISTING)).toBe(false);
     expect(hasListingChangedSincePublish(null, LISTING)).toBe(false);
