@@ -114,6 +114,9 @@ describe("ledger account definitions", () => {
     expect(() => createLedgerAccount(makeAccount({ isContraAccount: "yes" }))).toThrow(
       "isContraAccount must be a boolean"
     );
+    expect(() => createLedgerAccount(makeAccount({ normalBalance: "CREDIT" }))).toThrow(
+      "normalBalance must match"
+    );
     expect(() => createLedgerAccount(makeAccount({ description: " " }))).toThrow(
       "description must be a non-empty string"
     );
