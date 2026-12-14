@@ -67,7 +67,8 @@ export default class ChannexAriOutboxWorker {
     return rows.some((row) => row.status === "DISCONNECTING");
   }
 
-  async processProperty(domitsPropertyId, { runStartedAt }) {
+  // deadline: the run's end (ms); a call that cannot start before it waits for the next run. Undefined = no limit.
+  async processProperty(domitsPropertyId, { runStartedAt, deadline }) {
     if (await this.isHeldForSwitchOff(domitsPropertyId)) return "HELD";
     const account = await this.findChannexAccount(domitsPropertyId);
     if (!account) {
@@ -83,7 +84,7 @@ export default class ChannexAriOutboxWorker {
     try {
       rows = await this.outbox.claim(domitsPropertyId, { now: this.now(), runStartedAt });
       if (!rows.length) return "EMPTY";
-      return await this.sendAndRecord(account, domitsPropertyId, rows);
+      return await this.sendAndRecord(account, domitsPropertyId, rows, { deadline });
     } catch (error) {
       // The rows are ours but their result is unknown: hand them back straight away
       // instead of waiting five minutes for stale recovery.
@@ -96,7 +97,7 @@ export default class ChannexAriOutboxWorker {
     }
   }
 
-  async sendAndRecord(account, domitsPropertyId, rows) {
+  async sendAndRecord(account, domitsPropertyId, rows, { deadline } = {}) {
     // Every group ends up in `sends`, also the ones not sent, so every date of every row
     // has an outcome and a date that never went out can't be recorded as sent.
     const sends = [];
@@ -110,6 +111,13 @@ export default class ChannexAriOutboxWorker {
       // sync after a new key is connected sends the current state of every date.
       if (keyRejected) {
         sends.push({ group, sent: false, result: { outcome: OUTCOME.SKIPPED, reason: "RECONNECT_REQUIRED", taskIds: [] } });
+        continue;
+      }
+
+      // #3927: one listing can need up to 20 calls of 8 seconds, past the Lambda's 60. A call that
+      // cannot start before the run's deadline waits for the next run, like a call above the limit.
+      if (deadline !== undefined && this.now() >= deadline) {
+        sends.push({ group, sent: false, result: { outcome: OUTCOME.DEFERRED, reason: null, taskIds: [] } });
         continue;
       }
 
@@ -355,7 +363,7 @@ export default class ChannexAriOutboxWorker {
         break;
       }
       try {
-        const outcome = await this.processProperty(domitsPropertyId, { runStartedAt });
+        const outcome = await this.processProperty(domitsPropertyId, { runStartedAt, deadline: runStartedAt + timeBudgetMs });
         summary.outcomes[outcome] = (summary.outcomes[outcome] || 0) + 1;
       } catch (error) {
         summary.errors += 1;

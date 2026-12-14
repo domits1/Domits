@@ -38,6 +38,7 @@ Booking poll:
 
 Outbox worker:
 - Check the budget before every Channex call, not only between listings. A group that can't start in time gets the existing `DEFERRED` outcome: the rows wait for the next run and no attempt is counted.
+- A row that was partly sent before the deadline keeps its attempt, the same rule as the per-run call limit; after 8 such runs it ends `FAILED` and the `channex-outbox-rows-failed` alarm emails (eng-review, Enes: accepted, unlikely and repairable with a full sync).
 - `claim` and `recoverStaleProcessing` get a `LIMIT` (row cap well under 3,000, same approach as `cleanup`), so a large backlog drains over several runs.
 
 Not changed: schedules, the Lambda timeout, the webhook, the 5-minute stale-lock rule.
