@@ -19,7 +19,7 @@ test("publishes and renders markup as literal text", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   const reply = await screen.findByLabelText("Host response");
   expect(reply).toHaveTextContent("<b>Thanks</b>"); expect(reply.querySelector("b")).toBeNull();
-  expect(saveHostResponse).toHaveBeenCalledWith("r1", "<b>Thanks</b>");
+  expect(saveHostResponse).toHaveBeenCalledWith("r1", "<b>Thanks</b>", "publish", null);
 });
 test("preserves response text after authorization or server failure", async () => {
   saveHostResponse.mockRejectedValue(new Error("Access denied"));
@@ -103,18 +103,18 @@ test("disables all actions while publishing", async () => {
 
 test("saves, edits and publishes a private draft", async () => {
   const onResponseChange = jest.fn();
-  saveHostResponse.mockResolvedValueOnce({ id: "d1", status: "draft", message: "Private reply" });
+  saveHostResponse.mockResolvedValueOnce({ id: "d1", status: "draft", message: "Private reply", updatedAt: 100 });
   render(<HostResponseForm review={{ id: "r1" }} onResponseChange={onResponseChange} />);
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Private reply" } });
   fireEvent.click(screen.getByRole("button", { name: "Save Draft" }));
   expect(await screen.findByRole("status")).toHaveTextContent("not publicly visible");
-  expect(saveHostResponse).toHaveBeenLastCalledWith("r1", "Private reply", "draft");
+  expect(saveHostResponse).toHaveBeenLastCalledWith("r1", "Private reply", "draft", null);
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Updated reply" } });
   saveHostResponse.mockResolvedValueOnce({ id: "d1", status: "draft", message: "Updated reply" });
   fireEvent.click(screen.getByRole("button", { name: "Save Draft" }));
   await screen.findByLabelText("Host response");
-  expect(saveHostResponse).toHaveBeenLastCalledWith("r1", "Updated reply", "edit");
+  expect(saveHostResponse).toHaveBeenLastCalledWith("r1", "Updated reply", "draft", 100);
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   saveHostResponse.mockResolvedValueOnce({ id: "d1", status: "published", message: "Updated reply" });
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
@@ -140,4 +140,17 @@ test.each(["draft", "published"])("replaces the %s success notice when deleting 
   expect(screen.getByRole("status")).toHaveTextContent("Response deleted.");
   expect(screen.getByRole("textbox")).toHaveValue("");
   expect(screen.queryByText(/Draft saved|Response published/)).not.toBeInTheDocument();
+});
+
+
+test("keeps stale draft changes private and shows the reload error", async () => {
+  saveHostResponse.mockRejectedValueOnce(new Error("Response changed. Reload the review before saving."));
+  render(<HostResponseForm review={{ id: "r1", response: { status: "draft", message: "Old", updatedAt: 100 } }} />);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Private change" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Draft" }));
+  expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Publishing..." })).not.toBeInTheDocument();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Reload the review");
+  expect(screen.getByRole("textbox")).toHaveValue("Private change");
+  expect(saveHostResponse).toHaveBeenCalledWith("r1", "Private change", "draft", 100);
 });

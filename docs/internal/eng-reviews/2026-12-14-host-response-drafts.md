@@ -93,3 +93,16 @@ A separate read-only reviewer independently found the same stale-success-notice 
 ## Approved fix validation
 
 Frontend response form/API rerun: 2 suites, 28 tests passed, including both new regression cases. Backend behavior unchanged; prior 83 passing backend tests remain applicable. Combined applicable validation: 111 passing tests. Whitespace checks passed. Fix and report are uncommitted.
+
+
+## Request-changes follow-up: stale tabs (2026-12-14)
+
+Confirmed blocking defect in the reviewed version: Save Draft chose edit for an existing draft, while backend edit preserved the current stored status. After another tab published, that request could replace public text. Fixed locally by always sending draft intent from Save Draft; published responses reject draft intent with 409.
+
+Added optional expectedUpdatedAt to the authenticated save request. The current editor always sends a version (or null for a new response). Within the existing transaction, a mismatched response version or unexpected existing response returns 409. Versions advance monotonically even for two writes in the same millisecond. Existing callers that omit the optional version retain their prior behavior; reload updated clients to receive version protection. The parent conditional update still serializes response-save transactions, and a retry rechecks the supplied response version.
+
+Regression coverage exercises draft creation, publication in tab A, then stale draft save in tab B, and two edits from the same draft version. Conflict errors preserve typed text and tell the host to reload. New API assertions require the exact route and verify version serialization. The parent fixture now has updated_at=1500 and asserts the exact conditional update advances it to 1501. Moved attachPublicDetails into the import block. Draft saves now show Saving rather than Publishing. Updated PR title and Related Issue to #90; this feature does not close the whole parent issue.
+
+Deployment: deploy the backend accepting expectedUpdatedAt before the updated frontend; the old backend rejects unknown body fields. No live deployment is performed or certified here.
+
+Validation: frontend form/API suites: 30 tests passed. Public review suite: 47 tests passed. Host-response suite: 38 tests passed. Total applicable validation: 115 tests passed. Whitespace checks passed. Changes remain local and uncommitted.
