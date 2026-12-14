@@ -82,7 +82,7 @@ describe("HostOwnerStatements",()=>{
     const previewButton=()=>screen.getByRole("button",{name:en.hostOwnerStatements.previewButton});
 
     fireEvent.click(previewButton());
-    await screen.findByText("booking-1");
+    await screen.findAllByText("booking-1");
 
     fireEvent.change(ownerSelect,{target:{value:"owner-2"}});
     expect(await screen.findByText(en.hostOwnerStatements.previewPromptTitle)).toBeTruthy();
