@@ -500,7 +500,7 @@ class MessageService {
       ? { threadId }
       : await this.resolveThread(resolvedPayload, senderId, recipientId);
 
-    const delivery = await this.resolveDelivery(resolvedPayload, threadId, senderId, recipientId);
+    const delivery = await this.resolveDelivery(resolvedPayload, resolvedThreadId, senderId, recipientId);
     const isExternalDelivery = isExternalProviderPayload(delivery.payload);
 
     let providerResult = null;

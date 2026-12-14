@@ -111,6 +111,23 @@ describe("MessageService.sendMessage reply to a guest who wrote on WhatsApp", ()
     expect(result.statusCode).toBe(201);
   });
 
+  test("sends on WhatsApp when the host replies with only the booking id", async () => {
+    mockBookingRepository.getBookingById.mockResolvedValue({
+      id: "booking-1",
+      guestid: "guest-1",
+      hostid: "host-1",
+      property_id: "property-1",
+    });
+    mockThreadRepository.findThreadByBookingId.mockResolvedValue(bookingThread);
+    const { service, whatsapp } = buildService();
+
+    await service.sendMessage({ bookingId: "booking-1", content: "From 15:00." }, hostAuth);
+
+    expect(mockMessageRepository.getLatestIncomingMessage).toHaveBeenCalledWith("thread-1", "host-1");
+    expect(whatsapp.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ recipientId: "31612345678" }));
+    expect(savedRow()).toMatchObject({ threadId: "thread-1", deliveryStatus: "sent" });
+  });
+
   test("keeps the reply in the booking conversation as failed when WhatsApp refuses it", async () => {
     const { service } = buildService({
       sendMessage: async () => {
