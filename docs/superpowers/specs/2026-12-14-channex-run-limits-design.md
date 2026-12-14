@@ -33,6 +33,8 @@ Booking poll:
 - A run budget of 45 s from the start of the poll. Before each listing, if the budget is spent, stop; no new listing starts.
 - Order: listings without a poll state row first, then by `lastSyncedAt` ascending. One query per account for the state rows, not one per listing.
 - The summary gets `stoppedEarly` and `propertiesDeferredCount`, so a run that stopped in time is visible in the poll log.
+- If reading the last-poll times fails, the poll logs `CHANNEX_BOOKING_POLL_ORDER_UNAVAILABLE` and polls in the original order (eng-review, Enes: the backup must never stop for the order).
+- The budget is checked before each listing, not inside one: passing it into the pull would switch the poll from one feed page to all pages, a change beyond this issue. Inside a listing, the 8 s limit per call caps the work (eng-review, Enes).
 
 Outbox worker:
 - Check the budget before every Channex call, not only between listings. A group that can't start in time gets the existing `DEFERRED` outcome: the rows wait for the next run and no attempt is counted.

@@ -6,12 +6,14 @@ import {
   CHANNEL_CHANNEX,
   CHANNEX_BOOKING_POLL_ACTION,
   CHANNEX_BOOKING_POLL_SYNC_TYPE,
+  CHANNEX_BOOKING_POLL_TIME_BUDGET_MS,
   allowlistIncludes,
   applyChannexBookingPollPropertyResult,
   buildChannexBookingPollConfig,
   buildChannexBookingPollPropertySummary,
   createEmptyChannexBookingPollResponse,
   isActiveChannexPropertyMapping,
+  orderMappingsForPoll,
 } from "../utils/channexBookingPollUtils.js";
 import { buildChannexPullIssue } from "../utils/channexBookingRevisionUtils.js";
 
@@ -263,7 +265,32 @@ export default class ChannexBookingPollingService {
     }
   }
 
-  async pollAccount({ integration, config, startedAt, aggregate }) {
+  // Last poll time per listing of this account, from the listings' own poll lock rows. The poll is
+  // the backup for missed bookings, so a failed read only loses the order (an empty Map), never the run.
+  async readLastPolledAt(accountId) {
+    if (typeof this.sync?.listStatesBySyncTypePrefix !== "function") return new Map();
+    const prefix = `${CHANNEX_BOOKING_POLL_SYNC_TYPE}:`;
+    let states;
+    try {
+      states = await this.sync.listStatesBySyncTypePrefix(accountId, prefix);
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          event: "CHANNEX_BOOKING_POLL_ORDER_UNAVAILABLE",
+          integrationAccountId: accountId,
+          message: error?.message || "Unknown error",
+        })
+      );
+      return new Map();
+    }
+    return new Map(
+      (Array.isArray(states) ? states : [])
+        .filter((state) => state?.lastSyncedAt !== null && state?.lastSyncedAt !== undefined)
+        .map((state) => [String(state.syncType).slice(prefix.length), Number(state.lastSyncedAt)])
+    );
+  }
+
+  async pollAccount({ integration, config, startedAt, aggregate, deadlineMs }) {
     const accountId = requireStr(integration?.id);
     if (!allowlistIncludes(config.accountIds, accountId)) return;
 
@@ -320,7 +347,13 @@ export default class ChannexBookingPollingService {
 
     accountResult.propertiesChecked = activeMappings.length;
     aggregate.propertiesChecked += activeMappings.length;
-    for (const propertyMapping of activeMappings) {
+    const ordered = orderMappingsForPoll(activeMappings, await this.readLastPolledAt(accountId));
+    for (const [index, propertyMapping] of ordered.entries()) {
+      if (nowMs() >= deadlineMs) {
+        aggregate.stoppedEarly = true;
+        aggregate.propertiesDeferredCount += ordered.length - index;
+        break;
+      }
       await this.pollProperty({
         integration,
         propertyMapping,
@@ -335,6 +368,7 @@ export default class ChannexBookingPollingService {
 
   async pollLatestChannexBookings(options = {}) {
     const startedAt = nowMs();
+    const deadlineMs = startedAt + CHANNEX_BOOKING_POLL_TIME_BUDGET_MS;
     const config = buildChannexBookingPollConfig(options);
     const aggregate = createEmptyChannexBookingPollResponse({
       enabled: config.enabled,
@@ -357,6 +391,7 @@ export default class ChannexBookingPollingService {
           config,
           startedAt,
           aggregate,
+          deadlineMs,
         });
       }
       aggregate.overallSuccess =

@@ -5,6 +5,9 @@ export const CHANNEX_BOOKING_PULL_PROVIDER_ENDPOINT = "/api/v1/booking_revisions
 
 const CHANNEX_BOOKING_POLL_TRIGGER = "EVENTBRIDGE_POLL";
 const CHANNEX_BOOKING_POLL_LOCK_STALE_MS = 5 * 60 * 1000;
+// The Lambda stops at 60 seconds. After 45 the poll starts no new listing; the rest waits 15 minutes
+// for the next run instead of being cut off mid-listing (11 Dec 2026, 10:11 UTC).
+export const CHANNEX_BOOKING_POLL_TIME_BUDGET_MS = 45_000;
 const CHANNEX_BOOKING_PULL_COUNT_FIELDS = [
   "fetchedCount",
   "rawPersistedCount",
@@ -74,6 +77,8 @@ export const createEmptyChannexBookingPollResponse = ({ enabled, trigger }) => (
   accountsChecked: 0,
   propertiesChecked: 0,
   propertiesSkippedCount: 0,
+  propertiesDeferredCount: 0,
+  stoppedEarly: false,
   fetchedCount: 0,
   rawPersistedCount: 0,
   createdBookingCount: 0,
@@ -129,4 +134,15 @@ export const applyChannexBookingPollPropertyResult = (aggregate, propertySummary
   aggregate.items.push(...(Array.isArray(propertyResponse.items) ? propertyResponse.items : []));
   aggregate.warnings.push(...(Array.isArray(propertyResponse.warnings) ? propertyResponse.warnings : []));
   aggregate.errors.push(...(Array.isArray(propertyResponse.errors) ? propertyResponse.errors : []));
+};
+
+// Order for one poll run, so a run that stops at its budget never skips the same listings twice:
+// listings that were never polled first (in their original order), then the one polled longest ago.
+// lastPolledAtByPropertyId: Map of domitsPropertyId -> last poll time in ms; a missing id = never polled.
+// Returns a new array; the input is not changed.
+export const orderMappingsForPoll = (mappings, lastPolledAtByPropertyId) => {
+  const lastPolledAt = (mapping) => lastPolledAtByPropertyId.get(mapping.domitsPropertyId);
+  const neverPolled = mappings.filter((mapping) => lastPolledAt(mapping) === undefined);
+  const polled = mappings.filter((mapping) => lastPolledAt(mapping) !== undefined);
+  return [...neverPolled, ...polled.sort((a, b) => lastPolledAt(a) - lastPolledAt(b))];
 };
