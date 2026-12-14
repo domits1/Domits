@@ -349,13 +349,17 @@ describe("HostDocuments", () => {
     expect(listOwners).toHaveBeenCalledTimes(1);
   });
 
-  test("keeps the old list with a warning when the reload after saving fails", async () => {
+  test.each([
+    ["401", apiError(401), "Your document was saved. Your session has ended. Please sign in again."],
+    ["403", apiError(403), "Your document was saved. Only hosts can view documents."],
+    ["500", apiError(500), "Your document was saved, but we could not reload the list. Reload the page to see it."],
+  ])("keeps the old list and says why when the reload after saving fails with %s", async (_label, error, text) => {
     await renderLoaded();
-    listDocuments.mockRejectedValueOnce(apiError(500));
+    listDocuments.mockRejectedValueOnce(error);
 
     uploadThroughModal();
 
-    expect(await screen.findByText(t.upload.reloadWarning)).toBeTruthy();
+    expect((await screen.findByRole("status")).textContent).toBe(text);
     expect(cardTitles()).toEqual(["Lease 2026", "Fire insurance", "House notes"]);
     expect(screen.queryByRole("dialog")).toBeNull();
   });

@@ -16,6 +16,11 @@ export const fileUploadFailure = (error, t) => ({
   text: error?.status === STATUS_UPLOAD_LINK_EXPIRED ? t.upload.errors.uploadExpired : t.upload.errors.uploadFailed,
 });
 
+export const reloadFailureText = (error, t) => {
+  const accessText = accessErrorText(error, t);
+  return accessText === null ? t.upload.reloadWarning : `${t.upload.saved} ${accessText}`;
+};
+
 export const createFailure = (error, t) => {
   if (error?.status === STATUS_BAD_REQUEST) {
     return { text: hasServerMessage(error) ? error.serverMessage : t.upload.errors.uploadAgain };

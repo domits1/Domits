@@ -11,6 +11,7 @@ import DocumentUploadModal from "../components/DocumentUploadModal";
 import DocumentFilters, { DOCUMENT_TAB_PANEL_ID, documentTabId } from "../components/DocumentFilters";
 import { resolveDocumentContent } from "../utils/documentContent";
 import { buildNameLookups, countDocumentsByTab, filterDocuments } from "../utils/documentFilters";
+import { reloadFailureText } from "../utils/documentUploadText";
 import { ALL_DOCUMENTS_TAB } from "../utils/documentConstants";
 import "../styles/HostDocuments.scss";
 
@@ -33,7 +34,7 @@ const HostDocuments = () => {
   const [loadState, setLoadState] = useState({ status: "loading" });
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
-  const [hasReloadWarning, setHasReloadWarning] = useState(false);
+  const [reloadFailure, setReloadFailure] = useState(null);
   const reloadRequestRef = useRef(0);
   const uploadButtonRef = useRef(null);
   const formatDate = useMemo(() => utcDateFormatter(activeLanguage), [activeLanguage]);
@@ -71,11 +72,11 @@ const HostDocuments = () => {
       const documents = await listDocuments();
       if (requestId === reloadRequestRef.current) {
         setLoadState((previous) => (previous.status === "ready" ? { ...previous, documents } : previous));
-        setHasReloadWarning(false);
+        setReloadFailure(null);
       }
-    } catch {
+    } catch (error) {
       if (requestId === reloadRequestRef.current) {
-        setHasReloadWarning(true);
+        setReloadFailure({ error });
       }
     }
   }, []);
@@ -157,16 +158,10 @@ const HostDocuments = () => {
 
     return (
       <>
-        {hasReloadWarning ? (
-          <p className="host-documents-warning" role="status">
-            {t.upload.reloadWarning}
-          </p>
+        {reloadFailure ? (
+          <output className="host-documents-warning">{reloadFailureText(reloadFailure.error, t)}</output>
         ) : null}
-        {loadState.hasMissingNames ? (
-          <p className="host-documents-warning" role="status">
-            {t.lookupWarning}
-          </p>
-        ) : null}
+        {loadState.hasMissingNames ? <output className="host-documents-warning">{t.lookupWarning}</output> : null}
         {loadState.documents.length === 0 ? (
           <div className="host-documents-message">
             <p>{t.empty}</p>
