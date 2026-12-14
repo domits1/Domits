@@ -107,7 +107,8 @@ const readWhatsAppTarget = (metadata) => {
 const cameInFromWhatsApp = (message) => message?.direction === "INBOUND" && message.externalSenderType === "GUEST";
 
 const readWhatsAppReplyTarget = (message, now) => {
-  if (!cameInFromWhatsApp(message) || now - Number(message.createdAt) > WHATSAPP_REPLY_WINDOW_MS) return null;
+  if (!cameInFromWhatsApp(message)) return null;
+  if (now - Number(message.externalCreatedAt ?? message.createdAt) > WHATSAPP_REPLY_WINDOW_MS) return null;
   return readWhatsAppTarget(parseStoredMetadata(message.metadata));
 };
 

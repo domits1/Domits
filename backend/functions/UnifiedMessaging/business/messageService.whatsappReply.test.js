@@ -148,6 +148,10 @@ describe("MessageService.sendMessage reply to a guest who wrote on WhatsApp", ()
   test.each([
     ["the guest last wrote on Domits", guestMessage({ metadata: { isAutomated: false } })],
     ["the guest's WhatsApp message is older than 24 hours", guestMessage({ createdAt: NOW - 25 * HOUR })],
+    [
+      "the guest sent the WhatsApp message more than 24 hours ago",
+      { ...guestMessage({ createdAt: NOW - HOUR }), externalCreatedAt: NOW - 25 * HOUR },
+    ],
     ["the guest has not written yet", null],
     [
       "the guest's Domits message carries WhatsApp metadata",
