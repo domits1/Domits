@@ -1,8 +1,8 @@
 # feat(tasks): tell the guest in the chat when their request is completed (#2794, item 19)
 
-Pull request: #
+Pull request: #4304
 Issue: #2794
-Reviewed commit:
+Reviewed commit: 620dcbf89
 Result: no blocking findings
 
 ## Findings
