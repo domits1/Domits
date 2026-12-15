@@ -1,5 +1,5 @@
 import React from "react";
-import {act,fireEvent,render,screen} from "@testing-library/react";
+import {act,fireEvent,render,screen,within} from "@testing-library/react";
 import {MemoryRouter,Route,Routes} from "react-router-dom";
 import {LanguageContext} from "../../../../context/LanguageContext";
 import en from "../../../../content/en.json";
@@ -40,6 +40,34 @@ const renderAt=(pathname="/owners/statements",language="en")=>render(
     </MemoryRouter>
   </LanguageContext.Provider>
 );
+
+const createInvoicePreview = ({
+  invoiceSnapshots = preview.invoiceSnapshots,
+  invoices = preview.dataQuality.sourceReadiness.invoices,
+  summary = {},
+} = {}) => ({
+  ...preview,
+  invoiceSnapshots,
+  dataQuality: {
+    ...preview.dataQuality,
+    sourceReadiness: {
+      ...preview.dataQuality.sourceReadiness,
+      invoices,
+      summary: {
+        ...preview.dataQuality.sourceReadiness.summary,
+        ...summary,
+      },
+    },
+  },
+});
+
+const renderInvoicePreview = async (data) => {
+  getFinancialSourceData.mockResolvedValueOnce(data);
+  renderAt();
+  await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+  fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+  await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+};
 
 beforeEach(()=>{jest.clearAllMocks();listOwners.mockResolvedValue([owner]);getFinancialSourceData.mockResolvedValue(preview);});
 
@@ -112,6 +140,49 @@ describe("HostOwnerStatements",()=>{
     expect(screen.getByText(en.hostOwnerStatements.readinessUnavailable)).toBeTruthy();
     const reviewLabel=screen.getByText(en.hostOwnerStatements.invoicesToReview);
     expect(reviewLabel.parentElement.querySelector("strong").textContent).toBe("1");
+  });
+
+  test("filters invoice snapshots to records that need review",async()=>{
+    const completeInvoice={
+      ...preview.invoiceSnapshots[0],
+      invoiceId:"invoice-2",
+      invoiceNumber:"INV-002",
+      bookingId:"booking-2",
+      grossAmount:"200.00",
+      grossAmountMinor:"20000",
+    };
+    const twoInvoicePreview=createInvoicePreview({
+      invoiceSnapshots:[...preview.invoiceSnapshots,completeInvoice],
+      invoices:[
+        ...preview.dataQuality.sourceReadiness.invoices,
+        {invoiceId:"invoice-2",missingFields:[]},
+      ],
+      summary:{invoiceCount:2,invoicesWithMissingSnapshotFields:1},
+    });
+    await renderInvoicePreview(twoInvoicePreview);
+
+    const invoiceRegion=screen.getByRole("region",{name:en.hostOwnerStatements.invoiceSnapshotsTitle});
+    const filter=screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyInvoicesToReview});
+    fireEvent.click(filter);
+
+    expect(within(invoiceRegion).getByText("INV-001")).toBeTruthy();
+    expect(within(invoiceRegion).queryByText("INV-002")).toBeNull();
+
+    fireEvent.click(filter);
+    expect(within(invoiceRegion).getByText("INV-002")).toBeTruthy();
+  });
+
+  test("shows the invoice review-filter empty state when all snapshots are complete",async()=>{
+    const completePreview=createInvoicePreview({
+      invoices:[{invoiceId:"invoice-1",missingFields:[]}],
+      summary:{invoicesWithMissingSnapshotFields:0},
+    });
+    await renderInvoicePreview(completePreview);
+
+    fireEvent.click(screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyInvoicesToReview}));
+
+    const invoiceRegion=screen.getByRole("region",{name:en.hostOwnerStatements.invoiceSnapshotsTitle});
+    expect(within(invoiceRegion).getByText(en.hostOwnerStatements.noInvoicesNeedReview)).toBeTruthy();
   });
 
   test("clears the preview when the owner or reporting dates change",async()=>{
