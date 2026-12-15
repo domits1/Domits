@@ -38,6 +38,15 @@ const SourceAmount = ({ amount, minorAmount, currency, t }) => (
   </>
 );
 
+const PropertyContext = ({ propertyTitle, propertyId, t }) => (
+  <>
+    <span>{propertyTitle || propertyId || t.notProvided}</span>
+    {propertyTitle && propertyId ? (
+      <small>{t.propertyIdValue.replace("{id}", propertyId)}</small>
+    ) : null}
+  </>
+);
+
 const ownerDisplayName = (owner) =>
   [
     owner.company_name,
@@ -276,11 +285,40 @@ const SourceDataTable = ({
   </section>
 );
 
+const sourceLimitationText = (code, t) => {
+  const labels = {
+    accounting_period_attribution_unapproved: t.limitationPeriodAttribution,
+    stripe_settlement_data_unavailable: t.limitationStripeSettlement,
+    property_expense_ledger_unavailable: t.limitationPropertyExpenses,
+    invoice_commission_not_authoritative: t.limitationInvoiceCommission,
+    historical_invoice_snapshots_incomplete: t.limitationHistoricalInvoices,
+    historical_booking_minor_units_missing: t.limitationHistoricalBookings,
+    historical_refund_amounts_need_reconciliation: t.limitationHistoricalRefunds,
+    tax_fee_ownership_rounding_policy_unapproved: t.limitationFinancialPolicies,
+  };
+  return labels[code] || t.unknownSourceLimitation;
+};
+
+export const SourceLimitations = ({ codes, t }) => {
+  if (!Array.isArray(codes) || codes.length === 0) return null;
+
+  return (
+    <section className="host-owner-statements-section" aria-label={t.knownLimitationsTitle}>
+      <h3>{t.knownLimitationsTitle}</h3>
+      <ul className="host-owner-statements-warnings">
+        {codes.map((code) => (
+          <li key={code}>{sourceLimitationText(code, t)}</li>
+        ))}
+      </ul>
+    </section>
+  );
+};
+
 export const OwnershipAssignmentsTable = ({ assignments, language, t }) => (
   <SourceDataTable
     title={t.ownershipTitle}
     columns={[
-      { key: "property", label: t.propertyIdLabel },
+      { key: "property", label: t.propertyLabel },
       { key: "share", label: t.ownerShareLabel },
       { key: "from", label: t.effectiveFromLabel },
       { key: "to", label: t.effectiveToLabel },
@@ -289,7 +327,7 @@ export const OwnershipAssignmentsTable = ({ assignments, language, t }) => (
     rowKey={(item) => item.propertyId + "-" + item.effectiveFromMs}
     emptyMessage={t.noOwnershipAssignments}
     renderCells={(item) => [
-      item.propertyId,
+      <PropertyContext propertyTitle={item.propertyTitle} propertyId={item.propertyId} t={t}/>,
       <>
         {(item.ownershipBasisPoints / 100).toLocaleString(language, {
           maximumFractionDigits: 2,
@@ -303,6 +341,12 @@ export const OwnershipAssignmentsTable = ({ assignments, language, t }) => (
     ]}
   />
 );
+
+const bookingReviewEmptyMessage=({onlyBookingsToReview,pagination,t})=>{
+  if(!onlyBookingsToReview)return t.noBookingCandidates;
+  if(pagination.hasMore)return t.noLoadedBookingsNeedReview;
+  return t.noBookingsNeedReview;
+};
 
 export const BookingCandidatesTable = ({
   bookings,
@@ -339,6 +383,7 @@ export const BookingCandidatesTable = ({
       }
       columns={[
         { key: "booking", label: t.bookingIdLabel },
+        { key: "property", label: t.propertyLabel },
         { key: "status", label: t.bookingStatusLabel },
         { key: "type", label: t.bookingTypeLabel },
         { key: "dates", label: t.stayDatesLabel },
@@ -347,16 +392,13 @@ export const BookingCandidatesTable = ({
       ]}
       rows={visibleBookings}
       rowKey={(booking) => booking.bookingId}
-      emptyMessage={
-        onlyBookingsToReview
-          ? pagination.hasMore ? t.noLoadedBookingsNeedReview : t.noBookingsNeedReview
-          : t.noBookingCandidates
-      }
+      emptyMessage={bookingReviewEmptyMessage({onlyBookingsToReview,pagination,t})}
       renderCells={(booking) => {
         const check = readinessByBookingId.get(booking.bookingId);
 
         return [
           booking.bookingId,
+          <PropertyContext propertyTitle={booking.propertyTitle} propertyId={booking.propertyId} t={t}/>,
           booking.status || t.notProvided,
           booking.bookingType || booking.bookingSource || t.notProvided,
           <>
@@ -453,6 +495,7 @@ export const InvoiceSnapshotsTable = ({
       columns={[
         { key: "invoice", label: t.invoiceNumberLabel },
         { key: "booking", label: t.bookingIdLabel },
+        { key: "property", label: t.propertyLabel },
         { key: "status", label: t.invoiceStatusLabel },
         { key: "amount", label: t.sourceAmountLabel },
         { key: "readiness", label: t.invoiceReadinessLabel },
@@ -472,6 +515,7 @@ export const InvoiceSnapshotsTable = ({
         return [
           invoice.invoiceNumber || invoice.invoiceId,
           invoice.bookingId || t.notProvided,
+          <PropertyContext propertyTitle={invoice.propertyTitle} propertyId={invoice.propertyId} t={t}/>,
           invoice.status || t.notProvided,
           <SourceAmount
             amount={invoice.grossAmount}

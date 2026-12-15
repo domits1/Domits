@@ -39,7 +39,6 @@ export default function QuoteAvailabilitySection({
   siteId,
   variant = "default",
   templateKey = "",
-  propertyTitle = "",
   onSelectTarget = undefined,
   activeTargetId = "",
   buildRequestHref = null,
@@ -68,10 +67,10 @@ export default function QuoteAvailabilitySection({
   const [guests, setGuests] = useState(initialSelection.guests);
   const [guest, setGuest] = useState(EMPTY_BOOKING_GUEST);
   const [guestErrors, setGuestErrors] = useState({});
-  const { checkInLabel, checkOutLabel } = model?.stay ?? {};
+  const { checkInLabel, checkOutLabel, checkInTime, checkOutTime } = model?.stay ?? {};
   const houseRules = useMemo(
-    () => listRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutLabel }),
-    [model?.policies?.rules, checkInLabel, checkOutLabel]
+    () => listRequestHouseRules({ rules: model?.policies?.rules, checkInTime, checkOutTime }),
+    [model?.policies?.rules, checkInTime, checkOutTime]
   );
   const houseRulesFingerprint = useMemo(
     () => fingerprintRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutLabel }),
@@ -245,7 +244,6 @@ export default function QuoteAvailabilitySection({
           model={model}
           variant={variant}
           templateKey={templateKey}
-          propertyTitle={propertyTitle}
           onSelectTarget={onSelectTarget}
           activeTargetId={activeTargetId}
           selection={selection}
@@ -286,6 +284,8 @@ QuoteAvailabilitySection.propTypes = {
       minimumStay: PropTypes.number,
       checkInLabel: PropTypes.string,
       checkOutLabel: PropTypes.string,
+      checkInTime: PropTypes.string,
+      checkOutTime: PropTypes.string,
     }),
     policies: PropTypes.shape({ rules: PropTypes.arrayOf(PropTypes.object) }),
     host: PropTypes.shape({
@@ -298,7 +298,6 @@ QuoteAvailabilitySection.propTypes = {
   siteId: PropTypes.string.isRequired,
   variant: PropTypes.oneOf(["default", "panorama"]),
   templateKey: PropTypes.string,
-  propertyTitle: PropTypes.string,
   onSelectTarget: PropTypes.func,
   activeTargetId: PropTypes.string,
   buildRequestHref: PropTypes.func,

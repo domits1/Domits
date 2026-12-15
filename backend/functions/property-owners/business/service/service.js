@@ -15,6 +15,41 @@ const OWNERSHIP_CHANGED_TODAY_MESSAGE =
 const HELD_SHARES_MESSAGE = "This owner still holds ownership shares. Set new shares for these properties first.";
 const DAY_MS = 86400000;
 
+const OWNER_STATEMENT_SOURCE_LIMITATIONS = Object.freeze([
+  {
+    code: "accounting_period_attribution_unapproved",
+    message: "The accounting-period attribution policy has not been selected. Booking candidates are not final period revenue.",
+  },
+  {
+    code: "stripe_settlement_data_unavailable",
+    message: "Stripe charge, balance-transaction and payout records are not fetched; only booking payment references and stored refund fields are returned.",
+  },
+  {
+    code: "property_expense_ledger_unavailable",
+    message: "There is no persisted property-expense ledger in the current data model.",
+  },
+  {
+    code: "invoice_commission_not_authoritative",
+    message: "Invoice totals remain supplemental records: the invoice flow uses a fixed 10% rate, not an owner-agreement commission source.",
+  },
+  {
+    code: "historical_invoice_snapshots_incomplete",
+    message: "Historical invoices may have no recorded currency or minor-unit snapshots; new invoices record both.",
+  },
+  {
+    code: "historical_booking_minor_units_missing",
+    message: "Historical booking rows may have no exact minor-unit snapshot until the reviewed backfill is run.",
+  },
+  {
+    code: "historical_refund_amounts_need_reconciliation",
+    message: "Historical refunded_amount values may include policy-requested amounts from the old cancellation flow; they require reconciliation before being treated as confirmed refunds.",
+  },
+  {
+    code: "tax_fee_ownership_rounding_policy_unapproved",
+    message: "Taxes, fee responsibility, ownership changes during a stay and rounding rules still require Finance/Product decisions.",
+  },
+]);
+
 const bookingTypeOf = (booking) => String(booking.bookingtype || "").trim().toLowerCase();
 const isChannexBooking = (booking) => bookingTypeOf(booking) === "channex";
 const isEurFallbackBooking = (booking) =>
@@ -98,7 +133,7 @@ export class Service {
     if (assignments.length === 0) {
       return new Map();
     }
-    const propertyIds = assignments.map((assignment) => assignment.property_id);
+    const propertyIds = [...new Set(assignments.map((assignment) => assignment.property_id))];
     const properties = await this.repository.findPropertyTitlesByIds(propertyIds, hostId);
     return new Map(properties.map(({ id, title }) => [id, title]));
   }
@@ -138,17 +173,22 @@ export class Service {
       periodEndMs
     );
     const propertyIds = [...new Set(ownershipAssignments.map((assignment) => assignment.property_id))];
-    const sourceRows =
+    const [sourceRows, propertyTitles] = await Promise.all([
       propertyIds.length === 0
-        ? []
-        : await this.repository.findBookingFinancialCandidates({
+        ? Promise.resolve([])
+        : this.repository.findBookingFinancialCandidates({
             hostId,
             propertyIds,
             periodStartMs,
             periodEndMs,
             limit,
             offset,
-          });
+          }),
+      this.propertyTitles(hostId, ownershipAssignments).catch((error) => {
+        console.error("Owner statement property-title lookup failed.", error);
+        return new Map();
+      }),
+    ]);
     const hasMore = sourceRows.length > limit;
     const bookingCandidates = sourceRows.slice(0, limit);
     const bookingIds = bookingCandidates.map((booking) => booking.id);
@@ -167,6 +207,7 @@ export class Service {
     const mappedBookingCandidates = bookingCandidates.map((booking) => ({
       bookingId: booking.id,
       propertyId: booking.property_id,
+      propertyTitle: propertyTitles.get(booking.property_id) ?? null,
       bookingType: booking.bookingtype,
       bookingSource: booking.booking_source,
       status: booking.status,
@@ -189,6 +230,7 @@ export class Service {
       invoiceNumber: invoice.invoice_number,
       bookingId: invoice.booking_id,
       propertyId: invoice.property_id,
+      propertyTitle: propertyTitles.get(invoice.property_id) ?? null,
       arrivalDateMs: invoice.arrival_date,
       departureDateMs: invoice.departure_date,
       currency: invoice.currency || null,
@@ -228,6 +270,7 @@ export class Service {
       ownershipAssignments: ownershipAssignments.map((assignment) => ({
         ownerId: assignment.owner_id,
         propertyId: assignment.property_id,
+        propertyTitle: propertyTitles.get(assignment.property_id) ?? null,
         ownershipBasisPoints: assignment.ownership_basis_points,
         effectiveFromMs: assignment.effective_from,
         effectiveToMs: assignment.effective_to,
@@ -246,16 +289,8 @@ export class Service {
         missingChannexCurrencyBookingIds,
         missingMinorUnitAmountBookingIds,
         sourceReadiness,
-        limitations: [
-          "The accounting-period attribution policy has not been selected. Booking candidates are not final period revenue.",
-          "Stripe charge, balance-transaction and payout records are not fetched; only booking payment references and stored refund fields are returned.",
-          "There is no persisted property-expense ledger in the current data model.",
-          "Invoice totals remain supplemental records: the invoice flow uses a fixed 10% rate, not an owner-agreement commission source.",
-          "Historical invoices may have no recorded currency or minor-unit snapshots; new invoices record both.",
-          "Historical booking rows may have no exact minor-unit snapshot until the reviewed backfill is run.",
-          "Historical refunded_amount values may include policy-requested amounts from the old cancellation flow; they require reconciliation before being treated as confirmed refunds.",
-          "Taxes, fee responsibility, ownership changes during a stay and rounding rules still require Finance/Product decisions.",
-        ],
+        limitationCodes: OWNER_STATEMENT_SOURCE_LIMITATIONS.map(({ code }) => code),
+        limitations: OWNER_STATEMENT_SOURCE_LIMITATIONS.map(({ message }) => message),
       },
     };
   }
