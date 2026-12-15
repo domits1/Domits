@@ -5,7 +5,7 @@ import { Document_Relationship } from "database/models/Document_Relationship";
 import { Document_Version } from "database/models/Document_Version";
 import { Property } from "database/models/Property";
 import { Property_Owner } from "database/models/Property_Owner";
-import { In, IsNull } from "typeorm";
+import { In, IsNull, Not } from "typeorm";
 import { isDsqlConflict, withDsqlRetry } from "../.shared/dsqlRetry.js";
 import { ConflictException } from "../util/exception/conflictException.js";
 
@@ -61,8 +61,8 @@ const findLinkedDocumentIds = async (dataSource, hostId, entity) => {
   return [...new Set(links.map((link) => link.document_id))];
 };
 
-const findListedDocuments = async (dataSource, hostId, category, documentIds) => {
-  const where = { host_id: hostId, archived_at: IsNull(), deleted_at: IsNull() };
+const findListedDocuments = async (dataSource, { hostId, category, archived }, documentIds) => {
+  const where = { host_id: hostId, archived_at: archived ? Not(IsNull()) : IsNull(), deleted_at: IsNull() };
   if (category !== null) {
     where.category = category;
   }
@@ -109,13 +109,13 @@ export class DocumentRepository {
     return { document, version: await findVersionOf(dataSource, hostId, document) };
   }
 
-  async findDocuments({ hostId, category, entity }) {
+  async findDocuments({ hostId, category, entity, archived }) {
     const dataSource = await Database.getInstance();
     const documentIds = entity === null ? null : await findLinkedDocumentIds(dataSource, hostId, entity);
     if (documentIds?.length === 0) {
       return noDocuments();
     }
-    const documents = await findListedDocuments(dataSource, hostId, category, documentIds);
+    const documents = await findListedDocuments(dataSource, { hostId, category, archived }, documentIds);
     if (documents.length === 0) {
       return noDocuments();
     }

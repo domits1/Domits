@@ -293,6 +293,7 @@ describe("DocumentService.listDocuments", () => {
           created_by: HOST,
           created_at: NOW,
           updated_at: NOW,
+          archived_at: null,
           current_version: {
             id: VERSION_ID,
             version_number: 1,
@@ -353,6 +354,7 @@ describe("DocumentService.listDocuments", () => {
       hostId: HOST,
       category: "insurance",
       entity: { entity_type: "owner", entity_id: OWNER_ID },
+      archived: false,
     });
   });
 
@@ -361,7 +363,48 @@ describe("DocumentService.listDocuments", () => {
 
     await service.listDocuments(HOST, { action: "list" });
 
-    expect(documentRepository.findDocuments).toHaveBeenCalledWith({ hostId: HOST, category: null, entity: null });
+    expect(documentRepository.findDocuments).toHaveBeenCalledWith({
+      hostId: HOST,
+      category: null,
+      entity: null,
+      archived: false,
+    });
+  });
+
+  it("asks the repository for the archived documents when archived is true", async () => {
+    const { service, documentRepository } = listingServiceFor({ documents: [], versions: [], links: [] });
+
+    await service.listDocuments(HOST, { action: "list", archived: "true" });
+
+    expect(documentRepository.findDocuments).toHaveBeenCalledWith({
+      hostId: HOST,
+      category: null,
+      entity: null,
+      archived: true,
+    });
+  });
+
+  it("lists when an archived document was archived", async () => {
+    const archivedAt = NOW + 1000;
+    const { service } = listingServiceFor({
+      documents: [{ ...DOCUMENT_ROW, status: "archived", archived_at: archivedAt }],
+      versions: [VERSION_ROW],
+      links: [],
+    });
+
+    const { documents } = await service.listDocuments(HOST, { action: "list", archived: "true" });
+
+    expect(documents.map((document) => [document.status, document.archived_at])).toEqual([["archived", archivedAt]]);
+  });
+
+  it("refuses an archived value other than true before reading anything", async () => {
+    const { service, documentRepository } = listingServiceFor({ documents: [], versions: [], links: [] });
+
+    await expect(service.listDocuments(HOST, { action: "list", archived: "false" })).rejects.toMatchObject({
+      statusCode: 400,
+      message: "archived must be true.",
+    });
+    expect(documentRepository.findDocuments).not.toHaveBeenCalled();
   });
 
   it("refuses an invalid query before reading anything", async () => {

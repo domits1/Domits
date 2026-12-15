@@ -313,7 +313,25 @@ describe("DocumentRepository.findDocuments", () => {
     return { findOf, entityFilterCalls, linkCalls };
   };
 
-  const listRequest = (overrides = {}) => ({ hostId: HOST, category: null, entity: null, ...overrides });
+  const listRequest = (overrides = {}) => ({
+    hostId: HOST,
+    category: null,
+    entity: null,
+    archived: false,
+    ...overrides,
+  });
+
+  it("reads only the caller's archived documents that are not deleted when archived is asked", async () => {
+    const { Not } = require("typeorm");
+    const { findOf } = createReadSource();
+
+    await new DocumentRepository().findDocuments(listRequest({ archived: true, category: "insurance" }));
+
+    expect(findOf(Document)).toHaveBeenCalledWith({
+      where: { host_id: HOST, archived_at: Not(IsNull()), deleted_at: IsNull(), category: "insurance" },
+      order: DOCUMENT_ORDER,
+    });
+  });
 
   it("reads the caller's documents that are neither archived nor deleted, newest first", async () => {
     const { findOf, entityFilterCalls } = createReadSource();

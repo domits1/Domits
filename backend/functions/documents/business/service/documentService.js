@@ -44,8 +44,8 @@ export class DocumentService {
   }
 
   async listDocuments(hostId, query) {
-    const { category, entity } = validateListDocumentsQuery(query);
-    const found = await this.documentRepository.findDocuments({ hostId, category, entity });
+    const { category, entity, archived } = validateListDocumentsQuery(query);
+    const found = await this.documentRepository.findDocuments({ hostId, category, entity, archived });
     return { documents: toListedDocuments(found) };
   }
 

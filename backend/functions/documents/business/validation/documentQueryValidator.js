@@ -3,12 +3,14 @@ import { DOCUMENT_DISPOSITIONS, INLINE_DISPOSITION } from "../../util/constant/d
 import { readCategory, readLink, UUID_PATTERN } from "./documentValidator.js";
 
 const LIST_ACTION = "list";
-const LIST_FIELDS = Object.freeze(["action", "category", "entity_type", "entity_id"]);
+const LIST_FIELDS = Object.freeze(["action", "category", "entity_type", "entity_id", "archived"]);
+const ARCHIVED_ONLY = "true";
 const VIEW_URL_ACTION = "view-url";
 const VIEW_URL_FIELDS = Object.freeze(["action", "id", "disposition"]);
 
 const LIST_QUERY_MESSAGE = "Document list query parameters are invalid.";
 const VIEW_URL_QUERY_MESSAGE = "Document view query parameters are invalid.";
+const ARCHIVED_MESSAGE = `archived must be ${ARCHIVED_ONLY}.`;
 const ENTITY_PAIR_MESSAGE = "entity_type and entity_id must be given together.";
 const DOCUMENT_ID_MESSAGE = "id must be the id of a document, in lower case.";
 const DISPOSITION_MESSAGE = `disposition must be ${DOCUMENT_DISPOSITIONS.join(" or ")}.`;
@@ -57,11 +59,22 @@ const readDisposition = (value) => {
   return value;
 };
 
+const readArchived = (value) => {
+  if (isAbsent(value)) {
+    return false;
+  }
+  if (value !== ARCHIVED_ONLY) {
+    throw new BadRequestException(ARCHIVED_MESSAGE);
+  }
+  return true;
+};
+
 export const validateListDocumentsQuery = (query = {}) => {
   assertQueryOf(query, { action: LIST_ACTION, allowedFields: LIST_FIELDS, invalidMessage: LIST_QUERY_MESSAGE });
   return {
     category: isAbsent(query.category) ? null : readCategory(query.category),
     entity: readEntity(query),
+    archived: readArchived(query.archived),
   };
 };
 

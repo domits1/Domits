@@ -25,11 +25,33 @@ const refusalOf = (query) => {
 
 describe("validateListDocumentsQuery", () => {
   it("returns no filters for the bare list action", () => {
-    expect(validateListDocumentsQuery(listQuery())).toEqual({ category: null, entity: null });
+    expect(validateListDocumentsQuery(listQuery())).toEqual({ category: null, entity: null, archived: false });
   });
 
   it.each(DOCUMENT_CATEGORIES)("accepts the category %s", (category) => {
-    expect(validateListDocumentsQuery(listQuery({ category }))).toEqual({ category, entity: null });
+    expect(validateListDocumentsQuery(listQuery({ category }))).toEqual({ category, entity: null, archived: false });
+  });
+
+  it("asks for the archived documents only when archived is true", () => {
+    expect(validateListDocumentsQuery(listQuery({ archived: "true" }))).toEqual({
+      category: null,
+      entity: null,
+      archived: true,
+    });
+  });
+
+  it("combines archived with the category and the entity filters", () => {
+    const query = listQuery({ archived: "true", category: "insurance", entity_type: "owner", entity_id: OWNER_ID });
+
+    expect(validateListDocumentsQuery(query)).toEqual({
+      category: "insurance",
+      entity: { entity_type: "owner", entity_id: OWNER_ID },
+      archived: true,
+    });
+  });
+
+  it.each(["false", "TRUE", "True", "1", "yes", "", " true"])("refuses archived=%p", (archived) => {
+    expect(refusalOf(listQuery({ archived }))).toBe("archived must be true.");
   });
 
   it.each(["", "Insurance", "contracts", " insurance"])(
@@ -43,6 +65,7 @@ describe("validateListDocumentsQuery", () => {
     expect(validateListDocumentsQuery(listQuery({ entity_type: "property", entity_id: "property-1" }))).toEqual({
       category: null,
       entity: { entity_type: "property", entity_id: "property-1" },
+      archived: false,
     });
   });
 
@@ -52,6 +75,7 @@ describe("validateListDocumentsQuery", () => {
     expect(validateListDocumentsQuery(query)).toEqual({
       category: "insurance",
       entity: { entity_type: "owner", entity_id: OWNER_ID },
+      archived: false,
     });
   });
 
