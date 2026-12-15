@@ -166,6 +166,20 @@ describe("saving the properties of a website", () => {
     expect(flow.store.draft).toBeNull();
   });
 
+  it("refuses a property that was on the site, was deleted, and is sent again as new", async () => {
+    const flow = buildEditorFlow();
+    await flow.save({ siteProperties: ownList() });
+    flow.owners.delete(OWN);
+    flow.listings.delete(OWN);
+    await flow.save({ siteProperties: [{ propertyId: MAIN, slug: "main" }] });
+
+    const saved = await flow.save({ siteProperties: ownList() });
+
+    expect(saved.statusCode).toBe(400);
+    expect(JSON.parse(saved.body).message).toBe("siteProperties lists a property that does not exist.");
+    expect(flow.controller.directBookingWebsiteDraftRepository.upsertDraft).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     ["another host's property first", [FOREIGN, "property-gone"], 403],
     ["a missing property first", ["property-gone", FOREIGN], 400],
