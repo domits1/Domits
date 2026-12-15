@@ -1,4 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { SiteMinderMappingError } from "../../functions/SiteMinder-Integration/business/siteMinderMappingError.js";
+import { SiteMinderApiError } from "../../functions/SiteMinder-Integration/data/siteMinderRestClient.js";
 import { createHandler } from "../../functions/SiteMinder-Integration/index.js";
 
 jest.mock("database", () => ({
@@ -8,10 +10,14 @@ jest.mock("database", () => ({
 
 const HOTELS = { hotels: [{ hotelCode: "PMSXTEST1", rooms: [], roomsError: null }] };
 
+const LINK = { hotelCode: "PMSXTEST1", roomTypeCode: "DORM", domitsPropertyId: "villa-1" };
+const LINKED = { hotelCode: "PMSXTEST1", roomTypeCode: "DORM", integrationAccountId: "account-1", ratePlans: 2, deactivated: 0, fullSyncQueued: true };
+
 const build = () => {
   const services = {
     hotelOverview: { list: jest.fn(async () => HOTELS) },
     hotelAssignment: { assign: jest.fn() },
+    mapping: { syncRoomType: jest.fn(async () => LINKED) },
   };
   const createServices = jest.fn(async () => services);
   const logger = { error: jest.fn() };
@@ -89,5 +95,64 @@ describe("SiteMinder-Integration host routes", () => {
 
     expect(answer(response)).toEqual({ statusCode: 500, body: { code: "SITEMINDER_REQUEST_FAILED", message: "Something went wrong. Try again later." } });
     expect(logger.error.mock.calls[0][0]).toContain("relation does not exist");
+  });
+});
+
+describe("SiteMinder-Integration link route", () => {
+  const postLink = (handler, body, options) =>
+    handler(request("POST", "/integrations/siteminder/links", { body: typeof body === "string" ? body : JSON.stringify(body), ...options }));
+
+  it("links the villa as the host in the token, never as a user from the body", async () => {
+    const { handler, services } = build();
+
+    const response = await postLink(handler, { ...LINK, userId: "host-2", task: "assign-hotel" });
+
+    expect(services.mapping.syncRoomType).toHaveBeenCalledWith({ ...LINK, userId: "host-1" });
+    expect(answer(response)).toEqual({ statusCode: 200, body: LINKED });
+  });
+
+  it("answers 401 without a user in the token and links nothing", async () => {
+    const { handler, createServices } = build();
+
+    expect((await postLink(handler, LINK, { userId: null })).statusCode).toBe(401);
+    expect(createServices).not.toHaveBeenCalled();
+  });
+
+  it.each([["not json"], [""], ["null"], ["[]"], ['"text"']])("answers 400 for the body %p and links nothing", async (body) => {
+    const { handler, createServices } = build();
+
+    const response = await postLink(handler, body);
+
+    expect(answer(response)).toEqual({ statusCode: 400, body: { code: "SITEMINDER_MAPPING_INVALID", message: "The request body must be a JSON object" } });
+    expect(createServices).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["SITEMINDER_MAPPING_INVALID", 400],
+    ["SITEMINDER_MAPPING_PROPERTY_NOT_OWNED", 403],
+    ["SITEMINDER_HOTEL_NOT_ASSIGNED", 403],
+    ["SITEMINDER_MAPPING_PROPERTY_NOT_FOUND", 404],
+    ["SITEMINDER_ROOM_TYPE_NOT_FOUND", 404],
+    ["SITEMINDER_HOTEL_HAS_NO_ROOM_RATES", 409],
+    ["SITEMINDER_PROPERTY_ALREADY_MAPPED", 409],
+    ["SITEMINDER_ROOM_TYPE_ALREADY_MAPPED", 409],
+    ["SITEMINDER_VILLA_ALREADY_LINKED", 409],
+  ])("answers the refusal %s with status %i and its code, so the screen can explain it", async (code, statusCode) => {
+    const { handler, services, logger } = build();
+    services.mapping.syncRoomType.mockRejectedValueOnce(new SiteMinderMappingError(code, "refused"));
+
+    expect(answer(await postLink(handler, LINK))).toEqual({ statusCode, body: { code, message: "refused" } });
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("answers 502 when SiteMinder fails, without SiteMinder's own text", async () => {
+    const { handler, services, logger } = build();
+    services.mapping.syncRoomType.mockRejectedValueOnce(new SiteMinderApiError(503, "upstream detail", { traceToken: "trace-1" }));
+
+    expect(answer(await postLink(handler, LINK))).toEqual({
+      statusCode: 502,
+      body: { code: "SITEMINDER_UNAVAILABLE", message: "SiteMinder did not answer. Try again later." },
+    });
+    expect(JSON.parse(logger.error.mock.calls[0][0])).toMatchObject({ status: 503, traceToken: "trace-1" });
   });
 });

@@ -1,5 +1,14 @@
 import { resolveAuthenticatedUserId } from "../.shared/channelManagement/utils/channelAuthenticatedUser.js";
-import { jsonResponse } from "../util/httpResponse.js";
+import { errorResponse, jsonResponse } from "../util/httpResponse.js";
+
+const parseObject = (body) => {
+  try {
+    const parsed = JSON.parse(body);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
 
 export class SiteMinderHostController {
   constructor({ getServices, logger = console }) {
@@ -7,7 +16,22 @@ export class SiteMinderHostController {
   }
 
   listHotels(event) {
-    return this.#run(event, ({ hotelOverview }, userId) => hotelOverview.list({ userId }));
+    return this.#run(event, async (getServices, userId) => {
+      const { hotelOverview } = await getServices();
+      return jsonResponse(200, await hotelOverview.list({ userId }));
+    });
+  }
+
+  linkVilla(event) {
+    return this.#run(event, async (getServices, userId) => {
+      const body = parseObject(event.body);
+      if (!body) {
+        return jsonResponse(400, { code: "SITEMINDER_MAPPING_INVALID", message: "The request body must be a JSON object" });
+      }
+      const { hotelCode, roomTypeCode, domitsPropertyId } = body;
+      const { mapping } = await getServices();
+      return jsonResponse(200, await mapping.syncRoomType({ userId, hotelCode, roomTypeCode, domitsPropertyId }));
+    });
   }
 
   async #run(event, action) {
@@ -16,10 +40,14 @@ export class SiteMinderHostController {
       return jsonResponse(401, { code: "UNAUTHORIZED", message: "Sign in to use SiteMinder" });
     }
     try {
-      return jsonResponse(200, await action(await this.getServices(), userId));
+      return await action(this.getServices, userId);
     } catch (error) {
-      this.logger.error(JSON.stringify({ event: "SITEMINDER_REQUEST_FAILED", name: error.name, message: error.message }));
-      return jsonResponse(500, { code: "SITEMINDER_REQUEST_FAILED", message: "Something went wrong. Try again later." });
+      const response = errorResponse(error);
+      if (response.statusCode >= 500) {
+        const { name, message, status = null, traceToken = null } = error;
+        this.logger.error(JSON.stringify({ event: "SITEMINDER_REQUEST_FAILED", name, message, status, traceToken }));
+      }
+      return response;
     }
   }
 }

@@ -53,7 +53,10 @@ const TASKS = new Map([
   ],
 ]);
 
-const HOST_ROUTES = new Map([["GET /integrations/siteminder/hotels", (controller, event) => controller.listHotels(event)]]);
+const HOST_ROUTES = new Map([
+  ["GET /integrations/siteminder/hotels", (controller, event) => controller.listHotels(event)],
+  ["POST /integrations/siteminder/links", (controller, event) => controller.linkVilla(event)],
+]);
 
 const routeRequest = (controller, event) => {
   if (event.httpMethod === "OPTIONS") return preflightResponse();
