@@ -39,6 +39,30 @@ EmailNotificationService (existing Lambda)   payload: { body: { toEmail, subject
 - The completed email looks the host's address up through the `GetUserInfo` Lambda, as the escalation email does.
 - Completing a task is written with `UPDATE ... WHERE status <> 'Completed'` (`updateTaskUnlessCompleted`). If two people complete the same task at the same moment, one wins; the other changes nothing, logs no activity and sends no email, so the host gets exactly one completion email.
 
+### The message to the guest
+
+```
+updateTask (property-tasks)  ── status changes to Completed, and this request won the write ──┐
+        │  only a task with guest_id AND booking_id (the ids decide, not the source)          │
+        ▼                                                                                     │
+notifyGuestRequestCompleted    business/service/taskGuestMessageService.js                    │
+        │  invokes UnifiedMessaging: { source: "domits.property-tasks",                       │
+        │     action: "SEND_TASK_COMPLETION_MESSAGE", detail: { taskId, hostId, bookingId,    │
+        │     guestId, propertyId, content } }                                                │
+        ▼                                                                                     │
+MessageService.sendTaskCompletionMessage     UnifiedMessaging/business/messageService.js ◀────┘
+        │  loads the booking; its host, guest and property must all equal the task's, else 403
+        │  finds or creates the booking's thread, stores ONE automated message host → guest
+        ▼  (platformMessageId "property-task-completed:<taskId>"), updates the thread, publishes it live
+guest sees it in the chat of the booking
+```
+
+- The text says "request", never "task", because the guest does not know about tasks. It is English only, because the server does not know the guest's language.
+- It is sent whoever completes the task (the host or a team member), once per task. A task that is completed again after a reopen does not send a second message, because the message id contains the task id.
+- A task that was moved to another property before it was completed sends nothing, because the task's property no longer equals the booking's property. The refusal is logged.
+- The task is saved before this runs. A failed or refused message is logged and does not fail the request, so the host is not told. The booking status is not checked.
+- The tasks Lambda needs permission to invoke `UnifiedMessaging` (`lambda:InvokeFunction`). The function name is read from `UNIFIED_MESSAGING_LAMBDA_NAME` and defaults to `UnifiedMessaging`.
+
 ### The overdue sweep
 
 ```
