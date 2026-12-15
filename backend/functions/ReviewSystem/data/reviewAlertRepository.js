@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Database from "database";
 import { Review_Alert } from "database/models/Review_Alert";
+import { withDsqlRetry } from "../../.shared/dsqlRetry.js";
 import { ALERT_TYPES } from "../business/model/reviewAlertRules.js";
 
 const STATUSES = ["UNREAD", "READ", "DISMISSED"];
@@ -19,12 +20,7 @@ export class ReviewAlertRepository {
 
   async execute(operation) {
     const database = await this.getDatabase();
-    for (let attempt = 0; ; attempt++) {
-      try { return await operation(database.getRepository(Review_Alert)); }
-      catch (error) {
-        if (attempt >= 2 || !["40001", "OC001"].includes((error.driverError ?? error).code)) throw error;
-      }
-    }
+    return withDsqlRetry(() => operation(database.getRepository(Review_Alert)));
   }
 
   async createAlertIfMissing({ recipient_user_id, property_id, review_id = null, alert_type, event_key }) {

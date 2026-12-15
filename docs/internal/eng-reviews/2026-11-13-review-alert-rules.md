@@ -88,3 +88,7 @@ continue to describe the actual query end/deadline. These rules still have no de
 
 `Login.js` matches acceptance and is excluded from this follow-up. The merged PR title is historical;
 no issue number was supplied for a new PR.
+
+Follow-up storage review: [2026-12-15-90-review-alert-persistence.md](2026-12-15-90-review-alert-persistence.md).
+Rule event keys now hash the structured identity with SHA-256 to fit the persistence limit even
+with maximum-length IDs. This changes their representation while retaining the identity policy above.

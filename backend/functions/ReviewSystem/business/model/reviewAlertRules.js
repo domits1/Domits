@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isPublished } from "./reviewRules.js";
 
 export const ALERT_TYPES = Object.freeze({
@@ -26,7 +27,8 @@ function eligible(review) {
 
 function candidate(type, recipientUserId, propertyId, reviewId, eventTimestamp, identity) {
   return { type, recipientUserId, propertyId, ...(reviewId ? { reviewId } : {}),
-    eventKey: JSON.stringify([type, recipientUserId, propertyId, reviewId ?? null, ...identity]),
+    eventKey: createHash("sha256")
+      .update(JSON.stringify([type, recipientUserId, propertyId, reviewId ?? null, ...identity])).digest("hex"),
     eventTimestamp };
 }
 

@@ -113,6 +113,15 @@ describe("ReviewAlertRules", () => {
     expect(Rules.decliningRating(trendInput(changes))).toBeNull();
   });
 
+  test("bounds event keys for maximum-length identifiers", () => {
+    const longReview = { ...review, id: "r".repeat(255), host_id: "h".repeat(255), property_id: "p".repeat(255) };
+    for (const candidate of Rules.evaluateReview(input({ review: longReview }))) {
+      expect(candidate.eventKey).toMatch(/^[a-f0-9]{64}$/);
+    }
+    expect(Rules.decliningRating(trendInput({ recipientUserId: longReview.host_id,
+      trend: { property_id: longReview.property_id, trend_status: "DECLINING" } })).eventKey).toMatch(/^[a-f0-9]{64}$/);
+  });
+
   test("keys and event times remain stable on replay and later evaluations", () => {
     const first = Rules.evaluateReview(input());
     expect(first).toHaveLength(3);
