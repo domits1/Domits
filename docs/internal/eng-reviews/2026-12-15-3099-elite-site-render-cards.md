@@ -33,7 +33,7 @@ Each other property is the fixture listing (`backend/prerender/__fixtures__/rend
 | Deploy order | Cards only on request; a page shows a property sent in full at once (tests both ways) |
 | The slower answer of a first property replaces the second | Answers count only while their slug is asked; hook and page tests fail without that guard |
 | A card looks different from today | Parity test with the backend's own card function |
-| A cached or old answer (API Gateway cache settings not read, no credentials) | Only a full snapshot of exactly the asked slug is accepted, otherwise Try again |
+| A cached or old answer | API Gateway caching is off on stage `default` of `wkmwpwurbc` (read-only check, 2026-12-15); the site still accepts only a full snapshot of exactly the asked slug |
 | One visit counted twice | The property request records no visit (test) |
 
 The prerender, the JSON-LD and the sitemap do not read the other properties; the quote reads full snapshots on the server, unchanged.
