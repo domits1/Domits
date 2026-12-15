@@ -78,10 +78,12 @@ export const uploadFile = async (uploadUrl, file, fileType, { signal } = {}) => 
   }
 };
 
-export const createDocument = async (payload) => {
-  const created = await request({ method: "POST", query: { action: CREATE_ACTION }, body: payload });
-  if (!isPlainObject(created?.document) || !isNonEmptyString(created.document.id)) {
+const readDocument = (payload) => {
+  if (!isPlainObject(payload?.document) || !isNonEmptyString(payload.document.id)) {
     throw new DocumentApiError(UNREADABLE_MESSAGE, { status: null, serverMessage: null });
   }
-  return created.document;
+  return payload.document;
 };
+
+export const createDocument = async (payload) =>
+  readDocument(await request({ method: "POST", query: { action: CREATE_ACTION }, body: payload }));
