@@ -11,6 +11,7 @@ import ListingDistributionRepository from "../repositories/listingDistributionRe
 import { channelDisplayState } from "../utils/channelDisplayLabel.js";
 import { refuseUnlessHostListing } from "../utils/hostListingAccess.js";
 import { bookingActivityByOta } from "../utils/upcomingOtaBookings.js";
+import { buildSyncStatus } from "../utils/listingSyncStatus.js";
 import { importExistingBookings } from "./channexExistingBookingsImport.js";
 import { listingDistributionReadiness } from "../utils/listingDistributionReadiness.js";
 import { TIMEZONE_PROBLEM, resolveListingTimezone } from "../utils/listingTimezone.js";
@@ -26,6 +27,8 @@ const ok = (response) => ({ statusCode: 200, response });
 const IMPORT_REFUSED = "CHANNEX_IMPORT_REFUSED";
 
 const CHANNEL = "CHANNEX";
+// The card's problems look back one week (design: channex_sync_status_card_design.md).
+const SYNC_STATUS_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const ACTIVE = "ACTIVE";
 const PROVISIONING = "PROVISIONING";
 const DISTRIBUTION_STATUS = Object.freeze({ NOT_ENABLED: "NOT_ENABLED", PROVISIONING: "PROVISIONING", READY: "READY" });
@@ -107,8 +110,11 @@ export default class ChannexDistributionListingsService {
     };
     if (status !== DISTRIBUTION_STATUS.READY) return described;
 
-    const channels = await this.readChannelsOrNull(account, mapping, listing);
-    return channels ? { ...described, channels } : { ...described, channelsUnavailable: true };
+    const read = await this.readChannelsOrNull(account, mapping, listing);
+    if (!read) return { ...described, channelsUnavailable: true, syncStatusUnavailable: true };
+    const { channels, syncStatus } = read;
+    if (!syncStatus) return { ...described, channels, syncStatusUnavailable: true };
+    return { ...described, channels, syncStatus };
   }
 
   async readChannelsOrNull(account, mapping, listing) {
@@ -136,12 +142,14 @@ export default class ChannexDistributionListingsService {
     if (!secret?.apiKey) throw new Error("MISSING_API_KEY");
     const listed = await this.channex.listChannels({ apiKey: secret.apiKey }, mapping.externalPropertyId);
     if (!listed.success) throw new Error(listed.errorCode);
-    const [pendingOutbox, rows, bookingActivity] = await Promise.all([
-      this.outbox.hasWaitingRows(domitsPropertyId),
+    const [summary, rows, bookingActivity] = await Promise.all([
+      this.outbox.syncSummary(domitsPropertyId),
       this.channelRows.listByDomitsPropertyId(domitsPropertyId),
       this.readBookingActivityOrNull(domitsPropertyId),
     ]);
+    const pendingOutbox = summary.waitingCount > 0;
     const rowByChannel = new Map(rows.map((row) => [row.channexChannelId, row]));
+    let rowsWritten = false;
     const card = ({ channexChannelId, otaCode, rowStatus, isActive }) => ({
       channexChannelId,
       otaCode,
@@ -159,6 +167,7 @@ export default class ChannexDistributionListingsService {
       listed.channels.map(async (channel) => {
         const row = rowByChannel.get(channel.channexChannelId);
         const rowStatus = await this.keepRowInStep({ channel, row, mapping, listing, secret, ratePlanIds });
+        if (rowStatus === ACTIVE && row?.status !== ACTIVE) rowsWritten = true;
         return card({ ...channel, rowStatus });
       })
     );
@@ -166,7 +175,37 @@ export default class ChannexDistributionListingsService {
     const goneCards = rows
       .filter((row) => !listedIds.has(row.channexChannelId))
       .map((row) => card({ ...row, rowStatus: row.status, isActive: false }));
-    return [...listedCards, ...goneCards];
+    const channels = [...listedCards, ...goneCards];
+    const syncStatus = await this.readSyncStatusOrNull({
+      domitsPropertyId,
+      summary,
+      bookingActivity,
+      channels,
+      rows,
+      rowsWritten,
+    });
+    return { channels, syncStatus };
+  }
+
+  // The Sync status card (#4294) is extra to the platform cards, so a failed read only leaves the card out.
+  // A platform connected in this load has a row the first read did not see, and its first checks are what the
+  // host came back to look at, so the rows are read again then.
+  async readSyncStatusOrNull({ domitsPropertyId, summary, bookingActivity, channels, rows, rowsWritten }) {
+    try {
+      // Without the booking numbers the card would claim 0 upcoming bookings.
+      if (!bookingActivity) throw new Error("BOOKING_ACTIVITY_UNAVAILABLE");
+      const now = this.now();
+      const [recentRows, fullSyncRows, channelRows] = await Promise.all([
+        this.outbox.listRecentOutcomes(domitsPropertyId, { since: now - SYNC_STATUS_WINDOW_MS }),
+        this.outbox.listFullSyncRows(domitsPropertyId),
+        rowsWritten ? this.channelRows.listByDomitsPropertyId(domitsPropertyId) : rows,
+      ]);
+      return buildSyncStatus({ summary, recentRows, fullSyncRows, bookingActivity, channels, channelRows, now });
+    } catch (error) {
+      const event = "CHANNEX_DISTRIBUTION_SYNC_STATUS_UNAVAILABLE";
+      console.error(JSON.stringify({ event, domitsPropertyId, error: error?.message }));
+      return null;
+    }
   }
 
   // Returns the row status to show. A failed write only costs the later detection, so it is logged and the

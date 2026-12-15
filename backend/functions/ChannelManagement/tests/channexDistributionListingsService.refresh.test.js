@@ -39,7 +39,11 @@ const build = ({
     listings: { findListing: jest.fn().mockResolvedValue(found) },
     accounts: { findByUserIdAndChannel: jest.fn().mockResolvedValue(hostAccount) },
     props: { findInUseByAccountAndListing: jest.fn().mockResolvedValue(mapping) },
-    outbox: { hasWaitingRows: jest.fn().mockResolvedValue(waiting) },
+    outbox: {
+      syncSummary: jest.fn().mockResolvedValue({ lastSentAt: null, waitingCount: waiting ? 1 : 0 }),
+      listRecentOutcomes: jest.fn().mockResolvedValue([]),
+      listFullSyncRows: jest.fn().mockResolvedValue([]),
+    },
     channex,
     credentialStore: { readSecretOrNull: jest.fn().mockResolvedValue(secret) },
     channelRows: {

@@ -118,6 +118,7 @@ or "12 Dec".
 | What fails | Handling | What the host sees |
 |---|---|---|
 | Outbox or booking read throws | Caught per listing, logged, `syncStatusUnavailable` | "We couldn't load the sync status. Use Refresh to try again." The platform cards still load. |
+| The summary read (`syncSummary`) throws | Same as today's waiting-rows read: `channelsUnavailable` and `syncStatusUnavailable` | The platform cards show their unavailable message. Without the waiting count a card could say Live while changes are still on the way. |
 | Processed rows already cleaned up | `lastSentAt: null` | "No changes in the last 30 days" |
 | A failure later fixed by a new save | Superseded rule drops it | Pill goes back to green |
 | Many failed rows | Capped at 5 in the list, count in the heading | "Needs attention (12)", 5 shown |
