@@ -3,7 +3,8 @@ import PropTypes from "prop-types";
 import PanoramaPageLink from "../PanoramaPageLink";
 import { resolveQuotePanelSiteId } from "../../booking/quotePanelGate";
 import { resolveQuoteErrorPresentation } from "../../booking/quoteErrorCopy";
-import { formatMinorUnits, formatStayDate, getTodayDateKey } from "../../booking/quoteSelection";
+import { formatStayDate, getTodayDateKey } from "../../booking/quoteSelection";
+import { formatSiteMoney } from "../../formatSiteMoney";
 import { SITE_PROPERTY_SEARCH_STATUS, useSitePropertySearch } from "../../booking/useSitePropertySearch";
 import { getOrCreateVisitorId } from "../../../services/websiteVisitorId";
 import { MAIN_SITE_PAGE_KEY, buildSitePageHref, listSitePageMenuItems } from "../../websitePages";
@@ -98,7 +99,7 @@ const renderSearchResults = ({ cards, search, pageBasePath, pageSearch }) => {
           renderPropertyCard(
             card,
             buildSitePropertyHref(pageBasePath, card.slug, undefined, stayHrefSearch),
-            `${formatMinorUnits(quote.priceBreakdown.total, quote.priceBreakdown.currency)} for ${nights}`
+            `${formatSiteMoney(quote.priceBreakdown.total, quote.priceBreakdown.currency)} for ${nights}`
           )
         )}
       </div>

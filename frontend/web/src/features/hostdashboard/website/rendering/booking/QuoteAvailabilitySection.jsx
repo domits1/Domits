@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
 import styles from "./QuoteAvailabilitySection.module.scss";
 import QuotePanel from "./QuotePanel";
@@ -17,6 +17,7 @@ import {
 import { TemplateAvailabilityCalendar } from "../templates/templateSharedSections";
 import { getOrCreateVisitorId } from "../../services/websiteVisitorId";
 import { resolveDefaultGuestCount, resolveGuestCapacity, resolveHostContactHref } from "./quoteModel";
+import { stayPropType } from "../templates/templatePropTypes";
 import {
   REQUEST_DETAIL_MESSAGES,
   fingerprintRequestHouseRules,
@@ -38,9 +39,10 @@ export default function QuoteAvailabilitySection({
   siteId,
   variant = "default",
   templateKey = "",
-  propertyTitle = "",
   onSelectTarget = undefined,
   activeTargetId = "",
+  buildRequestHref = null,
+  initialStay = null,
 }) {
   const sessionId = useMemo(() => getOrCreateVisitorId(), []);
   const todayKey = useMemo(() => getTodayDateKey(), []);
@@ -56,14 +58,19 @@ export default function QuoteAvailabilitySection({
     [model?.availability, sessionBlockedDateKeys]
   );
 
-  const [range, setRange] = useState(EMPTY_STAY_RANGE);
-  const [guests, setGuests] = useState(() => resolveDefaultGuestCount(capacity));
+  const [initialSelection] = useState(() => ({
+    checkIn: initialStay?.checkIn ?? null,
+    checkOut: initialStay?.checkOut ?? null,
+    guests: initialStay?.guests ?? resolveDefaultGuestCount(capacity),
+  }));
+  const [range, setRange] = useState({ checkIn: initialSelection.checkIn, checkOut: initialSelection.checkOut });
+  const [guests, setGuests] = useState(initialSelection.guests);
   const [guest, setGuest] = useState(EMPTY_BOOKING_GUEST);
   const [guestErrors, setGuestErrors] = useState({});
-  const { checkInLabel, checkOutLabel } = model?.stay ?? {};
+  const { checkInLabel, checkOutLabel, checkInTime, checkOutTime } = model?.stay ?? {};
   const houseRules = useMemo(
-    () => listRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutLabel }),
-    [model?.policies?.rules, checkInLabel, checkOutLabel]
+    () => listRequestHouseRules({ rules: model?.policies?.rules, checkInTime, checkOutTime }),
+    [model?.policies?.rules, checkInTime, checkOutTime]
   );
   const houseRulesFingerprint = useMemo(
     () => fingerprintRequestHouseRules({ rules: model?.policies?.rules, checkInLabel, checkOutLabel }),
@@ -125,12 +132,26 @@ export default function QuoteAvailabilitySection({
     [handleSelectionChanged]
   );
 
-  const handleRequestQuote = useCallback(async () => {
-    const result = await requestQuote({ checkIn: range.checkIn, checkOut: range.checkOut, guests });
-    if (result?.error && resolveQuoteErrorPresentation(result.error).clearSelection) {
-      setRange(EMPTY_STAY_RANGE);
+  const quoteStay = useCallback(
+    async (stay) => {
+      const result = await requestQuote(stay);
+      if (result?.error && resolveQuoteErrorPresentation(result.error).clearSelection) {
+        setRange(EMPTY_STAY_RANGE);
+      }
+    },
+    [requestQuote]
+  );
+
+  const handleRequestQuote = useCallback(
+    () => quoteStay({ checkIn: range.checkIn, checkOut: range.checkOut, guests }),
+    [guests, quoteStay, range.checkIn, range.checkOut]
+  );
+
+  useEffect(() => {
+    if (initialSelection.checkIn && initialSelection.checkOut) {
+      void quoteStay(initialSelection);
     }
-  }, [guests, range.checkIn, range.checkOut, requestQuote]);
+  }, [initialSelection, quoteStay]);
 
   const handleGuestChange = useCallback((field, value) => {
     setGuest((currentGuest) => ({ ...currentGuest, [field]: value }));
@@ -223,7 +244,6 @@ export default function QuoteAvailabilitySection({
           model={model}
           variant={variant}
           templateKey={templateKey}
-          propertyTitle={propertyTitle}
           onSelectTarget={onSelectTarget}
           activeTargetId={activeTargetId}
           selection={selection}
@@ -245,6 +265,7 @@ export default function QuoteAvailabilitySection({
           onGuestChange={handleGuestChange}
           onSubmitBookingRequest={handleSubmitBookingRequest}
           houseRulesBox={houseRulesBox}
+          buildRequestHref={buildRequestHref}
         />
       </div>
     </div>
@@ -263,6 +284,8 @@ QuoteAvailabilitySection.propTypes = {
       minimumStay: PropTypes.number,
       checkInLabel: PropTypes.string,
       checkOutLabel: PropTypes.string,
+      checkInTime: PropTypes.string,
+      checkOutTime: PropTypes.string,
     }),
     policies: PropTypes.shape({ rules: PropTypes.arrayOf(PropTypes.object) }),
     host: PropTypes.shape({
@@ -275,7 +298,8 @@ QuoteAvailabilitySection.propTypes = {
   siteId: PropTypes.string.isRequired,
   variant: PropTypes.oneOf(["default", "panorama"]),
   templateKey: PropTypes.string,
-  propertyTitle: PropTypes.string,
   onSelectTarget: PropTypes.func,
   activeTargetId: PropTypes.string,
+  buildRequestHref: PropTypes.func,
+  initialStay: stayPropType,
 };

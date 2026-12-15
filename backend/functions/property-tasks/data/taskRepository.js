@@ -4,6 +4,7 @@ import { Property_Task_Checklist_Item as ChecklistItemEntity } from "database/mo
 import { Team_Member as TeamMemberEntity } from "database/models/Team_Member";
 import { Host_Settings as HostSettingsEntity } from "database/models/Host_Settings";
 import { Property as PropertyEntity } from "database/models/Property";
+import { Booking as BookingEntity } from "database/models/Booking";
 
 export const getTasksFromDb = async (dataSource, hostId, filters) => {
     const repository = dataSource.getRepository(TaskEntity);
@@ -253,6 +254,14 @@ export const isPropertyOfHost = async (dataSource, propertyId, hostId) => {
     const repository = dataSource.getRepository(PropertyEntity);
     const property = await repository.findOne({ where: { id: propertyId, hostid: hostId }, select: { id: true } });
     return Boolean(property);
+};
+
+export const getBookingOfHost = async (dataSource, bookingId, hostId) => {
+    const repository = dataSource.getRepository(BookingEntity);
+    return await repository.findOne({
+        where: { id: bookingId, hostid: hostId },
+        select: { id: true, guestid: true, property_id: true },
+    });
 };
 
 // host-settings stores one row per logged-in user (its host_id is the Cognito username),

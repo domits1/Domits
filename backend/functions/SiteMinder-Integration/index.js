@@ -5,6 +5,7 @@ import { readSiteMinderConfig } from "./util/siteMinderConfig.js";
 export const RESERVATIONS_TASK = "read-reservations";
 export const AVAILABILITY_TASK = "push-availability";
 export const FULL_SYNC_TASK = "full-sync";
+export const ASSIGN_HOTEL_TASK = "assign-hotel";
 
 const reservationsProblem = ({ retryLater, skipped }) => {
   const problems = [
@@ -40,6 +41,14 @@ const TASKS = new Map([
       problemOf: ({ villas, queued }) => (queued < villas ? `SiteMinder full sync queued only ${queued} of ${villas} villa(s)` : null),
     },
   ],
+  [
+    ASSIGN_HOTEL_TASK,
+    {
+      switchName: null,
+      run: ({ hotelAssignment }, event) => hotelAssignment.assign(event),
+      problemOf: () => null,
+    },
+  ],
 ]);
 
 const isSwitchedOn = (env, switchName) => String(env[switchName] ?? "").trim() === "true";
@@ -59,7 +68,7 @@ export const createHandler = ({
       return { statusCode: 400, body: JSON.stringify({ message: `Unknown task, expected ${[...TASKS.keys()].join(" or ")}` }) };
     }
 
-    if (!isSwitchedOn(env, task.switchName)) {
+    if (task.switchName && !isSwitchedOn(env, task.switchName)) {
       return { statusCode: 200, body: JSON.stringify({ skipped: true, reason: `${task.switchName} is not true` }) };
     }
 

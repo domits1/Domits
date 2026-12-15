@@ -67,7 +67,6 @@ import {
   resolvePanoramaPageSections,
 } from "../websitePages";
 import { SITE_PROPERTY_PAGE_KINDS } from "../websiteSiteProperties";
-import { formatClockTime } from "../formatClockTime";
 
 const PANORAMA_TOP_BAR_SOLID_THRESHOLD_PX = 24;
 const PANORAMA_TOP_BAR_SELECTOR = "[data-panorama-top-bar]";
@@ -303,12 +302,12 @@ const buildPanoramaViewState = (model) => {
       {
         id: "residence-check-in",
         label: "Check-in",
-        value: formatClockTime(model.stay?.checkInLabel),
+        value: model.stay?.checkInTime,
       },
       {
         id: "residence-check-out",
         label: "Check-out",
-        value: formatClockTime(model.stay?.checkOutLabel),
+        value: model.stay?.checkOutTime,
       },
     ].filter((item) => Boolean(item?.value)),
     featuredTrustCards: Array.isArray(model.trustCards) ? model.trustCards.slice(0, 3) : [],
@@ -1303,7 +1302,8 @@ export default function PanoramaLandingTemplate({
   const quotePanelSiteId = resolveQuotePanelSiteId({ quoteContext, model, onSelectTarget });
   const canOpenGalleryBrowser = !isInteractivePreview;
   const isInRouter = useInRouterContext();
-  const canScrollAfterPageChange = Boolean(pageState) && isInRouter && !isInteractivePreview;
+  const hasOtherPages = Boolean(pageState) || Boolean(quoteContext?.buildRequestHref);
+  const canScrollAfterPageChange = hasOtherPages && isInRouter && !isInteractivePreview;
   const shouldDeferBelowFoldSections = !isInteractivePreview;
   const { heroSectionRef, isTopBarSolid } = usePanoramaTopBarSolidState(viewState.showTopBar, currentPageKey);
   const navItems =
@@ -1368,7 +1368,6 @@ export default function PanoramaLandingTemplate({
       model={model}
       variant="panorama"
       templateKey="panorama-landing"
-      propertyTitle={model.site.title}
       onSelectTarget={onSelectTarget}
       activeTargetId={activeTargetId}
     />
@@ -1380,7 +1379,8 @@ export default function PanoramaLandingTemplate({
         siteId={quotePanelSiteId}
         variant="panorama"
         templateKey="panorama-landing"
-        propertyTitle={model.site.title}
+        buildRequestHref={quoteContext?.buildRequestHref}
+        initialStay={quoteContext?.initialStay}
       />
     </Suspense>
   ) : (
@@ -1537,7 +1537,9 @@ export default function PanoramaLandingTemplate({
           : null}
         {elitePageKey ? null : <EliteFooter title={model.site.title} location={resolveEliteLocation(model)} />}
       </article>
-      {canScrollAfterPageChange ? <PanoramaAvailabilityScrollAfterPageChange pageKey={currentPageKey} /> : null}
+      {canScrollAfterPageChange ? (
+        <PanoramaAvailabilityScrollAfterPageChange pageKey={currentPageKey || MAIN_SITE_PAGE_KEY} />
+      ) : null}
 
       {isGalleryBrowserOpen ? (
         <Suspense fallback={null}>
@@ -1581,8 +1583,8 @@ PanoramaLandingTemplate.propTypes = {
       ).isRequired,
       nightlyRateLabel: PropTypes.string,
       minimumStayLabel: PropTypes.string,
-      checkInLabel: PropTypes.string,
-      checkOutLabel: PropTypes.string,
+      checkInTime: PropTypes.string,
+      checkOutTime: PropTypes.string,
     }).isRequired,
     location: PropTypes.shape({
       label: PropTypes.string,

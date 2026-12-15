@@ -13,6 +13,7 @@ const booking = {
   total_price_minor: "245000",
   guest_email: "guest@example.test",
   guestname: "Guest One",
+  guests: 3,
   public_booking_ref: "DBW-ABCDEFGHJK",
 };
 
@@ -20,11 +21,13 @@ const buildNotifier = ({
   send = jest.fn(async () => ({})),
   title = async () => ({ title: "Al Monumento" }),
   host = async () => ({ email: "host@example.test" }),
+  details = async () => ({ siteName: "Kahani Paradise", checkInFrom: "15:00:00" }),
 } = {}) =>
   new SiteCheckoutNotifier({
     lambdaClient: { send },
     propertyRepository: { getPropertyById: jest.fn(title) },
     hostContact: jest.fn(host),
+    guestEmailDetailsRepository: { getDetails: jest.fn(details) },
   });
 
 describe("website checkout emails", () => {
@@ -105,9 +108,35 @@ describe("website checkout emails", () => {
 
     expect(email.toEmail).toBe("guest@example.test");
     expect(email.subject).toBe("Your request for Al Monumento was accepted: please pay to book");
-    expect(email.body).toContain("https://checkout.stripe.test/c/pay/cs_1");
-    expect(email.body).toContain("2026-12-09 11:00 UTC");
-    expect(email.body).toContain("DBW-ABCDEFGHJK");
-    expect(email.body).toContain("EUR 2450.00");
+    expect(email.body).toContain("Pay securely: https://checkout.stripe.test/c/pay/cs_1");
+    expect(email.body).toContain("Link valid until 9 December 2026, 11:00 UTC");
+    expect(email.body).toContain("Booking reference: DBW-ABCDEFGHJK");
+    expect(email.body).toContain("Amount to pay: €2,450.00");
+    expect(email.body).toContain("Guests: 3 guests");
+    expect(email.htmlBody).toContain('href="https://checkout.stripe.test/c/pay/cs_1"');
+    expect(email).not.toHaveProperty("senderName");
+    expect(email).not.toHaveProperty("replyTo");
+  });
+
+  test("sends the payment link under the site name with the host as reply-to, also when the details fail", async () => {
+    const link = { url: "https://checkout.stripe.test/c/pay/cs_1", expiresAt: "2026-12-09T11:00:00.000Z" };
+    const sent = (send) => JSON.parse(send.mock.calls[0][0].input.Payload).body;
+    const send = jest.fn(async () => ({}));
+    await buildNotifier({ send }).paymentLink({ ...booking, site_id: "site-1" }, link);
+    const failing = jest.fn(async () => ({}));
+    const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    await buildNotifier({ send: failing, details: async () => Promise.reject(new Error("db down")) }).paymentLink(
+      booking,
+      link
+    );
+
+    expect(sent(send)).toMatchObject({ senderName: "Kahani Paradise", replyTo: "host@example.test" });
+    expect(sent(send).body).toContain("Arrival: Monday 10 May 2027, from 15:00");
+    expect(sent(failing)).toMatchObject({ toEmail: "guest@example.test", replyTo: "host@example.test" });
+    expect(sent(failing)).not.toHaveProperty("senderName");
+    expect(log).toHaveBeenCalledWith("Website checkout: the details for an email could not be read.", {
+      bookingId: "booking-1",
+    });
+    log.mockRestore();
   });
 });

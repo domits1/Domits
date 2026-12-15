@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import PulseBarsLoader from "../../../../components/loaders/PulseBarsLoader";
 import { LanguageContext } from "../../../../context/LanguageContext";
 import { fetchHostPropertySelectOptions } from "../../services/hostTaskPropertyService";
@@ -7,9 +7,11 @@ import { canRetryLoad, loadErrorText } from "../../hostowners/utils/ownerText";
 import { utcDateFormatter } from "../../hostowners/components/SetSharesModal";
 import { listDocuments } from "../services/documentService";
 import DocumentCard from "../components/DocumentCard";
+import DocumentUploadModal from "../components/DocumentUploadModal";
 import DocumentFilters, { DOCUMENT_TAB_PANEL_ID, documentTabId } from "../components/DocumentFilters";
 import { resolveDocumentContent } from "../utils/documentContent";
 import { buildNameLookups, countDocumentsByTab, filterDocuments } from "../utils/documentFilters";
+import { reloadFailureText } from "../utils/documentUploadText";
 import { ALL_DOCUMENTS_TAB } from "../utils/documentConstants";
 import "../styles/HostDocuments.scss";
 
@@ -31,6 +33,10 @@ const HostDocuments = () => {
 
   const [loadState, setLoadState] = useState({ status: "loading" });
   const [filters, setFilters] = useState(INITIAL_FILTERS);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [reloadFailure, setReloadFailure] = useState(null);
+  const reloadRequestRef = useRef(0);
+  const uploadButtonRef = useRef(null);
   const formatDate = useMemo(() => utcDateFormatter(activeLanguage), [activeLanguage]);
 
   const loadDocuments = useCallback(async () => {
@@ -58,6 +64,32 @@ const HostDocuments = () => {
   useEffect(() => {
     void loadDocuments();
   }, [loadDocuments]);
+
+  const reloadDocumentList = useCallback(async () => {
+    reloadRequestRef.current += 1;
+    const requestId = reloadRequestRef.current;
+    try {
+      const documents = await listDocuments();
+      if (requestId === reloadRequestRef.current) {
+        setLoadState((previous) => (previous.status === "ready" ? { ...previous, documents } : previous));
+        setReloadFailure(null);
+      }
+    } catch (error) {
+      if (requestId === reloadRequestRef.current) {
+        setReloadFailure({ error });
+      }
+    }
+  }, []);
+
+  const closeUpload = useCallback(() => {
+    setIsUploadOpen(false);
+    uploadButtonRef.current?.focus();
+  }, []);
+
+  const handleSaved = useCallback(() => {
+    closeUpload();
+    void reloadDocumentList();
+  }, [closeUpload, reloadDocumentList]);
 
   const lookups = useMemo(
     () =>
@@ -126,11 +158,10 @@ const HostDocuments = () => {
 
     return (
       <>
-        {loadState.hasMissingNames ? (
-          <p className="host-documents-warning" role="status">
-            {t.lookupWarning}
-          </p>
+        {reloadFailure ? (
+          <output className="host-documents-warning">{reloadFailureText(reloadFailure.error, t)}</output>
         ) : null}
+        {loadState.hasMissingNames ? <output className="host-documents-warning">{t.lookupWarning}</output> : null}
         {loadState.documents.length === 0 ? (
           <div className="host-documents-message">
             <p>{t.empty}</p>
@@ -142,12 +173,34 @@ const HostDocuments = () => {
     );
   };
 
+  const isReady = loadState.status === "ready";
+
   return (
     <div className="page-body host-documents">
-      <h2 id={TITLE_ID} className="host-documents-title">
-        {t.title}
-      </h2>
+      <div className="host-documents-header">
+        <h2 id={TITLE_ID} className="host-documents-title">
+          {t.title}
+        </h2>
+        {isReady ? (
+          <button
+            ref={uploadButtonRef}
+            type="button"
+            className="host-documents-button"
+            onClick={() => setIsUploadOpen(true)}>
+            {t.upload.open}
+          </button>
+        ) : null}
+      </div>
       {renderContent()}
+      {isReady && isUploadOpen ? (
+        <DocumentUploadModal
+          owners={loadState.owners}
+          propertyOptions={loadState.propertyOptions}
+          t={t}
+          onClose={closeUpload}
+          onSaved={handleSaved}
+        />
+      ) : null}
     </div>
   );
 };

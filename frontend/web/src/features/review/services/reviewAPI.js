@@ -4,20 +4,27 @@ import { getIdToken } from "../../../services/getAccessToken";
 export const API_REVIEW_BASE =
   "https://vk70rgm6z0.execute-api.eu-north-1.amazonaws.com/default";
 
-export const saveHostResponse = async (reviewId, message) => {
-  const response = await fetch(`${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}/response/publish`, {
-    method: "POST", headers: { Authorization: await getIdToken(), "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
-  });
+const requestReviewPath = async (method, path, body) => fetch(`${API_REVIEW_BASE}${path}`, {
+  method,
+  headers: {
+    Authorization: await getIdToken(),
+    ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+  },
+  ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+});
+
+export const saveHostResponse = async (reviewId, message, action = "publish", expectedUpdatedAt) => {
+  const suffix = action === "publish" ? "/publish" : "";
+  const response = await requestReviewPath(action === "edit" ? "PATCH" : "POST",
+    `/reviews/${encodeURIComponent(reviewId)}/response${suffix}`,
+    { message, ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}) });
   const payload = await parseResponse(response);
   if (!response.ok) throw new Error(payload?.message || "Could not save your response. Please try again.");
   return payload.response;
 };
 
 export const deleteHostResponse = async (reviewId) => {
-  const response = await fetch(`${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}/response`, {
-    method: "DELETE", headers: { Authorization: await getIdToken() },
-  });
+  const response = await requestReviewPath("DELETE", `/reviews/${encodeURIComponent(reviewId)}/response`);
   if (!response.ok) {
     const payload = await parseResponse(response);
     throw new Error(payload?.message || "Could not delete your response. Please try again.");
@@ -259,8 +266,6 @@ export const updateReview = async ({
 
 // Fetch written or received reviews
 export const requestReview = async (method = "GET", query = {}, body) => {
-  const token = await getIdToken();
-
   const { reviewId, ...parameters } = query;
 
   const path =
@@ -274,17 +279,7 @@ export const requestReview = async (method = "GET", query = {}, body) => {
   }).toString();
 
   const queryString = search ? "?" + search : "";
-  return fetch(
-    `${API_REVIEW_BASE}${path}${queryString}`,
-    {
-      method,
-      headers: {
-        Authorization: token,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    }
-  );
+  return requestReviewPath(method, `${path}${queryString}`, body);
 };
 
 export const submitReviewForApproval = async (reviewId) => {
@@ -297,6 +292,16 @@ export const submitReviewForApproval = async (reviewId) => {
   return payload;
 };
 
+const getReviewFormData = async query => {
+  const response = await requestReview("GET", query);
+  const payload = await parseResponse(response);
+  if (!response.ok) throw new Error(payload?.message || "Could not load review details. Please try again.");
+  return payload;
+};
+
+export const getActiveReviewCategories = () => getReviewFormData({ scope: "active-categories" });
+export const getBookingReview = bookingId => getReviewFormData({ scope: "booking-review", bookingId });
+
 // Create a new review
 export const createReview = async ({
   bookingId,
@@ -304,6 +309,8 @@ export const createReview = async ({
   title,
   publicReview,
   privateFeedback,
+  domitsPrivateFeedback,
+  categoryRatings,
 }) => {
   const token = await getIdToken();
 
@@ -319,13 +326,15 @@ export const createReview = async ({
       title,
       public_review: publicReview,
       private_feedback: privateFeedback,
+      ...(domitsPrivateFeedback ? { domits_private_feedback: domitsPrivateFeedback } : {}),
+      ...(categoryRatings ? { category_ratings: categoryRatings } : {}),
     }),
   });
 
   const payload = await parseResponse(response);
 
   if (!response.ok) {
-    throw new Error(getReviewErrorMessage(response.status, payload));
+    throw Object.assign(new Error(getReviewErrorMessage(response.status, payload)), { status: response.status });
   }
 
   return payload;
@@ -343,3 +352,18 @@ export async function reviewSchedule(propertyId, settings, signal) {
   if (!response.ok) throw new Error(payload?.message || "Could not save review preferences.");
   return payload;
 }
+
+export const publishReview = async (reviewId) => {
+  const response = await fetch(
+    `${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}/publish`,
+    { method: "POST", headers: { Authorization: await getIdToken() } }
+  );
+  const payload = await parseResponse(response);
+  if (!response.ok) throw new Error(payload?.message || "Could not publish your review. Please try again.");
+  const published = payload?.status === "PUBLISHED" && payload?.publication_status === "PUBLISHED";
+  const pending = ["PENDING_APPROVAL", "APPROVED"].includes(payload?.status) && payload?.publication_status === "UNPUBLISHED";
+  if (!published && !pending) {
+    throw new Error("Publication could not be confirmed. Please retry.");
+  }
+  return payload;
+};
