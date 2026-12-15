@@ -10,7 +10,6 @@ import {
 } from "../utils/distributionStates";
 import { useConnectFlow } from "../hooks/useConnectFlow";
 import { DISCONNECT_STEP, useDisconnectFlow } from "../hooks/useDisconnectFlow";
-import { DISCONNECT_AVAILABLE } from "../services/hostDistributionApi";
 import PlatformCard from "./PlatformCard";
 import ConnectFlowLayer from "./ConnectFlowLayer";
 import DisconnectFlowLayer from "./DisconnectFlowLayer";
@@ -162,7 +161,7 @@ function PlatformCardsSection() {
                 platform={platform}
                 state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
                 onToggle={canToggle ? handleToggle : undefined}
-                turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channexChannelId)}
+                turnOffEnabled={Boolean(channelOf(platform.otaCode)?.channexChannelId)}
               />
             ))}
           </div>
