@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { randomBytes, randomUUID } from "node:crypto";
-import { MAX_SITE_PROPERTY_SNAPSHOTS_JSON_BYTES } from "../../functions/PropertyHandler/util/sitePropertySnapshotsColumn.js";
 import {
   MAX_SITE_PROPERTY_SNAPSHOTS_BYTES,
+  MAX_SITE_PROPERTY_SNAPSHOTS_JSON_BYTES,
+} from "../../functions/PropertyHandler/util/sitePropertySnapshotsColumn.js";
+import {
   SITE_PROPERTY_LOAD_BATCH_SIZE,
   WebsiteSitePropertySnapshots,
 } from "../../functions/PropertyHandler/business/service/websiteSitePropertySnapshots.js";

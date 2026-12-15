@@ -5,7 +5,10 @@ import Database from "database";
 import { DirectBookingWebsiteSiteRepository } from "../../functions/PropertyHandler/data/repository/directBookingWebsiteSiteRepository.js";
 import { WebsiteSitePropertyNotAllowedError } from "../../functions/PropertyHandler/util/exception/WebsiteSitePropertyNotAllowedError.js";
 import { SITE_ROW, buildTransactionClient } from "./support/staticPageOutboxTransactionClient.js";
-import { encodeSitePropertySnapshots } from "../../functions/PropertyHandler/util/sitePropertySnapshotsColumn.js";
+import {
+  MAX_SITE_PROPERTY_SNAPSHOTS_BYTES,
+  encodeSitePropertySnapshots,
+} from "../../functions/PropertyHandler/util/sitePropertySnapshotsColumn.js";
 
 jest.mock("database", () => ({
   __esModule: true,
@@ -59,7 +62,7 @@ beforeEach(() => {
 });
 
 describe("publishing the snapshots of a website's properties", () => {
-  it("checks every property in the transaction, then writes the snapshots next to the site", async () => {
+  it("checks every property in the transaction, then writes plain JSON that the old code reads", async () => {
     const client = buildClient();
 
     await new DirectBookingWebsiteSiteRepository().upsertSiteWithStaticPageOutbox({
@@ -79,7 +82,7 @@ describe("publishing the snapshots of a website's properties", () => {
     );
     const write = client.statements.find(({ statement }) => isSnapshotWrite(statement));
     expect(write.statement).toMatch(new RegExp(`UPDATE ${SCHEMA}\\.standalone_site\\s+SET published_site_properties_json = \\$2\\s+WHERE id = \\$1`));
-    expect(write.parameters).toEqual(["site-1", encodeSitePropertySnapshots(SNAPSHOTS)]);
+    expect(write.parameters).toEqual(["site-1", JSON.stringify(SNAPSHOTS)]);
     expect(write.useStructuredResult).toBe(true);
     expect(client.committed).toBe(true);
   });
@@ -101,7 +104,7 @@ describe("publishing the snapshots of a website's properties", () => {
     await new DirectBookingWebsiteSiteRepository().upsertSiteWithStaticPageOutbox({ ...PUBLISH_INPUT, sitePropertySnapshots: [] });
 
     expect(kinds(client)).toEqual(["main", "site", "snapshots", "outbox"]);
-    expect(client.statements.find(({ statement }) => isSnapshotWrite(statement)).parameters).toEqual(["site-1", encodeSitePropertySnapshots([])]);
+    expect(client.statements.find(({ statement }) => isSnapshotWrite(statement)).parameters).toEqual(["site-1", "[]"]);
   });
 
   it("runs the same statements as before for a publish without a list, so it needs no new column", async () => {
@@ -165,10 +168,14 @@ describe("reading the published properties of a website", () => {
     );
   });
 
-  it("reads the compressed snapshots that a publish writes", async () => {
-    readClient([{ published_site_properties_json: encodeSitePropertySnapshots(SNAPSHOTS) }]);
+  it("compresses only snapshots above the old limit and reads them back", async () => {
+    const description = "x".repeat(MAX_SITE_PROPERTY_SNAPSHOTS_BYTES);
+    const large = [{ propertyId: "property-2", propertySnapshot: { property: { id: "property-2", description } } }];
+    const stored = encodeSitePropertySnapshots(large);
+    readClient([{ published_site_properties_json: stored }]);
 
-    expect(await new DirectBookingWebsiteSiteRepository().getPublishedSitePropertySnapshots("site-1", 4)).toEqual(SNAPSHOTS);
+    expect(Object.keys(JSON.parse(stored))).toEqual(["gzip"]);
+    expect(await new DirectBookingWebsiteSiteRepository().getPublishedSitePropertySnapshots("site-1", 4)).toEqual(large);
   });
 
   it("fails the read of compressed snapshots that cannot be unpacked, so the render logs it", async () => {

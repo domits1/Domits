@@ -7,13 +7,13 @@ import { toPublicWebsitePropertySnapshotView } from "../../util/websitePropertyS
 import { withinTimeLimit } from "../../util/timeLimit.js";
 import { Forbidden } from "../../util/exception/Forbidden.js";
 import {
+  MAX_SITE_PROPERTY_SNAPSHOTS_BYTES,
   MAX_SITE_PROPERTY_SNAPSHOTS_JSON_BYTES,
   encodeSitePropertySnapshots,
 } from "../../util/sitePropertySnapshotsColumn.js";
 
 export const SITE_PROPERTY_LOAD_BATCH_SIZE = 4;
 export const SITE_PROPERTY_READ_TIMEOUT_MS = 3000;
-export const MAX_SITE_PROPERTY_SNAPSHOTS_BYTES = 768 * 1024;
 const ACTIVE_PROPERTY_STATUS = "ACTIVE";
 
 const isPlainObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
