@@ -41,6 +41,34 @@ const renderAt=(pathname="/owners/statements",language="en")=>render(
   </LanguageContext.Provider>
 );
 
+const createInvoicePreview = ({
+  invoiceSnapshots = preview.invoiceSnapshots,
+  invoices = preview.dataQuality.sourceReadiness.invoices,
+  summary = {},
+} = {}) => ({
+  ...preview,
+  invoiceSnapshots,
+  dataQuality: {
+    ...preview.dataQuality,
+    sourceReadiness: {
+      ...preview.dataQuality.sourceReadiness,
+      invoices,
+      summary: {
+        ...preview.dataQuality.sourceReadiness.summary,
+        ...summary,
+      },
+    },
+  },
+});
+
+const renderInvoicePreview = async (data) => {
+  getFinancialSourceData.mockResolvedValueOnce(data);
+  renderAt();
+  await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+  fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+  await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+};
+
 beforeEach(()=>{jest.clearAllMocks();listOwners.mockResolvedValue([owner]);getFinancialSourceData.mockResolvedValue(preview);});
 
 describe("HostOwnerStatements",()=>{
@@ -123,31 +151,15 @@ describe("HostOwnerStatements",()=>{
       grossAmount:"200.00",
       grossAmountMinor:"20000",
     };
-    const twoInvoicePreview={
-      ...preview,
+    const twoInvoicePreview=createInvoicePreview({
       invoiceSnapshots:[...preview.invoiceSnapshots,completeInvoice],
-      dataQuality:{
-        ...preview.dataQuality,
-        sourceReadiness:{
-          ...preview.dataQuality.sourceReadiness,
-          invoices:[
-            ...preview.dataQuality.sourceReadiness.invoices,
-            {invoiceId:"invoice-2",missingFields:[]},
-          ],
-          summary:{
-            ...preview.dataQuality.sourceReadiness.summary,
-            invoiceCount:2,
-            invoicesWithMissingSnapshotFields:1,
-          },
-        },
-      },
-    };
-    getFinancialSourceData.mockResolvedValueOnce(twoInvoicePreview);
-
-    renderAt();
-    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
-    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
-    await screen.findByText("INV-002");
+      invoices:[
+        ...preview.dataQuality.sourceReadiness.invoices,
+        {invoiceId:"invoice-2",missingFields:[]},
+      ],
+      summary:{invoiceCount:2,invoicesWithMissingSnapshotFields:1},
+    });
+    await renderInvoicePreview(twoInvoicePreview);
 
     const invoiceRegion=screen.getByRole("region",{name:en.hostOwnerStatements.invoiceSnapshotsTitle});
     const filter=screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyInvoicesToReview});
@@ -170,26 +182,15 @@ describe("HostOwnerStatements",()=>{
       grossAmountMinor:"20000",
       status:"confirmed",
     };
-    const twoInvoicePreview={
-      ...preview,
+    const twoInvoicePreview=createInvoicePreview({
       invoiceSnapshots:[...preview.invoiceSnapshots,completeInvoice],
-      dataQuality:{
-        ...preview.dataQuality,
-        sourceReadiness:{
-          ...preview.dataQuality.sourceReadiness,
-          invoices:[
-            ...preview.dataQuality.sourceReadiness.invoices,
-            {invoiceId:"invoice-2",missingFields:[]},
-          ],
-        },
-      },
-    };
-    getFinancialSourceData.mockResolvedValueOnce(twoInvoicePreview);
-
-    renderAt();
-    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
-    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
-    await screen.findByText("INV-002");
+      invoices:[
+        ...preview.dataQuality.sourceReadiness.invoices,
+        {invoiceId:"invoice-2",missingFields:[]},
+      ],
+      summary:{invoiceCount:2},
+    });
+    await renderInvoicePreview(twoInvoicePreview);
 
     const invoiceRegion=screen.getByRole("region",{name:en.hostOwnerStatements.invoiceSnapshotsTitle});
     const search=screen.getByRole("searchbox",{name:en.hostOwnerStatements.searchLoadedInvoices});
@@ -210,23 +211,11 @@ describe("HostOwnerStatements",()=>{
   });
 
   test("shows the invoice review-filter empty state when all snapshots are complete",async()=>{
-    const completePreview={
-      ...preview,
-      dataQuality:{
-        ...preview.dataQuality,
-        sourceReadiness:{
-          ...preview.dataQuality.sourceReadiness,
-          invoices:[{invoiceId:"invoice-1",missingFields:[]}],
-          summary:{...preview.dataQuality.sourceReadiness.summary,invoicesWithMissingSnapshotFields:0},
-        },
-      },
-    };
-    getFinancialSourceData.mockResolvedValueOnce(completePreview);
-
-    renderAt();
-    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
-    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
-    await screen.findByText("INV-001");
+    const completePreview=createInvoicePreview({
+      invoices:[{invoiceId:"invoice-1",missingFields:[]}],
+      summary:{invoicesWithMissingSnapshotFields:0},
+    });
+    await renderInvoicePreview(completePreview);
 
     fireEvent.click(screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyInvoicesToReview}));
 

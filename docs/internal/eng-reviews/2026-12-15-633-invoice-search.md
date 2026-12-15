@@ -1,6 +1,6 @@
 # Owner Statements loaded-invoice search
 
-Pull request: pending — `feat(owner-statements): search loaded invoices (#633)`
+Pull request: #4288 — `feat(owner-statements): search loaded invoices (#633)`
 Issue: #633; related issue #4266
 Reviewed branch diff: `mounir-owner-statement-invoice-search` against `mounir-owner-statement-invoice-review-filter`
 

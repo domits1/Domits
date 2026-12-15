@@ -1,6 +1,6 @@
 # feat(messages): show which messages in a booking conversation came in or went out on WhatsApp
 
-Pull request: fill in when opened
+Pull request: #4272
 Scope: Email, SMS and WhatsApp channels (step 4: WhatsApp label)
 Follows: #4251 and #4259, which store the channel in the message metadata. This PR does not need them to be merged first.
 Reviewed commits: the branch feat/whatsapp-message-label

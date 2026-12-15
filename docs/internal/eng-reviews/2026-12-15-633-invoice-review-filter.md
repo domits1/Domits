@@ -8,6 +8,13 @@ Reviewed branch diff: `mounir-owner-statement-invoice-review-filter` against `mo
 
 This change adds a client-side filter to the linked invoice snapshots table. It lets hosts show only invoices with missing snapshot readiness data or without a matching readiness result.
 
+## Architecture
+
+- Ownership, booking and invoice tables share a single `SourceDataTable` renderer for table structure, headers, empty state and optional description/controls/footer. The renderer also owns the repeated row and cell elements; each table supplies only a row key and cell values.
+- Booking and invoice rows share a single `SourceAmount` renderer for major-unit and minor-unit amount display.
+- The invoice-specific component supplies its columns and row renderer while retaining the existing invoice readiness presentation.
+- Sharing this table shell removes repeated JSX and keeps future source tables consistent.
+
 ## Behaviour
 
 - The filter is unchecked by default and shows all linked invoice snapshots.
