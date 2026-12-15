@@ -111,3 +111,15 @@ describe("the guest screening on the reservation details", () => {
     expect(screen.queryByText("Test Apartment")).toBeNull();
   });
 });
+
+describe("the reservation details while the booking loads", () => {
+  test("the payment card shows a loader instead of a total of 0.00", async () => {
+    getAccessToken.mockReturnValue("token");
+    getReservationsFromToken.mockReturnValue(new Promise(() => {}));
+
+    renderPage(bookingWith({ status: "PENDING", reason: null }));
+
+    expect(await screen.findByText("Loading amount...")).toBeInTheDocument();
+    expect(screen.queryByText(/0\.00/)).toBeNull();
+  });
+});
