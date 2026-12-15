@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Auth } from 'aws-amplify';
 import { toast } from 'react-toastify';
 import HostTasks from './HostTasks';
-import { updateTask, fetchTasks, escalateTask, approveTask, rejectTask } from '../../services/taskService';
+import { createTask, updateTask, fetchTasks, escalateTask, approveTask, rejectTask } from '../../services/taskService';
 import { fetchHostTaskPropertyOptions } from '../../services/hostTaskPropertyService';
 import { fetchTeamMembers } from '../../services/teamService';
 import {
@@ -18,6 +18,13 @@ jest.mock('aws-amplify', () => ({
 }));
 
 jest.mock('react-toastify', () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
+
+const mockNavigate = jest.fn();
+let mockLocation = { pathname: '/hostdashboard/tasks', state: null };
+jest.mock('react-router-dom', () => ({
+    useLocation: () => mockLocation,
+    useNavigate: () => mockNavigate,
+}));
 
 const mockEffectiveHost = { effectiveHostId: 'host-1', managedHostId: null, isPurelyPOM: false };
 jest.mock('../../../../hooks/useEffectiveHostId', () => () => mockEffectiveHost);
@@ -83,6 +90,7 @@ const SAVED_ITEM = { id: 'item-1', title: 'Old checked item', isRequired: true, 
 describe('HostTasks', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockLocation = { pathname: '/hostdashboard/tasks', state: null };
         jest.spyOn(window, 'alert').mockImplementation(() => {});
         Auth.currentAuthenticatedUser.mockResolvedValue({
             username: 'host-1',
@@ -100,6 +108,60 @@ describe('HostTasks', () => {
 
     afterEach(() => {
         window.alert.mockRestore();
+    });
+
+    describe('a task made from a guest message', () => {
+        const GUEST_REQUEST = {
+            text: 'Could we get an extra pillow and a baby cot?',
+            guestId: 'guest-9',
+            bookingId: 'booking-7',
+            propertyId: 'prop-1',
+        };
+
+        const openFromGuestMessage = async () => {
+            mockLocation = { pathname: '/hostdashboard/tasks', state: { guestRequest: GUEST_REQUEST } };
+            render(<HostTasks />);
+            await screen.findByRole('heading', { name: 'Create Task' });
+        };
+
+        test('opens the create form filled in from the message, then clears the route state', async () => {
+            await openFromGuestMessage();
+
+            expect(screen.getByLabelText('Title')).toHaveValue('Guest request: Could we get an extra pillow and a baby cot?');
+            expect(screen.getByLabelText('Description')).toHaveValue(GUEST_REQUEST.text);
+            expect(screen.getByLabelText('Type')).toHaveValue('Guest Experience');
+            await waitFor(() => expect(screen.getByLabelText('Property')).toHaveValue('prop-1'));
+            expect(mockNavigate).toHaveBeenCalledWith('/hostdashboard/tasks', { replace: true, state: null });
+        });
+
+        test('creates the task with the guest, the booking, the property name and the guest_request source', async () => {
+            createTask.mockResolvedValue({ ...TASK, id: 'task-2', title: 'Guest request' });
+            await openFromGuestMessage();
+            await waitFor(() => expect(screen.getByLabelText('Property')).toHaveValue('prop-1'));
+
+            fireEvent.submit(screen.getByLabelText('Title').closest('form'));
+
+            await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1));
+            expect(createTask).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    guest_id: 'guest-9',
+                    booking_id: 'booking-7',
+                    source: 'guest_request',
+                    property_id: 'prop-1',
+                    property: 'Villa Sunshine',
+                    type: 'Guest Experience',
+                }),
+                null
+            );
+        });
+
+        test('without a guest message the create form stays closed', async () => {
+            render(<HostTasks />);
+            await screen.findByText('Clean the villa');
+
+            expect(screen.queryByRole('heading', { name: 'Create Task' })).not.toBeInTheDocument();
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
     });
 
     describe('switching a task\'s Type', () => {
