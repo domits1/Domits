@@ -30,13 +30,18 @@ export const isMissingPublishedWebsiteError = (error) =>
 
 const buildPublicWebsiteResolveUrl = (domain) =>
   `${PROPERTY_API_BASE}/website/public/resolve?domain=${encodeURIComponent(domain)}`;
-const buildPublicWebsiteRenderUrl = ({ siteId, domain, siteProperty = "" }) => {
+const SITE_PROPERTY_CARDS_VIEW = "cards";
+
+const buildPublicWebsiteRenderUrl = ({ siteId, domain, siteProperties = "", siteProperty = "" }) => {
   const searchParameters = new URLSearchParams();
   if (siteId) {
     searchParameters.set("site", siteId);
   }
   if (domain) {
     searchParameters.set("domain", domain);
+  }
+  if (siteProperties) {
+    searchParameters.set("siteProperties", siteProperties);
   }
   if (siteProperty) {
     searchParameters.set("siteProperty", siteProperty);
@@ -113,6 +118,7 @@ export const fetchPublicWebsiteRenderModel = async ({ siteId = "", domain = "" }
     buildPublicWebsiteRenderUrl({
       siteId: normalizedSiteId,
       domain: normalizedDomain,
+      siteProperties: SITE_PROPERTY_CARDS_VIEW,
     }),
     {
       method: "GET",

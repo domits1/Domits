@@ -19,7 +19,12 @@ import {
 import { WebsiteTemplateSurface } from "./rendering/WebsiteTemplatePreview";
 import { applyWebsiteDraftContentOverrides } from "./rendering/websiteDraftContentOverrides";
 import { applyWebsiteDraftThemeOverrides, resolveWebsiteBackgroundColor } from "./rendering/websiteDraftThemeOverrides";
-import { MAIN_SITE_PAGE_KEY, resolveSitePageFromPath, resolveSitePageTitle } from "./rendering/websitePages";
+import {
+  MAIN_SITE_PAGE_KEY,
+  buildSiteHref,
+  resolveSitePageFromPath,
+  resolveSitePageTitle,
+} from "./rendering/websitePages";
 import {
   buildSitePropertyModel,
   buildSitePropertyRequestHref,
@@ -33,6 +38,8 @@ import {
 import { SITE_PROPERTY_PAGES, buildSiteBookingHref } from "./rendering/WebsiteSitePropertyPage";
 import { resolveGuestCapacity } from "./rendering/booking/quoteModel";
 import EliteSitePropertiesHome from "./rendering/templates/elite/EliteSitePropertiesHome";
+import SitePropertyLoadState from "./rendering/SitePropertyLoadState";
+import { useSitePropertySnapshot } from "./rendering/useSitePropertySnapshot";
 import PageNotFound from "../../../utils/error/404NotFound";
 import { enrichWebsitePropertyDetails } from "./services/websitePropertyService";
 import {
@@ -231,18 +238,24 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     isCurrentRequestSettled ? routableSiteProperties : []
   );
   const activeSiteProperty = sitePropertyRoute?.property || null;
+  const sitePropertySnapshot = useSitePropertySnapshot({
+    property: activeSiteProperty,
+    siteId: requestedSiteId,
+    domain: requestedDomain,
+  });
+  const shownSiteProperty = sitePropertySnapshot.property;
   const sitePropertyModel = useMemo(
     () =>
-      activeSiteProperty && publicModel
+      shownSiteProperty && publicModel
         ? buildSitePropertyModel({
             siteModel: publicModel,
-            property: activeSiteProperty,
+            property: shownSiteProperty,
             contentOverrides: renderPayload?.contentOverrides,
             themeOverrides: renderPayload?.themeOverrides,
             templateKey: templateId,
           })
         : null,
-    [activeSiteProperty, publicModel, renderPayload?.contentOverrides, renderPayload?.themeOverrides, templateId]
+    [shownSiteProperty, publicModel, renderPayload?.contentOverrides, renderPayload?.themeOverrides, templateId]
   );
   const isActivePageFound = sitePropertyRoute ? sitePropertyRoute.isFound : activePageKey !== MAIN_SITE_PAGE_KEY;
   const isMissingSiteProperty = sitePropertyRoute?.isFound === false;
@@ -467,6 +480,18 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     );
   }
 
+  if (canRenderPublishedSite && activeSiteProperty && !shownSiteProperty) {
+    return (
+      <SitePropertyLoadState
+        state={sitePropertySnapshot.state}
+        siteTitle={publicModel.site?.title}
+        overviewHref={buildSiteHref(pageBasePath, [], pageSearch)}
+        skeletonViewport={skeletonViewport}
+        onRetry={sitePropertySnapshot.retry}
+      />
+    );
+  }
+
   const isHomePage = isCurrentRequestSettled && !sitePropertyRoute && activePageKey === MAIN_SITE_PAGE_KEY;
   if (canRenderPublishedSite && isHomePage && servedSiteProperties.length > 0) {
     return (
@@ -517,9 +542,9 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
               pageKind={sitePropertyRoute.pageKind}
               templateId={templateId}
               model={sitePropertyModel}
-              property={activeSiteProperty}
+              property={shownSiteProperty}
               propertyRules={
-                (activeSiteProperty.isMainProperty ? renderPayload.propertySnapshot : activeSiteProperty.propertySnapshot)
+                (shownSiteProperty.isMainProperty ? renderPayload.propertySnapshot : shownSiteProperty.propertySnapshot)
                   ?.rules
               }
               quoteContext={quoteContext}

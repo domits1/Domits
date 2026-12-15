@@ -68,7 +68,13 @@ export const normalizeServedSiteProperties = (value) => {
     entries.push(
       isMainProperty
         ? { propertyId: entry.propertyId, slug: entry.slug, isMainProperty }
-        : { propertyId: entry.propertyId, slug: entry.slug, isMainProperty, propertySnapshot: entry.propertySnapshot }
+        : {
+            propertyId: entry.propertyId,
+            slug: entry.slug,
+            isMainProperty,
+            propertySnapshot: entry.propertySnapshot,
+            ...(entry.isCard === true ? { isCard: true } : {}),
+          }
     );
   });
 

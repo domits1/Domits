@@ -52,6 +52,16 @@ describe("fetchPublicWebsiteRenderModel", () => {
     jest.restoreAllMocks();
   });
 
+  it("asks the render route for property cards instead of every full snapshot", async () => {
+    answerWith(RENDER_ANSWER);
+
+    await fetchPublicWebsiteRenderModel({ domain: "villa.direct.domits.com" });
+
+    expect(globalThis.fetch.mock.calls[0][0]).toMatch(
+      /\/website\/public\/render\?domain=villa\.direct\.domits\.com&siteProperties=cards$/
+    );
+  });
+
   it("passes the served list of properties on", async () => {
     const siteProperties = [{ propertyId: "property-a", slug: "villa-a", isMainProperty: true }];
     answerWith({ ...RENDER_ANSWER, siteProperties });
