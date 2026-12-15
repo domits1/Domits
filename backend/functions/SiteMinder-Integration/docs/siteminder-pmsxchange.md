@@ -167,34 +167,9 @@ Checks 1 to 5 run before SiteMinder is called. They read and then write, so two 
 
 Linking the same room again is safe and queues no second full sync. SiteMinder keeps the last availability of a room type that is no longer linked; close it in SiteMinder.
 
-### Old sandbox rows on `test`
+### Where the tables are
 
-Before the assign step, a link made one account per host with `externalAccountId` = our pmsCode (`PMSXTEST`). Those accounts are not found by hotel code, so their villas cannot be linked again (rule 3) until their rows are switched off. Run this on `test` after the change is merged. List them first:
-
-```sql
-SELECT a.id, a."userId", p."domitsPropertyId", p."externalPropertyId", p.status
-FROM test.channel_integration_account a
-LEFT JOIN test.channel_integration_property p ON p."integrationAccountId" = a.id
-WHERE a.channel = 'SITEMINDER' AND a."externalAccountId" = 'PMSXTEST';
-```
-
-Then switch them off, one statement at a time:
-
-```sql
-UPDATE test.channel_integration_room_type SET status = 'INACTIVE'
-WHERE "integrationAccountId" IN (SELECT id FROM test.channel_integration_account WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST');
-
-UPDATE test.channel_integration_rate_plan SET status = 'INACTIVE'
-WHERE "integrationAccountId" IN (SELECT id FROM test.channel_integration_account WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST');
-
-UPDATE test.channel_integration_property SET status = 'INACTIVE'
-WHERE "integrationAccountId" IN (SELECT id FROM test.channel_integration_account WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST');
-
-UPDATE test.channel_integration_account SET status = 'DISCONNECTED'
-WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST';
-```
-
-Run the same `SELECT` on `main`. It should return no rows, because nothing calls the link on `main` yet. Then assign the sandbox hotels again with `assign-hotel` and link the villas again.
+The `channel_integration_*` tables exist only in the `main` schema, not in `test` (see `docs/internal/tools/dsql_channel_property_claim_runbook.md`). On 15 December 2026 `main` had no SiteMinder accounts, so there are no old links to clean up. An `assign-hotel` run on the deployed Lambda writes to `main`.
 
 The ARI check (`SiteMinderInventoryService`) accepts the room types of every Domits property of the host in that hotel.
 
