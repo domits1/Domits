@@ -15,7 +15,13 @@ host sends a message
 goes out on WhatsApp or a booking platform? ── yes ──▶ no email
         │ no
         ▼
-guest has an account and an older unread message from the last hour? ── yes ──▶ no email
+is the recipient the guest of the stored conversation? ── no ──▶ no email, logged
+        │ yes
+        ▼
+a booking, or did the guest ever write to this host? ── no ──▶ no email, logged
+        │ yes
+        ▼
+guest has an account and an unread message that was emailed in the last hour? ── yes ──▶ no email
         │ no
         ▼
 email address: the booking first, then the guest's profile
@@ -32,15 +38,22 @@ EmailNotificationService, Reply-To: the address of this conversation
 | P2 (9/10) | hostMessageNotifier.js | Guests of website bookings have no account, so they cannot open Domits to read a message that was skipped. | Fixed: they get an email for every message. Test added. |
 | P2 (8/10) | hostMessageNotifier.js | A slow or failed email could fail the host's message. | Fixed: 3 seconds at most, errors are only logged, without the email address. Tests added. |
 | P2 (8/10) | messageService.js | A reply on WhatsApp or a booking platform would reach the guest twice. | Fixed: no email for those. Tests added. |
-| P3 (8/10) | hostMessageNotifier.js | Attachment links are signed for a short time. | Accepted: the email only says that there is an attachment. A guest without an account cannot open it yet. |
+| P3 (8/10) | hostMessageNotifier.js | Attachment links are signed for a short time. | Accepted: the email only says that there is an attachment. A guest without an account is told to ask the host to send it in another way. |
 | P3 (8/10) | messageService.js | Automated messages are stored in another way and send no email. | Not in scope. To decide with the team. |
 | P3 (8/10) | emailReplyAddress.js | From the review of #4286: with a space around the configured domain, the address was made but refused when reading it. | Fixed: both functions trim the domain. Test added. |
+| P1 (9/10) | hostMessageNotifier.js | Found in review: the guest came from the request. A host could make Domits email any user with their own text. | Fixed: the guest, booking and property come from the stored conversation. With another recipient there is no email. Tests added. |
+| P1 (9/10) | messageService.js `resolveHostMessageContext` | The same request could also store a message for somebody who is not the guest. | Fixed: refused with 403, also in #4297. Test added. |
+| P1 (8/10) | hostMessageNotifier.js | Also with equal ids, a host can start a conversation with any user id. | Fixed: no email without a booking, unless the guest wrote to this host before. Tests added. |
+| P2 (9/10) | hostMessageNotifier.js | Found in review: a host who writes every 45 minutes caused only one email, and a failed email silenced the rest of the hour. | Fixed: an emailed message is marked in its metadata, and only those count. No change in the database. Tests added. |
+| P2 (8/10) | hostMessageNotifier.js | Found in review: a failed title lookup dropped the email. | Fixed: the general subject is used. Test added. |
+| P2 (8/10) | EmailNotificationService-source/index.mjs | Found in review: the whole SES error was logged, which can contain the address of the guest. | Fixed: only the code and the request id. Test changed. |
+| P3 (8/10) | hostMessageNotifier.js | Two messages at the same moment can both be emailed. | Accepted: one extra email is better than none. |
 
 ## Before the switch goes on
 
 1. The team agrees on the reply domain and on when a guest gets an email.
 2. Step 3, receiving the answers, is merged and works. Until then the email would invite answers that nobody reads.
-3. Upload `EmailNotificationService-source/index.mjs` to the `EmailNotificationService` Lambda.
+3. Upload `EmailNotificationService-source/index.mjs` to the `EmailNotificationService` Lambda. **Do this before step 4**: the old version ignores the reply address, so answers would not reach the conversation.
 4. Set `EMAIL_REPLY_SECRET` and `EMAIL_REPLY_DOMAIN` on UnifiedMessaging, and then `EMAIL_CHANNEL_ENABLED`.
 
 ## Failure modes

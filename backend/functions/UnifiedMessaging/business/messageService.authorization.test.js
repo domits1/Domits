@@ -714,6 +714,15 @@ describe("MessageService authorization and booking scoping", () => {
     );
   });
 
+  test("refuses a host's new conversation when the recipient is not the guest", async () => {
+    await expect(
+      service.sendMessage({ recipientId: "guest-1", guestId: "guest-2", content: "Welcome!" }, hostAuth)
+    ).rejects.toMatchObject({ statusCode: 403 });
+
+    expect(mockThreadRepository.createThread).not.toHaveBeenCalled();
+    expect(mockMessageRepository.createMessage).not.toHaveBeenCalled();
+  });
+
   test("creates guest reservation conversations from booking ownership and stores bookingId", async () => {
     mockBookingRepository.getBookingById.mockResolvedValue(booking());
     mockThreadRepository.findThreadByBookingId.mockResolvedValue(null);

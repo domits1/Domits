@@ -73,9 +73,7 @@ describe("MessageService.sendMessage email to the guest", () => {
     expect(notifyGuest).toHaveBeenCalledWith({
       messageId: "message-1",
       threadId: "thread-1",
-      guestId: "guest-1",
-      bookingId: "booking-1",
-      propertyId: "property-1",
+      recipientId: "guest-1",
       content: "From 15:00.",
       attachments: undefined,
       createdAt: NOW,

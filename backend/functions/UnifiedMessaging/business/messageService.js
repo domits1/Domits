@@ -453,6 +453,9 @@ class MessageService {
 
     if (authenticatedUser.isHost) {
       this.assertConsistentOptionalId(payload.hostId, senderId, "hostId");
+      if (!isExternalProviderPayload(payload)) {
+        this.assertConsistentOptionalId(payload.guestId, recipientId, "guestId");
+      }
       return {
         senderId,
         recipientId,
@@ -584,9 +587,7 @@ class MessageService {
       await this.hostMessageNotifier.notify({
         messageId: message.id,
         threadId: resolvedThreadId,
-        guestId: recipientId,
-        bookingId: resolvedPayload.bookingId ?? null,
-        propertyId: resolvedPayload.propertyId ?? null,
+        recipientId,
         content: messageContent,
         attachments: resolvedPayload.attachments,
         createdAt: message.createdAt,
