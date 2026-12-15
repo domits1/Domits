@@ -450,6 +450,14 @@ describe("DocumentService.getViewUrl", () => {
     expect(storageRepository.createViewUrl).toHaveBeenCalledWith(KEY, "Lease 2026.pdf", disposition);
   });
 
+  it("signs the file of an archived document", async () => {
+    const archived = { ...OPEN_DOCUMENT, status: "archived", archived_at: NOW };
+    const { service, storageRepository } = viewServiceFor({ found: { document: archived, version: CURRENT_VERSION } });
+
+    await expect(service.getViewUrl(HOST, viewQuery())).resolves.toEqual({ url: VIEW_URL });
+    expect(storageRepository.createViewUrl).toHaveBeenCalledWith(KEY, "Lease 2026.pdf", "inline");
+  });
+
   it("answers 404 and signs nothing when the caller has no such open document", async () => {
     const { service, storageRepository } = viewServiceFor({ found: { document: null, version: null } });
 

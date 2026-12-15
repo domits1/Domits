@@ -511,7 +511,7 @@ describe("DocumentRepository.findDocumentWithCurrentVersion", () => {
 
   const viewRequest = { hostId: HOST, documentId: DOCUMENT_ID };
 
-  it("reads the caller's open document by id, then its current version of the same host", async () => {
+  it("reads the caller's document that is not deleted, archived or not, then its current version", async () => {
     const { findOneOf } = createViewSource();
 
     await expect(new DocumentRepository().findDocumentWithCurrentVersion(viewRequest)).resolves.toEqual({
@@ -519,7 +519,7 @@ describe("DocumentRepository.findDocumentWithCurrentVersion", () => {
       version: CURRENT_VERSION,
     });
     expect(findOneOf(Document)).toHaveBeenCalledWith({
-      where: { id: DOCUMENT_ID, host_id: HOST, archived_at: IsNull(), deleted_at: IsNull() },
+      where: { id: DOCUMENT_ID, host_id: HOST, deleted_at: IsNull() },
     });
     expect(findOneOf(Document_Version)).toHaveBeenCalledWith({
       where: { id: VERSION_ID, document_id: DOCUMENT_ID, host_id: HOST },
