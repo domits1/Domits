@@ -55,7 +55,11 @@ import {
 } from "../util/exception/WebsiteCustomDomainError.js";
 import { toHostWebsiteDomainView, toPublicWebsiteDomainView } from "../util/websiteDomainView.js";
 import { toPublicWebsiteSiteView } from "../util/websiteSiteView.js";
-import { toPublicWebsitePropertySnapshotView } from "../util/websitePropertySnapshotView.js";
+import {
+    SITE_PROPERTY_CARDS_VIEW,
+    toPublicWebsitePropertySnapshotView,
+    toSitePropertyCards,
+} from "../util/websitePropertySnapshotView.js";
 import { toCancellationPolicyRuleName } from "../util/constant/cancellationPolicies.js";
 import {
     WebsitePublicHostService,
@@ -3356,10 +3360,14 @@ export class PropertyController {
                 }),
             ]);
             const contentOverrides = siteSettings.overrides;
-            const siteProperties = await this.getWebsiteSitePropertySnapshots().serveForRender({
+            const servedSiteProperties = await this.getWebsiteSitePropertySnapshots().serveForRender({
                 site: resolutionResult.site,
                 overrides: contentOverrides,
             });
+            const siteProperties =
+                event.queryStringParameters?.siteProperties === SITE_PROPERTY_CARDS_VIEW
+                    ? toSitePropertyCards(servedSiteProperties)
+                    : servedSiteProperties;
 
             return {
                 statusCode: 200,
