@@ -1,6 +1,6 @@
 # feat(messages): tell the host when a reply to a WhatsApp message only goes on Domits
 
-Pull request: fill in when opened
+Pull request: #4283
 Scope: Email, SMS and WhatsApp channels (before the WhatsApp switch goes on)
 Follows: #4259, where a reviewer asked for a visible note when WhatsApp is disconnected
 Reviewed commits: the branch feat/whatsapp-reply-channel-note
