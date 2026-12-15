@@ -16,6 +16,13 @@ describe("email reply address", () => {
     expect(address.split("@")[0].length).toBeLessThanOrEqual(64);
   });
 
+  test("ignores spaces around the configured domain", () => {
+    const spaced = { ...config, domain: " reply.example.com " };
+
+    expect(createReplyAddress(THREAD_ID, spaced)).toBe(address);
+    expect(read(address, spaced)).toBe(THREAD_ID);
+  });
+
   test("still works when a mail server changes the capitals", () => {
     expect(read(address.toUpperCase())).toBe(THREAD_ID);
   });
