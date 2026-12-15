@@ -1,6 +1,6 @@
 # Review alert notification delivery: engineering review
 
-Pull request: not opened. Issue: not supplied.
+Pull request: #3907. Issue: not supplied.
 Date: 2026-11-14. Reviewed commit: `711051c7b`, plus the approved preference fix in the working tree.
 Workflow: [eng-review](../../../.claude/skills/eng-review/SKILL.md).
 Scope: the three notification-delivery files introduced by that commit.
@@ -93,3 +93,16 @@ The review record and fixes must remain within the story's strictly fewer than 4
 
 - [ ] Engineering review findings resolved or explicitly accepted; remaining decisions above are pending.
 - [x] Findings and decisions recorded in this file.
+
+## Follow-up from the merged persistence PR
+
+The delivery branch removes the host-based ASYNC choice and tests asynchronous index
+submission with missing, local and DSQL host metadata. See the
+[rollout instructions](../../../backend/infrastructure/review-alerts/README.md) for the
+required publication-column migration before deployment and the cursor-pagination endpoint
+follow-up. The [storage review](2026-12-15-90-review-alert-persistence.md) is already present;
+the current delivery PR description names this delivery record rather than `file: pending`.
+No live migration was run or claimed.
+
+Validation for this follow-up: repository, notification service, ORM entities and Lambda import
+boundary suites passed: 4 suites, 92 tests. `git diff --check` passed.

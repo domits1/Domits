@@ -167,8 +167,9 @@ describe("ReviewAlertRepository storage", () => {
     ]);
   });
 
-  test("DSQL migration only submits asynchronous indexes without a wait query", async () => {
-    const runner = { connection: { options: { host: "cluster.dsql.us-east-1.on.aws" } },
+  test.each([undefined, "localhost", "cluster.dsql.us-east-1.on.aws"])(
+    "migration submits asynchronous indexes regardless of host %p", async (host) => {
+    const runner = { ...(host ? { connection: { options: { host } } } : {}),
       query: jest.fn(async (sql) => {
         if (sql.startsWith("CREATE TABLE")) return [];
         if (sql.startsWith("CREATE INDEX ASYNC IF NOT EXISTS")) return [{ job_id: "job" }];

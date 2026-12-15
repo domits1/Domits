@@ -37,6 +37,8 @@ export class ReviewAlertRepository {
     });
   }
 
+  // Before exposing a filtered list endpoint, use a (created_at, id) cursor:
+  // changing a prior row's status can shift offsets and skip an unread alert.
   async getAlertsForRecipient(recipientUserId, { status, limit = 50, offset = 0 } = {}) {
     text(recipientUserId, "recipient");
     if (status !== undefined && !STATUSES.includes(status)) throw new TypeError("Invalid alert status.");
