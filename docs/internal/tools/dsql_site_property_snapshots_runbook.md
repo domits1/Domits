@@ -6,7 +6,7 @@ The `.js` file is the migration record; nothing in this repository executes it. 
 
 ## What this migration adds
 
-`main.standalone_site.published_site_properties_json` (`TEXT NULL`) holds the snapshots of the other properties of an Elite website, written in the publish transaction next to `published_property_snapshot_json`. It holds a JSON array of `{ propertyId, propertySnapshot }`, one entry per property in `siteProperties` other than the main one. Since 2026-12-10 a publish stores that array gzipped, as `{ "gzip": "<base64>" }`; the render still reads a plain array written before that. The snapshots leave out calendar availability, because availability and prices are read live when a guest searches on dates. They also leave out the street, house number and postal code: only country and city are stored. A publish writes the column only for a host with the `website.multi_property` plan. The render reads it only at the `static_page_revision` of the site row it renders, so it never mixes two publishes.
+`main.standalone_site.published_site_properties_json` (`TEXT NULL`) holds the snapshots of the other properties of an Elite website, written in the publish transaction next to `published_property_snapshot_json`. It holds a JSON array of `{ propertyId, propertySnapshot }`, one entry per property in `siteProperties` other than the main one. Since 2026-12-10 a publish stores that array as plain JSON while it fits 768 KiB, as before, and gzipped as `{ "gzip": "<base64>" }` only above that; the render reads both. The snapshots leave out calendar availability, because availability and prices are read live when a guest searches on dates. They also leave out the street, house number and postal code: only country and city are stored. A publish writes the column only for a host with the `website.multi_property` plan. The render reads it only at the `static_page_revision` of the site row it renders, so it never mixes two publishes.
 
 Only `main` has the standalone tables, so there is no `test` variant.
 
@@ -32,7 +32,7 @@ The new code never puts the column in the shared site columns. It reads the colu
 
 An Aurora DSQL column holds at most 1 MiB and a row at most 2 MiB. Publishing refuses snapshots that take more than 768 KiB once gzipped, so the row keeps room for the main snapshot and the overrides. It also refuses snapshots above 4 MiB unpacked, so the render answer stays below the 6 MB Lambda limit. Measured on 12 live listings (2026-12-10, approximated through the public listing read): 5.6 to 22.7 KB per snapshot unpacked, at most 5.6 KB gzipped, so 99 other properties fit.
 
-A deploy rolled back to code from before 2026-12-10 reads a gzipped value as no snapshots: those sites show their main property only until the host publishes again. That code also allows 12 properties only, so a host who stored more can no longer save or publish until the list is shorter.
+A deploy rolled back to code from before 2026-12-10 still reads every site stored as plain JSON. It reads a gzipped value, which only a site above 768 KiB has, as no snapshots: such a site shows its main property only until the host publishes again. That code also allows 12 properties only, so a host who stored more can no longer save or publish until the list is shorter.
 
 ## Rollback
 
