@@ -73,6 +73,7 @@ Look in the logs of UnifiedMessaging:
 | Log | Meaning |
 |---|---|
 | `GUEST_EMAIL_IGNORED` | refused, `reason` says why |
+| `GUEST_EMAIL_IGNORED` with `SENDER_NOT_VERIFIED` | the email provider of the guest does not prove who sent the email (DMARC, DKIM or SPF). The host does not see it |
 | `GUEST_EMAIL_FAILED` with `NoSuchKey` | prefix in step 4 and step 6 are not the same |
 | `GUEST_EMAIL_FAILED` with `AccessDenied` | step 3 is missing |
 | `GUEST_EMAIL_FAILED` with `EMAIL_INBOUND_BUCKET_MISSING` | step 6 is missing |

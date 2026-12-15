@@ -1,6 +1,6 @@
 # feat(messaging): receive guest emails from Amazon SES
 
-Pull request: fill in when opened
+Pull request: #4295
 Scope: Email, SMS and WhatsApp channels (email, step 3, part 2)
 Builds on: #4293 (step 3, part 1)
 Reviewed commits: the branch feat/email-receive-ses
@@ -28,6 +28,7 @@ reads the email from S3 ──▶ postal-mime ──▶ GuestEmailReplyService (
 | P2 (8/10) | receivedEmail.js, guestEmailReplyService.js | Everyone can send an email to us. A very long one could keep the Lambda busy, or be refused by the database. | Fixed: at most 100,000 characters of HTML are read, and 10,000 characters are stored. Tests added. |
 | P2 (8/10) | index.js | A request to the public API could look like an email event. | Fixed: an event with an HTTP method is never an email. Test added. |
 | P3 (7/10) | receivedEmailRepository.js | An email can be 40 MB, and the memory of the Lambda is not known from the code. | Accepted: check the memory in the logs during the test in the runbook. |
+| P1 (9/10) | receivedEmail.js | From the review of #4293: the sender has to be verified, so the service also needs the SPF and DKIM results and the return path. | Fixed: they are passed on. Tests changed. |
 
 ## New package: postal-mime 4.2.1
 
