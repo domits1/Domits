@@ -2324,7 +2324,15 @@
     "notProvided": "Not provided",
     "loadMore": "Load more bookings",
     "loadingMore": "Loading…",
-    "readinessUnavailable": "Readiness could not be checked"
+    "readinessUnavailable": "Readiness could not be checked",
+    "invoicesToReview": "Invoice snapshots to review",
+    "invoiceReadinessLabel": "Snapshot readiness",
+    "invoiceSnapshotFieldsPresent": "Required snapshot fields are present",
+    "invoiceMissingCurrency": "Currency is missing or invalid",
+    "invoiceMissingRatePerNightMinor": "Exact nightly rate is missing or invalid",
+    "invoiceMissingGrossAmountMinor": "Exact gross amount is missing or invalid",
+    "invoiceMissingCommissionAmountMinor": "Exact commission amount is missing or invalid",
+    "invoiceMissingNetAmountMinor": "Exact net amount is missing or invalid"
   },
   "hostDocuments": {
     "title": "Documents",

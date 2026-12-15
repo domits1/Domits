@@ -2325,7 +2325,15 @@
     "notProvided": "Niet beschikbaar",
     "loadMore": "Meer boekingen laden",
     "loadingMore": "Laden…",
-    "readinessUnavailable": "Gegevenscontrole niet beschikbaar"
+    "readinessUnavailable": "Gegevenscontrole niet beschikbaar",
+    "invoicesToReview": "Facturen om te controleren",
+    "invoiceReadinessLabel": "Volledigheid van factuurgegevens",
+    "invoiceSnapshotFieldsPresent": "Alle vereiste momentopnamevelden zijn aanwezig",
+    "invoiceMissingCurrency": "Valuta ontbreekt of is ongeldig",
+    "invoiceMissingRatePerNightMinor": "Exact nachttarief ontbreekt of is ongeldig",
+    "invoiceMissingGrossAmountMinor": "Exact brutobedrag ontbreekt of is ongeldig",
+    "invoiceMissingCommissionAmountMinor": "Exact commissiebedrag ontbreekt of is ongeldig",
+    "invoiceMissingNetAmountMinor": "Exact nettobedrag ontbreekt of is ongeldig"
   },
   "hostDocuments": {
     "title": "Documenten",

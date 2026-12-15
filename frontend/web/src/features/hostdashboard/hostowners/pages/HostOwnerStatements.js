@@ -165,6 +165,7 @@ const HostOwnerStatements=()=>{
   const data=previewState.status==="ready"?previewState.data:null;
   const readiness=data?.dataQuality?.sourceReadiness;
   const readinessByBookingId=new Map((readiness?.bookings||[]).map((item)=>[item.bookingId,item]));
+  const readinessByInvoiceId=new Map((readiness?.invoices||[]).map((item)=>[item.invoiceId,item]));
   const summary=readiness?.summary||{};
   const bookingsToReview=(readiness?.bookings||[]).filter((item)=>item.blockers?.length>0||item.refundReviewRequired).length;
 
@@ -204,7 +205,7 @@ const HostOwnerStatements=()=>{
           t={t}
           onLoadMore={handleLoadMore}
         />
-        <InvoiceSnapshotsTable invoices={data.invoiceSnapshots} t={t}/>
+        <InvoiceSnapshotsTable invoices={data.invoiceSnapshots} readinessByInvoiceId={readinessByInvoiceId} t={t}/>
       </>:null}
     </>:null}
   </div>;

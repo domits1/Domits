@@ -2325,7 +2325,15 @@
     "notProvided": "No disponible",
     "loadMore": "Cargar más reservas",
     "loadingMore": "Cargando…",
-    "readinessUnavailable": "No se pudo comprobar la disponibilidad de los datos"
+    "readinessUnavailable": "No se pudo comprobar la disponibilidad de los datos",
+    "invoicesToReview": "Facturas por revisar",
+    "invoiceReadinessLabel": "Integridad de los datos de la factura",
+    "invoiceSnapshotFieldsPresent": "Están presentes todos los campos necesarios",
+    "invoiceMissingCurrency": "Falta la moneda o no es válida",
+    "invoiceMissingRatePerNightMinor": "Falta la tarifa nocturna exacta o no es válida",
+    "invoiceMissingGrossAmountMinor": "Falta el importe bruto exacto o no es válido",
+    "invoiceMissingCommissionAmountMinor": "Falta la comisión exacta o no es válida",
+    "invoiceMissingNetAmountMinor": "Falta el importe neto exacto o no es válido"
   },
   "hostDocuments": {
     "title": "Documentos",

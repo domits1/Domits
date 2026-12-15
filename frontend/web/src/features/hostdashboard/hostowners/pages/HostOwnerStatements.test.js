@@ -24,8 +24,8 @@ const preview={
     sourceReadiness:{
       calculationEnabled:false,
       bookings:[{bookingId:"booking-1",amountAndCurrencyStatus:"incomplete",blockers:["missing_minor_unit_amount"],refundReviewRequired:true}],
-      invoices:[],
-      summary:{bookingCount:1,bookingsWithCompleteAmountAndCurrency:0,bookingsWithBlockers:1,bookingsRequiringRefundReview:1,invoiceCount:0,invoicesWithMissingSnapshotFields:0},
+      invoices:[{invoiceId:"invoice-1",missingFields:["grossAmountMinor"]}],
+      summary:{bookingCount:1,bookingsWithCompleteAmountAndCurrency:0,bookingsWithBlockers:1,bookingsRequiringRefundReview:1,invoiceCount:1,invoicesWithMissingSnapshotFields:1},
     },
   },
 };
@@ -62,8 +62,32 @@ describe("HostOwnerStatements",()=>{
     expect(screen.getAllByText("booking-1").length).toBeGreaterThan(0);
     expect(screen.getByText(en.hostOwnerStatements.missingMinorUnitAmount)).toBeTruthy();
     expect(screen.getByText(en.hostOwnerStatements.refundReview)).toBeTruthy();
+    expect(screen.getByText(en.hostOwnerStatements.invoiceMissingGrossAmountMinor)).toBeTruthy();
+    expect(screen.getByText(en.hostOwnerStatements.invoicesToReview)).toBeTruthy();
     expect(screen.getByText(en.hostOwnerStatements.sourcePreviewNote)).toBeTruthy();
     expect(screen.queryByText(/net owner earnings|amount payable/i)).toBeNull();
+  });
+
+  test("shows complete invoice snapshot readiness when all required fields are present",async()=>{
+    const completePreview={
+      ...preview,
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          invoices:[{invoiceId:"invoice-1",missingFields:[]}],
+          summary:{...preview.dataQuality.sourceReadiness.summary,invoicesWithMissingSnapshotFields:0},
+        },
+      },
+    };
+    getFinancialSourceData.mockResolvedValueOnce(completePreview);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+
+    expect(await screen.findByText(en.hostOwnerStatements.invoiceSnapshotFieldsPresent)).toBeTruthy();
+    expect(screen.getByText(en.hostOwnerStatements.invoicesToReview)).toBeTruthy();
   });
 
   test("clears the preview when the owner or reporting dates change",async()=>{

@@ -44,6 +44,44 @@ const blockerText = (blocker, t) => {
   return t.sourceNeedsReview;
 };
 
+const invoiceReadinessText = (field, t) => {
+  const labels = {
+    currency: t.invoiceMissingCurrency,
+    ratePerNightMinor: t.invoiceMissingRatePerNightMinor,
+    grossAmountMinor: t.invoiceMissingGrossAmountMinor,
+    commissionAmountMinor: t.invoiceMissingCommissionAmountMinor,
+    netAmountMinor: t.invoiceMissingNetAmountMinor,
+  };
+  return labels[field] || t.sourceNeedsReview;
+};
+
+const InvoiceReadinessStatus = ({ check, t }) => {
+  if (!check) {
+    return (
+      <span className="host-owner-statements-status host-owner-statements-status--warning">
+        {t.readinessUnavailable}
+      </span>
+    );
+  }
+
+  const missingFields = check.missingFields || [];
+  if (missingFields.length === 0) {
+    return (
+      <span className="host-owner-statements-status">
+        {t.invoiceSnapshotFieldsPresent}
+      </span>
+    );
+  }
+
+  return (
+    <ul className="host-owner-statements-warnings">
+      {missingFields.map((field) => (
+        <li key={field}>{invoiceReadinessText(field, t)}</li>
+      ))}
+    </ul>
+  );
+};
+
 const BookingReadinessStatus = ({ check, t }) => {
   if (!check) {
     return (
@@ -160,6 +198,10 @@ export const OwnerStatementsPreviewSummary = ({
       <div>
         <span>{t.bookingsToReview}</span>
         <strong>{bookingsToReview}</strong>
+      </div>
+      <div>
+        <span>{t.invoicesToReview}</span>
+        <strong>{summary.invoicesWithMissingSnapshotFields || 0}</strong>
       </div>
     </section>
   </>
@@ -312,7 +354,7 @@ export const BookingCandidatesTable = ({
   </section>
 );
 
-export const InvoiceSnapshotsTable = ({ invoices, t }) => (
+export const InvoiceSnapshotsTable = ({ invoices, readinessByInvoiceId, t }) => (
   <section className="host-owner-statements-section">
     <h3>{t.invoiceSnapshotsTitle}</h3>
     <p className="host-owner-statements-section-note">
@@ -329,38 +371,46 @@ export const InvoiceSnapshotsTable = ({ invoices, t }) => (
               <th scope="col">{t.bookingIdLabel}</th>
               <th scope="col">{t.invoiceStatusLabel}</th>
               <th scope="col">{t.sourceAmountLabel}</th>
+              <th scope="col">{t.invoiceReadinessLabel}</th>
             </tr>
           </thead>
           <tbody>
-            {invoices.map((invoice) => (
-              <tr key={invoice.invoiceId}>
-                <td>{invoice.invoiceNumber || invoice.invoiceId}</td>
-                <td>{invoice.bookingId || t.notProvided}</td>
-                <td>{invoice.status || t.notProvided}</td>
-                <td>
-                  <span>
-                    {formatSourceAmount(
-                      invoice.grossAmount,
-                      invoice.currency,
-                      t.notProvided,
+            {invoices.map((invoice) => {
+              const check = readinessByInvoiceId.get(invoice.invoiceId);
+
+              return (
+                <tr key={invoice.invoiceId}>
+                  <td>{invoice.invoiceNumber || invoice.invoiceId}</td>
+                  <td>{invoice.bookingId || t.notProvided}</td>
+                  <td>{invoice.status || t.notProvided}</td>
+                  <td>
+                    <span>
+                      {formatSourceAmount(
+                        invoice.grossAmount,
+                        invoice.currency,
+                        t.notProvided,
+                      )}
+                    </span>
+                    {invoice.grossAmountMinor !== null &&
+                    invoice.grossAmountMinor !== undefined ? (
+                      <small>
+                        {String(invoice.grossAmountMinor) +
+                          " " +
+                          (invoice.currency || "") +
+                          " (" +
+                          t.minorUnits +
+                          ")"}
+                      </small>
+                    ) : (
+                      <small>{t.exactAmountMissing}</small>
                     )}
-                  </span>
-                  {invoice.grossAmountMinor !== null &&
-                  invoice.grossAmountMinor !== undefined ? (
-                    <small>
-                      {String(invoice.grossAmountMinor) +
-                        " " +
-                        (invoice.currency || "") +
-                        " (" +
-                        t.minorUnits +
-                        ")"}
-                    </small>
-                  ) : (
-                    <small>{t.exactAmountMissing}</small>
-                  )}
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td>
+                    <InvoiceReadinessStatus check={check} t={t} />
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
