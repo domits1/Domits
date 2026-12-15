@@ -2327,6 +2327,8 @@
     "loadingMore": "Wird geladen…",
     "readinessUnavailable": "Datenprüfung nicht verfügbar",
     "invoicesToReview": "Zu prüfende Rechnungen",
+    "onlyInvoicesToReview": "Nur Rechnungen anzeigen, die geprüft werden müssen",
+    "noInvoicesNeedReview": "Keine Rechnungen müssen geprüft werden.",
     "invoiceReadinessLabel": "Vollständigkeit der Rechnungsdaten",
     "invoiceSnapshotFieldsPresent": "Alle erforderlichen Snapshot-Felder sind vorhanden",
     "invoiceMissingCurrency": "Währung fehlt oder ist ungültig",

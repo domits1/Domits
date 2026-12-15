@@ -2327,6 +2327,8 @@
     "loadingMore": "Cargando…",
     "readinessUnavailable": "No se pudo comprobar la disponibilidad de los datos",
     "invoicesToReview": "Facturas por revisar",
+    "onlyInvoicesToReview": "Mostrar solo las facturas que requieren revisión",
+    "noInvoicesNeedReview": "No hay facturas que requieran revisión.",
     "invoiceReadinessLabel": "Integridad de los datos de la factura",
     "invoiceSnapshotFieldsPresent": "Están presentes todos los campos necesarios",
     "invoiceMissingCurrency": "Falta la moneda o no es válida",

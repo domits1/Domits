@@ -20,6 +20,24 @@ const formatSourceAmount = (amount, currency, fallback) =>
     ? fallback
     : [String(amount), currency].filter(Boolean).join(" ");
 
+const SourceAmount = ({ amount, minorAmount, currency, t }) => (
+  <>
+    <span>{formatSourceAmount(amount, currency, t.notProvided)}</span>
+    {minorAmount !== null && minorAmount !== undefined ? (
+      <small>
+        {String(minorAmount) +
+          " " +
+          (currency || "") +
+          " (" +
+          t.minorUnits +
+          ")"}
+      </small>
+    ) : (
+      <small>{t.exactAmountMissing}</small>
+    )}
+  </>
+);
+
 const ownerDisplayName = (owner) =>
   [
     owner.company_name,
@@ -208,47 +226,82 @@ export const OwnerStatementsPreviewSummary = ({
   </>
 );
 
-export const OwnershipAssignmentsTable = ({ assignments, language, t }) => (
-  <section className="host-owner-statements-section">
-    <h3>{t.ownershipTitle}</h3>
-    {assignments.length === 0 ? (
-      <p>{t.noOwnershipAssignments}</p>
+const SourceDataTable = ({
+  title,
+  columns,
+  rows,
+  rowKey,
+  renderCells,
+  emptyMessage,
+  description,
+  controls,
+  footer,
+  headingClassName = "host-owner-statements-source-table-heading",
+}) => (
+  <section className="host-owner-statements-section" aria-label={title}>
+    <div className={headingClassName}>
+      <h3>{title}</h3>
+      {controls}
+    </div>
+    {description ? (
+      <p className="host-owner-statements-section-note">{description}</p>
+    ) : null}
+    {rows.length === 0 ? (
+      <p>{emptyMessage}</p>
     ) : (
       <div className="host-owner-statements-table-wrap">
         <table className="host-owner-statements-table">
           <thead>
             <tr>
-              <th scope="col">{t.propertyIdLabel}</th>
-              <th scope="col">{t.ownerShareLabel}</th>
-              <th scope="col">{t.effectiveFromLabel}</th>
-              <th scope="col">{t.effectiveToLabel}</th>
+              {columns.map((column) => (
+                <th key={column.key} scope="col">
+                  {column.label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {assignments.map((item) => (
-              <tr key={item.propertyId + "-" + item.effectiveFromMs}>
-                <td>{item.propertyId}</td>
-                <td>
-                  {(item.ownershipBasisPoints / 100).toLocaleString(language, {
-                    maximumFractionDigits: 2,
-                  })}
-                  %
-                </td>
-                <td>
-                  {formatDate(item.effectiveFromMs, language, t.notProvided)}
-                </td>
-                <td>
-                  {item.effectiveToMs === null
-                    ? t.current
-                    : formatDate(item.effectiveToMs, language, t.notProvided)}
-                </td>
+            {rows.map((row, rowIndex) => (
+              <tr key={rowKey(row, rowIndex)}>
+                {renderCells(row).map((cell, cellIndex) => (
+                  <td key={columns[cellIndex].key}>{cell}</td>
+                ))}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
     )}
+    {footer}
   </section>
+);
+
+export const OwnershipAssignmentsTable = ({ assignments, language, t }) => (
+  <SourceDataTable
+    title={t.ownershipTitle}
+    columns={[
+      { key: "property", label: t.propertyIdLabel },
+      { key: "share", label: t.ownerShareLabel },
+      { key: "from", label: t.effectiveFromLabel },
+      { key: "to", label: t.effectiveToLabel },
+    ]}
+    rows={assignments}
+    rowKey={(item) => item.propertyId + "-" + item.effectiveFromMs}
+    emptyMessage={t.noOwnershipAssignments}
+    renderCells={(item) => [
+      item.propertyId,
+      <>
+        {(item.ownershipBasisPoints / 100).toLocaleString(language, {
+          maximumFractionDigits: 2,
+        })}
+        %
+      </>,
+      formatDate(item.effectiveFromMs, language, t.notProvided),
+      item.effectiveToMs === null
+        ? t.current
+        : formatDate(item.effectiveToMs, language, t.notProvided),
+    ]}
+  />
 );
 
 export const BookingCandidatesTable = ({
@@ -261,160 +314,122 @@ export const BookingCandidatesTable = ({
   t,
   onLoadMore,
 }) => (
-  <section className="host-owner-statements-section">
-    <h3>{t.bookingCandidatesTitle}</h3>
-    {bookings.length === 0 ? (
-      <p>{t.noBookingCandidates}</p>
-    ) : (
-      <div className="host-owner-statements-table-wrap">
-        <table className="host-owner-statements-table">
-          <thead>
-            <tr>
-              <th scope="col">{t.bookingIdLabel}</th>
-              <th scope="col">{t.bookingStatusLabel}</th>
-              <th scope="col">{t.bookingTypeLabel}</th>
-              <th scope="col">{t.stayDatesLabel}</th>
-              <th scope="col">{t.sourceAmountLabel}</th>
-              <th scope="col">{t.sourceReadinessLabel}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bookings.map((booking) => {
-              const check = readinessByBookingId.get(booking.bookingId);
+  <SourceDataTable
+    title={t.bookingCandidatesTitle}
+    columns={[
+      { key: "booking", label: t.bookingIdLabel },
+      { key: "status", label: t.bookingStatusLabel },
+      { key: "type", label: t.bookingTypeLabel },
+      { key: "dates", label: t.stayDatesLabel },
+      { key: "amount", label: t.sourceAmountLabel },
+      { key: "readiness", label: t.sourceReadinessLabel },
+    ]}
+    rows={bookings}
+    rowKey={(booking) => booking.bookingId}
+    emptyMessage={t.noBookingCandidates}
+    renderCells={(booking) => {
+      const check = readinessByBookingId.get(booking.bookingId);
 
-              return (
-                <tr key={booking.bookingId}>
-                  <td>{booking.bookingId}</td>
-                  <td>{booking.status || t.notProvided}</td>
-                  <td>
-                    {booking.bookingType ||
-                      booking.bookingSource ||
-                      t.notProvided}
-                  </td>
-                  <td>
-                    {formatDate(booking.arrivalDateMs, language, t.notProvided)}
-                    {" – "}
-                    {formatDate(
-                      booking.departureDateMs,
-                      language,
-                      t.notProvided,
-                    )}
-                  </td>
-                  <td>
-                    <span>
-                      {formatSourceAmount(
-                        booking.rawTotalPrice,
-                        booking.currency,
-                        t.notProvided,
-                      )}
-                    </span>
-                    {booking.rawTotalPriceMinor !== null &&
-                    booking.rawTotalPriceMinor !== undefined ? (
-                      <small>
-                        {String(booking.rawTotalPriceMinor) +
-                          " " +
-                          (booking.currency || "") +
-                          " (" +
-                          t.minorUnits +
-                          ")"}
-                      </small>
-                    ) : (
-                      <small>{t.exactAmountMissing}</small>
-                    )}
-                  </td>
-                  <td>
-                    <BookingReadinessStatus check={check} t={t} />
-                    {check?.refundReviewRequired && (
-                      <span
-                        className="host-owner-statements-status host-owner-statements-status--warning"
-                      >
-                        {t.refundReview}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    )}
-    {pagination.hasMore ? (
-      <div className="host-owner-statements-more">
-        {loadMoreError ? <p role="alert">{loadMoreError}</p> : null}
-        <button
-          type="button"
-          className="host-owner-statements-button-secondary"
-          onClick={onLoadMore}
-          disabled={loadingMore}
-        >
-          {loadingMore ? t.loadingMore : t.loadMore}
-        </button>
-      </div>
-    ) : null}
-  </section>
+      return [
+        booking.bookingId,
+        booking.status || t.notProvided,
+        booking.bookingType || booking.bookingSource || t.notProvided,
+        <>
+          {formatDate(booking.arrivalDateMs, language, t.notProvided)}
+          {" – "}
+          {formatDate(booking.departureDateMs, language, t.notProvided)}
+        </>,
+        <SourceAmount
+          amount={booking.rawTotalPrice}
+          minorAmount={booking.rawTotalPriceMinor}
+          currency={booking.currency}
+          t={t}
+        />,
+        <>
+          <BookingReadinessStatus check={check} t={t} />
+          {check?.refundReviewRequired ? (
+            <span className="host-owner-statements-status host-owner-statements-status--warning">
+              {t.refundReview}
+            </span>
+          ) : null}
+        </>,
+      ];
+    }}
+    footer={
+      pagination.hasMore ? (
+        <div className="host-owner-statements-more">
+          {loadMoreError ? <p role="alert">{loadMoreError}</p> : null}
+          <button
+            type="button"
+            className="host-owner-statements-button-secondary"
+            onClick={onLoadMore}
+            disabled={loadingMore}
+          >
+            {loadingMore ? t.loadingMore : t.loadMore}
+          </button>
+        </div>
+      ) : null
+    }
+  />
 );
 
-export const InvoiceSnapshotsTable = ({ invoices, readinessByInvoiceId, t }) => (
-  <section className="host-owner-statements-section">
-    <h3>{t.invoiceSnapshotsTitle}</h3>
-    <p className="host-owner-statements-section-note">
-      {t.invoicesSupplementalNote}
-    </p>
-    {invoices.length === 0 ? (
-      <p>{t.noInvoiceSnapshots}</p>
-    ) : (
-      <div className="host-owner-statements-table-wrap">
-        <table className="host-owner-statements-table">
-          <thead>
-            <tr>
-              <th scope="col">{t.invoiceNumberLabel}</th>
-              <th scope="col">{t.bookingIdLabel}</th>
-              <th scope="col">{t.invoiceStatusLabel}</th>
-              <th scope="col">{t.sourceAmountLabel}</th>
-              <th scope="col">{t.invoiceReadinessLabel}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoices.map((invoice) => {
-              const check = readinessByInvoiceId.get(invoice.invoiceId);
+export const InvoiceSnapshotsTable = ({
+  invoices,
+  readinessByInvoiceId,
+  onlyInvoicesToReview,
+  onOnlyInvoicesToReviewChange,
+  t,
+}) => {
+  const visibleInvoices = onlyInvoicesToReview
+    ? invoices.filter((invoice) => {
+        const check = readinessByInvoiceId.get(invoice.invoiceId);
+        return !check || check.missingFields?.length > 0;
+      })
+    : invoices;
 
-              return (
-                <tr key={invoice.invoiceId}>
-                  <td>{invoice.invoiceNumber || invoice.invoiceId}</td>
-                  <td>{invoice.bookingId || t.notProvided}</td>
-                  <td>{invoice.status || t.notProvided}</td>
-                  <td>
-                    <span>
-                      {formatSourceAmount(
-                        invoice.grossAmount,
-                        invoice.currency,
-                        t.notProvided,
-                      )}
-                    </span>
-                    {invoice.grossAmountMinor !== null &&
-                    invoice.grossAmountMinor !== undefined ? (
-                      <small>
-                        {String(invoice.grossAmountMinor) +
-                          " " +
-                          (invoice.currency || "") +
-                          " (" +
-                          t.minorUnits +
-                          ")"}
-                      </small>
-                    ) : (
-                      <small>{t.exactAmountMissing}</small>
-                    )}
-                  </td>
-                  <td>
-                    <InvoiceReadinessStatus check={check} t={t} />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    )}
-  </section>
-);
+  return (
+    <SourceDataTable
+      title={t.invoiceSnapshotsTitle}
+      headingClassName="host-owner-statements-invoice-controls"
+      controls={
+        <label className="host-owner-statements-invoice-filter">
+          <input
+            type="checkbox"
+            checked={onlyInvoicesToReview}
+            onChange={(event) => onOnlyInvoicesToReviewChange(event.target.checked)}
+          />
+          <span>{t.onlyInvoicesToReview}</span>
+        </label>
+      }
+      description={t.invoicesSupplementalNote}
+      columns={[
+        { key: "invoice", label: t.invoiceNumberLabel },
+        { key: "booking", label: t.bookingIdLabel },
+        { key: "status", label: t.invoiceStatusLabel },
+        { key: "amount", label: t.sourceAmountLabel },
+        { key: "readiness", label: t.invoiceReadinessLabel },
+      ]}
+      rows={visibleInvoices}
+      rowKey={(invoice) => invoice.invoiceId}
+      emptyMessage={
+        onlyInvoicesToReview ? t.noInvoicesNeedReview : t.noInvoiceSnapshots
+      }
+      renderCells={(invoice) => {
+        const check = readinessByInvoiceId.get(invoice.invoiceId);
+
+        return [
+          invoice.invoiceNumber || invoice.invoiceId,
+          invoice.bookingId || t.notProvided,
+          invoice.status || t.notProvided,
+          <SourceAmount
+            amount={invoice.grossAmount}
+            minorAmount={invoice.grossAmountMinor}
+            currency={invoice.currency}
+            t={t}
+          />,
+          <InvoiceReadinessStatus check={check} t={t} />,
+        ];
+      }}
+    />
+  );
+};
