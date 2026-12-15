@@ -322,6 +322,35 @@ describe("Service.getFinancialSourceData", () => {
     expect(result.dataQuality.limitations.join(" ")).toMatch(/accounting-period attribution policy has not been selected/i);
   });
 
+  test("keeps source records available when the optional property-title lookup fails", async () => {
+    const assignments = [{ owner_id: OWNER_ID, property_id: "property-1", ownership_basis_points: 10000, effective_from: PERIOD_START, effective_to: null }];
+    const bookings = [{
+      id: "booking-without-title",
+      property_id: "property-1",
+      bookingtype: "direct",
+      status: "checked_out",
+      createdat: PERIOD_START,
+      arrivaldate: PERIOD_START + 1000,
+      departuredate: PERIOD_START + 86400000,
+      total_price: 75,
+      total_price_minor: "7500",
+      currency: "EUR",
+    }];
+    const { repository, service } = createService({ assignments, bookings });
+    repository.findPropertyTitlesByIds.mockRejectedValueOnce(new Error("property title lookup unavailable"));
+
+    const result = await service.getFinancialSourceData("host-1", QUERY);
+
+    expect(result.ownershipAssignments).toEqual([
+      expect.objectContaining({ propertyId: "property-1", propertyTitle: null }),
+    ]);
+    expect(result.bookingCandidates).toEqual([
+      expect.objectContaining({ bookingId: "booking-without-title", propertyId: "property-1", propertyTitle: null }),
+    ]);
+    expect(result.dataQuality.limitationCodes).toHaveLength(8);
+    expect(result.dataQuality.limitations).toHaveLength(8);
+  });
+
   test("reports legacy amounts without exact minor-unit snapshots on the returned page", async () => {
     const assignments = [{ owner_id: OWNER_ID, property_id: "property-1" }];
     const bookings = [

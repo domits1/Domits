@@ -16,14 +16,38 @@ const HELD_SHARES_MESSAGE = "This owner still holds ownership shares. Set new sh
 const DAY_MS = 86400000;
 
 const OWNER_STATEMENT_SOURCE_LIMITATIONS = Object.freeze([
-  "accounting_period_attribution_unapproved",
-  "stripe_settlement_data_unavailable",
-  "property_expense_ledger_unavailable",
-  "invoice_commission_not_authoritative",
-  "historical_invoice_snapshots_incomplete",
-  "historical_booking_minor_units_missing",
-  "historical_refund_amounts_need_reconciliation",
-  "tax_fee_ownership_rounding_policy_unapproved",
+  {
+    code: "accounting_period_attribution_unapproved",
+    message: "The accounting-period attribution policy has not been selected. Booking candidates are not final period revenue.",
+  },
+  {
+    code: "stripe_settlement_data_unavailable",
+    message: "Stripe charge, balance-transaction and payout records are not fetched; only booking payment references and stored refund fields are returned.",
+  },
+  {
+    code: "property_expense_ledger_unavailable",
+    message: "There is no persisted property-expense ledger in the current data model.",
+  },
+  {
+    code: "invoice_commission_not_authoritative",
+    message: "Invoice totals remain supplemental records: the invoice flow uses a fixed 10% rate, not an owner-agreement commission source.",
+  },
+  {
+    code: "historical_invoice_snapshots_incomplete",
+    message: "Historical invoices may have no recorded currency or minor-unit snapshots; new invoices record both.",
+  },
+  {
+    code: "historical_booking_minor_units_missing",
+    message: "Historical booking rows may have no exact minor-unit snapshot until the reviewed backfill is run.",
+  },
+  {
+    code: "historical_refund_amounts_need_reconciliation",
+    message: "Historical refunded_amount values may include policy-requested amounts from the old cancellation flow; they require reconciliation before being treated as confirmed refunds.",
+  },
+  {
+    code: "tax_fee_ownership_rounding_policy_unapproved",
+    message: "Taxes, fee responsibility, ownership changes during a stay and rounding rules still require Finance/Product decisions.",
+  },
 ]);
 
 const bookingTypeOf = (booking) => String(booking.bookingtype || "").trim().toLowerCase();
@@ -160,7 +184,7 @@ export class Service {
             limit,
             offset,
           }),
-      this.propertyTitles(hostId, ownershipAssignments),
+      this.propertyTitles(hostId, ownershipAssignments).catch(() => new Map()),
     ]);
     const hasMore = sourceRows.length > limit;
     const bookingCandidates = sourceRows.slice(0, limit);
@@ -262,17 +286,8 @@ export class Service {
         missingChannexCurrencyBookingIds,
         missingMinorUnitAmountBookingIds,
         sourceReadiness,
-        limitationCodes: [...OWNER_STATEMENT_SOURCE_LIMITATIONS],
-        limitations: [
-          "The accounting-period attribution policy has not been selected. Booking candidates are not final period revenue.",
-          "Stripe charge, balance-transaction and payout records are not fetched; only booking payment references and stored refund fields are returned.",
-          "There is no persisted property-expense ledger in the current data model.",
-          "Invoice totals remain supplemental records: the invoice flow uses a fixed 10% rate, not an owner-agreement commission source.",
-          "Historical invoices may have no recorded currency or minor-unit snapshots; new invoices record both.",
-          "Historical booking rows may have no exact minor-unit snapshot until the reviewed backfill is run.",
-          "Historical refunded_amount values may include policy-requested amounts from the old cancellation flow; they require reconciliation before being treated as confirmed refunds.",
-          "Taxes, fee responsibility, ownership changes during a stay and rounding rules still require Finance/Product decisions.",
-        ],
+        limitationCodes: OWNER_STATEMENT_SOURCE_LIMITATIONS.map(({ code }) => code),
+        limitations: OWNER_STATEMENT_SOURCE_LIMITATIONS.map(({ message }) => message),
       },
     };
   }

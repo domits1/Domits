@@ -2344,7 +2344,7 @@
     "propertyIdValue": "ID: {id}",
     "knownLimitationsTitle": "Bekannte Einschränkungen",
     "limitationPeriodAttribution": "Die Regel zur Zuordnung von Einnahmen zu einem Abrechnungszeitraum wurde noch nicht genehmigt. Buchungen sind daher noch keine endgültigen Periodeneinnahmen.",
-    "limitationStripeSettlement": "Stripe-Gebühren, Kontobewegungen und Auszahlungen sind nicht enthalten. Verfügbar sind nur Zahlungsreferenzen und gespeicherte Rückerstattungsfelder.",
+    "limitationStripeSettlement": "Stripe-Zahlungen, Kontobewegungen und Auszahlungen sind nicht enthalten. Verfügbar sind nur Zahlungsreferenzen und gespeicherte Rückerstattungsfelder.",
     "limitationPropertyExpenses": "Es gibt kein gespeichertes Ausgabenverzeichnis mit genehmigter Zuordnung zu Eigentümern.",
     "limitationInvoiceCommission": "Rechnungssummen sind nur ergänzende Daten. Der feste Satz von 10 % auf Rechnungen ist keine maßgebliche Eigentümerprovision.",
     "limitationHistoricalInvoices": "Bei einigen älteren Rechnungen fehlen Währung oder genaue Beträge in kleinsten Währungseinheiten.",

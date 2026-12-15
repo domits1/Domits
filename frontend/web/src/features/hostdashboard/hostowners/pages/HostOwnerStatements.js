@@ -43,7 +43,6 @@ const validateFinancialSourceDataResponse=(data,expectedOffset)=>{
     !Array.isArray(dataQuality.missingCurrencyBookingIds)||
     !Array.isArray(dataQuality.missingChannexCurrencyBookingIds)||
     !Array.isArray(dataQuality.missingMinorUnitAmountBookingIds)||
-    !Array.isArray(dataQuality.limitationCodes)||
     !isRecord(sourceReadiness)||
     !Array.isArray(sourceReadiness.bookings)||
     !Array.isArray(sourceReadiness.invoices)

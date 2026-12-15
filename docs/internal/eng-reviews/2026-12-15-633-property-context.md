@@ -10,7 +10,7 @@ This change adds host-scoped property titles to the existing read-only Owner Sta
 
 ## Architecture
 
-The property-owner service already uses `findPropertyTitlesByIds(propertyIds, hostId)` for owner management. The financial-data preview now reuses that lookup in parallel with the booking-candidate query. The repository query is scoped to the authenticated host and returns only property IDs and titles.
+The property-owner service already uses `findPropertyTitlesByIds(propertyIds, hostId)` for owner management. The financial-data preview now reuses that lookup in parallel with the booking-candidate query. The repository query is scoped to the authenticated host and returns only property IDs and titles. Because titles are display-only enrichment, a failed title lookup falls back to an empty title map so the source records remain available with their property IDs.
 
 Each ownership assignment, booking candidate and invoice snapshot receives a nullable `propertyTitle`. The ID remains present as a stable reference. The UI displays the title where available and retains the ID beneath it; when no title is available, it falls back to the ID.
 
@@ -32,15 +32,16 @@ Each ownership assignment, booking candidate and invoice snapshot receives a nul
 ### Tests
 
 - Backend service tests cover host-scoped title lookup and title propagation across ownership assignments, booking candidates and linked invoices.
-- Backend response includes stable limitation codes while preserving the existing human-readable limitation descriptions.
-- Frontend tests cover display of property titles, translated source limitations and rejection of missing limitation metadata.
-- Missing titles retain the property ID fallback.
+- Backend response derives stable limitation codes and their human-readable descriptions from one shared mapping, preventing the two lists from drifting.
+- Frontend tests cover display of property titles, translated source limitations and successful preview rendering when optional limitation metadata is absent.
+- Missing or unavailable titles retain the property ID fallback.
+- Missing optional limitation codes do not prevent source rows from rendering; the limitations block is simply omitted.
 - The source summary counts bookings with missing readiness metadata as requiring review, matching the warning shown on their rows.
 
 ### Performance
 
 - The existing batch lookup retrieves titles for unique assignment property IDs.
-- The title lookup runs concurrently with the booking-candidate query.
+- The title lookup runs concurrently with the booking-candidate query, and lookup failures are isolated from the financial source-data response.
 - No per-row database lookups are introduced.
 
 ### Localization

@@ -2344,7 +2344,7 @@
     "propertyIdValue": "ID: {id}",
     "knownLimitationsTitle": "Bekende beperkingen",
     "limitationPeriodAttribution": "De regel voor toerekening aan een boekingsperiode is nog niet goedgekeurd. Boekingen zijn daarom nog geen definitieve periode-inkomsten.",
-    "limitationStripeSettlement": "Stripe-kosten, balanstransacties en uitbetalingen zijn niet opgenomen. Alleen betalingsverwijzingen en opgeslagen terugbetalingsvelden zijn beschikbaar.",
+    "limitationStripeSettlement": "Stripe-betalingen, balanstransacties en uitbetalingen zijn niet opgenomen. Alleen betalingsverwijzingen en opgeslagen terugbetalingsvelden zijn beschikbaar.",
     "limitationPropertyExpenses": "Er is geen opgeslagen administratie van accommodatiekosten met goedgekeurde toewijzing aan eigenaren.",
     "limitationInvoiceCommission": "Factuurtotalen zijn alleen aanvullend. Het vaste tarief van 10% op facturen is geen betrouwbare bron voor de eigenaarscommissie.",
     "limitationHistoricalInvoices": "Bij sommige oudere facturen ontbreken de valuta of exacte bedragen in de kleinste geldeenheid.",

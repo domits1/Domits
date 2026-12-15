@@ -101,18 +101,20 @@ describe("HostOwnerStatements",()=>{
     expect(screen.queryByText(/net owner earnings|amount payable/i)).toBeNull();
   });
 
-  test("rejects a preview response without source limitation codes",async()=>{
-    const invalidPreview={
+  test("keeps the source preview available when optional limitation codes are missing",async()=>{
+    const previewWithoutLimitations={
       ...preview,
       dataQuality:{...preview.dataQuality,limitationCodes:undefined},
     };
-    getFinancialSourceData.mockResolvedValueOnce(invalidPreview);
+    getFinancialSourceData.mockResolvedValueOnce(previewWithoutLimitations);
 
     renderAt();
     await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
     fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(en.hostOwnerStatements.previewLoadError);
+    expect(await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle})).toBeTruthy();
+    expect(screen.getAllByText("booking-1").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("heading",{name:en.hostOwnerStatements.knownLimitationsTitle})).toBeNull();
   });
 
   test("counts bookings without readiness metadata as requiring review",async()=>{
