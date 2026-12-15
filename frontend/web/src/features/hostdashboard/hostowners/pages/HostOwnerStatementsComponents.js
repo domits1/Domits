@@ -342,6 +342,11 @@ export const OwnershipAssignmentsTable = ({ assignments, language, t }) => (
   />
 );
 
+export const bookingNeedsReview=(booking,readinessByBookingId)=>{
+  const check=readinessByBookingId.get(booking.bookingId);
+  return !check||check.blockers?.length>0||check.refundReviewRequired;
+};
+
 const bookingReviewEmptyMessage=({onlyBookingsToReview,pagination,t})=>{
   if(!onlyBookingsToReview)return t.noBookingCandidates;
   if(pagination.hasMore)return t.noLoadedBookingsNeedReview;
@@ -361,16 +366,13 @@ export const BookingCandidatesTable = ({
   onLoadMore,
 }) => {
   const visibleBookings = onlyBookingsToReview
-    ? bookings.filter((booking) => {
-        const check = readinessByBookingId.get(booking.bookingId);
-        return !check || check.blockers?.length > 0 || check.refundReviewRequired;
-      })
+    ? bookings.filter((booking) => bookingNeedsReview(booking,readinessByBookingId))
     : bookings;
 
   return (
     <SourceDataTable
       title={t.bookingCandidatesTitle}
-      headingClassName="host-owner-statements-invoice-controls"
+      headingClassName="host-owner-statements-table-controls"
       controls={
         <label className="host-owner-statements-review-filter">
           <input

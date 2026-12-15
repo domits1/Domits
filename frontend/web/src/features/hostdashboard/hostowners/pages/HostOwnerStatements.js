@@ -7,7 +7,7 @@ import de from "../../../../content/de.json";
 import es from "../../../../content/es.json";
 import {getFinancialSourceData,listOwners} from "../services/ownerService";
 import {DAY_MS,dateInputToUtcMidnight} from "../utils/utcDate";
-import {BookingCandidatesTable,InvoiceSnapshotsTable,OwnerStatementsFilterForm,OwnerStatementsHeader,OwnerStatementsPreviewSummary,OwnershipAssignmentsTable,SourceLimitations} from "./HostOwnerStatementsComponents";
+import {BookingCandidatesTable,InvoiceSnapshotsTable,OwnerStatementsFilterForm,OwnerStatementsHeader,OwnerStatementsPreviewSummary,OwnershipAssignmentsTable,SourceLimitations,bookingNeedsReview} from "./HostOwnerStatementsComponents";
 import "../styles/HostOwnerStatements.scss";
 
 const contentByLanguage={en,nl,de,es};
@@ -178,10 +178,7 @@ const HostOwnerStatements=()=>{
   const readinessByBookingId=new Map((readiness?.bookings||[]).map((item)=>[item.bookingId,item]));
   const readinessByInvoiceId=new Map((readiness?.invoices||[]).map((item)=>[item.invoiceId,item]));
   const summary=readiness?.summary||{};
-  const bookingsToReview=(data?.bookingCandidates||[]).filter((booking)=>{
-    const check=readinessByBookingId.get(booking.bookingId);
-    return !check||check.blockers?.length>0||check.refundReviewRequired;
-  }).length;
+  const bookingsToReview=(data?.bookingCandidates||[]).filter((booking)=>bookingNeedsReview(booking,readinessByBookingId)).length;
   const invoicesToReview=(data?.invoiceSnapshots||[]).filter((invoice)=>{
     const check=readinessByInvoiceId.get(invoice.invoiceId);
     return !check||check.missingFields?.length>0;

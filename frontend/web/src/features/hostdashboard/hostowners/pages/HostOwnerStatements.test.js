@@ -62,6 +62,14 @@ const createInvoicePreview = ({
   },
 });
 
+const renderBookingPreview = async (data) => {
+  getFinancialSourceData.mockResolvedValueOnce(data);
+  renderAt();
+  await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+  fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+  await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+};
+
 const renderInvoicePreview = async (data) => {
   getFinancialSourceData.mockResolvedValueOnce(data);
   renderAt();
@@ -212,6 +220,93 @@ describe("HostOwnerStatements",()=>{
     expect(screen.getByText(en.hostOwnerStatements.readinessUnavailable)).toBeTruthy();
     const reviewLabel=screen.getByText(en.hostOwnerStatements.invoicesToReview);
     expect(reviewLabel.parentElement.querySelector("strong").textContent).toBe("1");
+  });
+
+  test("filters booking candidates to records that need review and restores all rows when cleared",async()=>{
+    const completeBooking={...preview.bookingCandidates[0],bookingId:"booking-2",propertyTitle:"Complete House"};
+    const twoBookingPreview={
+      ...preview,
+      bookingCandidates:[preview.bookingCandidates[0],completeBooking],
+      pagination:{...preview.pagination,returned:2},
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[
+            {bookingId:"booking-1",blockers:["missing_minor_unit_amount"],refundReviewRequired:false},
+            {bookingId:"booking-2",blockers:[],refundReviewRequired:false},
+          ],
+          summary:{...preview.dataQuality.sourceReadiness.summary,bookingCount:2,bookingsWithCompleteAmountAndCurrency:1,bookingsWithBlockers:1,bookingsRequiringRefundReview:0},
+        },
+      },
+    };
+    await renderBookingPreview(twoBookingPreview);
+
+    const bookingRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    const filter=screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview});
+    fireEvent.click(filter);
+
+    expect(within(bookingRegion).getByText("booking-1")).toBeTruthy();
+    expect(within(bookingRegion).queryByText("booking-2")).toBeNull();
+
+    fireEvent.click(filter);
+    expect(within(bookingRegion).getByText("booking-2")).toBeTruthy();
+  });
+
+  test("keeps a booking without readiness metadata visible when the review filter is enabled",async()=>{
+    const missingReadinessPreview={
+      ...preview,
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[],
+          summary:{...preview.dataQuality.sourceReadiness.summary,bookingsWithCompleteAmountAndCurrency:0,bookingsWithBlockers:0,bookingsRequiringRefundReview:0},
+        },
+      },
+    };
+    await renderBookingPreview(missingReadinessPreview);
+
+    const bookingRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    fireEvent.click(screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview}));
+
+    expect(within(bookingRegion).getByText("booking-1")).toBeTruthy();
+  });
+
+  test("shows both booking review-filter empty states",async()=>{
+    const noBookings={
+      ...preview,
+      bookingCandidates:[],
+      pagination:{...preview.pagination,returned:0,hasMore:false,nextOffset:null},
+      dataQuality:{
+        ...preview.dataQuality,
+        missingCurrencyBookingIds:[],
+        missingChannexCurrencyBookingIds:[],
+        missingMinorUnitAmountBookingIds:[],
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[],
+          summary:{...preview.dataQuality.sourceReadiness.summary,bookingCount:0,bookingsWithCompleteAmountAndCurrency:0,bookingsWithBlockers:0,bookingsRequiringRefundReview:0},
+        },
+      },
+    };
+    const firstRender=await renderBookingPreview(noBookings);
+    const firstRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    fireEvent.click(within(firstRegion).getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview}));
+    expect(within(firstRegion).getByText(en.hostOwnerStatements.noBookingsNeedReview)).toBeTruthy();
+    firstRender.unmount();
+
+    getFinancialSourceData.mockResolvedValueOnce({
+      ...noBookings,
+      pagination:{...noBookings.pagination,hasMore:true,nextOffset:100},
+    });
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+    const secondRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    fireEvent.click(within(secondRegion).getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview}));
+    expect(within(secondRegion).getByText(en.hostOwnerStatements.noLoadedBookingsNeedReview)).toBeTruthy();
   });
 
   test("filters invoice snapshots to records that need review",async()=>{

@@ -24,7 +24,7 @@ The filter has an explicit label and the booking table section has an accessible
 
 ## Tests
 
-- Verifies that a booking with blockers/refund review remains visible while a complete booking is hidden.
+- Verifies that a booking with a blocker remains visible while a complete booking is hidden.
 - Verifies that a booking without readiness metadata remains visible and is included in the review count.
 - Verifies that clearing the filter restores all rows.
 - Verifies both empty states: all pages loaded and additional pages still available.
