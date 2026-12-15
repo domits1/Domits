@@ -172,6 +172,44 @@ describe("HostOwnerStatements",()=>{
     expect(within(invoiceRegion).getByText("INV-002")).toBeTruthy();
   });
 
+  test("searches loaded invoice snapshots by invoice number, booking and status",async()=>{
+    const completeInvoice={
+      ...preview.invoiceSnapshots[0],
+      invoiceId:"invoice-2",
+      invoiceNumber:"INV-002",
+      bookingId:"booking-2",
+      grossAmount:"200.00",
+      grossAmountMinor:"20000",
+      status:"confirmed",
+    };
+    const twoInvoicePreview=createInvoicePreview({
+      invoiceSnapshots:[...preview.invoiceSnapshots,completeInvoice],
+      invoices:[
+        ...preview.dataQuality.sourceReadiness.invoices,
+        {invoiceId:"invoice-2",missingFields:[]},
+      ],
+      summary:{invoiceCount:2},
+    });
+    await renderInvoicePreview(twoInvoicePreview);
+
+    const invoiceRegion=screen.getByRole("region",{name:en.hostOwnerStatements.invoiceSnapshotsTitle});
+    const search=screen.getByRole("searchbox",{name:en.hostOwnerStatements.searchLoadedInvoices});
+
+    fireEvent.change(search,{target:{value:"  inv-002  "}});
+    expect(within(invoiceRegion).getByText("INV-002")).toBeTruthy();
+    expect(within(invoiceRegion).queryByText("INV-001")).toBeNull();
+
+    fireEvent.change(search,{target:{value:"booking-1"}});
+    expect(within(invoiceRegion).getByText("INV-001")).toBeTruthy();
+    expect(within(invoiceRegion).queryByText("INV-002")).toBeNull();
+
+    fireEvent.change(search,{target:{value:"confirmed"}});
+    expect(within(invoiceRegion).getByText("INV-002")).toBeTruthy();
+
+    fireEvent.change(search,{target:{value:"no-match"}});
+    expect(within(invoiceRegion).getByText(en.hostOwnerStatements.noInvoiceSearchResults)).toBeTruthy();
+  });
+
   test("shows the invoice review-filter empty state when all snapshots are complete",async()=>{
     const completePreview=createInvoicePreview({
       invoices:[{invoiceId:"invoice-1",missingFields:[]}],
