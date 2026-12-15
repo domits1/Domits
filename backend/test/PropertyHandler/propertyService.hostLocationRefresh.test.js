@@ -1,17 +1,12 @@
-import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { describe, expect, it, jest } from "@jest/globals";
 import Database from "database";
 import { PropertyService } from "../../functions/PropertyHandler/business/service/propertyService.js";
 import { PropertyLocationRepository } from "../../functions/PropertyHandler/data/repository/propertyLocationRepository.js";
 import { geocodeAddress } from "../../functions/PropertyHandler/util/geocoding.js";
 import { EXACT_LOCATION_ROW } from "./support/publicLocation.js";
 
-jest.mock("database", () => ({
-  __esModule: true,
-  default: { getInstance: jest.fn() },
-}));
-jest.mock("../../functions/PropertyHandler/util/geocoding.js", () => ({
-  geocodeAddress: jest.fn(),
-}));
+jest.mock("database", () => ({ __esModule: true, default: { getInstance: jest.fn() } }));
+jest.mock("../../functions/PropertyHandler/util/geocoding.js", () => ({ geocodeAddress: jest.fn() }));
 
 const PROPERTY_ID = "property-1";
 const EXACT_POINT = { latitude: -8.5069123, longitude: 115.2625987 };
@@ -31,7 +26,6 @@ const buildStatefulDatabase = () => {
   const row = { ...EXACT_LOCATION_ROW };
   const builder = {
     where: () => builder,
-    select: () => builder,
     getOne: async () => row,
     update: () => builder,
     set: (values) => (Object.assign(row, values), builder),
@@ -48,17 +42,13 @@ const saveThenLoadAsHost = async (location, geocoded) => {
   service.propertyLocationRepository = new PropertyLocationRepository();
   service.destinationMappingService = { mapPropertyLocationSafely: jest.fn(async () => {}) };
   service.getBasePropertyInfo = jest.fn(async () => ({ id: PROPERTY_ID, status: "ACTIVE" }));
-  service.getFullPropertyAttributesWithFullLocation = jest.fn(async () => ({
-    location: await service.getFullLocation(PROPERTY_ID),
-  }));
+  service.getFullPropertyAttributesWithFullLocation = async (id) => ({ location: await service.getFullLocation(id) });
 
   await service.updateLocation(PROPERTY_ID, location);
   return (await service.getFullPropertyByIdAsHost(PROPERTY_ID)).location;
 };
 
 describe("the point the owner route returns after an address save", () => {
-  beforeEach(() => jest.clearAllMocks());
-
   it("is null when the address changed and geocoding found nothing", async () => {
     const location = await saveThenLoadAsHost({ ...SAME_ADDRESS, city: "Sayan" }, null);
 
