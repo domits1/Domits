@@ -28,3 +28,21 @@ test.each([undefined, "<p>HTML invitation</p>"])("preserves successful delivery 
   expect(input.Message.Body.Text.Data).toBe(body.body);
   expect(input.Message.Body.Html?.Data).toBe(htmlBody);
 });
+
+test("sends answers to the reply address when there is one", async () => {
+  client().send.mockResolvedValue({});
+  expect((await handler({ body: { ...body, replyTo: "abc@reply.example.com" } })).statusCode).toBe(200);
+  expect(client().send.mock.calls[0][0].input.ReplyToAddresses).toEqual(["abc@reply.example.com"]);
+});
+
+test.each([undefined, "", " "])("sets no reply address for %p", async replyTo => {
+  client().send.mockResolvedValue({});
+  await handler({ body: { ...body, replyTo } });
+  expect(client().send.mock.calls[0][0].input).not.toHaveProperty("ReplyToAddresses");
+});
+
+test("refuses a reply address that is not a string", async () => {
+  const response = await handler({ body: { ...body, replyTo: ["abc@reply.example.com"] } });
+  expect(response.statusCode).toBe(400);
+  expect(client().send).not.toHaveBeenCalled();
+});

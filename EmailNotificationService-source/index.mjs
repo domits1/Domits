@@ -5,7 +5,7 @@ const sesClient = new SESClient({ region: "eu-north-1" });
 export const handler = async (event) => {
     try {
         const requestBody = typeof event.body === "string" ? JSON.parse(event.body) : event.body;
-        const { toEmail, subject, body, htmlBody } = requestBody ?? {};
+        const { toEmail, subject, body, htmlBody, replyTo } = requestBody ?? {};
 
         if (!toEmail || !subject || !body) {
             return {
@@ -21,8 +21,16 @@ export const handler = async (event) => {
             };
         }
 
+        if (replyTo !== undefined && typeof replyTo !== "string") {
+            return {
+                statusCode: 400,
+                body: JSON.stringify({ message: "replyTo must be a string." })
+            };
+        }
+
         const params = {
             Destination: { ToAddresses: [toEmail] },
+            ...(replyTo?.trim() ? { ReplyToAddresses: [replyTo.trim()] } : {}),
             Message: {
                 Body: {
                     Text: { Charset: "UTF-8", Data: body },
