@@ -1,21 +1,24 @@
-import { findDomitsOnlyReason, isWhatsAppMessage } from "./messageChannel";
+import { findDomitsOnlyReason, getMessageChannelLabel } from "./messageChannel";
 
-describe("isWhatsAppMessage", () => {
+describe("getMessageChannelLabel", () => {
   test.each([
-    ["metadata as an object", { channel: "WHATSAPP", whatsappNumber: "31612345678" }],
-    ["metadata as a JSON string", JSON.stringify({ channel: "WHATSAPP" })],
-  ])("recognises a WhatsApp message from %s", (_label, metadata) => {
-    expect(isWhatsAppMessage({ metadata })).toBe(true);
+    ["WhatsApp", "metadata as an object", { channel: "WHATSAPP", whatsappNumber: "31612345678" }],
+    ["WhatsApp", "metadata as a JSON string", JSON.stringify({ channel: "WHATSAPP" })],
+    ["Email", "metadata as an object", { channel: "EMAIL" }],
+    ["Email", "metadata as a JSON string", JSON.stringify({ channel: "EMAIL" })],
+  ])("returns %s from %s", (label, _form, metadata) => {
+    expect(getMessageChannelLabel({ metadata })).toBe(label);
   });
 
   test.each([
     ["a Domits message", { metadata: { isAutomated: false } }],
     ["another channel", { metadata: { channel: "CHANNEX" } }],
+    ["a channel named like a built-in property", { metadata: { channel: "constructor" } }],
     ["broken metadata", { metadata: "{not json" }],
     ["empty metadata", { metadata: null }],
     ["no message", undefined],
-  ])("is false for %s", (_label, message) => {
-    expect(isWhatsAppMessage(message)).toBe(false);
+  ])("returns no label for %s", (_label, message) => {
+    expect(getMessageChannelLabel(message)).toBeNull();
   });
 });
 

@@ -564,15 +564,25 @@ describe("ChatScreen reservation messaging", () => {
       text: "Thank you!",
       metadata: { isAutomated: false },
     };
-    const channelLabels = () => screen.queryAllByText("WhatsApp", { selector: ".message-channel" });
+    const emailMessage = {
+      ...whatsAppMessage,
+      id: "email-1",
+      text: "Is there parking?",
+      metadata: { channel: "EMAIL" },
+    };
+    const channelLabels = () => screen.queryAllByText(/./, { selector: ".message-channel" });
 
-    test("labels only the WhatsApp messages in a booking conversation", () => {
-      mockMessagesByThread = { "thread-1": [whatsAppMessage, domitsMessage] };
+    test("labels only the WhatsApp and email messages in a booking conversation", () => {
+      mockMessagesByThread = { "thread-1": [whatsAppMessage, emailMessage, domitsMessage] };
       renderHostChat("DOMITS");
 
       expect(screen.getByText("Thank you!")).toBeInTheDocument();
-      expect(channelLabels()).toHaveLength(1);
-      expect(channelLabels()[0].closest(".chat-message")).toHaveTextContent("What time can we check in?");
+      const [whatsAppLabel, emailLabel, ...others] = channelLabels();
+      expect(whatsAppLabel).toHaveTextContent(/^WhatsApp$/);
+      expect(whatsAppLabel.closest(".chat-message")).toHaveTextContent("What time can we check in?");
+      expect(emailLabel).toHaveTextContent(/^Email$/);
+      expect(emailLabel.closest(".chat-message")).toHaveTextContent("Is there parking?");
+      expect(others).toEqual([]);
     });
 
     test.each([

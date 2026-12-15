@@ -7,7 +7,14 @@ const readMetadata = (metadata) => {
   }
 };
 
-export const isWhatsAppMessage = (message) => readMetadata(message?.metadata)?.channel === "WHATSAPP";
+const CHANNEL_LABELS = new Map([
+  ["WHATSAPP", "WhatsApp"],
+  ["EMAIL", "Email"],
+]);
+
+const getChannel = (message) => readMetadata(message?.metadata)?.channel;
+
+export const getMessageChannelLabel = (message) => CHANNEL_LABELS.get(getChannel(message)) ?? null;
 
 const WHATSAPP_REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const USABLE_WHATSAPP_STATUSES = new Set(["HEALTHY", "TOKEN_EXPIRING_SOON"]);
@@ -20,7 +27,7 @@ export const readWhatsAppConnection = (whatsAppAccounts) => {
 const getSentAt = (message) => Number(message.externalCreatedAt) || new Date(message.createdAt).getTime();
 
 const cameInFromWhatsApp = (message) =>
-  message?.direction === "INBOUND" && message.externalSenderType === "GUEST" && isWhatsAppMessage(message);
+  message?.direction === "INBOUND" && message.externalSenderType === "GUEST" && getChannel(message) === "WHATSAPP";
 
 export const findDomitsOnlyReason = ({ messages, userId, isWhatsAppConnected, now }) => {
   const latestIncoming = messages.findLast((message) => (message.senderId || message.userId) !== userId);
