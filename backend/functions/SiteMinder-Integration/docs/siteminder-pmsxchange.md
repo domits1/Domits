@@ -13,6 +13,7 @@ Docs: https://developer.siteminder.com/pmsxchange-api
 | Availability | `util/availabilityMessage.js`, `business/siteMinderAvailabilityPusher.js` | Domits -> SiteMinder | `OTA_HotelAvailNotifRQ` |
 | Restrictions (stop sell, CTA, CTD, min/max stay) | `util/restrictionsMessage.js`, `business/siteMinderRestrictionsPusher.js` | Domits -> SiteMinder | `OTA_HotelAvailNotifRQ` |
 | Rates (Per Day Pricing) | `util/ratesMessage.js`, `business/siteMinderRatesPusher.js` | Domits -> SiteMinder | `OTA_HotelRateAmountNotifRQ` |
+| Assigning a hotel to a host | `business/siteMinderHotelAssignment.js`, `data/siteMinderHostRepository.js` | SiteMinder -> Domits | REST/JSON, shared tables |
 | Mapping | `business/siteMinderMappingService.js` | - | shared tables |
 | Checked sending | `business/siteMinderInventoryService.js` | Domits -> SiteMinder | - |
 | Reading reservations | `util/reservationsMessage.js` | SiteMinder -> Domits | `OTA_ResRetrieveRS` |
@@ -21,7 +22,7 @@ Docs: https://developer.siteminder.com/pmsxchange-api
 | One reservations run: read, save, confirm or fail | `business/siteMinderReservationSync.js` | both | `OTA_ReadRQ`, `OTA_NotifReportRQ` |
 | One availability run: the changed villas from `siteminder_ari_outbox` | `business/siteMinderAvailabilityWorker.js`, `util/villaAvailability.js`, `data/siteMinderOutboxQueueRepository.js`, `data/villaAvailabilityRepository.js` | Domits -> SiteMinder | `OTA_HotelAvailNotifRQ` |
 | Full sync: queues every night of a villa, when it is linked or by hand | `business/siteMinderFullSync.js`, `data/siteMinderFullSyncRepository.js` | - | - |
-| Lambda handler, the tasks `read-reservations`, `push-availability` and `full-sync`, each behind a kill switch | `index.js` | both | - |
+| Lambda handler, the tasks `read-reservations`, `push-availability` and `full-sync`, each behind a kill switch, and `assign-hotel` | `index.js` | both | - |
 
 Not built yet: the EventBridge schedules themselves (set up by hand, see `siteminder-reservations-schedule.md` and `siteminder-availability-schedule.md`) and the host screen.
 
@@ -129,7 +130,7 @@ The mapping uses the shared `channel_integration_*` tables that Channex also use
 
 | Table | SiteMinder value |
 | ----- | ---------------- |
-| `channel_integration_account` | one row per host, `channel = SITEMINDER`, `externalAccountId` = our pmsCode, `credentialsRef` = the secret name |
+| `channel_integration_account` | one row per hotel, `channel = SITEMINDER`, `externalAccountId` = the SiteMinder hotel code, `userId` = the host it is assigned to, `credentialsRef` = the secret name |
 | `channel_integration_property` | `externalPropertyId` = SiteMinder hotel code |
 | `channel_integration_room_type` | `externalRoomTypeId` = `roomTypeCode` (also used as `InvTypeCode`) |
 | `channel_integration_rate_plan` | `externalRatePlanId` = `ratePlanCode` |
@@ -138,17 +139,62 @@ One SiteMinder room type is one Domits property. In SiteMinder a host sells vill
 
 Availability for a linked room type must be sent as 1 or 0 per date, taken from the calendar of its Domits property, so SiteMinder never sells one villa twice, even when the room type says more units. `util/villaAvailability.js` does this with the same rules as the Channex payload.
 
+### Assigning a hotel
+
+Domits cannot check who owns a SiteMinder hotel, so a host never types a hotel code (`siteminder-connect-design.md`). Domits staff assign it once, with the Lambda task `assign-hotel` and `events/siteminder-assign-hotel.event.json`. `SiteMinderHotelAssignment.assign({ userId, hotelCode })`:
+
+1. The user must have at least one Domits property (`SITEMINDER_HOST_NOT_FOUND`). SiteMinder is not called otherwise.
+2. Reads Rooms and Rates for the hotel. A hotel without room rates for our PMS gives `SITEMINDER_HOTEL_HAS_NO_ROOM_RATES` and nothing is stored.
+3. A new hotel gets an account row with status `CONNECTED` (`outcome: "ASSIGNED"`). Running it again for the same host changes nothing (`"ALREADY_ASSIGNED"`).
+4. A hotel that is assigned to another host moves only while none of its villas is linked (`"MOVED"`, with `previousUserId`), so a wrong `userId` can be corrected. The move is one statement that only matches the host that was read. Once a villa is linked, the answer is `SITEMINDER_HOTEL_ASSIGNED_TO_OTHER_HOST` and nothing changes.
+
+The task has no kill switch, because it sends nothing to SiteMinder. A refusal fails the run with its code, so the person running it sees why. Only an event with `task: "assign-hotel"` starts it; the host routes must never pass a task on.
+
+### Linking a villa
+
 `SiteMinderMappingService.syncRoomType({ userId, domitsPropertyId, hotelCode, roomTypeCode })`:
 
 1. Only the owner of the Domits property may link it.
-2. A hotel belongs to one Domits host. Another host gets `SITEMINDER_HOTEL_ALREADY_MAPPED`.
-3. A room type can be linked to only one Domits property at a time (`SITEMINDER_ROOM_TYPE_ALREADY_MAPPED`), so one villa never gets two calendars.
-4. Reads Rooms and Rates from SiteMinder. A room type that SiteMinder does not have gives `SITEMINDER_ROOM_TYPE_NOT_FOUND` and nothing is stored.
-5. Stores the hotel and the rate plans as `ACTIVE` for this Domits property.
-6. Sets everything else of this Domits property in this hotel to `INACTIVE`: the room it was linked to before, and rate plans SiteMinder no longer returns.
-7. Stores the room type as `ACTIVE` and, if it was not linked yet, queues a full sync of the villa (`fullSyncQueued` in the answer). A new link and its full sync are written in one transaction: when queueing fails, the room type is not stored either, so linking again queues it after all.
+2. The hotel must be assigned to this host, with a `CONNECTED` account (`SITEMINDER_HOTEL_NOT_ASSIGNED`). A link never creates an account.
+3. A villa has one SiteMinder link over all hotels of the host (`SITEMINDER_PROPERTY_ALREADY_MAPPED`). Otherwise the worker would find two room types and stop sending, while both keep selling. A link to another channel, such as Channex, is allowed.
+4. A room type can be linked to only one Domits property at a time (`SITEMINDER_ROOM_TYPE_ALREADY_MAPPED`), so one villa never gets two calendars.
+5. A villa with an active room type in this hotel cannot switch to another one (`SITEMINDER_VILLA_ALREADY_LINKED`). SiteMinder keeps the last availability of the old room type, so it would keep selling it. Until there is an unlink flow, staff switch the old room type off first.
+6. Reads Rooms and Rates from SiteMinder. A room type that SiteMinder does not have gives `SITEMINDER_ROOM_TYPE_NOT_FOUND` and nothing is stored.
+7. Stores the hotel and the rate plans as `ACTIVE` for this Domits property, and sets rate plans SiteMinder no longer returns to `INACTIVE`.
+8. Stores the room type as `ACTIVE` and, if it was not linked yet, queues a full sync of the villa (`fullSyncQueued` in the answer). A new link and its full sync are written in one transaction: when queueing fails, the room type is not stored either, so linking again queues it after all.
+
+Checks 1 to 5 run before SiteMinder is called. They read and then write, so two links for the same villa or room at the same second can both pass. The worker then stops sending for that villa with `SITEMINDER_ROOM_TYPE_AMBIGUOUS`, and staff fix the links.
 
 Linking the same room again is safe and queues no second full sync. SiteMinder keeps the last availability of a room type that is no longer linked; close it in SiteMinder.
+
+### Old sandbox rows on `test`
+
+Before the assign step, a link made one account per host with `externalAccountId` = our pmsCode (`PMSXTEST`). Those accounts are not found by hotel code, so their villas cannot be linked again (rule 3) until their rows are switched off. Run this on `test` after the change is merged. List them first:
+
+```sql
+SELECT a.id, a."userId", p."domitsPropertyId", p."externalPropertyId", p.status
+FROM test.channel_integration_account a
+LEFT JOIN test.channel_integration_property p ON p."integrationAccountId" = a.id
+WHERE a.channel = 'SITEMINDER' AND a."externalAccountId" = 'PMSXTEST';
+```
+
+Then switch them off, one statement at a time:
+
+```sql
+UPDATE test.channel_integration_room_type SET status = 'INACTIVE'
+WHERE "integrationAccountId" IN (SELECT id FROM test.channel_integration_account WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST');
+
+UPDATE test.channel_integration_rate_plan SET status = 'INACTIVE'
+WHERE "integrationAccountId" IN (SELECT id FROM test.channel_integration_account WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST');
+
+UPDATE test.channel_integration_property SET status = 'INACTIVE'
+WHERE "integrationAccountId" IN (SELECT id FROM test.channel_integration_account WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST');
+
+UPDATE test.channel_integration_account SET status = 'DISCONNECTED'
+WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST';
+```
+
+Run the same `SELECT` on `main`. It should return no rows, because nothing calls the link on `main` yet. Then assign the sandbox hotels again with `assign-hotel` and link the villas again.
 
 The ARI check (`SiteMinderInventoryService`) accepts the room types of every Domits property of the host in that hotel.
 

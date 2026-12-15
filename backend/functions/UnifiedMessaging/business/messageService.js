@@ -447,6 +447,9 @@ class MessageService {
 
     if (authenticatedUser.isHost) {
       this.assertConsistentOptionalId(payload.hostId, senderId, "hostId");
+      if (!isExternalProviderPayload(payload)) {
+        this.assertConsistentOptionalId(payload.guestId, recipientId, "guestId");
+      }
       return {
         senderId,
         recipientId,

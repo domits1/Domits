@@ -17,6 +17,7 @@ const SHARED_WITH_THE_SERVER = [
     "1d27328a",
   ],
   ["only times", [], { checkIn: { from: "15:00" }, checkOut: { till: "11:00" } }, "bb80e6f6"],
+  ["a check-out time with a late check-out", [], { checkOut: { from: "08:00", till: "10:45" } }, "49fa7ce2"],
   ["events banned", [{ rule: "EventsAllowed", value: false }], undefined, "1a655600"],
   ["parties banned", [{ rule: "PartiesAllowed", value: false }], undefined, "250bb0db"],
   [
@@ -61,12 +62,14 @@ const TIMES = [
   { checkIn: { from: "15:00" } },
   { checkOut: { till: "11:00" } },
   { checkOut: { from: "10:00" } },
+  { checkOut: { from: "10:00", till: "11:00" } },
+  { checkOut: { from: "09:00", till: "11:00" } },
 ];
 
 const formInputOf = ({ rules, checkIn }) => {
   const model = buildWebsiteTemplateModel({ propertyDetails: { property: {}, rules, checkIn } });
-  const { checkInLabel, checkOutLabel } = model.stay;
-  return { rules: model.policies.rules, checkInLabel, checkOutLabel };
+  const { checkInLabel, checkOutLabel, checkInTime, checkOutTime } = model.stay;
+  return { rules: model.policies.rules, checkInLabel, checkOutLabel, checkInTime, checkOutTime };
 };
 
 describe("the fingerprint of the house rules the request page sends", () => {

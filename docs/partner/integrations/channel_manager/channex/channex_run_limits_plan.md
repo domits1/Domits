@@ -1,6 +1,5 @@
 # Channex Run Limits Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The booking poll and the outbox worker stop in time when Channex is slow, so AWS never cuts a `ChannelManagement` run off at 60 seconds (#3927).
 
@@ -8,7 +7,7 @@
 
 **Tech Stack:** Node.js ESM, Jest (`cd backend && npm test -- <path>`), Aurora DSQL via raw SQL in repositories.
 
-**Spec:** `docs/superpowers/specs/2026-12-14-channex-run-limits-design.md`
+**Spec:** `docs/partner/integrations/channel_manager/channex/channex_run_limits_design.md`
 
 ## Global Constraints
 

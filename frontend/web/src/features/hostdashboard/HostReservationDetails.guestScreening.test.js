@@ -30,8 +30,7 @@ const bookingWith = (guestScreening) => ({
   guestScreening,
 });
 
-const renderDetailsWith = async (guestScreening) => {
-  const booking = bookingWith(guestScreening);
+const renderPage = (booking) =>
   render(
     <LanguageContext.Provider value={{ language: "en" }}>
       <MemoryRouter initialEntries={[{ pathname: "/reservations/booking-1", state: { booking } }]}>
@@ -41,6 +40,9 @@ const renderDetailsWith = async (guestScreening) => {
       </MemoryRouter>
     </LanguageContext.Provider>
   );
+
+const renderDetailsWith = async (guestScreening) => {
+  renderPage(bookingWith(guestScreening));
   await screen.findAllByText("Test Apartment");
 };
 
@@ -96,5 +98,38 @@ describe("the guest screening on the reservation details", () => {
     expect(getReservationsFromToken).toHaveBeenCalledWith("token");
     expect(within(card()).getByText("Screening failed")).toBeInTheDocument();
     expect(within(card()).queryByText(/do not have to do anything/i)).toBeNull();
+  });
+
+  test("a failed request while the host is logged in shows the error, not the booking from the list", async () => {
+    getAccessToken.mockReturnValue("token");
+    getReservationsFromToken.mockRejectedValue(new Error("Failed to fetch reservations"));
+
+    renderPage(bookingWith({ status: "PENDING", reason: null }));
+
+    expect(await screen.findByText("Failed to load reservation details.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Guest screening" })).toBeNull();
+    expect(screen.queryByText("Test Apartment")).toBeNull();
+  });
+});
+
+describe("the reservation details while the booking loads", () => {
+  test("the payment card shows a loader instead of a total of 0.00", async () => {
+    getAccessToken.mockReturnValue("token");
+    getReservationsFromToken.mockReturnValue(new Promise(() => {}));
+
+    renderPage(bookingWith({ status: "PENDING", reason: null }));
+
+    expect(await screen.findByText("Loading amount...")).toBeInTheDocument();
+    expect(screen.queryByText(/0\.00/)).toBeNull();
+  });
+
+  test("the property card shows no night or guest count of 0", async () => {
+    getAccessToken.mockReturnValue("token");
+    getReservationsFromToken.mockReturnValue(new Promise(() => {}));
+
+    renderPage(bookingWith({ status: "PENDING", reason: null }));
+
+    expect(await screen.findByText("Loading amount...")).toBeInTheDocument();
+    expect(screen.queryByText(/^0 (nights|guests)$/)).toBeNull();
   });
 });
