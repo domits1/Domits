@@ -8,6 +8,7 @@ import IngestionService from "./ingestionService.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
 
 const FAILED = "FAIL";
+const MAX_TEXT_LENGTH = 10_000;
 
 const normalizeAddress = (address) =>
   String(address ?? "")
@@ -21,9 +22,11 @@ const findRefusal = ({ isAutomatic, verdicts }) => {
   return verdicts?.dmarc === FAILED ? "FORGED_SENDER" : null;
 };
 
+const shorten = (text) => (text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH)}...` : text);
+
 const buildContent = ({ text, attachmentNames = [] }) => {
   const names = attachmentNames.map(toSingleLine).filter(Boolean).join(", ");
-  return [readNewText(text), names ? `[Attachments in the email, not shown here: ${names}]` : ""]
+  return [shorten(readNewText(text)), names ? `[Attachments in the email, not shown here: ${names}]` : ""]
     .filter(Boolean)
     .join("\n\n");
 };
