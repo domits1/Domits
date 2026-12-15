@@ -360,19 +360,39 @@ export const InvoiceSnapshotsTable = ({
   readinessByInvoiceId,
   onlyInvoicesToReview,
   onOnlyInvoicesToReviewChange,
+  invoiceSearchQuery,
+  onInvoiceSearchQueryChange,
   t,
 }) => {
-  const visibleInvoices = onlyInvoicesToReview
-    ? invoices.filter((invoice) => {
-        const check = readinessByInvoiceId.get(invoice.invoiceId);
-        return !check || check.missingFields?.length > 0;
-      })
-    : invoices;
+  const normalizedSearch = invoiceSearchQuery.trim().toLocaleLowerCase();
+  const visibleInvoices = invoices.filter((invoice) => {
+    const check = readinessByInvoiceId.get(invoice.invoiceId);
+    const needsReview = !check || check.missingFields?.length > 0;
+    const matchesReviewFilter = !onlyInvoicesToReview || needsReview;
+    const matchesSearch = !normalizedSearch || [
+      invoice.invoiceNumber,
+      invoice.invoiceId,
+      invoice.bookingId,
+      invoice.propertyId,
+      invoice.propertyTitle,
+      invoice.status,
+    ].some((value) => typeof value === "string" && value.toLocaleLowerCase().includes(normalizedSearch));
+    return matchesReviewFilter && matchesSearch;
+  });
 
   return (
   <section className="host-owner-statements-section" aria-label={t.invoiceSnapshotsTitle}>
     <div className="host-owner-statements-invoice-controls">
       <h3>{t.invoiceSnapshotsTitle}</h3>
+      <label className="host-owner-statements-invoice-search">
+        <span>{t.searchLoadedInvoices}</span>
+        <input
+          type="search"
+          value={invoiceSearchQuery}
+          onChange={(event) => onInvoiceSearchQueryChange(event.target.value)}
+          placeholder={t.searchLoadedInvoicesPlaceholder}
+        />
+      </label>
       <label className="host-owner-statements-invoice-filter">
         <input
           type="checkbox"
@@ -385,8 +405,15 @@ export const InvoiceSnapshotsTable = ({
     <p className="host-owner-statements-section-note">
       {t.invoicesSupplementalNote}
     </p>
+    <p className="host-owner-statements-section-note">{t.searchLoadedInvoicesNote}</p>
     {visibleInvoices.length === 0 ? (
-      <p>{onlyInvoicesToReview ? t.noInvoicesNeedReview : t.noInvoiceSnapshots}</p>
+      <p>{
+        normalizedSearch
+          ? t.noInvoiceSearchResults
+          : onlyInvoicesToReview
+            ? t.noInvoicesNeedReview
+            : t.noInvoiceSnapshots
+      }</p>
     ) : (
       <div className="host-owner-statements-table-wrap">
         <table className="host-owner-statements-table">

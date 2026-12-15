@@ -280,3 +280,26 @@
     accent-color: $green-dark;
   }
 }
+
+.host-owner-statements-invoice-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: $muted;
+  font-size: 0.875rem;
+
+  input {
+    width: min(18rem, 55vw);
+    min-width: 8rem;
+    padding: 0.4rem 0.55rem;
+    border: 1px solid $border;
+    border-radius: 0.45rem;
+    color: $text;
+    font: inherit;
+  }
+
+  input:focus-visible {
+    outline: 2px solid $green;
+    outline-offset: 1px;
+  }
+}
