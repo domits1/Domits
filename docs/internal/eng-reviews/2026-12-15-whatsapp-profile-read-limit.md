@@ -1,6 +1,6 @@
 # fix(messaging): read at most 10 guest profiles at the same time
 
-Pull request: fill in when opened
+Pull request: #4281
 Scope: Email, SMS and WhatsApp channels (before the WhatsApp switch goes on)
 Follows: #4251, where the reviewers asked for this limit
 Reviewed commits: the branch feat/whatsapp-lookup-limits
