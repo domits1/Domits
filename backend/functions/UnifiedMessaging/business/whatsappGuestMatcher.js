@@ -1,13 +1,11 @@
 import BookingRepository from "../data/bookingRepository.js";
 import GuestPhoneRepository from "../data/guestPhoneRepository.js";
+import { hasProfile } from "../util/guestProfile.js";
 import { toInternationalDigits } from "../util/phoneDigits.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ENDED_STAYS_KEPT_MS = 14 * DAY_MS;
 const MAX_STAYS = 50;
-const GUEST_WITHOUT_PROFILE = /^(?:dbw-|[A-Z]+_GUEST:)/;
-
-const hasProfile = (guestId) => Boolean(guestId) && !GUEST_WITHOUT_PROFILE.test(guestId);
 
 const endOf = (stay) => stay.checked_out_at ?? stay.departuredate;
 
