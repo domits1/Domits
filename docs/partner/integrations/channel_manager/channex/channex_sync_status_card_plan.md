@@ -123,11 +123,11 @@
 ### Task 5: Docs, review record, PR
 
 **Files:**
-- Modify: `docs/partner/API/distribution.md` (the `syncStatus` block and `syncStatusUnavailable` in the listing response)
-- Create: `docs/internal/eng-reviews/2026-12-<day>-4294-sync-status-card.md`
+- Modify: `docs/partner/integrations/channel_manager/channex/channex_host_self_distribution_design.md` section 6 (the listing contract: `syncStatus` and `syncStatusUnavailable`). `docs/partner/API/distribution.md` is the partner listingDetails API, not this one.
+- Create: `docs/internal/eng-reviews/2026-12-15-4294-sync-status-card.md`
 
-- [ ] **Step 1: Update the API doc with the response shape from the spec.**
+- [ ] **Step 1: Add `syncStatus` to the listing contract (section 6 of the host self-distribution note).**
 - [ ] **Step 2: Whole-branch eng-review; record findings and decisions.**
-- [ ] **Step 3: Commit** — `docs(channex): sync status in the Distribution API doc (#4294)`; PR to acceptance (title and body in chat). After deploy: open the tab on a READY test listing and check the response in the network tab.
+- [ ] **Step 3: Commit** — `docs(channex): sync status in the listing contract and review record (#4294)`; PR to acceptance (title and body in chat). After deploy: open the tab on a READY test listing and check the response in the network tab.
 
 The card itself (React, `PlatformCardsSection.js` placeholder → `SyncStatusCard.js`, WCAG checks from the spec) gets its own short plan once this backend is merged.
