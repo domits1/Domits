@@ -37,7 +37,7 @@ SiteMinder only gets changes. The task `full-sync` queues every night of a villa
 - a villa was linked while `SITEMINDER_AVAILABILITY_ENABLED` was off (the link answers `fullSyncQueued: false`)
 - availability was off for a while and is turned on again
 
-Moving a villa to another room type queues a full sync for the new one. Moving it back on the same day queues another one for the first room type. Do not move a villa twice in 24 hours.
+A villa cannot move to another room type: the link refuses it with `SITEMINDER_VILLA_ALREADY_LINKED`. If a villa really has to move, staff switch the old room type off first, and the new link then queues a full sync for the new room type. Do not do that twice in 24 hours for the same villa.
 
 Use `backend/functions/SiteMinder-Integration/events/siteminder-full-sync.event.json`:
 
