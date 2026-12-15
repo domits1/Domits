@@ -293,13 +293,15 @@ describe("hostDistributionApi (mock)", () => {
       expect(listing.channels.find((c) => c.channexChannelId === LIVE.channexChannelId).label).toBe("DISCONNECTED");
     });
 
-    test("a channel that leaves NEEDS_ATTENTION loses its attentionReason, as the contract sets it only with that label", async () => {
+    test("a channel switched off outside Domits answers DISCONNECTED at once, without a DISCONNECTING step, and loses its attentionReason", async () => {
       const vrbo = { propertyId: MIXED, channexChannelId: "mock-channel-mixed-Vrbo" };
       expect((await channelOf(vrbo)).attentionReason).toBe("DISCONNECTED_OUTSIDE_DOMITS");
 
-      await disconnectChannel(vrbo);
-      await refreshChannels({ propertyId: MIXED });
+      const answer = await disconnectChannel(vrbo);
 
+      expect(answer).toEqual({
+        channel: { channexChannelId: vrbo.channexChannelId, otaCode: "Vrbo", label: "DISCONNECTED" },
+      });
       expect(await channelOf(vrbo)).toMatchObject({ label: "DISCONNECTED", attentionReason: null });
     });
 

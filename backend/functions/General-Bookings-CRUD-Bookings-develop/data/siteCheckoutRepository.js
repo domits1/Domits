@@ -46,6 +46,11 @@ class SiteCheckoutRepository {
     return stripe.checkout.sessions.retrieve(sessionId);
   }
 
+  async retrievePaymentIntent(paymentIntentId) {
+    const stripe = await this.getStripe();
+    return stripe.paymentIntents.retrieve(paymentIntentId);
+  }
+
   async expireSession(sessionId) {
     const stripe = await this.getStripe();
     return stripe.checkout.sessions.expire(sessionId);

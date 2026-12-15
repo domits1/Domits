@@ -53,6 +53,7 @@ const STATUS_CLASS = {
   DECLINED: styles.statusFailed,
   CANCELLED: styles.statusFailed,
   INQUIRY: styles.statusAwaiting,
+  EXPIRED: styles.statusFailed,
   CLOSED: styles.statusPaid,
 };
 
@@ -63,6 +64,7 @@ const PAYMENT_BOX_CLASS = {
   DECLINED: styles.paymentBoxFailed,
   CANCELLED: styles.paymentBoxFailed,
   INQUIRY: styles.paymentBoxAwaiting,
+  EXPIRED: styles.paymentBoxFailed,
 };
 
 const RECEIPT_STATUS_LABELS = {
@@ -74,6 +76,7 @@ const RECEIPT_STATUS_LABELS = {
   DECLINED: "Declined",
   CANCELLED: "Cancelled",
   INQUIRY: "Request",
+  EXPIRED: "Expired",
 };
 
 const RECEIPT_PAYMENT_STATUS_LABELS = {
@@ -83,6 +86,7 @@ const RECEIPT_PAYMENT_STATUS_LABELS = {
   DECLINED: "Payment declined",
   CANCELLED: "Reservation cancelled",
   INQUIRY: "Pending request",
+  EXPIRED: "Payment not received in time",
 };
 
 const DEFAULT_CHANNEL = "Direct";
@@ -97,6 +101,7 @@ const getStatusConfig = (t) => ({
   DECLINED: { label: t.status.DECLINED, icon: <FiAlertCircle /> },
   CANCELLED: { label: t.status.CANCELLED, icon: <FiAlertCircle /> },
   INQUIRY: { label: t.status.INQUIRY, icon: <FiClock /> },
+  EXPIRED: { label: t.status.EXPIRED, icon: <FiAlertCircle /> },
   CLOSED: { label: t.status.CLOSED, icon: <FiCheckCircle /> },
 });
 
@@ -133,6 +138,11 @@ const getPaymentStatusConfig = (t) => ({
     label: t.paymentStatus.INQUIRY.label,
     text: t.paymentStatus.INQUIRY.text,
     className: styles.awaiting,
+  },
+  EXPIRED: {
+    label: t.paymentStatus.EXPIRED.label,
+    text: t.paymentStatus.EXPIRED.text,
+    className: styles.failed,
   },
 });
 
@@ -678,12 +688,18 @@ const buildBookedOnText = (bookedOn, isShellLoading, t) => {
 
 // Next to "Reservation cancelled" the date must be the cancel date. Cancellations from
 // before the cancel time was stored have none; the booking date there would be wrong (#3585).
-const resolvePaymentDate = (reservation) =>
-  reservation.status === "CANCELLED" ? reservation.cancelledAt : reservation.bookedOn;
+// An expired booking was never paid, so it has no payment date; the booking date there would be wrong.
+const resolvePaymentDate = (reservation) => {
+  if (reservation.status === "EXPIRED") return null;
+  return reservation.status === "CANCELLED" ? reservation.cancelledAt : reservation.bookedOn;
+};
 const resolvePaymentDateLabel = (reservation, t) =>
   reservation.status === "CANCELLED" ? t.labels.cancelledOn : t.labels.paymentDate;
 
 const buildPaymentDateText = (reservation, isShellLoading, t) => {
+  if (reservation.status === "EXPIRED") {
+    return t.labels.unavailable;
+  }
   if (reservation.status === "CANCELLED") {
     return formatShortDate(resolvePaymentDate(reservation));
   }
@@ -756,8 +772,10 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
       t.labels.loadingValue,
       t.labels.unavailable
     ),
-    nightCountText: buildCountLabel(nights, t.labels.night, t.labels.nights),
-    guestCountText: buildCountLabel(reservation.guests, t.labels.guest, t.labels.guests),
+    nightCountText: isShellLoading ? t.labels.loadingValue : buildCountLabel(nights, t.labels.night, t.labels.nights),
+    guestCountText: isShellLoading
+      ? t.labels.loadingValue
+      : buildCountLabel(reservation.guests, t.labels.guest, t.labels.guests),
   };
 };
 
@@ -888,6 +906,7 @@ const reservationTranslationShape = PropTypes.shape({
     cancellationPolicy: PropTypes.string.isRequired,
     payment: PropTypes.string.isRequired,
     paymentStatus: PropTypes.string.isRequired,
+    amount: PropTypes.string.isRequired,
   }).isRequired,
   empty: PropTypes.shape({
     noCheckInInstructions: PropTypes.string.isRequired,
@@ -1376,7 +1395,57 @@ GuestCard.propTypes = {
   onMessageGuest: PropTypes.func.isRequired,
 };
 
-const PaymentCard = ({ reservation, viewModel, t }) => (
+const PaymentAmounts = ({ reservation, viewModel, isLoading, t }) => {
+  if (isLoading) {
+    return <InlineLoader message={t.loading.amount} />;
+  }
+
+  return (
+    <>
+      {reservation.channelTotal === null ? (
+        <>
+          <div className={styles.row}>
+            <span>
+              {"\u20AC"}
+              {formatCurrency(reservation.pricePerNight)} x {viewModel.nightCountText}
+            </span>
+            <span>
+              {"\u20AC"}
+              {formatCurrency(reservation.pricePerNight * viewModel.nights)}
+            </span>
+          </div>
+
+          <div className={styles.row}>
+            <span>{t.labels.cleaningFee}</span>
+            <span>
+              {"\u20AC"}
+              {formatCurrency(reservation.cleaningFee)}
+            </span>
+          </div>
+
+          <div className={styles.divider}></div>
+        </>
+      ) : null}
+
+      <div className={`${styles.row} ${styles.total}`}>
+        <span>{t.labels.totalPaid}</span>
+        <span>
+          {bookingCurrencyPrefix(reservation)}
+          {formatCurrency(viewModel.total)}
+        </span>
+      </div>
+    </>
+  );
+};
+
+PaymentAmounts.propTypes = {
+  reservation: reservationShape.isRequired,
+  viewModel: viewModelShape.isRequired,
+  isLoading: PropTypes.bool.isRequired,
+  t: reservationTranslationShape.isRequired,
+};
+
+const PaymentCard = ({ reservation, viewModel, isLoading, t }) => (
   <div className={styles.card}>
     <div className={styles.blockHeader}>
       <span>{t.headings.payment}</span>
@@ -1384,39 +1453,7 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
 
     <div className={styles.paymentWrapper}>
       <div className={styles.payment}>
-        {/* The OTA sends only its total; the Domits nightly price and cleaning fee would not add up to it. */}
-        {reservation.channelTotal === null ? (
-          <>
-            <div className={styles.row}>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.pricePerNight)} x {viewModel.nightCountText}
-              </span>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.pricePerNight * viewModel.nights)}
-              </span>
-            </div>
-
-            <div className={styles.row}>
-              <span>{t.labels.cleaningFee}</span>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.cleaningFee)}
-              </span>
-            </div>
-
-            <div className={styles.divider}></div>
-          </>
-        ) : null}
-
-        <div className={`${styles.row} ${styles.total}`}>
-          <span>{t.labels.totalPaid}</span>
-          <span>
-            {bookingCurrencyPrefix(reservation)}
-            {formatCurrency(viewModel.total)}
-          </span>
-        </div>
+        <PaymentAmounts reservation={reservation} viewModel={viewModel} isLoading={isLoading} t={t} />
       </div>
 
       <div className={`${styles.paymentBox} ${PAYMENT_BOX_CLASS[reservation.status] || ""}`}>
@@ -1449,6 +1486,7 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
 PaymentCard.propTypes = {
   reservation: reservationShape.isRequired,
   viewModel: viewModelShape.isRequired,
+  isLoading: PropTypes.bool.isRequired,
   t: reservationTranslationShape.isRequired,
 };
 
@@ -1908,7 +1946,7 @@ const HostReservationDetails = () => {
             onMessageGuest={handleMessageGuest}
           />
           <GuestScreeningCard screening={reservation.guestScreening} />
-          <PaymentCard reservation={reservation} viewModel={viewModel} t={t} />
+          <PaymentCard reservation={reservation} viewModel={viewModel} isLoading={isShellLoading} t={t} />
         </div>
 
         <div className={styles.right}>

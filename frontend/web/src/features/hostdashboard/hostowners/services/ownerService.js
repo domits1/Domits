@@ -26,6 +26,31 @@ export const listOwners = () => request({ method: "GET" });
 
 export const getOwner = async (id) => request({ method: "GET", query: { id: requireOwnerId(id) } });
 
+const requireTimestamp = (value, field) => {
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(field + " must be a non-negative integer timestamp.");
+  return value;
+};
+
+export const getFinancialSourceData = async ({ ownerId, periodStartMs, periodEndMs, limit = 100, offset = 0 }) => {
+  const start = requireTimestamp(periodStartMs, "periodStartMs");
+  const end = requireTimestamp(periodEndMs, "periodEndMs");
+  if (end <= start) throw new Error("periodEndMs must be later than periodStartMs.");
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("limit must be between 1 and 500.");
+  if (!Number.isInteger(offset) || offset < 0 || offset > 1000000) throw new Error("offset must be between 0 and 1000000.");
+
+  return request({
+    method: "GET",
+    query: {
+      action: "financial-data",
+      id: requireOwnerId(ownerId),
+      period_start_ms: start,
+      period_end_ms: end,
+      limit,
+      offset,
+    },
+  });
+};
+
 export const createOwner = (body) => request({ method: "POST", body });
 
 export const updateOwner = async (id, changes) =>

@@ -2,6 +2,7 @@ import React, { useId } from "react";
 import PropTypes from "prop-types";
 import ChannexModalShell from "./ChannexModalShell";
 import { isChannexUrl } from "../utils/channexUrl";
+import { connectGuidePath } from "../utils/connectGuides";
 
 // The popup permissions are there because an OTA login may open its own window. Top navigation is
 // deliberately absent, so the embedded page cannot send this page somewhere else.
@@ -17,11 +18,18 @@ function ChannexIframeModal({ platform, url, onClose }) {
   const titleId = useId();
   const title = `Connect ${platform.name} through Channex`;
   const canEmbed = isChannexUrl(url);
+  const guidePath = connectGuidePath(platform.otaCode, { section: "in-domits" });
 
   return (
     <ChannexModalShell titleId={titleId} title={title} onClose={onClose} wide>
       {canEmbed ? (
         <>
+          {/* A new tab, so the host can follow the guide without closing this screen. */}
+          {guidePath && (
+            <a className="chdist-modal__guide-link" href={guidePath} target="_blank" rel="noopener noreferrer">
+              How to connect in this screen
+            </a>
+          )}
           <iframe className="chdist-iframe" title={title} src={url} sandbox={IFRAME_SANDBOX} />
           <p className="chdist-modal__note">
             To disconnect, use the switch on the Distribution page. If you deactivate here, your listing stays open for

@@ -1,4 +1,4 @@
-import { buildReviewInvitationEmail, httpsUrl } from "./reviewInvitationEmail.js";
+import { buildReviewInvitationEmail, reviewEmailUrl } from "./reviewInvitationEmail.js";
 import { ReviewInvitationRepository } from "../../data/reviewInvitationRepository.js";
 import { ReviewNotificationRepository } from "../../data/reviewNotificationRepository.js";
 
@@ -30,7 +30,7 @@ export class ReviewRequestNotifier {
       catch {
         throw Object.assign(new Error("Property details are unavailable."), { code: "PROPERTY_DETAILS_UNAVAILABLE", dependency: "database" });
       }
-      const imageBase = httpsUrl(process.env.EMAIL_PROPERTY_IMAGE_BASE_URL || "https://accommodation.s3.eu-north-1.amazonaws.com");
+      const imageBase = reviewEmailUrl(process.env.EMAIL_PROPERTY_IMAGE_BASE_URL || "https://accommodation.s3.eu-north-1.amazonaws.com");
       const propertyImageUrl = imageBase && details.imageKey
         ? `${imageBase.replace(/\/$/, "")}/${details.imageKey.split("/").map(encodeURIComponent).join("/")}`
         : null;

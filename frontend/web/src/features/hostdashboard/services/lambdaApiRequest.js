@@ -13,7 +13,7 @@ export class LambdaApiError extends Error {
   }
 }
 
-const isHttpsUrl = (value) => {
+export const isHttpsUrl = (value) => {
   try {
     return new URL(value).protocol === "https:";
   } catch {

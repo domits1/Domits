@@ -14,18 +14,27 @@ function DisconnectConfirmModal({ platform, upcomingBookingCount, label, attenti
   });
   const blockedByCheckbox = requiredCheckbox !== null && !checked;
 
+  // Decorative: the title already asks the question; the icon only marks it as a warning.
+  const warningIcon = (
+    <span className="chdist-modal__warning-icon" aria-hidden="true">
+      !
+    </span>
+  );
+
   return (
-    <ChannexModalShell titleId={titleId} title={title} onClose={onClose}>
+    <ChannexModalShell titleId={titleId} title={title} onClose={onClose} icon={warningIcon}>
       {lines.map((line) => (
-        <p key={line} className="chdist-modal__note">
+        <p key={line} className="chdist-modal__text">
           {line}
         </p>
       ))}
       {requiredCheckbox && (
-        <label className="chdist-checklist__item">
-          <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
-          <span>{requiredCheckbox}</span>
-        </label>
+        <div className="chdist-checklist chdist-checklist__row">
+          <label className="chdist-checklist__item">
+            <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
+            <span>{requiredCheckbox}</span>
+          </label>
+        </div>
       )}
       <div className="chdist-modal__actions">
         <button type="button" className="chdist-btn chdist-btn--secondary" onClick={onClose}>

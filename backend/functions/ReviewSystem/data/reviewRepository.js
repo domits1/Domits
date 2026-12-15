@@ -74,8 +74,8 @@ export class ReviewRepository {
     return this.#hostReviews.findResponseEligibleReviews(username);
   }
 
-  async saveHostResponse(user, reviewId, message, action, now) {
-    return this.#hostReviews.saveHostResponse(user, reviewId, message, action, now);
+  async saveHostResponse(user, reviewId, message, action, now, expectedUpdatedAt) {
+    return this.#hostReviews.saveHostResponse(user, reviewId, message, action, now, expectedUpdatedAt);
   }
 
   async deleteHostResponse(user, reviewId, deletedAt) {
@@ -329,12 +329,36 @@ export class ReviewRepository {
     });
   }
 
+  async findDomitsPrivateFeedbackByReviewId(reviewId) {
+    const dataSource = await Database.getInstance();
+    return dataSource.getRepository(Review).createQueryBuilder("review")
+      .select(["review.id", "review.booking_id", "review.property_id", "review.reviewer_user_id", "review.status"])
+      .addSelect("review.domits_private_feedback")
+      .where("review.id = :reviewId", { reviewId }).getOne();
+  }
+
   async findReviewByBookingTypeAndReviewer(key) {
     const dataSource = await Database.getInstance();
 
     return dataSource.getRepository(Review).findOne({
       where: key,
       select: ["id"],
+    });
+  }
+
+  async findActiveCategories(reviewType) {
+    const database = await Database.getInstance();
+    return database.getRepository(Review_Category).find({
+      where: { reviewType, isActive: true }, select: ["key", "label"],
+      order: { sortOrder: "ASC", key: "ASC" },
+    });
+  }
+
+  async findGuestReviewForBooking(bookingId, guestId) {
+    const database = await Database.getInstance();
+    return database.getRepository(Review).findOne({
+      where: { booking_id: bookingId, reviewer_user_id: guestId, review_type: "GUEST_TO_PROPERTY" },
+      select: ["id", "status", "publication_status"],
     });
   }
 

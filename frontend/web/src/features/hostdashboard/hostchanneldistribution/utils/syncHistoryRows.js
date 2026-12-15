@@ -8,6 +8,7 @@ const SYNC_KIND_LABELS = new Map([
   ["calendar-change", "Calendar update"],
   ["certification_full", "Full sync"],
   ["booking_pull", "Bookings import"],
+  ["booking_poll", "Bookings check"],
   ["booking_receive", "Booking received"],
   ["booking_ack", "Booking confirmed"],
 ]);

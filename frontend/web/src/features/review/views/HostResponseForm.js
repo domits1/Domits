@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { saveHostResponse, deleteHostResponse } from "../services/reviewAPI";
 import styles from "../styles/HostResponse.module.css";
 
@@ -18,7 +18,10 @@ export default function HostResponseForm({ review, onResponseChange }) {
   const [editing, setEditing] = useState(!initialResponse || initialResponse.status === "draft");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
+  const mutationInFlight = useRef(false);
+  const [savingDraft, setSavingDraft] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const published = Boolean(response && response.status !== "draft");
   const normalizedMessage = message.replace(/\r\n?/g, "\n").trim();
   const validMessage =
@@ -26,30 +29,38 @@ export default function HostResponseForm({ review, onResponseChange }) {
   const changed = normalizedMessage !== (response?.message || "").replace(/\r\n?/g, "\n").trim();
   const canPublish = !busy && !confirmDelete && editing && validMessage && (!published || changed);
   const canDelete = Boolean(response) && !busy;
-  const submit = async (event) => {
+  const submit = async (event, action = "publish") => {
     event.preventDefault();
-    if (!canPublish) return;
+    if (!canPublish || mutationInFlight.current) return;
+    mutationInFlight.current = true;
     const text = normalizedMessage;
+    setSavingDraft(action === "draft");
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      const saved = await saveHostResponse(review.id, text);
+      const saved = await saveHostResponse(review.id, text, action,
+        response ? Number(response.updatedAt) : null);
       setResponse(saved);
       setMessage(saved.message);
       setEditing(false);
       onResponseChange?.(saved);
+      setNotice(saved.status === "draft" ? "Draft saved. It is not publicly visible." : "Response published.");
     } catch (cause) {
       setError(
         cause instanceof Error && cause.message ? cause.message : "Could not save your response. Please try again."
       );
     } finally {
+      mutationInFlight.current = false;
       setBusy(false);
     }
   };
   const remove = async () => {
-    if (!canDelete || !confirmDelete) return;
+    if (!canDelete || !confirmDelete || mutationInFlight.current) return;
+    mutationInFlight.current = true;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await deleteHostResponse(review.id);
       setResponse(null);
@@ -57,11 +68,13 @@ export default function HostResponseForm({ review, onResponseChange }) {
       setMessage("");
       setEditing(true);
       setConfirmDelete(false);
+      setNotice("Response deleted.");
     } catch (cause) {
       setError(
         cause instanceof Error && cause.message ? cause.message : "Could not delete your response. Please try again."
       );
     } finally {
+      mutationInFlight.current = false;
       setBusy(false);
     }
   };
@@ -97,7 +110,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
               }}
             />
             <p className={styles.count} id={`response-help-${review.id}`}>
-              {message.length}/500 characters. Your response will be public.
+              {message.length}/500 characters. Drafts stay private until you publish.
             </p>
           </>
         ) : (
@@ -110,6 +123,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
             {error}
           </p>
         )}
+        {notice && <p role="status">{notice}</p>}
         {confirmDelete ? (
           <div className={styles.confirm}>
             <p>Delete this response? It will no longer appear on the review.</p>
@@ -152,8 +166,10 @@ export default function HostResponseForm({ review, onResponseChange }) {
                 Cancel
               </button>
             )}
+            {!published && <button type="button" disabled={!canPublish}
+              onClick={(event) => submit(event, "draft")}>{busy && savingDraft ? "Saving..." : "Save Draft"}</button>}
             <button type="submit" className={styles.publish} disabled={!canPublish}>
-              {busy ? "Publishing..." : "Publish"}
+              {busy && !savingDraft ? "Publishing..." : "Publish"}
             </button>
           </div>
         )}

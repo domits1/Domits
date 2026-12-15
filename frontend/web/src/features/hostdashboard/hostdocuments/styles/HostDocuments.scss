@@ -10,6 +10,14 @@
   color: $text;
 }
 
+.host-documents-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .host-documents-title {
   margin: 0;
   font-size: clamp(1.25rem, 2.5vw, 1.5rem);
@@ -41,6 +49,7 @@
 }
 
 .host-documents-warning {
+  display: block;
   margin: 0;
   padding: 0.75rem;
   border: 1px solid $border;
@@ -201,6 +210,51 @@
   overflow-wrap: anywhere;
 }
 
+.host-documents-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.25rem;
+}
+
+.host-documents-card-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.host-documents-button-secondary {
+  flex: 1 1 auto;
+  padding: 0.5rem 1rem;
+  border: 1px solid $border;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: $text;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid $green-dark;
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.host-documents-card-error {
+  padding-left: 0.5rem;
+  border-left: 3px solid $muted;
+  color: $text;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .host-documents-status {
   flex-shrink: 0;
   padding: 0.125rem 0.625rem;
@@ -228,8 +282,24 @@
   color: $text;
 }
 
+.host-documents-required {
+  color: $muted;
+  font-weight: 400;
+}
+
+.host-documents-field-help {
+  margin: 0;
+  color: $muted;
+  font-size: 0.8125rem;
+}
+
 @media (max-width: 768px) {
   .host-documents-grid {
     grid-template-columns: 1fr;
+  }
+
+  .host-documents-header .host-documents-button,
+  .host-documents-upload-modal .host-owners-modal-actions button {
+    flex: 1 1 100%;
   }
 }
