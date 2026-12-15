@@ -741,7 +741,9 @@ describe("PlatformCardsSection", () => {
       await renderListings([listing("p1", "Canal House", { channels: [noId, channel("Airbnb", "SYNCING")] })]);
 
       expect(switchOf("Booking.com")).toBeDisabled();
-      expect(screen.getByText("We couldn't identify this connection. Click Refresh to try again.")).toBeInTheDocument();
+      expect(
+        within(cardFor("Booking.com")).getByText("We couldn't identify this connection. Click Refresh to try again.")
+      ).toBeInTheDocument();
       expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
       await user.click(switchOf("Booking.com"));
 
