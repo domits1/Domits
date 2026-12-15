@@ -38,8 +38,11 @@ syncStatus: {
   waitingCount: 0,
   upcomingBookingCount: 3,
   platforms: [{ otaCode: "BookingCom", upcomingBookingCount: 2, lastReceivedAt: 1733990400000 | null }],
-  problems: [{ changeType: "rates" | "availability" | "restrictions", dateFrom: 20270103, dateTo: 20270105,
-               kind: "NOT_ACCEPTED" | "NOT_SENT", at: 1734269520000 }],
+  problems: [{ changeTypes: ["availability", "rates"],   // one save can change several
+               dateFrom: 20270103, dateTo: 20270105,
+               kind: "NOT_ACCEPTED" | "NOT_SENT", at: 1734269520000,
+               otaCode: "BookingCom" | null }],                // named only by the rule under Host-facing text
+  problemCount: 7,                                         // all problems; at most 5 are in the list
   postConnect: [{ otaCode: "Airbnb", connectedAt: 1734096000000,
                   pricesSent: "DONE" | "SENDING" | "FAILED", availabilitySent: "DONE" | "SENDING" | "FAILED",
                   bookingsImported: "DONE" | "REFUSED" | "ADD_YOURSELF" }]
