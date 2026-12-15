@@ -11,7 +11,6 @@ Karim approved #4232 with three small points. Each was reviewed against its own 
 
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
-| P3 (6/10) | HostReservationDetails.js:1396 `PaymentAmounts` | Not checked in the browser, because `aws-exports.js` is missing locally. | Accepted: the page test renders the card while the request is still open and checks the loader and that no 0.00 is shown. |
 | P3 (6/10) | guestScreeningContent.test.js | The not screened text is now pinned word for word in four languages, so a text change also needs a test change. | Accepted: this is what Karim asked for. A wrong cause in a guest text is not visible any other way. |
 | P3 (5/10) | HostReservationDetails.guestScreening.test.js | The failed request test sets `getAccessToken` to return a token. | Accepted: CRA resets mocks between tests, and the other tests in the file pass after it. |
 
@@ -37,9 +36,11 @@ Karim approved #4232 with three small points. Each was reviewed against its own 
 ## Not in scope
 
 - Translating the details page. Its texts are English only today; the other languages fall back to English, so "Loading amount..." follows that.
+- The browser console shows a PropTypes warning that `t.labels.none` is required but missing (HostReservationDetails.js:888 `none: PropTypes.string.isRequired`). It is the same on acceptance and only a development warning, so it is left for a separate fix.
 
 ## Tests
 
 - Each change was checked against its failure: the new loader test failed before the fix, and the two test changes go red when the old behaviour is put back.
 - Web suite: 411 suites. The only failures are the known `HostPayments.test.js` and `panoramaElitePagesPin.test.jsx` on this Windows machine.
+- Browser: checked locally as a logged-in host at a width of about 800px. With the requests held back in the browser, the payment card shows "Loading amount..." and no 0.00. After loading it shows the price, the cleaning fee and the total as before. Not checked on a phone or a wide desktop screen.
 - Backend suite: no backend file changed. Only the 7 suites that also fail on acceptance locally.
