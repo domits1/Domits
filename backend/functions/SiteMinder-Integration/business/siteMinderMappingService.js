@@ -24,7 +24,7 @@ export class SiteMinderMappingService {
     await this.#checkOwner(owner, propertyId);
     const account = await this.#hotelAccount(owner, hotel);
     await this.#checkVillaHasNoOtherHotel(propertyId, account.id);
-    await this.#checkRoomIsFree({ accountId: account.id, hotel, roomCode, propertyId });
+    await this.#checkRoomLinks({ accountId: account.id, hotel, roomCode, propertyId });
 
     const rooms = await readHotelRooms({ restClient: this.restClient, hotelCode: hotel, logger: this.logger });
     const room = rooms.find((candidate) => candidate.roomTypeCode === roomCode);
@@ -117,30 +117,27 @@ export class SiteMinderMappingService {
     }
   }
 
-  async #checkRoomIsFree({ accountId, hotel, roomCode, propertyId }) {
-    const taken = (await this.roomTypes.listByAccountId(accountId)).find(
-      (row) => row.externalPropertyId === hotel && row.externalRoomTypeId === roomCode && row.domitsPropertyId !== propertyId && isActive(row)
-    );
-    if (taken) {
+  async #checkRoomLinks({ accountId, hotel, roomCode, propertyId }) {
+    const activeInHotel = (await this.roomTypes.listByAccountId(accountId)).filter((row) => row.externalPropertyId === hotel && isActive(row));
+    if (activeInHotel.some((row) => row.externalRoomTypeId === roomCode && row.domitsPropertyId !== propertyId)) {
       throw new SiteMinderMappingError(
         "SITEMINDER_ROOM_TYPE_ALREADY_MAPPED",
         `SiteMinder room type ${roomCode} of hotel ${hotel} is already linked to another Domits property`
       );
     }
+    if (activeInHotel.some((row) => row.domitsPropertyId === propertyId && row.externalRoomTypeId !== roomCode)) {
+      throw new SiteMinderMappingError(
+        "SITEMINDER_VILLA_ALREADY_LINKED",
+        `Domits property ${propertyId} is already linked to another room type of SiteMinder hotel ${hotel}`
+      );
+    }
   }
 
   async #deactivateRemoved(base, rooms) {
-    const roomCodes = new Set(rooms.map((room) => room.roomTypeCode));
     const planKeys = new Set(rooms.flatMap((room) => room.ratePlans.map((plan) => `${room.roomTypeCode}\u0000${plan.ratePlanCode}`)));
     const ofThisHotel = (row) => row.externalPropertyId === base.externalPropertyId && row.domitsPropertyId === base.domitsPropertyId && isActive(row);
     let count = 0;
 
-    for (const row of (await this.roomTypes.listByAccountId(base.integrationAccountId)).filter(ofThisHotel)) {
-      if (!roomCodes.has(row.externalRoomTypeId)) {
-        await this.roomTypes.upsert({ ...base, externalRoomTypeId: row.externalRoomTypeId, status: INACTIVE });
-        count += 1;
-      }
-    }
     for (const row of (await this.ratePlans.listByAccountId(base.integrationAccountId)).filter(ofThisHotel)) {
       if (!planKeys.has(`${row.externalRoomTypeId}\u0000${row.externalRatePlanId}`)) {
         await this.ratePlans.upsert({ ...base, externalRoomTypeId: row.externalRoomTypeId, externalRatePlanId: row.externalRatePlanId, status: INACTIVE });
