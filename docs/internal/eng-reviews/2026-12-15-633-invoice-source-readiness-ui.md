@@ -62,3 +62,6 @@ No P0–P2 findings identified in the scoped review.
 - Calculating revenue, commission, taxes, refunds, owner balances or payouts.
 - Enabling statement generation or immutable snapshots.
 - Changing the backend source-readiness contract or accounting policy.
+
+
+The source summary also counts invoices with missing readiness metadata as needing review, so a displayed “readiness unavailable” warning cannot be omitted from the count.

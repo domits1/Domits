@@ -173,6 +173,7 @@ export const OwnerStatementsPreviewSummary = ({
   data,
   summary,
   bookingsToReview,
+  invoicesToReview,
   t,
 }) => (
   <>
@@ -201,7 +202,7 @@ export const OwnerStatementsPreviewSummary = ({
       </div>
       <div>
         <span>{t.invoicesToReview}</span>
-        <strong>{summary.invoicesWithMissingSnapshotFields || 0}</strong>
+        <strong>{invoicesToReview}</strong>
       </div>
     </section>
   </>

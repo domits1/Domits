@@ -90,6 +90,30 @@ describe("HostOwnerStatements",()=>{
     expect(screen.getByText(en.hostOwnerStatements.invoicesToReview)).toBeTruthy();
   });
 
+  test("counts invoice snapshots without readiness metadata as requiring review",async()=>{
+    const missingReadinessPreview={
+      ...preview,
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          invoices:[],
+          summary:{...preview.dataQuality.sourceReadiness.summary,invoiceCount:0,invoicesWithMissingSnapshotFields:0},
+        },
+      },
+    };
+    getFinancialSourceData.mockResolvedValueOnce(missingReadinessPreview);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+
+    expect(screen.getByText(en.hostOwnerStatements.readinessUnavailable)).toBeTruthy();
+    const reviewLabel=screen.getByText(en.hostOwnerStatements.invoicesToReview);
+    expect(reviewLabel.parentElement.querySelector("strong").textContent).toBe("1");
+  });
+
   test("clears the preview when the owner or reporting dates change",async()=>{
     listOwners.mockResolvedValue([owner,secondOwner]);
     const secondOwnerPreview={

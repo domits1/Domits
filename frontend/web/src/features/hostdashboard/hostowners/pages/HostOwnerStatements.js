@@ -168,6 +168,10 @@ const HostOwnerStatements=()=>{
   const readinessByInvoiceId=new Map((readiness?.invoices||[]).map((item)=>[item.invoiceId,item]));
   const summary=readiness?.summary||{};
   const bookingsToReview=(readiness?.bookings||[]).filter((item)=>item.blockers?.length>0||item.refundReviewRequired).length;
+  const invoicesToReview=(data?.invoiceSnapshots||[]).filter((invoice)=>{
+    const check=readinessByInvoiceId.get(invoice.invoiceId);
+    return !check||check.missingFields?.length>0;
+  }).length;
 
   return <div className="page-body host-owner-statements">
     <OwnerStatementsHeader t={t}/>
@@ -193,7 +197,7 @@ const HostOwnerStatements=()=>{
       {previewState.status==="loading"?<PulseBarsLoader message={t.loadingPreview}/>:null}
       {previewState.status==="idle"?<section className="host-owner-statements-empty"><h3>{t.previewPromptTitle}</h3><p>{t.previewPromptDescription}</p></section>:null}
       {data?<>
-        <OwnerStatementsPreviewSummary data={data} summary={summary} bookingsToReview={bookingsToReview} t={t}/>
+        <OwnerStatementsPreviewSummary data={data} summary={summary} bookingsToReview={bookingsToReview} invoicesToReview={invoicesToReview} t={t}/>
         <OwnershipAssignmentsTable assignments={data.ownershipAssignments} language={activeLanguage} t={t}/>
         <BookingCandidatesTable
           bookings={data.bookingCandidates}
