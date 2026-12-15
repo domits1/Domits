@@ -42,6 +42,50 @@ describe("ChatMessage delivery status indicator", () => {
   });
 });
 
+describe("ChatMessage create task button", () => {
+  const renderIncoming = (patch = {}, props = {}) => {
+    const onCreateTask = jest.fn();
+    const message = { ...baseMessage, id: "message-1", userId: "guest-9", text: "Could we get a baby cot?", ...patch };
+    render(<ChatMessage message={message} userId="host-1" onCreateTask={onCreateTask} {...props} />);
+    return { onCreateTask, message };
+  };
+
+  const getButton = () => screen.queryByRole("button", { name: "Create task from this message" });
+
+  test("offers the message as a task and hands the message over when it is clicked", () => {
+    const { onCreateTask, message } = renderIncoming();
+
+    fireEvent.click(getButton());
+
+    expect(onCreateTask).toHaveBeenCalledTimes(1);
+    expect(onCreateTask).toHaveBeenCalledWith(message);
+  });
+
+  test("is not offered on a message the host sent", () => {
+    renderIncoming({ userId: "host-1" });
+
+    expect(getButton()).not.toBeInTheDocument();
+  });
+
+  test("is not offered on an automated message", () => {
+    renderIncoming({ isAutomated: true, messageType: "booking_confirmation" });
+
+    expect(getButton()).not.toBeInTheDocument();
+  });
+
+  test("is not offered on a message without text", () => {
+    renderIncoming({ text: "", fileUrls: ["https://example.com/photo.jpg"] });
+
+    expect(getButton()).not.toBeInTheDocument();
+  });
+
+  test("is not offered when nothing handles it", () => {
+    renderIncoming({}, { onCreateTask: undefined });
+
+    expect(getButton()).not.toBeInTheDocument();
+  });
+});
+
 describe("ChatMessage channel label", () => {
   test.each([
     ["a guest message", "guest-1"],
