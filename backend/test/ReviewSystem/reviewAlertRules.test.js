@@ -4,7 +4,7 @@ const HOUR = 3_600_000;
 const publishedAt = 1_800_000_000_000;
 const review = Object.freeze({ id: "review-1", host_id: "host-1", property_id: "property-1",
   review_type: "GUEST_TO_PROPERTY", overall_rating: 2, status: "PUBLISHED", publication_status: "PUBLISHED" });
-const input = (overrides = {}) => ({ review, publishedAt, now: publishedAt + 72 * HOUR, ...overrides });
+const input = (overrides = {}) => ({ review, responses: [], publishedAt, now: publishedAt + 72 * HOUR, ...overrides });
 const response = (overrides = {}) => ({ reviewId: review.id, authorRole: "host", status: "published",
   publishedAt: publishedAt + HOUR, deletedAt: null, ...overrides });
 const trendInput = (overrides = {}) => ({ trend: { property_id: review.property_id, trend_status: "DECLINING" },
@@ -52,6 +52,23 @@ describe("ReviewAlertRules", () => {
   test("includes the exact default overdue boundary", () => {
     expect(Rules.responseOverdue(input({ now: publishedAt + 72 * HOUR - 1 }))).toBeNull();
     expect(Rules.responseOverdue(input()).type).toBe("RESPONSE_OVERDUE");
+  });
+
+  test.each([undefined, null, {}])("requires an explicit response list: %p", (responses) => {
+    expect(Rules.responseOverdue(input({ responses }))).toBeNull();
+  });
+
+  test("overdue identity survives deadline configuration changes", () => {
+    expect(Rules.responseOverdue(input({ overdueHours: 24 })).eventKey)
+      .toBe(Rules.responseOverdue(input({ overdueHours: 72 })).eventKey);
+  });
+
+  test("decline identity changes only at a UTC calendar month boundary", () => {
+    const end = Date.UTC(2027, 0, 31);
+    const context = { previousStart: end - 72 * HOUR, currentStart: end - 48 * HOUR };
+    const first = Rules.decliningRating(trendInput({ ...context, endExclusive: end }));
+    expect(Rules.decliningRating(trendInput({ ...context, endExclusive: end + 23 * HOUR })).eventKey).toBe(first.eventKey);
+    expect(Rules.decliningRating(trendInput({ ...context, endExclusive: end + 24 * HOUR })).eventKey).not.toBe(first.eventKey);
   });
 
   test("a published host response suppresses overdue alerts, including after the deadline", () => {
@@ -104,7 +121,7 @@ describe("ReviewAlertRules", () => {
       review: { ...review, updated_at: publishedAt + HOUR } }))).toEqual(first);
     expect(Rules.decliningRating(trendInput())).toEqual(Rules.decliningRating(trendInput()));
     expect(Rules.decliningRating(trendInput({ endExclusive: publishedAt + HOUR })).eventKey)
-      .not.toBe(Rules.decliningRating(trendInput()).eventKey);
+      .toBe(Rules.decliningRating(trendInput()).eventKey);
     expect(Rules.newReview(input({ publishedAt: publishedAt + 1 })).eventKey).not.toBe(first[0].eventKey);
     expect(Rules.newReview(input({ review: { ...review, host_id: "other" } })).eventKey).not.toBe(first[0].eventKey);
   });

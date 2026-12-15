@@ -26,6 +26,7 @@ export const Review = new EntitySchema({
         publication_status: { type: "varchar", length: 50, nullable: false, default: "UNPUBLISHED" },
         status: { type: "varchar", length: 50, nullable: false, default: "DRAFT" },
         created_at: { type: "bigint", nullable: false, transformer: bigintTransformer },
+        publishedAt: { name: "published_at", type: "bigint", nullable: true, transformer: bigintTransformer },
         updated_at: { type: "bigint", nullable: false, transformer: bigintTransformer },
     },
 });
