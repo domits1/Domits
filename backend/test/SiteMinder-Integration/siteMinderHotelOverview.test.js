@@ -43,8 +43,8 @@ describe("SiteMinderHotelOverview.list", () => {
         {
           hotelCode: "PMSXTEST1",
           rooms: [
-            { roomTypeCode: "DORM", roomTypeName: "Dormitory Room", domitsPropertyId: "villa-1" },
-            { roomTypeCode: "FAM", roomTypeName: "Family Room", domitsPropertyId: null },
+            { roomTypeCode: "DORM", roomTypeName: "Dormitory Room", domitsPropertyIds: ["villa-1"], inSiteMinder: true },
+            { roomTypeCode: "FAM", roomTypeName: "Family Room", domitsPropertyIds: [], inSiteMinder: true },
           ],
           roomsError: null,
         },
@@ -58,7 +58,36 @@ describe("SiteMinderHotelOverview.list", () => {
 
     const { hotels } = await overview.list({ userId: "host-1" });
 
-    expect(hotels[0].rooms.map((room) => room.domitsPropertyId)).toEqual([null, null]);
+    expect(hotels[0].rooms.map((room) => room.domitsPropertyIds)).toEqual([[], []]);
+  });
+
+  test("shows every villa of a room, so two villas on one room do not look like one", async () => {
+    const { overview, tables } = build();
+    await linkRoom(tables);
+    await linkRoom(tables, { domitsPropertyId: "villa-2" });
+
+    const { hotels } = await overview.list({ userId: "host-1" });
+
+    expect(hotels[0].rooms[0].domitsPropertyIds).toEqual(["villa-1", "villa-2"]);
+  });
+
+  test("still shows a room that is linked but SiteMinder no longer returns, with the name that was saved", async () => {
+    const { overview, tables } = build();
+    await linkRoom(tables, { externalRoomTypeId: "OLD", externalRoomTypeName: "Old Suite", domitsPropertyId: "villa-3" });
+
+    const { hotels } = await overview.list({ userId: "host-1" });
+
+    expect(hotels[0].rooms).toContainEqual({ roomTypeCode: "OLD", roomTypeName: "Old Suite", domitsPropertyIds: ["villa-3"], inSiteMinder: false });
+    expect(hotels[0].rooms).toHaveLength(3);
+  });
+
+  test("does not list a room that is only known from a switched-off link", async () => {
+    const { overview, tables } = build();
+    await linkRoom(tables, { externalRoomTypeId: "OLD", status: "INACTIVE" });
+
+    const { hotels } = await overview.list({ userId: "host-1" });
+
+    expect(hotels[0].rooms.map((room) => room.roomTypeCode)).toEqual(["DORM", "FAM"]);
   });
 
   test.each([

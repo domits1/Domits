@@ -19,25 +19,31 @@ export class SiteMinderHotelOverview {
   }
 
   async #hotel({ id, externalAccountId: hotelCode }) {
-    const [links, { rooms, roomsError }] = await Promise.all([this.#linkedVillas(id, hotelCode), this.#rooms(hotelCode)]);
-    return {
-      hotelCode,
-      rooms: rooms.map(({ roomTypeCode, roomTypeName }) => ({
-        roomTypeCode,
-        roomTypeName,
-        domitsPropertyId: links.get(roomTypeCode) ?? null,
-      })),
-      roomsError,
-    };
+    const [links, { rooms, roomsError }] = await Promise.all([this.#links(id, hotelCode), this.#rooms(hotelCode)]);
+    const listed = rooms.map(({ roomTypeCode, roomTypeName }) => ({
+      roomTypeCode,
+      roomTypeName,
+      domitsPropertyIds: links.get(roomTypeCode)?.villas ?? [],
+      inSiteMinder: true,
+    }));
+    const listedCodes = new Set(listed.map((room) => room.roomTypeCode));
+    const vanished = roomsError
+      ? []
+      : [...links]
+          .filter(([roomTypeCode]) => !listedCodes.has(roomTypeCode))
+          .map(([roomTypeCode, { name, villas }]) => ({ roomTypeCode, roomTypeName: name, domitsPropertyIds: villas, inSiteMinder: false }));
+    return { hotelCode, rooms: [...listed, ...vanished], roomsError };
   }
 
-  async #linkedVillas(accountId, hotelCode) {
-    const rows = await this.roomTypes.listByAccountId(accountId);
-    return new Map(
-      rows
-        .filter((row) => row.externalPropertyId === hotelCode && isActive(row))
-        .map((row) => [row.externalRoomTypeId, row.domitsPropertyId])
-    );
+  async #links(accountId, hotelCode) {
+    const links = new Map();
+    for (const row of await this.roomTypes.listByAccountId(accountId)) {
+      if (row.externalPropertyId !== hotelCode || !isActive(row)) continue;
+      const link = links.get(row.externalRoomTypeId) ?? { name: row.externalRoomTypeName ?? null, villas: [] };
+      link.villas.push(row.domitsPropertyId);
+      links.set(row.externalRoomTypeId, link);
+    }
+    return links;
   }
 
   async #rooms(hotelCode) {
