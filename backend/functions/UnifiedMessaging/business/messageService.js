@@ -38,6 +38,9 @@ const buildThreadPayload = (payload, senderId, recipientId) => ({
 
 const idsEqual = (left, right) => String(left || "") === String(right || "");
 
+const TASK_COMPLETION_MESSAGE_TYPE = "request_completed";
+const TASK_COMPLETION_ID_PREFIX = "property-task-completed:";
+
 const getThreadBookingId = (thread) => thread?.bookingId || thread?.bookingid || null;
 
 const validateBookingMatchesThread = (booking, thread, authenticatedUserId) => {
@@ -745,6 +748,77 @@ class MessageService {
         platform: "DOMITS",
         metadata: resolvedPayload.metadata,
       });
+    } catch {
+      sideEffectFailures.push("realtime publish");
+    }
+
+    const diagnostic = sideEffectFailures.length
+      ? `Message stored; post-insert side effects incomplete: ${sideEffectFailures.join(", ")}.`
+      : null;
+
+    return { statusCode: 201, response: { ...message, threadId, reused: false, diagnostic } };
+  }
+
+  // Called by the property-tasks Lambda when a task made from a guest message is completed. The ids come from a
+  // task row, so the booking is loaded here and all three of host, guest and property must match it before
+  // anything is stored. platformMessageId makes the message once per task, even if the task is completed again.
+  async sendTaskCompletionMessage(payload) {
+    if (!payload?.taskId || !payload?.bookingId || !payload?.hostId || !payload?.guestId || !payload?.propertyId) {
+      throw badRequest("Task completion context is incomplete.");
+    }
+    const content = String(payload.content || "");
+    if (!content.trim()) throw badRequest("Task completion message content is required.");
+
+    const booking = await this.loadBookingOr404(payload.bookingId);
+    if (!idsEqual(booking.hostid, payload.hostId)) {
+      throw forbidden("Task host does not own this booking.");
+    }
+    if (!idsEqual(booking.guestid, payload.guestId)) {
+      throw forbidden("Task guest is not the guest of this booking.");
+    }
+    if (!idsEqual(booking.property_id, payload.propertyId)) {
+      throw forbidden("Task property does not match this booking.");
+    }
+
+    const metadata = JSON.stringify({ isAutomated: true, messageType: TASK_COMPLETION_MESSAGE_TYPE });
+    const { threadId } = await this.resolveThread(
+      {
+        bookingId: booking.id,
+        hostId: booking.hostid,
+        guestId: booking.guestid,
+        propertyId: booking.property_id,
+        platform: "DOMITS",
+        content,
+        metadata,
+      },
+      booking.hostid,
+      booking.guestid
+    );
+
+    const createdAt = Date.now();
+    const message = await this.messageRepository.createMessageIfNotExists({
+      threadId,
+      senderId: booking.hostid,
+      recipientId: booking.guestid,
+      content,
+      platformMessageId: `${TASK_COMPLETION_ID_PREFIX}${payload.taskId}`,
+      metadata,
+      deliveryStatus: "delivered",
+      direction: "OUTBOUND",
+      createdAt,
+    });
+    if (!message) {
+      return { statusCode: 200, response: { threadId, reused: true, diagnostic: "Task completion message already sent." } };
+    }
+
+    const sideEffectFailures = [];
+    try {
+      await this.threadRepository.updateThreadActivity({ threadId, direction: "OUTBOUND", eventAt: createdAt });
+    } catch {
+      sideEffectFailures.push("thread activity");
+    }
+    try {
+      await this.realtimePublisher({ ...message, threadId, platform: "DOMITS", metadata });
     } catch {
       sideEffectFailures.push("realtime publish");
     }
