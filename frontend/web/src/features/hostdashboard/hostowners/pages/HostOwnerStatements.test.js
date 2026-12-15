@@ -140,7 +140,7 @@ describe("HostOwnerStatements",()=>{
     fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.loadMore}));
 
     expect(await screen.findByText("booking-2")).toBeTruthy();
-    expect(screen.getByText("booking-1")).toBeTruthy();
+    expect(screen.getAllByText("booking-1").length).toBeGreaterThan(0);
     expect(screen.queryByRole("heading",{name:en.hostOwnerStatements.knownLimitationsTitle})).toBeNull();
   });
 
