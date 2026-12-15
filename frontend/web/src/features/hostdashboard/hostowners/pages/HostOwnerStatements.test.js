@@ -64,10 +64,11 @@ const createInvoicePreview = ({
 
 const renderBookingPreview = async (data) => {
   getFinancialSourceData.mockResolvedValueOnce(data);
-  renderAt();
+  const view=renderAt();
   await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
   fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
   await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+  return view;
 };
 
 const renderInvoicePreview = async (data) => {
