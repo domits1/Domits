@@ -19,7 +19,8 @@ const email = {
   text: "We arrive at 16:00.",
   attachmentNames: [],
   isAutomatic: false,
-  verdicts: { spam: "PASS", virus: "PASS", dmarc: "PASS" },
+  returnPath: "sam@example.com",
+  verdicts: { spam: "PASS", virus: "PASS", dmarc: "PASS", spf: "PASS", dkim: "PASS" },
   receivedAt: RECEIVED_AT,
 };
 
@@ -72,6 +73,17 @@ describe("GuestEmailReplyService", () => {
     ]);
   });
 
+  test.each([
+    ["DKIM", { spf: "GRAY", dkim: "PASS" }],
+    ["SPF for the same domain", { spf: "PASS", dkim: "GRAY" }],
+  ])("accepts a domain without DMARC when the sender is proven by %s", async (_label, verdicts) => {
+    const { service } = createService();
+
+    await expect(
+      service.receive({ ...email, verdicts: { ...email.verdicts, dmarc: "GRAY", ...verdicts } })
+    ).resolves.toMatchObject({ status: "STORED" });
+  });
+
   test("shows it in the open inbox and emails the host", async () => {
     const { service, publish, guestMessageNotifier } = createService();
 
@@ -99,6 +111,16 @@ describe("GuestEmailReplyService", () => {
     expect(guestMessageNotifier.notify).toHaveBeenCalledTimes(1);
   });
 
+  test("names at most 10 attachments", async () => {
+    const { service, ingestion } = createService();
+
+    await service.receive({ ...email, text: "", attachmentNames: Array.from({ length: 500 }, (_, i) => `${i}.jpg`) });
+
+    const [{ content }] = ingestion.storeMessages.mock.calls[0][1];
+    expect(content).toContain("9.jpg");
+    expect(content).not.toContain("10.jpg");
+  });
+
   test("shortens a very long answer", async () => {
     const { service, ingestion } = createService();
 
@@ -122,7 +144,26 @@ describe("GuestEmailReplyService", () => {
     ["it is an automatic answer", { isAutomatic: true }, {}, "AUTOMATIC"],
     ["it is spam", { verdicts: { ...email.verdicts, spam: "FAIL" } }, {}, "SPAM"],
     ["it has a virus", { verdicts: { ...email.verdicts, virus: "FAIL" } }, {}, "VIRUS"],
-    ["the sender is forged", { verdicts: { ...email.verdicts, dmarc: "FAIL" } }, {}, "FORGED_SENDER"],
+    ["the sender is forged", { verdicts: { ...email.verdicts, dmarc: "FAIL" } }, {}, "SENDER_NOT_VERIFIED"],
+    ["the sender was not checked", { verdicts: undefined }, {}, "SENDER_NOT_VERIFIED"],
+    [
+      "the check of the sender did not work",
+      { verdicts: { ...email.verdicts, dmarc: "PROCESSING_FAILED" } },
+      {},
+      "SENDER_NOT_VERIFIED",
+    ],
+    [
+      "the domain has no DMARC and nothing else proves the sender",
+      { verdicts: { ...email.verdicts, dmarc: "GRAY", spf: "GRAY", dkim: "GRAY" } },
+      {},
+      "SENDER_NOT_VERIFIED",
+    ],
+    [
+      "the domain has no DMARC and SPF only proves another domain",
+      { returnPath: "sam@attacker.example", verdicts: { ...email.verdicts, dmarc: "GRAY", dkim: "GRAY" } },
+      {},
+      "SENDER_NOT_VERIFIED",
+    ],
     ["no address is a reply address", { to: ["team@example.com"] }, {}, "NO_CONVERSATION"],
     ["the conversation is gone", {}, { threads: { getThreadById: async () => null } }, "NO_CONVERSATION"],
     [

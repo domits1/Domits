@@ -11,14 +11,17 @@ const client = () => SESClient.mock.results[0].value;
 afterEach(() => { client().send.mockReset(); jest.restoreAllMocks(); });
 
 test("logs a dependency failure but returns only a generic message", async () => {
-  const error = new Error("Sensitive provider details for guest@example.com");
+  const error = Object.assign(new Error("Sensitive provider details for guest@example.com"), {
+    name: "MessageRejected",
+    $metadata: { requestId: "request-1" },
+  });
   client().send.mockRejectedValue(error);
   const log = jest.spyOn(console, "error").mockImplementation(() => {});
   const response = await handler({ body });
   expect(response.statusCode).toBe(500);
   expect(JSON.parse(response.body)).toEqual({ message: "Failed to send email." });
   expect(response.body).not.toContain(error.message);
-  expect(log).toHaveBeenCalledWith("Error sending email:", error);
+  expect(log).toHaveBeenCalledWith("Error sending email:", { code: "MessageRejected", requestId: "request-1" });
 });
 
 test.each([undefined, "<p>HTML invitation</p>"])("preserves successful delivery payload with optional HTML %s", async htmlBody => {
