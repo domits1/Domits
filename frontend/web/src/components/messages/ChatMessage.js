@@ -26,6 +26,7 @@ const ChatMessage = ({
   onRetry,
   onAttachmentError,
   isRetrying = false,
+  channelLabel = null,
 }) => {
   const { userId: senderId, text, createdAt, isSent, fileUrls, isAutomated, messageType, deliveryStatus } = message;
 
@@ -139,6 +140,7 @@ const ChatMessage = ({
         )}
 
         <div className="message-footer">
+          {channelLabel ? <span className="message-channel">{channelLabel}</span> : null}
           <span>{formatTime(createdAt)}</span>
           {isOutgoing && DELIVERY_STATUS_INDICATORS[shownDeliveryStatus] ? (
             <span className="message-status">{DELIVERY_STATUS_INDICATORS[shownDeliveryStatus]}</span>
@@ -179,6 +181,7 @@ ChatMessage.propTypes = {
   onRetry: PropTypes.func,
   onAttachmentError: PropTypes.func,
   isRetrying: PropTypes.bool,
+  channelLabel: PropTypes.string,
   message: PropTypes.shape({
     id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     userId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),

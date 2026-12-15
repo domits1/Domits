@@ -51,7 +51,11 @@ export default class IngestionService {
       status: payload?.status ?? "OPEN",
     });
 
-    const incoming = Array.isArray(payload?.messages) ? payload.messages : [];
+    return this.storeMessages(thread, payload?.messages);
+  }
+
+  async storeMessages(thread, messages) {
+    const incoming = Array.isArray(messages) ? messages : [];
     let inserted = 0;
     const insertedMessageIds = {};
     const storedInboundMessages = [];
