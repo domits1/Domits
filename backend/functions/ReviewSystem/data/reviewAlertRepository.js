@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Database from "database";
 import { Review_Alert } from "database/models/Review_Alert";
-import { withDsqlRetry } from "../../.shared/dsqlRetry.js";
+import { withDsqlRetry } from "../.shared/dsqlRetry.js";
 import { ALERT_TYPES } from "../business/model/reviewAlertRules.js";
 
 const STATUSES = ["UNREAD", "READ", "DISMISSED"];

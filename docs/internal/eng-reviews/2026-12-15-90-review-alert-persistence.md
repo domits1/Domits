@@ -76,3 +76,12 @@ Recipient-scoped management -> READ -> DISMISSED
 - SQLite verifies generated PostgreSQL insert/update SQL and uniqueness behavior; it does not certify Aurora DSQL compatibility.
 - Hosted run 49550968218 had one failing test (historical review schema comparison), 649 passing suites.
   The failure is addressed here; a new hosted run requires committing and pushing these changes.
+
+## Lambda package boundary follow-up
+
+The shared retry import must resolve inside the uploaded ReviewSystem package.
+`packageForUpload.js` copies shared helpers to the package root `.shared` directory;
+from `data/reviewAlertRepository.js`, use `../.shared/dsqlRetry.js`. The former
+`../../.shared/dsqlRetry.js` resolved in the source tree but escaped the deployed package.
+Jest's shared-helper mapper hid this in the focused repository tests; the existing
+`lambdaImportBoundary.test.js` catches it without changing its assertions.
