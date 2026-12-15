@@ -694,6 +694,13 @@
   min-width: 0;
 }
 
+.messages-v2 .chat-input .chat-channel-note {
+  margin: 0 0 10px;
+  color: #92400e;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .messages-v2 .chat-input .attachment-chips {
   display: flex;
   flex-wrap: wrap;

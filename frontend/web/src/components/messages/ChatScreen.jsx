@@ -13,7 +13,7 @@ import { FaPaperPlane, FaArrowLeft } from "react-icons/fa";
 import { useAuth } from "../../features/hostdashboard/hostmessages/hooks/useAuth";
 import { getMessageCapabilities } from "./messageCapabilities";
 import { extractFileUrls } from "../../features/hostdashboard/hostmessages/utils/extractFileUrls";
-import { isWhatsAppMessage } from "../../utils/messageChannel";
+import { findDomitsOnlyReason, isWhatsAppMessage } from "../../utils/messageChannel";
 
 import fallbackAvatar from "./domits-logo.jpg";
 
@@ -24,6 +24,10 @@ const getOtherPartyName = (selfUserId, contactId, contactName) => {
 };
 
 const NEAR_BOTTOM_PX = 40;
+const DOMITS_ONLY_NOTES = {
+  DISCONNECTED: "Your WhatsApp is not connected, so the guest only gets your reply on Domits.",
+  TOO_OLD: "The guest's last WhatsApp message is more than 24 hours old, so the guest only gets your reply on Domits.",
+};
 
 const releasePreview = (previewUrl) => {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -83,6 +87,7 @@ const ChatScreen = ({
   handleContactListMessage,
   testMessages = [],
   bookingInDetailsPanel = false,
+  isWhatsAppConnected = null,
 }) => {
   const { accessToken } = useAuth();
   const capabilities = useMemo(
@@ -405,6 +410,10 @@ const ChatScreen = ({
 
   const headerName = getOtherPartyName(userId, resolvedContactId, contactName);
   const hasMessages = mergedMessages.length > 0;
+  const domitsOnlyReason =
+    dashboardType === "host" && resolvedPlatform === "DOMITS"
+      ? findDomitsOnlyReason({ messages: mergedMessages, userId, isWhatsAppConnected, now: Date.now() })
+      : null;
   const isEmptyThread = hasMessages === false;
 
   return (
@@ -479,6 +488,7 @@ const ChatScreen = ({
         )}
 
         <div className="chat-input">
+          {domitsOnlyReason ? <p className="chat-channel-note">{DOMITS_ONLY_NOTES[domitsOnlyReason]}</p> : null}
           <div className="attachment-area">
             {attachments.length > 0 && (
               <ul className="attachment-chips" aria-label="Attachments">
@@ -574,6 +584,7 @@ ChatScreen.propTypes = {
   handleContactListMessage: PropTypes.func,
   testMessages: PropTypes.arrayOf(PropTypes.object),
   bookingInDetailsPanel: PropTypes.bool,
+  isWhatsAppConnected: PropTypes.bool,
 };
 
 export default ChatScreen;

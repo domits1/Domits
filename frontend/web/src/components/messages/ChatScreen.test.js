@@ -471,7 +471,7 @@ describe("ChatScreen reservation messaging", () => {
   });
 
   describe("attach button per channel", () => {
-    const hostChat = ({ platform = "DOMITS", contactId = "guest-1", threadId = "thread-1" } = {}) => (
+    const hostChat = ({ platform = "DOMITS", contactId = "guest-1", threadId = "thread-1", ...props } = {}) => (
       <ChatScreen
         userId="host-1"
         contactId={contactId}
@@ -481,6 +481,7 @@ describe("ChatScreen reservation messaging", () => {
         platform={platform}
         dashboardType="host"
         capabilities={getMessageCapabilities("host")}
+        {...props}
       />
     );
     const renderHostChat = (platform) => render(hostChat({ platform }));
@@ -529,6 +530,38 @@ describe("ChatScreen reservation messaging", () => {
 
       expect(await screen.findByText("✓", { selector: ".message-status" })).toBeInTheDocument();
       expect(channelLabels()).toHaveLength(labelCount);
+    });
+
+    describe("note that the reply only goes on Domits", () => {
+      const HOUR = 60 * 60 * 1000;
+      const fromGuest = (hoursAgo) => ({
+        ...whatsAppMessage,
+        createdAt: new Date(Date.now() - hoursAgo * HOUR).toISOString(),
+      });
+      const note = () => screen.queryByText(/only gets your reply on Domits/);
+
+      test.each([
+        ["WhatsApp is not connected", 1, false, /WhatsApp is not connected/],
+        ["the guest's message is more than 24 hours old", 25, true, /more than 24 hours old/],
+      ])("shows when %s", (_label, hoursAgo, isWhatsAppConnected, text) => {
+        mockMessagesByThread = { "thread-1": [fromGuest(hoursAgo)] };
+        render(hostChat({ isWhatsAppConnected }));
+
+        expect(note()).toHaveTextContent(text);
+      });
+
+      test.each([
+        ["the reply goes on WhatsApp", { isWhatsAppConnected: true }],
+        ["it is not known whether WhatsApp is connected", {}],
+        ["it is a separate WhatsApp thread", { platform: "WHATSAPP", isWhatsAppConnected: false }],
+        ["a guest has the chat open", { dashboardType: "guest", isWhatsAppConnected: false }],
+      ])("does not show when %s", (_label, props) => {
+        mockMessagesByThread = { "thread-1": [fromGuest(1)] };
+        render(hostChat(props));
+
+        expect(screen.getByText("What time can we check in?")).toBeInTheDocument();
+        expect(note()).not.toBeInTheDocument();
+      });
     });
 
     test("does not label each message in a separate WhatsApp thread, because the contact already has the label", () => {
