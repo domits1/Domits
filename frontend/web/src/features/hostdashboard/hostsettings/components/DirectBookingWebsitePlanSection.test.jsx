@@ -44,6 +44,7 @@ jest.mock("../hooks/useSettingsTrans", () => ({
         scheduled: "Scheduled",
         status: { ACTIVE: "Active" },
         perMonth: "per month",
+        perMonthExclVat: "per month excl. VAT",
         free: "Free",
         upgrade: "Upgrade to Elite",
         restoreElite: "Reactivate Elite",
@@ -100,7 +101,7 @@ const ESSENTIALS_CURRENT_CARD = {
   buttonDisabled: true,
 };
 const ELITE_UPGRADE_CARD = {
-  texts: ["Elite", "€43.00", "per month", ...ELITE_FEATURES, "Upgrade to Elite"],
+  texts: ["Elite", "€43.00", "per month excl. VAT", ...ELITE_FEATURES, "Upgrade to Elite"],
   buttonDisabled: false,
 };
 const ESSENTIALS_SWITCH_CARD = {
@@ -108,7 +109,7 @@ const ESSENTIALS_SWITCH_CARD = {
   buttonDisabled: false,
 };
 const ELITE_CURRENT_CARD = {
-  texts: ["Elite", "Current plan", "€43.00", "per month", ...ELITE_FEATURES, "Current plan"],
+  texts: ["Elite", "Current plan", "€43.00", "per month excl. VAT", ...ELITE_FEATURES, "Current plan"],
   buttonDisabled: true,
 };
 const ESSENTIALS_SCHEDULED_CARD = {
@@ -116,12 +117,12 @@ const ESSENTIALS_SCHEDULED_CARD = {
   buttonDisabled: true,
 };
 const ELITE_REACTIVATE_CARD = {
-  texts: ["Elite", "Current plan", "€43.00", "per month", ...ELITE_FEATURES, "Reactivate Elite"],
+  texts: ["Elite", "Current plan", "€43.00", "per month excl. VAT", ...ELITE_FEATURES, "Reactivate Elite"],
   buttonDisabled: false,
 };
 const ELITE_UPGRADE_UNAVAILABLE_CARD = { ...ELITE_UPGRADE_CARD, buttonDisabled: true };
 const ELITE_PRICE_UNAVAILABLE_CARD = {
-  texts: ["Elite", "Price unavailable", "per month", ...ELITE_FEATURES, "Upgrade to Elite"],
+  texts: ["Elite", "Price unavailable", "per month excl. VAT", ...ELITE_FEATURES, "Upgrade to Elite"],
   buttonDisabled: true,
 };
 const ELITE_WITHOUT_SUBSCRIPTION_CARD = {
@@ -234,6 +235,23 @@ describe("DirectBookingWebsitePlanSection", () => {
     expect(
       screen.getByRole("button", { name: "Upgrade to Elite" })
     ).toBeEnabled();
+  });
+
+  test("shows the Elite price per month excluding VAT, and Essentials per month", async () => {
+    getWebsiteRatePlan.mockResolvedValue(essentialsPlan({ elitePriceCents: 4300 }));
+
+    render(<DirectBookingWebsitePlanSection />);
+
+    const [essentialsCard, eliteCard] = await screen.findAllByRole("article");
+    expect(within(eliteCard).getByText("€43.00")).toBeInTheDocument();
+    expect(within(eliteCard).getByText("per month excl. VAT")).toBeInTheDocument();
+    expect(within(essentialsCard).getByText("per month")).toBeInTheDocument();
+  });
+
+  test.each(["en", "nl", "de", "es"])("has the excluding VAT text in %s", (language) => {
+    const content = jest.requireActual(`../../../../content/${language}.json`);
+
+    expect(content.settings.ratePlans.websitePlan.perMonthExclVat).toMatch(/\S/);
   });
 
   test("does not offer checkout when the backend has not supplied the Elite price", async () => {
@@ -678,7 +696,8 @@ describe("DirectBookingWebsitePlanSection", () => {
     render(<DirectBookingWebsitePlanSection />);
 
     expect(await screen.findByText("€43.00")).toBeInTheDocument();
-    expect(screen.getAllByText("per month")).toHaveLength(2);
+    expect(screen.getByText("per month")).toBeInTheDocument();
+    expect(screen.getByText("per month excl. VAT")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: eliteButtonName })).toBeInTheDocument();
     expect(screen.queryByText("No payment needed")).not.toBeInTheDocument();
   });

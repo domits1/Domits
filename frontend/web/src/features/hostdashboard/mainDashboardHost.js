@@ -9,7 +9,10 @@ import HostReports from "./HostPayments";
 import HostReviews from "../review/views/HostReviews";
 import HostTasks from "./hosttasks/pages/HostTasks";
 import HostOwners from "./hostowners/pages/HostOwners";
+import OwnerManagementLayout from "./hostowners/pages/OwnerManagementLayout";
+import HostOwnerStatements from "./hostowners/pages/HostOwnerStatements";
 import HostOwnerDetail from "./hostowners/pages/HostOwnerDetail";
+import HostDocuments from "./hostdocuments/pages/HostDocuments";
 import HostFinanceTab from "./hostfinance/components/HostFinanceTab";
 import HostListings from "./HostListings";
 import WebsiteBuilderPage from "./website/WebsiteBuilderPage";
@@ -33,6 +36,8 @@ import HostIntegrations from "./HostIntegrations";
 import WhatsAppConnectCallback from "./WhatsAppConnectCallback";
 import HostPriceLabs from "./hostpricelabs/views/HostPriceLabs";
 import HostChannelDistribution from "./hostchanneldistribution/views/HostChannelDistribution";
+import ConnectGuidePage from "./hostchanneldistribution/views/ConnectGuidePage";
+import ChannexInternalRoute from "./hostchanneldistribution/components/ChannexInternalRoute";
 import ChannexCertificationAdminPage from "./channexadmin/ChannexCertificationAdminPage";
 import {
   CHANNEX_CERTIFICATION_ADMIN_ROUTE,
@@ -160,9 +165,28 @@ function MainDashboardHost() {
 
           <Route path="finance" element={<HostFinanceTab />} />
           <Route path="pricelabs" element={<HostPriceLabs />} />
-          <Route path="distribution" element={<HostChannelDistribution />} />
+          <Route
+            path="distribution"
+            element={
+              <ChannexInternalRoute>
+                <HostChannelDistribution />
+              </ChannexInternalRoute>
+            }
+          />
+          <Route
+            path="distribution/guide/:platform"
+            element={
+              <ChannexInternalRoute>
+                <ConnectGuidePage />
+              </ChannexInternalRoute>
+            }
+          />
           <Route path="listings" element={<HostListings />} />
-          <Route path="owners" element={<HostOwners />} />
+          <Route path="owners" element={<OwnerManagementLayout />}>
+            <Route index element={<HostOwners />} />
+            <Route path="statements" element={<HostOwnerStatements />} />
+            <Route path="documents" element={<HostDocuments />} />
+          </Route>
           <Route path="owners/:id" element={<HostOwnerDetail />} />
           <Route path="website" element={<WebsiteBuilderPage />} />
           <Route path="website/kpis" element={<WebsiteKpiDashboardPage />} />

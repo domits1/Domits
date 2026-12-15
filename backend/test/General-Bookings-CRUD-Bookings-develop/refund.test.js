@@ -81,6 +81,55 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       expectedPercentage: 1,
       expectedAmountCents: totalPriceCents,
     },
+    {
+      name: "Semi-strict: Cancel 61 days before (60+ days)",
+      policy: "semi-strict",
+      hoursBeforeArrival: 1464,
+      expectedPercentage: 1,
+      expectedAmountCents: totalPriceCents,
+    },
+    {
+      name: "Semi-strict: Cancel 59 days before (less than 60 days)",
+      policy: "semi-strict",
+      hoursBeforeArrival: 1416,
+      expectedPercentage: 0,
+      expectedAmountCents: 0,
+    },
+    {
+      name: "Strict: Cancel 91 days before (90+ days)",
+      policy: "strict",
+      hoursBeforeArrival: 2184,
+      expectedPercentage: 1,
+      expectedAmountCents: totalPriceCents,
+    },
+    {
+      name: "Strict: Cancel 89 days before (less than 90 days)",
+      policy: "strict",
+      hoursBeforeArrival: 2136,
+      expectedPercentage: 0,
+      expectedAmountCents: 0,
+    },
+    {
+      name: "Super-strict: Cancel 181 days before (180+ days)",
+      policy: "super-strict",
+      hoursBeforeArrival: 4344,
+      expectedPercentage: 1,
+      expectedAmountCents: totalPriceCents,
+    },
+    {
+      name: "Super-strict: Cancel 179 days before (less than 180 days)",
+      policy: "super-strict",
+      hoursBeforeArrival: 4296,
+      expectedPercentage: 0,
+      expectedAmountCents: 0,
+    },
+    {
+      name: "Non-refundable: Cancel 300 days before (no refund)",
+      policy: "non-refundable",
+      hoursBeforeArrival: 7200,
+      expectedPercentage: 0,
+      expectedAmountCents: 0,
+    },
   ];
 
   describe("Refund Calculator - getRefundPercentage()", () => {
@@ -95,13 +144,11 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       });
     });
 
-    it("should throw error for invalid policy", () => {
+    it.each(["FakePolicy", null, undefined, ""])("should throw for unknown policy %p", (policy) => {
       const now = new Date();
       const futureDate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-      expect(() => {
-        getRefundPercentage("invalid_policy", futureDate, now);
-      }).toThrow("Unsupported cancellation policy");
+      expect(() => getRefundPercentage(policy, futureDate, now)).toThrow("Unsupported cancellation policy");
     });
 
     it("should throw error for invalid arrival date", () => {
@@ -170,11 +217,13 @@ describe("Refund Logic - 10 Test Scenarios", () => {
           create: jest.fn().mockResolvedValue({
             id: "re_test_123456",
             amount: 5000,
+            currency: "eur",
             status: "succeeded",
           }),
           retrieve: jest.fn().mockResolvedValue({
             id: "re_existing_123",
             amount: 10000,
+            currency: "eur",
             status: "succeeded",
           }),
         },
@@ -229,7 +278,8 @@ describe("Refund Logic - 10 Test Scenarios", () => {
 
     const expectRefundRecord = (bookingId, overrides = {}) => {
       expectCancelRecord(bookingId, {
-        refundedAmount: Math.round(bookingDefaults.total_price * 100),
+        requestedAmount: Math.round(bookingDefaults.total_price * 100),
+        refundedAmount: 0,
         stripeRefundId: null,
         refundError: null,
         refundStatus: null,
@@ -263,6 +313,19 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       expect(mockBookingService.reservationRepository.recordGuestRefund).not.toHaveBeenCalled();
     });
 
+    it("refuses to cancel or refund a closed stay the host checked out", async () => {
+      const bookingId = "booking_closed";
+      mockBooking({ id: bookingId, status: "Paid", checked_out_at: Date.now() });
+
+      await expect(controller.cancelBooking(bookingId, authEvent)).rejects.toThrow(
+        "This stay is closed and can no longer be changed."
+      );
+
+      expect(mockBookingService.reservationRepository.cancelBookingByGuest).not.toHaveBeenCalled();
+      expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+      expect(mockBookingService.reservationRepository.recordGuestRefund).not.toHaveBeenCalled();
+    });
+
     it("should process refund successfully for Moderate policy 3 days before", async () => {
       const bookingId = "booking_moderate_3d";
       mockBooking({
@@ -287,6 +350,7 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       );
 
       expectRefundRecord(bookingId, {
+        requestedAmount: 5000,
         refundedAmount: 5000,
         stripeRefundId: "re_test_123456",
         refundStatus: "refunded",
@@ -308,8 +372,36 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       const result = await controller.cancelBooking(bookingId, authEvent);
 
       expect(mockStripe.paymentIntents.retrieve).not.toHaveBeenCalled();
+      expect(mockStripe.refunds.retrieve).toHaveBeenCalledWith("re_existing_123");
       expect(mockStripe.refunds.create).not.toHaveBeenCalled();
       expectRefundRecord(bookingId, {
+        requestedAmount: 10000,
+        refundedAmount: 10000,
+        stripeRefundId: "re_existing_123",
+        refundStatus: "refunded",
+      });
+      expect(result.statusCode).toBe(200);
+    });
+
+    it("preserves a previously confirmed refund when Stripe cannot be queried again", async () => {
+      const bookingId = "booking_refund_already_confirmed";
+      mockBooking({
+        id: bookingId,
+        paymentid: "pi_test_already_refunded",
+        stripe_refund_id: "re_existing_123",
+        refunded_amount: 10000,
+        refund_status: "refunded",
+        status: "Cancelled",
+      });
+      mockBookingService.getStripeClient.mockResolvedValue(null);
+
+      const result = await controller.cancelBooking(bookingId, authEvent);
+
+      expect(mockStripe.refunds.retrieve).not.toHaveBeenCalled();
+      expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+      expectRefundRecord(bookingId, {
+        requestedAmount: 10000,
+        refundedAmount: 10000,
         stripeRefundId: "re_existing_123",
         refundStatus: "refunded",
       });
@@ -329,6 +421,7 @@ describe("Refund Logic - 10 Test Scenarios", () => {
 
       expect(mockStripe.refunds.create).not.toHaveBeenCalled();
       expectRefundRecord(bookingId, {
+        refundedAmount: undefined,
         refundError: "Cannot refund usd PaymentIntent pi_test_usd; expected eur.",
         refundStatus: "unknown",
       });
@@ -348,10 +441,26 @@ describe("Refund Logic - 10 Test Scenarios", () => {
 
       expect(mockStripe.refunds.create).not.toHaveBeenCalled();
       expectRefundRecord(bookingId, {
+        requestedAmount: 0,
         refundedAmount: 0,
         refundStatus: "not_refunded",
       });
 
+      expect(result.statusCode).toBe(200);
+    });
+
+    it("records a refund error and refunds nothing when the booking has no known policy", async () => {
+      const bookingId = "booking_without_policy";
+      mockBooking({ id: bookingId, cancellation_policy: null });
+
+      const result = await controller.cancelBooking(bookingId, authEvent);
+
+      expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+      expectCancelRecord(bookingId, {
+        stripeRefundId: null,
+        refundError: "Unsupported cancellation policy: null",
+        refundStatus: "unknown",
+      });
       expect(result.statusCode).toBe(200);
     });
 
@@ -363,6 +472,7 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       const result = await controller.cancelBooking(bookingId, authEvent);
 
       expectRefundRecord(bookingId, {
+        refundedAmount: undefined,
         refundError: "Card declined",
         refundStatus: "unknown",
       });
@@ -379,30 +489,30 @@ describe("Refund Logic - 10 Test Scenarios", () => {
       const result = await controller.cancelBooking(bookingId, authEvent);
 
       expect(mockStripe.refunds.create).not.toHaveBeenCalled();
-      expectRefundRecord(bookingId, { refundStatus: "unknown" });
+      expectRefundRecord(bookingId, { refundedAmount: undefined, refundStatus: "unknown" });
 
       expect(result.statusCode).toBe(200);
     });
 
     it.each([
-      { bookingId: "booking_no_payment", status: "Confirmed", refundStatus: null },
-      { bookingId: "booking_paid_without_payment_id", status: "Paid", refundStatus: "unknown" },
-    ])("handles a booking without a Stripe PaymentIntent: $bookingId", async ({ bookingId, status, refundStatus }) => {
+      { bookingId: "booking_no_payment", status: "Confirmed", refundStatus: null, refundedAmount: undefined },
+      { bookingId: "booking_paid_without_payment_id", status: "Paid", refundStatus: "unknown", refundedAmount: undefined },
+    ])("handles a booking without a Stripe PaymentIntent: $bookingId", async ({ bookingId, status, refundStatus, refundedAmount }) => {
       mockBooking({ id: bookingId, status, paymentid: null });
 
       const result = await controller.cancelBooking(bookingId, authEvent);
 
       expect(mockStripe.refunds.create).not.toHaveBeenCalled();
-      expectRefundRecord(bookingId, { refundStatus });
+      expectRefundRecord(bookingId, { refundStatus, refundedAmount });
       expect(result.statusCode).toBe(200);
     });
 
     it.each([
-      { stripeStatus: "requires_payment_method", refundStatus: null },
-      { stripeStatus: "requires_action", refundStatus: null },
-      { stripeStatus: "canceled", refundStatus: null },
-      { stripeStatus: "processing", refundStatus: "unknown" },
-    ])("does not create a refund for an unpaid $stripeStatus PaymentIntent", async ({ stripeStatus, refundStatus }) => {
+      { stripeStatus: "requires_payment_method", refundStatus: "not_refunded", refundedAmount: 0 },
+      { stripeStatus: "requires_action", refundStatus: "not_refunded", refundedAmount: 0 },
+      { stripeStatus: "canceled", refundStatus: "not_refunded", refundedAmount: 0 },
+      { stripeStatus: "processing", refundStatus: "unknown", refundedAmount: undefined },
+    ])("does not create a refund for an unpaid $stripeStatus PaymentIntent", async ({ stripeStatus, refundStatus, refundedAmount }) => {
       const bookingId = `booking_unpaid_${stripeStatus}`;
       mockBooking({ id: bookingId, status: "Awaiting Payment", paymentid: `pi_${stripeStatus}` });
       mockStripe.paymentIntents.retrieve.mockResolvedValue({
@@ -415,14 +525,14 @@ describe("Refund Logic - 10 Test Scenarios", () => {
 
       expect(mockStripe.paymentIntents.retrieve).toHaveBeenCalledWith(`pi_${stripeStatus}`);
       expect(mockStripe.refunds.create).not.toHaveBeenCalled();
-      expectRefundRecord(bookingId, { refundStatus });
+      expectRefundRecord(bookingId, { refundStatus, refundedAmount });
       expect(result.statusCode).toBe(200);
     });
 
     it.each([
-      { stripeStatus: "pending", refundStatus: "unknown" },
-      { stripeStatus: "failed", refundStatus: "not_refunded" },
-    ])("maps a Stripe $stripeStatus refund to the expected state", async ({ stripeStatus, refundStatus }) => {
+      { stripeStatus: "pending", refundStatus: "unknown", refundedAmount: undefined },
+      { stripeStatus: "failed", refundStatus: "not_refunded", refundedAmount: 0 },
+    ])("maps a Stripe $stripeStatus refund to the expected state", async ({ stripeStatus, refundStatus, refundedAmount }) => {
       const bookingId = `booking_refund_${stripeStatus}`;
       const stripeRefundId = `re_${stripeStatus}`;
       mockBooking({ id: bookingId, paymentid: `pi_${stripeStatus}` });
@@ -434,7 +544,21 @@ describe("Refund Logic - 10 Test Scenarios", () => {
 
       await controller.cancelBooking(bookingId, authEvent);
 
-      expectRefundRecord(bookingId, { stripeRefundId, refundStatus });
+      expectRefundRecord(bookingId, { stripeRefundId, refundStatus, refundedAmount });
+    });
+
+    it("does not send Channex synthetic payment references to Stripe", async () => {
+      const bookingId = "booking_channex_reference";
+      mockBooking({ id: bookingId, paymentid: "CHANNEX:external-reservation", status: "Paid" });
+
+      await controller.cancelBooking(bookingId, authEvent);
+
+      expect(mockStripe.paymentIntents.retrieve).not.toHaveBeenCalled();
+      expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+      expectRefundRecord(bookingId, {
+        refundedAmount: undefined,
+        refundStatus: "unknown",
+      });
     });
 
     it("should correctly round refund amounts in cents", async () => {

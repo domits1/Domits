@@ -27,7 +27,7 @@ import {
   mergeWebsiteDraftThemeOverrides,
   resolveWebsiteBackgroundColor,
 } from "./rendering/websiteDraftThemeOverrides";
-import { getWebsiteTemplateById } from "./websiteTemplates";
+import { getWebsiteTemplateLabel } from "./websiteTemplates";
 import { announceWebsiteLiveSiteUpdate, announceWebsitePreviewUpdate } from "./services/websitePreviewSync";
 import { buildPublishedWebsiteHref } from "./websitePublicSiteLinks";
 import {
@@ -80,7 +80,10 @@ import { useWebsiteEditorTargeting } from "./editor/hooks/useWebsiteEditorTarget
 import { useWebsiteEditorAssets } from "./editor/hooks/useWebsiteEditorAssets";
 import { useWebsiteEditorCollections } from "./editor/hooks/useWebsiteEditorCollections";
 import { useWebsiteEditorSitePages } from "./editor/hooks/useWebsiteEditorSitePages";
+import { useWebsiteEditorSiteProperties } from "./editor/hooks/useWebsiteEditorSiteProperties";
+import { useWebsiteEntitlements } from "./hooks/useWebsiteEntitlements";
 import { applySitePagesEdit, omitSitePages } from "./editor/websiteEditorSitePages";
+import { applySitePropertiesEdit } from "./editor/websiteEditorSiteProperties";
 import {
   buildWebsiteEditorSectionData,
   getCommonFieldPreviewTargetId,
@@ -200,7 +203,6 @@ function WebsiteEditorPage() {
     setThemeValues,
   });
 
-  const draftTemplate = getWebsiteTemplateById(draftRecord?.templateKey);
   const commonTextFields = getCommonTextFields(draftRecord?.templateKey);
   const amenitiesTextFields = getAmenitiesTextFields(draftRecord?.templateKey);
   const calendarTextFields = getCalendarTextFields(draftRecord?.templateKey);
@@ -278,12 +280,21 @@ function WebsiteEditorPage() {
     setImagePickerState,
     setPreviewTargetId,
   });
+  const { has: hasWebsiteEntitlement, knownPlan } = useWebsiteEntitlements();
+  const draftTemplateLabel = getWebsiteTemplateLabel(draftRecord?.templateKey, { plan: knownPlan });
   const sitePagesEditor = useWebsiteEditorSitePages({
     draftTemplateKey,
+    hasEntitlement: hasWebsiteEntitlement,
     workingOverrides: getDraftWorkingContentOverrides(draftRecord),
   });
   const { isEliteHost, menuItems, previewPageKey, resetSitePagesEdit, selectPreviewPage, sitePagesEdit } =
     sitePagesEditor;
+  const sitePropertiesEditor = useWebsiteEditorSiteProperties({
+    draftTemplateKey,
+    hasEntitlement: hasWebsiteEntitlement,
+    mainPropertyId: String(draftRecord?.propertyId || ""),
+    workingOverrides: getDraftWorkingContentOverrides(draftRecord),
+  });
 
   const contentOverridePatch = useMemo(() => {
     if (!baseModel) {
@@ -296,14 +307,18 @@ function WebsiteEditorPage() {
   const mergedContentOverrides = useMemo(
     () =>
       mergeWebsiteDraftContentOverrides(
-        applySitePagesEdit(
-          getDraftWorkingContentOverrides(draftRecord),
-          sitePagesEdit,
+        applySitePropertiesEdit(
+          applySitePagesEdit(
+            getDraftWorkingContentOverrides(draftRecord),
+            sitePagesEdit,
+            getDraftPublishedContentOverrides(draftRecord)
+          ),
+          sitePropertiesEditor.sitePropertiesEdit,
           getDraftPublishedContentOverrides(draftRecord)
         ),
         contentOverridePatch
       ),
-    [contentOverridePatch, draftRecord, sitePagesEdit]
+    [contentOverridePatch, draftRecord, sitePagesEdit, sitePropertiesEditor.sitePropertiesEdit]
   );
 
   const publishedContentOverrides = useMemo(
@@ -810,6 +825,7 @@ function WebsiteEditorPage() {
 
     setDraftRecord(persistedDraft);
     resetSitePagesEdit();
+    sitePropertiesEditor.resetSitePropertiesEdit();
     if (baseModel) {
       setEditorValues(buildEditorValuesFromDraft(baseModel, persistedDraft, nextTemplateKey));
     }
@@ -823,6 +839,11 @@ function WebsiteEditorPage() {
       throw new Error("Website draft not found.");
     }
 
+    const sitePropertiesProblem = sitePropertiesEditor.findSitePropertiesProblem({ forPublish: syncPublishedState });
+    if (sitePropertiesProblem) {
+      throw new Error(sitePropertiesProblem);
+    }
+
     const persistedDraft = await upsertWebsiteDraft({
       propertyId: draftRecord.propertyId,
       templateKey: draftRecord.templateKey,
@@ -831,6 +852,8 @@ function WebsiteEditorPage() {
       themeOverrides: mergedThemeOverrides,
       publishedContentOverrides: syncPublishedState ? mergedContentOverrides : publishedContentOverrides,
       publishedThemeOverrides: syncPublishedState ? mergedThemeOverrides : publishedThemeOverrides,
+    }).catch((error) => {
+      throw sitePropertiesEditor.explainSitePropertiesSaveError(error);
     });
     const nextDraft = hydratePersistedDraftRecord(persistedDraft);
 
@@ -1044,7 +1067,7 @@ function WebsiteEditorPage() {
     return <WebsiteEditorErrorState loadError={loadError} navigate={navigate} />;
   }
   const previewHeadingTitle =
-    previewModel?.site?.title || editorValues.common.siteTitle || draftTemplate?.name || "Website preview";
+    previewModel?.site?.title || editorValues.common.siteTitle || draftTemplateLabel || "Website preview";
   const hasPreviewRenderError = Boolean(previewLoadError || !baseModel || !previewModel);
   let previewPanelContent = <WebsitePreviewSkeleton viewport={previewViewport} />;
 
@@ -1224,6 +1247,7 @@ function WebsiteEditorPage() {
               setTargetRef={setTargetRef}
               showWhatsAppSetupHint={showWhatsAppSetupHint}
               sitePagesEditor={sitePagesEditor}
+              sitePropertiesEditor={sitePropertiesEditor}
               standaloneVisibilityFields={standaloneVisibilityFields}
               themeValues={themeValues}
               toggleSection={toggleSection}
@@ -1234,7 +1258,7 @@ function WebsiteEditorPage() {
                 <div className={styles.previewPanelHeaderCopy}>
                   <div className={styles.previewPanelTitleRow}>
                     <h2 className={styles.panelTitle}>Website preview</h2>
-                    <span className={styles.metaPill}>{draftTemplate?.name || "Template"}</span>
+                    <span className={styles.metaPill}>{draftTemplateLabel || "Template"}</span>
                     <span className={styles.metaPill}>{draftRecord.status || "DRAFT"}</span>
                   </div>
                 </div>

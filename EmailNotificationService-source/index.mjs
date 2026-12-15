@@ -43,7 +43,7 @@ export const handler = async (event) => {
         console.error("Error sending email:", error);
         return {
             statusCode: 500,
-            body: JSON.stringify({ message: "Failed to send email.", error: error.message })
+            body: JSON.stringify({ message: "Failed to send email." })
         };
     }
 };

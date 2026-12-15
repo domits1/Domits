@@ -4,8 +4,8 @@
 
 import React from "react";
 import "@testing-library/jest-dom";
-import { act, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import Messages from "./Messages";
 import { getIdToken } from "../../services/getAccessToken";
 import { markThreadRead } from "../../features/hostdashboard/hostmessages/services/messagingService";
@@ -116,7 +116,7 @@ jest.mock("./ContactList", () => {
 jest.mock("./ChatScreen", () => {
   const PropTypes = require("prop-types");
 
-  function MockChatScreen({ contactId, threadId, bookingId, propertyId, bookingInDetailsPanel }) {
+  function MockChatScreen({ contactId, threadId, bookingId, propertyId, bookingInDetailsPanel, onCreateTask }) {
     return (
       <div
         data-testid="chat-screen"
@@ -125,7 +125,18 @@ jest.mock("./ChatScreen", () => {
         data-booking-id={bookingId || ""}
         data-property-id={propertyId || ""}
         data-booking-in-details-panel={String(Boolean(bookingInDetailsPanel))}
-      />
+      >
+        {onCreateTask ? (
+          <button
+            type="button"
+            onClick={() =>
+              onCreateTask({ text: "Need a cot", guestId: contactId, bookingId, propertyId })
+            }
+          >
+            Create task
+          </button>
+        ) : null}
+      </div>
     );
   }
 
@@ -135,6 +146,7 @@ jest.mock("./ChatScreen", () => {
     bookingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     propertyId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     bookingInDetailsPanel: PropTypes.bool,
+    onCreateTask: PropTypes.func,
   };
 
   return MockChatScreen;
@@ -458,5 +470,67 @@ describe("Messages integrations request", () => {
     await flushPromises();
 
     expect(screen.queryByText(WHATSAPP_BANNER)).not.toBeInTheDocument();
+  });
+});
+
+describe("Messages create task from a guest message", () => {
+  const originalFetch = globalThis.fetch;
+
+  const TasksPage = () => {
+    const { state } = useLocation();
+    return <div data-testid="tasks-page">{JSON.stringify(state?.guestRequest || null)}</div>;
+  };
+
+  const renderHostWithTasksPage = () =>
+    render(
+      <MemoryRouter initialEntries={["/hostdashboard/messages"]}>
+        <Routes>
+          <Route path="/hostdashboard/messages" element={<Messages dashboardType="host" />} />
+          <Route path="/hostdashboard/tasks" element={<TasksPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+  beforeEach(() => {
+    mockAuthState = { userId: "host-1", accessToken: null };
+    mockSetContacts = jest.fn();
+    getIdToken.mockReset();
+    globalThis.fetch = jest.fn().mockResolvedValue(mockJsonResponse([]));
+    mockContacts = [
+      {
+        partnerId: "guest-9",
+        givenName: "Guest Nine",
+        threadId: "thread-1",
+        propertyId: "property-1",
+        bookingId: "booking-7",
+        propertyTitle: "Villa",
+      },
+    ];
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  test("opens the tasks page with the message, the guest, the booking and the property", async () => {
+    renderHostWithTasksPage();
+    fireEvent.click(await screen.findByText("Guest Nine"));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create task" }));
+
+    expect(JSON.parse(screen.getByTestId("tasks-page").textContent)).toEqual({
+      text: "Need a cot",
+      guestId: "guest-9",
+      bookingId: "booking-7",
+      propertyId: "property-1",
+    });
+  });
+
+  test("gives the guest dashboard no way to create a task", async () => {
+    mockAuthState = { userId: "guest-1", accessToken: null };
+    renderMessages("/guestdashboard/messages?bookingId=booking-7");
+
+    await screen.findByTestId("chat-screen");
+    expect(screen.queryByRole("button", { name: "Create task" })).not.toBeInTheDocument();
   });
 });

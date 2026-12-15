@@ -1,10 +1,5 @@
-export const ELITE_SELF_SELECT_ACCOUNT_IDS_VARIABLE = "DIRECT_BOOKING_WEBSITE_ELITE_SELF_SELECT_ACCOUNT_IDS";
-const EVERY_ACCOUNT = "*";
+import { listsAccount } from "./websiteAccountList.js";
 
-export const isEliteSelfSelectOnFor = (accountId) => {
-  if (typeof accountId !== "string" || accountId === "") return false;
-  const listed = String(process.env[ELITE_SELF_SELECT_ACCOUNT_IDS_VARIABLE] || "")
-    .split(/[\s,;]+/)
-    .filter(Boolean);
-  return listed.includes(EVERY_ACCOUNT) || listed.includes(accountId);
-};
+export const ELITE_SELF_SELECT_ACCOUNT_IDS_VARIABLE = "DIRECT_BOOKING_WEBSITE_ELITE_SELF_SELECT_ACCOUNT_IDS";
+
+export const isEliteSelfSelectOnFor = (accountId) => listsAccount(ELITE_SELF_SELECT_ACCOUNT_IDS_VARIABLE, accountId);

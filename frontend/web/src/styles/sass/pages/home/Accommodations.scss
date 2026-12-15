@@ -182,11 +182,30 @@
   line-height: 1.45;
 }
 
+/* The location replaces the description: one line with the place icon in front. */
+.accocard-location {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #555;
+}
+
+.accocard-location-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accocard-location-icon {
+  flex-shrink: 0;
+}
+
 .accocard-specs {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 18px;
 
   padding-bottom: 4px;
 }

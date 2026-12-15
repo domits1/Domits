@@ -8,6 +8,7 @@ export class PropertyModel {
     registrationNumber;
     status;
     propertyType;
+    bookingType;
     createdAt;
     updatedAt;
 
@@ -23,6 +24,16 @@ export class PropertyModel {
         this._propertyType = params.propertyType;
         this._createdAt = params.createdAt;
         this._updatedAt = params.updatedAt;
+        if (params.bookingType !== undefined) {
+            this._bookingType = params.bookingType;
+        }
+    }
+
+    set _bookingType(value) {
+        if (value !== "direct" && value !== "inquiry") {
+            throw new Error("propertyModel - Booking type must be direct or inquiry.")
+        }
+        this.bookingType = value;
     }
 
     set _id(id) {
