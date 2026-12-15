@@ -2325,7 +2325,15 @@
     "notProvided": "Nicht angegeben",
     "loadMore": "Weitere Buchungen laden",
     "loadingMore": "Wird geladen…",
-    "readinessUnavailable": "Datenprüfung nicht verfügbar"
+    "readinessUnavailable": "Datenprüfung nicht verfügbar",
+    "invoicesToReview": "Zu prüfende Rechnungen",
+    "invoiceReadinessLabel": "Vollständigkeit der Rechnungsdaten",
+    "invoiceSnapshotFieldsPresent": "Alle erforderlichen Snapshot-Felder sind vorhanden",
+    "invoiceMissingCurrency": "Währung fehlt oder ist ungültig",
+    "invoiceMissingRatePerNightMinor": "Der genaue Übernachtungspreis fehlt oder ist ungültig",
+    "invoiceMissingGrossAmountMinor": "Der genaue Bruttobetrag fehlt oder ist ungültig",
+    "invoiceMissingCommissionAmountMinor": "Der genaue Provisionsbetrag fehlt oder ist ungültig",
+    "invoiceMissingNetAmountMinor": "Der genaue Nettobetrag fehlt oder ist ungültig"
   },
   "hostDocuments": {
     "title": "Dokumente",
