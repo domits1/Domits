@@ -8,4 +8,8 @@ export default class AutomatedMessageController {
   async send(event) {
     return this.messageService.sendAutomatedDomitsMessage(event?.detail || {});
   }
+
+  async sendTaskCompletion(event) {
+    return this.messageService.sendTaskCompletionMessage(event?.detail || {});
+  }
 }
