@@ -75,6 +75,15 @@ export const listOtherSitePropertyIds = (overrides, mainPropertyId) => {
     .filter((propertyId) => propertyId !== cleanText(mainPropertyId));
 };
 
+export const listsOtherSiteProperty = (overrides, mainPropertyId, propertyId) => {
+  const storedList = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
+  return (
+    propertyId !== mainPropertyId &&
+    Array.isArray(storedList) &&
+    storedList.some((entry) => entry?.propertyId === propertyId)
+  );
+};
+
 const readStoredSitePropertyIds = (overrides) => {
   const storedList = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
   return Array.isArray(storedList) ? storedList.filter(isPlainObject).map((entry) => cleanText(entry.propertyId)) : [];

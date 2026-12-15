@@ -25,6 +25,7 @@ import { WebsiteElitePageSettings } from "../business/service/websiteElitePageSe
 import {
     SITE_PROPERTIES_OVERRIDE_KEY,
     listNewSitePropertyIds,
+    listsOtherSiteProperty,
     withNormalizedSiteProperties,
 } from "../business/service/websiteSiteProperties.js";
 import {
@@ -123,6 +124,10 @@ const toWebsiteQuoteBatchEntry = (propertyId, response) => {
 };
 const otherQuotedPropertyFields = (site, quotedPropertyId) =>
     quotedPropertyId === site.propertyId ? {} : { propertyId: quotedPropertyId };
+const websiteQuotePropertyNotFoundError = () =>
+    new WebsiteQuoteError(WEBSITE_QUOTE_ERROR_CODES.PROPERTY_NOT_FOUND, WEBSITE_QUOTE_PROPERTY_NOT_FOUND_MESSAGE);
+const websiteSitePropertiesUnreadableError = () =>
+    new WebsiteQuoteError(WEBSITE_QUOTE_ERROR_CODES.PRICING_SERVICE_UNAVAILABLE, WEBSITE_QUOTE_SLOW_MESSAGE);
 const publishedHouseRulesOf = (site, propertyId, servedOthers = new Map()) => {
     const listing = propertyId === site.propertyId ? site.publishedPropertySnapshot : servedOthers.get(propertyId);
     return { rules: listing?.rules, checkIn: listing?.checkIn };
@@ -3426,7 +3431,7 @@ export class PropertyController {
     }
 
     async createPublicWebsiteQuoteBatch({ site, propertyIds, requestBody, requestId }) {
-        const servedOthers = await this.getWebsiteSitePropertySnapshots().listServedOtherProperties({ site, propertyIds });
+        const servedOthers = await this.readServedOtherPropertiesForQuote({ site, propertyIds });
         const answers = new Map();
         let nextIndex = 0;
         let isPastDeadline = false;
@@ -3463,13 +3468,24 @@ export class PropertyController {
     }
 
     async quoteWebsiteBatchEntry({ site, propertyId, servedOthers, requestBody, requestId }) {
-        if (propertyId === site.propertyId || servedOthers.has(propertyId)) {
+        if (propertyId === site.propertyId || servedOthers?.has(propertyId)) {
             const houseRules = publishedHouseRulesOf(site, propertyId, servedOthers);
             const response = await this.quoteWebsiteProperty({ site, quotedPropertyId: propertyId, houseRules, requestBody, requestId });
             return toWebsiteQuoteBatchEntry(propertyId, response);
         }
-        const error = new WebsiteQuoteError(WEBSITE_QUOTE_ERROR_CODES.PROPERTY_NOT_FOUND, WEBSITE_QUOTE_PROPERTY_NOT_FOUND_MESSAGE);
-        return toWebsiteQuoteBatchEntry(propertyId, await this.websiteQuoteFailureResponse({ error, site, quotedPropertyId: null, requestId }));
+        const isUnreadable = servedOthers === null && listsOtherSiteProperty(site.publishedContentOverrides, site.propertyId, propertyId);
+        const error = isUnreadable ? websiteSitePropertiesUnreadableError() : websiteQuotePropertyNotFoundError();
+        const quotedPropertyId = isUnreadable ? propertyId : null;
+        return toWebsiteQuoteBatchEntry(propertyId, await this.websiteQuoteFailureResponse({ error, site, quotedPropertyId, requestId }));
+    }
+
+    async readServedOtherPropertiesForQuote({ site, propertyIds }) {
+        try {
+            return await this.getWebsiteSitePropertySnapshots().listServedOtherProperties({ site, propertyIds });
+        } catch (error) {
+            console.error(`[WebsiteQuote] site ${site.id} answers its other properties as unavailable: they could not be read.`, error);
+            return null;
+        }
     }
 
     async quoteWebsiteProperty({ site, quotedPropertyId, houseRules, requestBody, requestId }) {
@@ -3758,14 +3774,13 @@ export class PropertyController {
         if (propertyId === site.propertyId) {
             return { propertyId, houseRules: publishedHouseRulesOf(site, propertyId) };
         }
-        const servedOthers = await this.getWebsiteSitePropertySnapshots().listServedOtherProperties({
-            site,
-            propertyIds: [propertyId],
-        });
-        if (servedOthers.has(propertyId)) {
+        const servedOthers = await this.readServedOtherPropertiesForQuote({ site, propertyIds: [propertyId] });
+        if (servedOthers?.has(propertyId)) {
             return { propertyId, houseRules: publishedHouseRulesOf(site, propertyId, servedOthers) };
         }
-        throw new WebsiteQuoteError(WEBSITE_QUOTE_ERROR_CODES.PROPERTY_NOT_FOUND, WEBSITE_QUOTE_PROPERTY_NOT_FOUND_MESSAGE);
+        throw servedOthers === null && listsOtherSiteProperty(site.publishedContentOverrides, site.propertyId, propertyId)
+            ? websiteSitePropertiesUnreadableError()
+            : websiteQuotePropertyNotFoundError();
     }
 
     websiteQuoteErrorResponse(statusCode, code, message, requestId) {

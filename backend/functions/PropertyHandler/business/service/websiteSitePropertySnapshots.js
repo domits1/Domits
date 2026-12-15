@@ -1,4 +1,8 @@
-import { SITE_PROPERTIES_OVERRIDE_KEY, listOtherSitePropertyIds } from "./websiteSiteProperties.js";
+import {
+  SITE_PROPERTIES_OVERRIDE_KEY,
+  listOtherSitePropertyIds,
+  listsOtherSiteProperty,
+} from "./websiteSiteProperties.js";
 import { toPublicWebsitePropertySnapshotView } from "../../util/websitePropertySnapshotView.js";
 import { withinTimeLimit } from "../../util/timeLimit.js";
 import { Forbidden } from "../../util/exception/Forbidden.js";
@@ -58,22 +62,25 @@ export class WebsiteSitePropertySnapshots {
   }
 
   async serveForRender({ site, overrides }) {
+    try {
+      return await this.serveOrFail({ site, overrides });
+    } catch (error) {
+      console.error(`[WebsiteSiteProperties] site ${site.id} shows its main property only: its other properties could not be read.`, error);
+      return [];
+    }
+  }
+
+  async serveOrFail({ site, overrides }) {
     const list = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
     if (!Array.isArray(list) || list.length < 2) {
       return [];
     }
 
-    let published;
-    try {
-      published = await withinTimeLimit(
-        this.readPublishedSiteProperties(site, listOtherSitePropertyIds(overrides, site.propertyId)),
-        this.readTimeoutMs,
-        () => new Error("The properties of the website did not load in time.")
-      );
-    } catch (error) {
-      console.error(`[WebsiteSiteProperties] site ${site.id} shows its main property only: its other properties could not be read.`, error);
-      return [];
-    }
+    const published = await withinTimeLimit(
+      this.readPublishedSiteProperties(site, listOtherSitePropertyIds(overrides, site.propertyId)),
+      this.readTimeoutMs,
+      () => new Error("The properties of the website did not load in time.")
+    );
 
     const served = list.flatMap(({ propertyId, slug }) => {
       if (propertyId === site.propertyId) {
@@ -105,16 +112,14 @@ export class WebsiteSitePropertySnapshots {
 
   async listServedOtherProperties({ site, propertyIds }) {
     const overrides = site.publishedContentOverrides;
-    const list = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
-    const isListedOther = (propertyId) =>
-      propertyId !== site.propertyId && Array.isArray(list) && list.some((entry) => entry?.propertyId === propertyId);
+    const isListedOther = (propertyId) => listsOtherSiteProperty(overrides, site.propertyId, propertyId);
     if (!propertyIds.some(isListedOther)) {
       return new Map();
     }
-    if (!(await this.pageSettings.allowsSiteProperties(site.hostId))) {
+    if (!(await this.pageSettings.readSitePropertiesAllowed(site.hostId))) {
       return new Map();
     }
-    const served = await this.serveForRender({ site, overrides });
+    const served = await this.serveOrFail({ site, overrides });
     return new Map(
       served.filter((entry) => !entry.isMainProperty).map((entry) => [entry.propertyId, entry.propertySnapshot])
     );

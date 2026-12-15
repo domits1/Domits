@@ -58,14 +58,22 @@ export class WebsiteElitePageSettings {
     return (await this.readEntitlements(hostId)).includes(SITE_PROPERTIES_ENTITLEMENT);
   }
 
+  async readSitePropertiesAllowed(hostId) {
+    return (await this.readEntitlementsInTime(hostId)).includes(SITE_PROPERTIES_ENTITLEMENT);
+  }
+
+  async readEntitlementsInTime(hostId) {
+    const { entitlements } = await withinTimeLimit(
+      this.ratePlanService.getCurrentEntitlements(hostId),
+      this.planReadTimeoutMs,
+      () => new Error("The website plan read did not answer in time.")
+    );
+    return entitlements;
+  }
+
   async readEntitlements(hostId) {
     try {
-      const { entitlements } = await withinTimeLimit(
-        this.ratePlanService.getCurrentEntitlements(hostId),
-        this.planReadTimeoutMs,
-        () => new Error("The website plan read did not answer in time.")
-      );
-      return entitlements;
+      return await this.readEntitlementsInTime(hostId);
     } catch (error) {
       console.error(
         `[WebsitePageSettings] the website plan of host ${hostId} could not be read, so Elite page settings are not served.`,

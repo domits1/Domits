@@ -459,10 +459,6 @@ describe("booking another property of an Elite website", () => {
       "belongs to a host whose Elite ended",
       (flow) => flow.ratePlanRepository.findCurrentByAccountId.mockResolvedValue(ratePlanRow()),
     ],
-    [
-      "belongs to a host whose plan cannot be read",
-      (flow) => flow.ratePlanRepository.findCurrentByAccountId.mockRejectedValue(new Error("connection reset")),
-    ],
   ])(
     "refuses a property that after the quote %s, stores nothing, and still books the main property",
     async (_label, change) => {
@@ -484,6 +480,25 @@ describe("booking another property of an Elite website", () => {
       expect(flow.rows.map((row) => row.property_id)).toEqual([MAIN]);
     }
   );
+
+  it("asks the guest to try again, stores nothing and still books the main property when the plan cannot be read", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const flow = await publishedFlow();
+    const { quoteToken } = await flow.quote({ propertyId: OWN });
+    flow.ratePlanRepository.findCurrentByAccountId.mockRejectedValue(new Error("connection reset"));
+
+    const response = await flow.book(quoteToken);
+
+    expect(response.statusCode).toBe(503);
+    expect(response.body).toBe(
+      errorBody("pricing_service_unavailable", "Live pricing and availability could not be checked. Please try again.")
+    );
+    expect(flow.requoteEvents()).toEqual([["PropertyHandler", expectedRequoteEvent({ propertyId: OWN })]]);
+    expectNothingStored(flow);
+    const main = await flow.quote();
+    expect((await flow.book(main.quoteToken, { idempotencyKey: "idem-2" })).statusCode).toBe(201);
+    expect(flow.rows.map((row) => row.property_id)).toEqual([MAIN]);
+  });
 
   it("refuses a re-quote that answers for the main property, before it compares the price", async () => {
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);

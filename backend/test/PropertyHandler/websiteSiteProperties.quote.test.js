@@ -310,6 +310,19 @@ const expectRefused = (flow, response) => {
   expect(flow.recordedEvents()).toEqual([]);
 };
 
+const expectUnavailable = (flow, response) => {
+  expect(response.statusCode).toBe(503);
+  expect(JSON.parse(response.body)).toEqual({
+    error: {
+      code: "pricing_service_unavailable",
+      message: "Live pricing and availability could not be checked. Please try again.",
+      requestId: "req-1",
+    },
+  });
+  expect(flow.quoteReads()).toEqual([]);
+  expect(flow.recordedEvents()).toEqual([]);
+};
+
 const expectMainStillQuotes = async (flow) => {
   const main = await flow.quote();
   expect(main.body).toBe(expectedQuoteBody(JSON.parse(main.body).quoteId, MAIN));
@@ -471,12 +484,12 @@ describe("quoting another property of an Elite website", () => {
       "the snapshot read",
       (flow) => flow.controller.directBookingWebsiteSiteRepository.getPublishedSitePropertySnapshots,
     ],
-  ])("refuses a listed property when %s fails, and logs it", async (_label, read) => {
+  ])("answers a listed property as unavailable, not missing, when %s fails, and logs it", async (_label, read) => {
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const flow = await publishedFlow();
     read(flow).mockRejectedValue(new Error("connection timed out"));
 
-    expectRefused(flow, await flow.quote({ propertyId: OWN }));
+    expectUnavailable(flow, await flow.quote({ propertyId: OWN }));
     expect(consoleError).toHaveBeenCalledTimes(1);
     await expectMainStillQuotes(flow);
   });
@@ -488,7 +501,7 @@ describe("quoting another property of an Elite website", () => {
       (flow) => flow.controller.directBookingWebsiteSiteRepository.getPublishedSitePropertySnapshots,
       SITE_PROPERTY_READ_TIMEOUT_MS,
     ],
-  ])("refuses a listed property when %s does not answer in time", async (_label, read, limitMs) => {
+  ])("answers a listed property as unavailable when %s does not answer in time", async (_label, read, limitMs) => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const flow = await publishedFlow();
     read(flow).mockReturnValue(new Promise(() => undefined));
@@ -497,7 +510,7 @@ describe("quoting another property of an Elite website", () => {
     const pending = flow.quote({ propertyId: OWN });
     await jest.advanceTimersByTimeAsync(limitMs);
 
-    expectRefused(flow, await pending);
+    expectUnavailable(flow, await pending);
   });
 
   it.each([
@@ -647,19 +660,27 @@ describe("quoting several properties of a website in one request", () => {
     expect(conflicts.map(({ payload }) => [payload.propertyId, payload.code])).toEqual([[OWN, "unavailable_dates"]]);
   });
 
-  it("refuses the other properties and still quotes the main one when the plan cannot be read", async () => {
-    jest.spyOn(console, "error").mockImplementation(() => undefined);
+  it.each([
+    ["the plan", (flow) => flow.ratePlanRepository.findCurrentByAccountId],
+    [
+      "the published properties",
+      (flow) => flow.controller.directBookingWebsiteSiteRepository.getPublishedSitePropertySnapshots,
+    ],
+  ])("answers the other properties as unavailable, not missing, when %s cannot be read", async (_label, read) => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const flow = await publishedThree();
-    flow.ratePlanRepository.findCurrentByAccountId.mockRejectedValue(new Error("connection timed out"));
+    read(flow).mockRejectedValue(new Error("connection timed out"));
 
-    const response = await flow.quote({ propertyIds: [OWN, MAIN, CABIN] });
+    const response = await flow.quote({ propertyIds: [OWN, MAIN, CABIN, "property-not-listed"] });
 
     expect(outcomesOf(response)).toEqual([
-      [OWN, "property_not_found"],
+      [OWN, "pricing_service_unavailable"],
       [MAIN, "quoted"],
-      [CABIN, "property_not_found"],
+      [CABIN, "pricing_service_unavailable"],
+      ["property-not-listed", "property_not_found"],
     ]);
-    expect(flow.ratePlanRepository.findCurrentByAccountId).toHaveBeenCalledTimes(1);
+    expect(read(flow)).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalledTimes(1);
   });
 
   it("quotes at most four properties at the same time, and answers one that never finishes as unavailable", async () => {
