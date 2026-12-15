@@ -1,4 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { SiteMinderMappingService } from "../../functions/SiteMinder-Integration/business/siteMinderMappingService.js";
+import { fakeTables } from "./siteMinderFakeTables.js";
 import { SiteMinderMappingError } from "../../functions/SiteMinder-Integration/business/siteMinderMappingError.js";
 import { SiteMinderApiError } from "../../functions/SiteMinder-Integration/data/siteMinderRestClient.js";
 import { createHandler } from "../../functions/SiteMinder-Integration/index.js";
@@ -143,6 +145,34 @@ describe("SiteMinder-Integration link route", () => {
 
     expect(answer(await postLink(handler, LINK))).toEqual({ statusCode, body: { code, message: "refused" } });
     expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("answers 502 and writes nothing when SiteMinder fails inside the real mapping service", async () => {
+    const tables = fakeTables();
+    tables.rows.accounts.push({ id: "account-1", userId: "host-1", channel: "SITEMINDER", externalAccountId: "PMSXTEST1", status: "CONNECTED" });
+    const fullSync = { linkVilla: jest.fn() };
+    const mapping = new SiteMinderMappingService({
+      ...tables,
+      fullSync,
+      restClient: {
+        getRoomRates: jest.fn(async () => {
+          throw new SiteMinderApiError(503, "upstream detail", { traceToken: "trace-2" });
+        }),
+      },
+      propertyLookup: { getDomitsPropertyContext: async (propertyId) => ({ propertyId, hostId: "host-1" }) },
+    });
+    const logger = { error: jest.fn() };
+    const handler = createHandler({ createServices: async () => ({ mapping }), secretRepositoryFactory: () => ({}), env: {}, logger });
+
+    const response = await postLink(handler, LINK);
+
+    expect(answer(response)).toEqual({
+      statusCode: 502,
+      body: { code: "SITEMINDER_UNAVAILABLE", message: "SiteMinder did not answer. Try again later." },
+    });
+    expect(tables.rows.props).toEqual([]);
+    expect(tables.rows.roomTypes).toEqual([]);
+    expect(fullSync.linkVilla).not.toHaveBeenCalled();
   });
 
   it("answers 502 when SiteMinder fails, without SiteMinder's own text", async () => {
