@@ -378,11 +378,21 @@ describe("Messages integrations request", () => {
   });
 
   test.each([
-    ["true when it is connected", mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "CONNECTED" }]), "true"],
+    ["true when it is healthy", mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "HEALTHY" }]), "true"],
+    [
+      "true when the token expires soon",
+      mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "TOKEN_EXPIRING_SOON" }]),
+      "true",
+    ],
     [
       "false when it needs a reconnect",
       mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "RECONNECT_REQUIRED" }]),
       "false",
+    ],
+    [
+      "unknown when the status is unknown",
+      mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "UNKNOWN" }]),
+      "null",
     ],
     ["false when there is no WhatsApp account", mockJsonResponse([]), "false"],
     ["unknown when the request fails", mockJsonResponse([], false), "null"],

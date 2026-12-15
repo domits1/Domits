@@ -14,6 +14,7 @@ import NewContactModal from "./NewContactModal";
 import ListingPanel from "./ListingPanel";
 import BookingTab from "./BookingTab";
 import { getMessageCapabilities } from "./messageCapabilities";
+import { readWhatsAppConnection } from "../../utils/messageChannel";
 
 import "./messagesV2.scss";
 
@@ -324,7 +325,7 @@ const MessagesContent = ({ dashboardType }) => {
 
         if (!cancelled) {
           setWhatsAppConnected(hasWhatsApp);
-          setCanReplyOnWhatsApp(whatsAppAccounts.some((item) => item.status === "CONNECTED"));
+          setCanReplyOnWhatsApp(readWhatsAppConnection(whatsAppAccounts));
         }
       } catch {
         if (!cancelled) {

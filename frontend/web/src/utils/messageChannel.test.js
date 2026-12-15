@@ -24,6 +24,8 @@ describe("findDomitsOnlyReason", () => {
   const NOW = Date.parse("2026-12-15T12:00:00.000Z");
   const message = (senderId, channel, hoursAgo, extra = {}) => ({
     senderId,
+    direction: senderId === "guest-1" && channel ? "INBOUND" : "OUTBOUND",
+    externalSenderType: senderId === "guest-1" && channel ? "GUEST" : null,
     createdAt: new Date(NOW - hoursAgo * HOUR).toISOString(),
     metadata: channel ? { channel } : {},
     ...extra,
@@ -55,6 +57,7 @@ describe("findDomitsOnlyReason", () => {
   test.each([
     ["the guest last wrote on Domits", [message("guest-1", "WHATSAPP", 30), message("guest-1", null, 1)]],
     ["only the host wrote", [message("host-1", "WHATSAPP", 30)]],
+    ["the user is the guest and the other host replied on WhatsApp", [message("host-2", "WHATSAPP", 30)]],
     ["there are no messages", []],
   ])("gives no reason when %s", (_label, messages) => {
     expect(reasonFor(messages, false)).toBeNull();

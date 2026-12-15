@@ -536,6 +536,8 @@ describe("ChatScreen reservation messaging", () => {
       const HOUR = 60 * 60 * 1000;
       const fromGuest = (hoursAgo) => ({
         ...whatsAppMessage,
+        direction: "INBOUND",
+        externalSenderType: "GUEST",
         createdAt: new Date(Date.now() - hoursAgo * HOUR).toISOString(),
       });
       const note = () => screen.queryByText(/only gets your reply on Domits/);
