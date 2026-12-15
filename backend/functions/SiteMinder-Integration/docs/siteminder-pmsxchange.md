@@ -164,7 +164,7 @@ The task has no kill switch, because it sends nothing to SiteMinder. A refusal f
 7. Stores the hotel and the rate plans as `ACTIVE` for this Domits property, and sets rate plans SiteMinder no longer returns to `INACTIVE`.
 8. Stores the room type as `ACTIVE` and, if it was not linked yet, queues a full sync of the villa (`fullSyncQueued` in the answer). A new link and its full sync are written in one transaction: when queueing fails, the room type is not stored either, so linking again queues it after all.
 
-Checks 1 to 5 run before SiteMinder is called. They read and then write, so two links for the same villa or room at the same second can both pass. The worker then stops sending for that villa with `SITEMINDER_ROOM_TYPE_AMBIGUOUS`, and staff fix the links.
+Checks 1 to 5 run before SiteMinder is called. They read and then write, so two links at the same second can both pass them. For two villas on one room, `syncRoomType` therefore looks at the room again after it wrote the link. When another villa is active on it, it switches its own link off and answers `SITEMINDER_ROOM_TYPE_ALREADY_MAPPED`. When two requests do this at the same moment, both can switch themselves off, which fails safe. For one villa on two rooms or in two hotels, the worker stops sending for that villa with `SITEMINDER_ROOM_TYPE_AMBIGUOUS`, and staff fix the links.
 
 Linking the same room again is safe and queues no second full sync. SiteMinder keeps the last availability of a room type that is no longer linked; close it in SiteMinder.
 
@@ -180,8 +180,8 @@ The connect screen uses two routes of this Lambda. The host comes only from the 
     {
       "hotelCode": "PMSXTEST1",
       "rooms": [
-        { "roomTypeCode": "DORM", "roomTypeName": "Dormitory Room", "domitsPropertyId": "<linked villa>" },
-        { "roomTypeCode": "FAM", "roomTypeName": "Family Room", "domitsPropertyId": null }
+        { "roomTypeCode": "DORM", "roomTypeName": "Dormitory Room", "domitsPropertyIds": ["<linked villa>"], "inSiteMinder": true },
+        { "roomTypeCode": "FAM", "roomTypeName": "Family Room", "domitsPropertyIds": [], "inSiteMinder": true }
       ],
       "roomsError": null
     }
@@ -189,7 +189,7 @@ The connect screen uses two routes of this Lambda. The host comes only from the 
 }
 ```
 
-`domitsPropertyId` is `null` for a room that is free. When SiteMinder fails for a hotel, that hotel has `roomsError: "SITEMINDER_UNAVAILABLE"` and no rooms, and the other hotels still load. A hotel without room rates has no rooms and no error.
+`domitsPropertyIds` lists every villa that is linked to the room, and is empty for a room that is free. It has more than one villa only when two links raced, so the screen can show it. A room that is linked but that SiteMinder no longer returns is listed with `inSiteMinder: false` and the name that was saved, so the host sees why a villa is refused. When SiteMinder fails for a hotel, that hotel has `roomsError: "SITEMINDER_UNAVAILABLE"` and no rooms, and the other hotels still load. A hotel without room rates has no rooms and no error.
 
 `POST /integrations/siteminder/links` with `{ "hotelCode", "roomTypeCode", "domitsPropertyId" }` calls `syncRoomType` and answers what it answers. A refusal answers `{ "code", "message" }`:
 
