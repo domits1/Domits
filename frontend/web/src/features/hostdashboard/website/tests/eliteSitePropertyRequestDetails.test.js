@@ -133,7 +133,7 @@ describe("the house rules of a request to book", () => {
       rule("CookingAllowed", true),
     ];
 
-    expect(listRequestHouseRules({ rules, checkInLabel: "15:00", checkOutLabel: "11:00" })).toEqual([
+    expect(listRequestHouseRules({ rules, checkInTime: "15:00", checkOutTime: "11:00" })).toEqual([
       "No smoking",
       "No parties or events",
       "Quiet hours enforced",
@@ -153,11 +153,11 @@ describe("the house rules of a request to book", () => {
       rule("QuietHours", false),
     ];
 
-    expect(listRequestHouseRules({ rules, checkInLabel: "", checkOutLabel: "" })).toEqual([]);
+    expect(listRequestHouseRules({ rules, checkInTime: "", checkOutTime: "" })).toEqual([]);
   });
 
   const listOne = (name, value) =>
-    listRequestHouseRules({ rules: [rule(name, value)], checkInLabel: "", checkOutLabel: "" });
+    listRequestHouseRules({ rules: [rule(name, value)], checkInTime: "", checkOutTime: "" });
   const RESTRICTIONS = [
     ["SuitableForChildren", "Not suitable for children"],
     ["SuitableForInfants", "Not suitable for infants"],
@@ -193,6 +193,6 @@ describe("the house rules of a request to book", () => {
     [[rule("ChildrenAllowed", true), rule("SuitableForChildren", "false")], ["Not suitable for children"]],
     [[rule("PetsAllowed", false), rule("PetsAllowed", "false")], ["No pets"]],
   ])("lists a restriction that any of the rule's names sets, once: %j", (rules, expected) => {
-    expect(listRequestHouseRules({ rules, checkInLabel: "", checkOutLabel: "" })).toEqual(expected);
+    expect(listRequestHouseRules({ rules, checkInTime: "", checkOutTime: "" })).toEqual(expected);
   });
 });

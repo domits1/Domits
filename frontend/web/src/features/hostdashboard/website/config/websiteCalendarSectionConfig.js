@@ -22,28 +22,48 @@ export const getDefaultWebsiteCalendarTitle = (templateKey = "") =>
   DEFAULT_WEBSITE_CALENDAR_TITLES[String(templateKey || "").trim()] ||
   DEFAULT_WEBSITE_CALENDAR_TITLES.default;
 
-export const getDefaultWebsiteCalendarDescription = ({
-  templateKey = "",
-  propertyTitle = "",
-  blockedDateCount = 0,
-  availabilityCallout = "",
-} = {}) => {
-  if (String(templateKey || "").trim() === "panorama-landing") {
-    const normalizedTitle = String(propertyTitle || "").trim() || "This stay";
+const DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS = Object.freeze({
+  en: "Select your dates to see availability and the price of your stay.",
+  nl: "Kies je data om de beschikbaarheid en de prijs van je verblijf te zien.",
+  de: "Wähle deine Reisedaten, um Verfügbarkeit und Preis deines Aufenthalts zu sehen.",
+  es: "Elige tus fechas para ver la disponibilidad y el precio de tu estancia.",
+});
 
-    if (Number(blockedDateCount) > 0) {
-      return `${normalizedTitle} already has reserved dates across the next two months. Use the calendar below to spot open nights quickly.`;
-    }
+const READ_ONLY_WEBSITE_CALENDAR_DESCRIPTIONS = Object.freeze({
+  en: "See which dates are still available for your stay.",
+  nl: "Bekijk welke data nog beschikbaar zijn voor je verblijf.",
+  de: "Sieh nach, welche Daten für deinen Aufenthalt noch frei sind.",
+  es: "Consulta qué fechas siguen disponibles para tu estancia.",
+});
 
-    return `${normalizedTitle} is currently open across the next two months. Use the calendar below to plan the stay.`;
-  }
+const OLD_DEVELOPER_CALENDAR_DESCRIPTIONS = new Set([
+  "Imported external bookings and PMS blocked or booked dates are shown below. Live quote requests still validate current availability before a guest can continue.",
+  "No external bookings or PMS blocked or booked dates have been imported yet. Live quote requests still validate current availability before a guest can continue.",
+  "Live quote requests still validate current availability before a guest can continue.",
+]);
 
-  const normalizedAvailabilityCallout = String(availabilityCallout || "").trim();
-  if (normalizedAvailabilityCallout) {
-    return normalizedAvailabilityCallout;
-  }
+export const resolveWebsiteSiteLocale = (locale) => {
+  const language = String(locale || "")
+    .trim()
+    .toLowerCase()
+    .split(/[-_]/)[0];
+  return Object.hasOwn(DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS, language) ? language : "en";
+};
 
-  return "Live quote requests still validate current availability before a guest can continue.";
+export const getDefaultWebsiteCalendarDescription = ({ locale = "en" } = {}) =>
+  DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS[resolveWebsiteSiteLocale(locale)];
+
+export const resolveGuestCalendarSection = ({ calendarSection, source, visibility } = {}) => {
+  const locale = resolveWebsiteSiteLocale(source?.locale);
+  const isDefaultText = calendarSection?.description === DEFAULT_WEBSITE_CALENDAR_DESCRIPTIONS[locale];
+  return visibility?.quotePanel === true || !isDefaultText
+    ? calendarSection
+    : { ...calendarSection, description: READ_ONLY_WEBSITE_CALENDAR_DESCRIPTIONS[locale] };
+};
+
+export const readWebsiteCalendarDescriptionOverride = (value) => {
+  const text = String(value || "").trim();
+  return OLD_DEVELOPER_CALENDAR_DESCRIPTIONS.has(text.replaceAll(/\s+/g, " ")) ? "" : text;
 };
 
 export const resolveWebsiteCalendarPanelColor = (value, templateKey = "") => {
