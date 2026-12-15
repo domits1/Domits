@@ -29,8 +29,8 @@ const FULL_STAY = {
   guests: 6,
   bedrooms: 3,
   bathrooms: 3,
-  checkInLabel: "15:00:00",
-  checkOutLabel: "11:00:00",
+  checkInTime: "15:00",
+  checkOutTime: "11:00",
   minimumStay: 7,
   nightlyRate: 2733,
 };
@@ -104,10 +104,10 @@ describe("the facts row on Elite site pages", () => {
   });
 
   it("shows check-in or check-out alone when only one is set", () => {
-    expect(buildEliteFacts({ checkInLabel: "15:00:00" })).toEqual([
+    expect(buildEliteFacts({ checkInTime: "15:00" })).toEqual([
       { id: "arrival", label: "Check-in", value: "15:00" },
     ]);
-    expect(buildEliteFacts({ checkOutLabel: "10:00:00" })).toEqual([
+    expect(buildEliteFacts({ checkOutTime: "10:00" })).toEqual([
       { id: "arrival", label: "Check-out", value: "10:00" },
     ]);
   });
@@ -266,7 +266,7 @@ describe("the highlights and house rules on Elite site pages", () => {
       ],
     ],
   ])("lists every house rule of the request form in its words and order: %j", (rules) => {
-    const requestHouseRules = listRequestHouseRules({ rules, checkInLabel: "", checkOutLabel: "" });
+    const requestHouseRules = listRequestHouseRules({ rules, checkInTime: "", checkOutTime: "" });
     const pageLabels = listEliteHouseRules({ rules }).map(({ label }) => label);
 
     expect(requestHouseRules).not.toEqual([]);

@@ -97,7 +97,7 @@ const renderSiteAt = (url, payload = PAYLOAD) => {
 };
 
 const findForm = async () => {
-  await screen.findByText("€850.00");
+  await screen.findByText("€850");
   return screen.getByRole("button", { name: "Request to book" });
 };
 
@@ -136,7 +136,7 @@ describe("the request to book page of an Elite website", () => {
     );
     expect(within(summary).getByText("Canggu, Indonesia")).toBeInTheDocument();
     expect(within(summary).getByText("Sat 10 Jan to Wed 14 Jan")).toBeInTheDocument();
-    expect(within(summary).getByText("€200.00 × 4 nights")).toBeInTheDocument();
+    expect(within(summary).getByText("€200 × 4 nights")).toBeInTheDocument();
     expect(within(summary).getByText("Cleaning fee")).toBeInTheDocument();
     expect(document.querySelector("[data-panorama-page-header] h1").textContent).toBe("Request to book");
     expect(quoteBodies()).toEqual([

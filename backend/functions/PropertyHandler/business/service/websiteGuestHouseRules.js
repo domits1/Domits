@@ -40,7 +40,7 @@ const cleanTime = (value) =>
 
 export const readGuestStayTimes = (checkIn) => ({
   checkInFrom: cleanTime(checkIn?.checkIn?.from),
-  checkOutBy: cleanTime(checkIn?.checkOut?.till || checkIn?.checkOut?.from),
+  checkOutBy: cleanTime(checkIn?.checkOut?.from) || cleanTime(checkIn?.checkOut?.till),
 });
 
 const FNV_OFFSET_BASIS = 0x811c9dc5;
