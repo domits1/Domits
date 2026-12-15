@@ -10,7 +10,7 @@ import ChannexAriOutboxRepository from "../repositories/channexAriOutboxReposito
 import ListingDistributionRepository from "../repositories/listingDistributionRepository.js";
 import { channelDisplayState } from "../utils/channelDisplayLabel.js";
 import { refuseUnlessHostListing } from "../utils/hostListingAccess.js";
-import { upcomingBookingCountsByOta } from "../utils/upcomingOtaBookings.js";
+import { bookingActivityByOta } from "../utils/upcomingOtaBookings.js";
 import { importExistingBookings } from "./channexExistingBookingsImport.js";
 import { listingDistributionReadiness } from "../utils/listingDistributionReadiness.js";
 import { TIMEZONE_PROBLEM, resolveListingTimezone } from "../utils/listingTimezone.js";
@@ -136,17 +136,17 @@ export default class ChannexDistributionListingsService {
     if (!secret?.apiKey) throw new Error("MISSING_API_KEY");
     const listed = await this.channex.listChannels({ apiKey: secret.apiKey }, mapping.externalPropertyId);
     if (!listed.success) throw new Error(listed.errorCode);
-    const [pendingOutbox, rows, bookingCounts] = await Promise.all([
+    const [pendingOutbox, rows, bookingActivity] = await Promise.all([
       this.outbox.hasWaitingRows(domitsPropertyId),
       this.channelRows.listByDomitsPropertyId(domitsPropertyId),
-      this.readUpcomingBookingCountsOrNull(domitsPropertyId),
+      this.readBookingActivityOrNull(domitsPropertyId),
     ]);
     const rowByChannel = new Map(rows.map((row) => [row.channexChannelId, row]));
     const card = ({ channexChannelId, otaCode, rowStatus, isActive }) => ({
       channexChannelId,
       otaCode,
       ...channelDisplayState({ rowStatus, isActive, pendingOutbox }),
-      upcomingBookingCount: bookingCounts ? (bookingCounts[otaCode] ?? 0) : null,
+      upcomingBookingCount: bookingActivity ? (bookingActivity[otaCode]?.upcomingCount ?? 0) : null,
     });
 
     // Read once, and only when a channel needs an import: Airbnb imports only this listing's own rate plans.
@@ -240,10 +240,10 @@ export default class ChannexDistributionListingsService {
 
   // The count only adds a line to the switch-off dialog (D5), so a failed read leaves it out (null) instead of
   // hiding the labels.
-  async readUpcomingBookingCountsOrNull(domitsPropertyId) {
+  async readBookingActivityOrNull(domitsPropertyId) {
     try {
-      const rows = await this.bookings.countUpcomingBookingsBySource(domitsPropertyId, this.now());
-      return upcomingBookingCountsByOta(rows);
+      const rows = await this.bookings.listBookingActivityBySource(domitsPropertyId, this.now());
+      return bookingActivityByOta(rows);
     } catch (error) {
       const event = "CHANNEX_DISTRIBUTION_BOOKING_COUNT_UNAVAILABLE";
       console.error(JSON.stringify({ event, domitsPropertyId, error: error?.message }));

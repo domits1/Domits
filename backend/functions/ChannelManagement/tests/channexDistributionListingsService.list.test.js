@@ -36,7 +36,7 @@ const build = ({ hostListings, hostAccount = account, mappings = {} } = {}) => {
     importBookings: jest.fn().mockResolvedValue({ done: true }),
     roomTypes: { listByAccountId: jest.fn().mockResolvedValue([]) },
     ratePlans: { listByAccountId: jest.fn().mockResolvedValue([]) },
-    bookings: { countUpcomingBookingsBySource: jest.fn().mockResolvedValue([]) },
+    bookings: { listBookingActivityBySource: jest.fn().mockResolvedValue([]) },
   });
   return { service, channex };
 };

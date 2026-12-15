@@ -47,7 +47,7 @@ const build = ({
       rememberConnected: jest.fn().mockResolvedValue(undefined),
       markReconnected: jest.fn().mockResolvedValue(true),
     },
-    bookings: { countUpcomingBookingsBySource: jest.fn().mockResolvedValue(bookingCounts) },
+    bookings: { listBookingActivityBySource: jest.fn().mockResolvedValue(bookingCounts) },
     importBookings: jest.fn().mockResolvedValue({ done: true }),
     roomTypes: {
       listByAccountId: jest.fn().mockResolvedValue([
@@ -108,21 +108,21 @@ describe("ChannexDistributionListingsService.refreshListing", () => {
   test("every channel carries the listing's upcoming bookings from that OTA", async () => {
     const { service } = build({
       bookingCounts: [
-        { bookingSource: "BookingCom", count: 2 },
-        { bookingSource: "DIRECT", count: 7 },
+        { bookingSource: "BookingCom", upcomingCount: 2, lastReceivedAt: 1000 },
+        { bookingSource: "DIRECT", upcomingCount: 7, lastReceivedAt: 1000 },
       ],
     });
 
     const { listing: answered } = (await refresh(service)).response;
 
-    expect(service.bookings.countUpcomingBookingsBySource).toHaveBeenCalledWith("listing-1", expect.any(Number));
+    expect(service.bookings.listBookingActivityBySource).toHaveBeenCalledWith("listing-1", expect.any(Number));
     expect(answered.channels.map((channel) => channel.upcomingBookingCount)).toEqual([2, 0]);
   });
 
   // The count only adds a line to a dialog; it must never hide the labels.
   test("a count that cannot be read is null and the labels still show", async () => {
     const { service } = build();
-    service.bookings.countUpcomingBookingsBySource.mockRejectedValue(new Error("database down"));
+    service.bookings.listBookingActivityBySource.mockRejectedValue(new Error("database down"));
     const log = jest.spyOn(console, "error").mockImplementation(() => {});
 
     const { listing: answered } = (await refresh(service)).response;
