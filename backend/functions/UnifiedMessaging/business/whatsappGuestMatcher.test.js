@@ -81,6 +81,35 @@ describe("WhatsAppGuestMatcher", () => {
     expect(guestPhones.getGuestPhone.mock.calls).toEqual([["guest-1"]]);
   });
 
+  test("reads at most 10 profiles at the same time and still compares every guest", async () => {
+    const stays = Array.from({ length: 25 }, (_, index) => stay(`booking-${index}`, `guest-${index}`, NOW, NOW + DAY));
+    const { matcher, guestPhones } = createMatcher({ stays });
+    let reading = 0;
+    let mostAtOnce = 0;
+    guestPhones.getGuestPhone.mockImplementation(async (guestId) => {
+      reading += 1;
+      mostAtOnce = Math.max(mostAtOnce, reading);
+      await Promise.resolve();
+      reading -= 1;
+      return guestId === "guest-24" ? "+31612345678" : null;
+    });
+
+    await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: "booking-24" });
+    expect(mostAtOnce).toBe(10);
+    expect(guestPhones.getGuestPhone).toHaveBeenCalledTimes(25);
+  });
+
+  test("stops reading profiles after a failed lookup, because there is no match anyway", async () => {
+    const stays = Array.from({ length: 25 }, (_, index) => stay(`booking-${index}`, `guest-${index}`, NOW, NOW + DAY));
+    const { matcher, guestPhones } = createMatcher({
+      stays,
+      profilePhones: { "guest-0": new Error("GetUserInfo down") },
+    });
+
+    await expect(findStay(matcher)).resolves.toBeNull();
+    expect(guestPhones.getGuestPhone).toHaveBeenCalledTimes(10);
+  });
+
   test("reads each guest's profile once", async () => {
     const { matcher, guestPhones } = createMatcher({
       stays: [

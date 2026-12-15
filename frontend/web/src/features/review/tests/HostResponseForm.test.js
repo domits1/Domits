@@ -4,6 +4,30 @@ import HostResponseForm from "../views/HostResponseForm";
 import { saveHostResponse, deleteHostResponse } from "../services/reviewAPI";
 jest.mock("../services/reviewAPI", () => ({ saveHostResponse: jest.fn(), deleteHostResponse: jest.fn() }));
 beforeEach(() => jest.clearAllMocks());
+
+test("blocks repeated deletion and saving while pending, then permits retry after failure", async () => {
+  let rejectDelete;
+  deleteHostResponse.mockImplementationOnce(() => new Promise((resolve, reject) => { rejectDelete = reject; }));
+  render(<HostResponseForm review={{ id: "r1", response: { status: "published", message: "Original" } }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Delete Response" }));
+  const confirm = screen.getByRole("button", { name: "Confirm delete" });
+  const form = confirm.closest("form");
+  act(() => {
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    fireEvent.submit(form);
+  });
+  expect(deleteHostResponse).toHaveBeenCalledTimes(1);
+  expect(saveHostResponse).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Deleting..." })).toBeDisabled();
+  await act(async () => rejectDelete(new Error("Try again")));
+  expect(screen.getByRole("alert")).toHaveTextContent("Try again");
+  expect(screen.getByLabelText("Host response")).toHaveTextContent("Original");
+  deleteHostResponse.mockResolvedValueOnce(undefined);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+  expect(await screen.findByRole("textbox")).toHaveValue("");
+  expect(deleteHostResponse).toHaveBeenCalledTimes(2);
+});
 test("disables actions for a new empty response", () => {
   render(<HostResponseForm review={{ id: "r1" }} />);
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));

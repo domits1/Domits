@@ -97,6 +97,8 @@ const HostOwnerStatements=()=>{
   const [previewState,setPreviewState]=useState({status:"idle"});
   const [loadingMore,setLoadingMore]=useState(false);
   const [loadMoreError,setLoadMoreError]=useState("");
+  const [onlyInvoicesToReview,setOnlyInvoicesToReview]=useState(false);
+  const [invoiceSearchQuery,setInvoiceSearchQuery]=useState("");
   const previewRequestId=useRef(0);
   const loadMoreRequestId=useRef(0);
 
@@ -119,6 +121,8 @@ const HostOwnerStatements=()=>{
     setPreviewState({status:"idle"});
     setLoadingMore(false);
     setLoadMoreError("");
+    setOnlyInvoicesToReview(false);
+    setInvoiceSearchQuery("");
   };
 
   const handlePreview=async(event)=>{
@@ -127,6 +131,8 @@ const HostOwnerStatements=()=>{
     ++loadMoreRequestId.current;
     setLoadingMore(false);
     setLoadMoreError("");
+    setOnlyInvoicesToReview(false);
+    setInvoiceSearchQuery("");
     const start=dateInputToUtcMidnight(period.startDate);
     const inclusiveEnd=dateInputToUtcMidnight(period.endDate);
     if(start===null||inclusiveEnd===null||inclusiveEnd<start){setPreviewState({status:"error",message:t.invalidDates});return;}
@@ -215,7 +221,15 @@ const HostOwnerStatements=()=>{
           t={t}
           onLoadMore={handleLoadMore}
         />
-        <InvoiceSnapshotsTable invoices={data.invoiceSnapshots} readinessByInvoiceId={readinessByInvoiceId} t={t}/>
+        <InvoiceSnapshotsTable
+          invoices={data.invoiceSnapshots}
+          readinessByInvoiceId={readinessByInvoiceId}
+          onlyInvoicesToReview={onlyInvoicesToReview}
+          onOnlyInvoicesToReviewChange={setOnlyInvoicesToReview}
+          invoiceSearchQuery={invoiceSearchQuery}
+          onInvoiceSearchQueryChange={setInvoiceSearchQuery}
+          t={t}
+        />
       </>:null}
     </>:null}
   </div>;

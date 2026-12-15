@@ -1,7 +1,20 @@
-import { saveHostResponse, deleteHostResponse, API_REVIEW_BASE } from "../services/reviewAPI";
+import { saveHostResponse, deleteHostResponse, requestReview, API_REVIEW_BASE } from "../services/reviewAPI";
 jest.mock("../../../services/getAccessToken", () => ({ getIdToken: async () => "token" }));
 const originalFetch = global.fetch;
 afterEach(() => { global.fetch = originalFetch; });
+
+test("shared transport preserves review history queries and JSON requests", async () => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true });
+  await requestReview("GET", { reviewId: "review/id", view: "history" });
+  expect(fetch).toHaveBeenLastCalledWith(`${API_REVIEW_BASE}/reviews?view=history&reviewId=review%2Fid`, {
+    method: "GET", headers: { Authorization: "token" },
+  });
+  await requestReview("PATCH", { reviewId: "review/id" }, { rating: 5 });
+  expect(fetch).toHaveBeenLastCalledWith(`${API_REVIEW_BASE}/reviews/review%2Fid`, {
+    method: "PATCH", headers: { Authorization: "token", "Content-Type": "application/json" },
+    body: JSON.stringify({ rating: 5 }),
+  });
+});
 test("publishes only response text to the authenticated response endpoint", async () => {
   global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => '{"response":{"message":"Thanks"}}' });
   expect(await saveHostResponse("r1", "Thanks")).toEqual({ message: "Thanks" });

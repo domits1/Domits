@@ -34,6 +34,7 @@ export const createTask = async (hostId, taskData) => {
     validateTaskPayload(taskData);
     const attachments = taskData.attachments ?? [];
     assertAttachmentsOfHost(hostId, attachments);
+    await assertBookingLinks(dataSource, hostId, taskData);
 
     const assigneeName = taskData.assignee_team_member_id
         ? await resolveAssigneeName(dataSource, hostId, taskData.assignee_team_member_id)
@@ -378,6 +379,26 @@ const resolveParentTaskId = async (dataSource, hostId, parentTaskId) => {
         throw new BadRequestException("parent_task_id does not belong to this host");
     }
     return parentTaskId;
+};
+
+// A task about a guest must name a booking of this host, that booking's guest, and a task on that booking's property.
+// The ids come from the browser, so without this a host could link a task to another host's booking and guest.
+const assertBookingLinks = async (dataSource, hostId, { guest_id, booking_id, property_id }) => {
+    if (!guest_id && !booking_id) return;
+    if (!guest_id || !booking_id) {
+        throw new BadRequestException("guest_id and booking_id must be sent together");
+    }
+
+    const booking = await taskRepository.getBookingOfHost(dataSource, booking_id, hostId);
+    if (!booking) {
+        throw new BadRequestException("booking_id does not belong to this host");
+    }
+    if (booking.guestid !== guest_id) {
+        throw new BadRequestException("guest_id is not the guest of this booking");
+    }
+    if (booking.property_id !== property_id) {
+        throw new BadRequestException("booking_id is not a booking of this property");
+    }
 };
 
 const assertPropertyOfHost = async (dataSource, hostId, propertyId) => {

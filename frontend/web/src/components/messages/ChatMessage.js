@@ -25,6 +25,7 @@ const ChatMessage = ({
   contactImage,
   onRetry,
   onAttachmentError,
+  onCreateTask,
   isRetrying = false,
   channelLabel = null,
 }) => {
@@ -72,6 +73,7 @@ const ChatMessage = ({
 
   const automatedIcon = isAutomatedMessage ? getAutomatedIcon(messageType) : null;
   const hasText = typeof text === "string" && text.trim().length > 0;
+  const canCreateTask = isIncoming && !isAutomatedMessage && hasText && typeof onCreateTask === "function";
 
   const openImage = (url) => setModalImage(url);
   const reportAttachmentError = (url) => {
@@ -150,6 +152,16 @@ const ChatMessage = ({
               Retry
             </button>
           ) : null}
+          {canCreateTask ? (
+            <button
+              type="button"
+              className="message-create-task-button"
+              aria-label="Create task from this message"
+              onClick={() => onCreateTask(message)}
+            >
+              Create task
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -180,6 +192,7 @@ ChatMessage.propTypes = {
   contactImage: PropTypes.string,
   onRetry: PropTypes.func,
   onAttachmentError: PropTypes.func,
+  onCreateTask: PropTypes.func,
   isRetrying: PropTypes.bool,
   channelLabel: PropTypes.string,
   message: PropTypes.shape({
