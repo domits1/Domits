@@ -28,16 +28,26 @@ export class HostReviewRepository {
     const database = await Database.getInstance();
     const reviews = await this.hostResponseQuery(database, username)
       .select(REVIEW_FIELDS.map((field) => `review.${field}`)).orderBy("review.created_at", "DESC").getMany();
-    return attachPublicDetails(database, reviews);
+    return attachPublicDetails(database, reviews, true);
   }
 
-  async saveHostResponse(user, reviewId, message, action, now) {
+  async saveHostResponse(user, reviewId, message, action, now, expectedUpdatedAt) {
     try {
       return await runTransaction(async (manager) => {
         const review = await this.hostResponseQuery(manager, user.username).andWhere("review.id = :reviewId", { reviewId }).getOne();
         if (!review) throw new NotFoundException("An eligible review you can respond to was not found.");
+        const parentUpdate = await manager.getRepository(Review).update(
+          { id: reviewId, status: "PUBLISHED", publication_status: "PUBLISHED", updated_at: review.updated_at },
+          { updated_at: nextTimestamp(now, review.updated_at) });
+        if (parentUpdate.affected !== 1) throw new ConflictException("Review changed. Retry your response.");
         const repository = manager.getRepository(Review_Response);
         const existing = await repository.findOne({ where: { reviewId } });
+        const activeResponse = existing?.deletedAt == null ? existing : null;
+        if (expectedUpdatedAt !== undefined &&
+            (expectedUpdatedAt === null ? Boolean(activeResponse) :
+              !activeResponse || Number(activeResponse.updatedAt) !== expectedUpdatedAt)) {
+          throw new ConflictException("Response changed. Reload the review before saving.");
+        }
         if (action === "edit" && (!existing || existing.deletedAt != null)) throw new NotFoundException("Host response not found.");
         if (action === "draft" && existing?.status === "published") throw new ConflictException("A published response cannot become a draft.");
         let status = "draft";
@@ -48,7 +58,7 @@ export class HostReviewRepository {
         }
         const saved = await repository.save({ ...existing, id: existing?.id || randomUUID(), reviewId,
           authorId: user.userId, authorRole: "host", message, status, createdAt: existing?.createdAt ?? now,
-          updatedAt: now, publishedAt: status === "published" ? existing?.publishedAt ?? now : null, deletedAt: null });
+          updatedAt: existing ? nextTimestamp(now, existing.updatedAt ?? now - 1) : now, publishedAt: status === "published" ? existing?.publishedAt ?? now : null, deletedAt: null });
         return { id: saved.id, message: saved.message, status: saved.status, createdAt: saved.createdAt,
           updatedAt: saved.updatedAt, publishedAt: saved.publishedAt };
       });
