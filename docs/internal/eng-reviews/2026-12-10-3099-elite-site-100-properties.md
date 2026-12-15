@@ -26,6 +26,23 @@ render  ▶ read column ▶ plain array, or gunzip ▶ live host and status ▶ 
 
 Context: 99 snapshots of 5.6 to 22.7 KB (12 live listings, approximated through the public listing read) fit in one 1 MiB column only when the listings are small. Options: a new table with one row per property (a migration on `main`, more statements in the publish transaction), trimming the snapshot (the site uses nearly every section), or gzip in the column. Choice: plain JSON as before while it fits the old 768 KiB limit, and gzip wrapped as `{ "gzip": "<base64>" }` only above it, because it needs no migration and the largest measured listing takes 5.6 KB gzipped. A deploy rolled back to before this change still reads every site that fits the old limit; a larger site reads as empty until the host publishes again, and more than 12 properties do not work on the old code anyway.
 
+## Publish time at 100 properties
+
+Asked in review by Enes, elcoleta and Mehedi. Measured on 2026-12-15: the real read path of a publish, `getFullPropertyAttributesWithFullLocation` for the main property and `buildForPublish` for 99 other properties (4 at a time), run from Karim's laptop against schema `test` with 99 different active listings. Read only: a guard refused every statement that was not a single SELECT, so the publish transaction itself did not run.
+
+| Run | Main property | 99 snapshots | SELECTs | Snapshot JSON |
+|---|---|---|---|---|
+| 1 (cold) | 0.8 s | 9.4 s | 2,707 | 277 KiB |
+| 2 | 0.2 s | 7.0 s | 2,703 | 277 KiB |
+
+Opening the database connection took another 2.0 s, which a warm Lambda already has. So the reads of a 100 property publish took 7 to 10 s, about 12 s with a cold connection: under the 15 s asked in review and the 29 s of API Gateway. `SITE_PROPERTY_LOAD_BATCH_SIZE` stays 4.
+
+This is an upper bound measured from a laptop: one round trip to DSQL took 20.5 ms there, while the Lambda runs in the same region as the database. What the number leaves out:
+
+- The test listings are small (277 KiB for 99). Real listings of 5.6 to 22.7 KB add JSON and gzip work; the photos of a listing are read in one query, so more photos do not add queries.
+- `test` lags the models. `property.bookingtype`, `property.cleaning_fee`, `property_location.longitude` and `property_rule.value_new` do not exist there and were left out of the selects in memory. The tables `property_calendar_override` and `property_ical_source` are missing; only the calendar of the main property reads them, and those reads return empty when the table is absent.
+- Not timed: the rest of the request (owner and plan checks, the publish transaction, the summary read). Apart from writing the larger column, it does not grow with the number of properties.
+
 ## Open risks
 
 - The public render answer carries every served snapshot: about 0.7 MB at 100 median listings and up to 2.2 MB, uncompressed, because API Gateway `wkmwpwurbc` has no `minimumCompressionSize`. Turning that on is an AWS change, not in this branch.
