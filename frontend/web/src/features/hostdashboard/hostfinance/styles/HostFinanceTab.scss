@@ -507,6 +507,10 @@ $color-muted: #6b7280;
   background: #fff;
 }
 
+.invoices-state--neutral {
+  color: $color-muted;
+}
+
 .invoices-state--error {
   border-color: #f0caca;
   border-left: 4px solid $color-danger;
@@ -984,6 +988,14 @@ $color-muted: #6b7280;
     font-size: 0.75rem;
     line-height: 1.4;
   }
+}
+
+.finance-country-settings-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: #0d9813;
+  font-weight: 700;
+  text-decoration: underline;
 }
 
 .finance-settings-card {

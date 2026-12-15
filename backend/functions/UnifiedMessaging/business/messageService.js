@@ -1,12 +1,17 @@
 import MessageRepository from "../data/messageRepository.js";
-import ThreadRepository, { isDomitsBookingThreadUniqueError } from "../data/threadRepository.js";
+import ThreadRepository from "../data/threadRepository.js";
 import BookingRepository from "../data/bookingRepository.js";
+import InboxChannelPreferenceRepository from "../data/inboxChannelPreferenceRepository.js";
+import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
+import GuestMessageNotifier from "./guestMessageNotifier.js";
+import { findOrCreateBookingThread } from "./bookingThread.js";
 import IntegrationAccountRepository from "../.shared/integrations/repositories/integrationAccountRepository.js";
 import { createDefaultProviderAdapters, resolveProviderAdapter } from "./providerAdapterRegistry.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
 import { badRequest, conflict, forbidden, notFound } from "../util/httpErrors.js";
 import { signMessage, signMessages } from "../util/attachmentUrlSigner.js";
 import { parseStoredAttachments } from "../util/storedAttachments.js";
+import { isWhatsAppGuestLinkOn } from "./whatsappGuestLink.js";
 
 const isExternalProviderPayload = (payload) => Boolean(payload.platform) && payload.platform !== "DOMITS";
 const resolveParticipantId = (explicitId, fallbackId) => explicitId || fallbackId;
@@ -92,6 +97,37 @@ const parseStoredMetadata = (metadata) => {
   }
 };
 
+const WHATSAPP_REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const readWhatsAppTarget = (metadata) => {
+  if (metadata?.channel !== "WHATSAPP" || !metadata.whatsappNumber || !metadata.integrationAccountId) return null;
+  return { whatsappNumber: metadata.whatsappNumber, integrationAccountId: metadata.integrationAccountId };
+};
+
+const cameInFromWhatsApp = (message) => message?.direction === "INBOUND" && message.externalSenderType === "GUEST";
+
+const isReplyWindowClosed = (message, now) =>
+  now - Number(message.externalCreatedAt ?? message.createdAt) > WHATSAPP_REPLY_WINDOW_MS;
+
+const readWhatsAppReplyTarget = (message, now) => {
+  if (!cameInFromWhatsApp(message) || isReplyWindowClosed(message, now)) return null;
+  return readWhatsAppTarget(parseStoredMetadata(message.metadata));
+};
+
+const toWhatsAppReplyPayload = (payload, target) => ({
+  ...payload,
+  platform: "WHATSAPP",
+  content: payload.content ?? payload.text ?? "",
+  integrationAccountId: target.integrationAccountId,
+  externalThreadId: target.whatsappNumber,
+  metadata: {
+    ...(typeof payload.metadata === "string" ? { rawMetadata: payload.metadata } : payload.metadata),
+    channel: "WHATSAPP",
+    whatsappNumber: target.whatsappNumber,
+    integrationAccountId: target.integrationAccountId,
+  },
+});
+
 const buildStoredMetadata = (payload, providerResult) => {
   if (!isExternalProviderPayload(payload)) {
     return payload.metadata;
@@ -117,6 +153,8 @@ class MessageService {
     providerAdapters = createDefaultProviderAdapters(),
     integrationAccounts = new IntegrationAccountRepository(),
     attachmentSigner = { signMessage, signMessages },
+    inboxChannelPreferences = new InboxChannelPreferenceRepository(),
+    guestMessageNotifier = new GuestMessageNotifier(),
   } = {}) {
     this.messageRepository = new MessageRepository();
     this.threadRepository = new ThreadRepository();
@@ -125,22 +163,12 @@ class MessageService {
     this.realtimePublisher = realtimePublisher;
     this.integrationAccounts = integrationAccounts;
     this.attachmentSigner = attachmentSigner;
+    this.inboxChannelPreferences = inboxChannelPreferences;
+    this.guestMessageNotifier = guestMessageNotifier;
   }
 
   async resolveDomitsBookingThread(payload, senderId, recipientId) {
-    const existing = await this.threadRepository.findThreadByBookingId(payload.bookingId);
-    if (existing) return existing;
-
-    try {
-      return await this.threadRepository.createThread(buildThreadPayload(payload, senderId, recipientId));
-    } catch (error) {
-      if (!isDomitsBookingThreadUniqueError(error)) throw error;
-
-      const racedThread = await this.threadRepository.findThreadByBookingId(payload.bookingId);
-      if (!racedThread) throw error;
-
-      return racedThread;
-    }
+    return findOrCreateBookingThread(this.threadRepository, buildThreadPayload(payload, senderId, recipientId));
   }
 
   async resolveThread(payload, senderId, recipientId) {
@@ -268,6 +296,44 @@ class MessageService {
     }
   }
 
+  async assertWhatsAppConnected(integrationAccountId, userId) {
+    const integration = await this.integrationAccounts.getById(integrationAccountId);
+    if (!integration || !idsEqual(integration.userId, userId)) {
+      throw forbidden("You do not own this integration account.");
+    }
+    if (integration.status !== "CONNECTED") {
+      throw conflict("WhatsApp is not connected. Connect it again to retry this message.");
+    }
+  }
+
+  async assertReplyWindowOpen(threadId, userId) {
+    const latest = await this.messageRepository.getLatestIncomingMessage(threadId, userId);
+    if (cameInFromWhatsApp(latest) && isReplyWindowClosed(latest, Date.now())) {
+      throw conflict(
+        "The guest's last WhatsApp message is more than 24 hours old. Send a new message to reply on Domits."
+      );
+    }
+  }
+
+  async findWhatsAppReplyTarget(payload, threadId, senderId) {
+    if (!isWhatsAppGuestLinkOn()) return null;
+    if (!threadId || payload.platform !== "DOMITS" || !idsEqual(payload.hostId, senderId)) return null;
+    const latest = await this.messageRepository.getLatestIncomingMessage(threadId, senderId);
+    return readWhatsAppReplyTarget(latest, Date.now());
+  }
+
+  async resolveDelivery(payload, threadId, senderId, recipientId) {
+    const onDomits = { payload, providerRecipientId: recipientId };
+    const target = await this.findWhatsAppReplyTarget(payload, threadId, senderId);
+    if (!target) return onDomits;
+
+    const integration = await this.integrationAccounts.getById(target.integrationAccountId);
+    if (integration?.status !== "CONNECTED") return onDomits;
+    if (!idsEqual(integration.userId, senderId)) throw forbidden("You do not own this integration account.");
+
+    return { payload: toWhatsAppReplyPayload(payload, target), providerRecipientId: target.whatsappNumber };
+  }
+
   async sendViaProviderAdapter(payload, recipientId) {
     const adapter = resolveProviderAdapter(this.providerAdapters, payload.platform);
 
@@ -381,6 +447,9 @@ class MessageService {
 
     if (authenticatedUser.isHost) {
       this.assertConsistentOptionalId(payload.hostId, senderId, "hostId");
+      if (!isExternalProviderPayload(payload)) {
+        this.assertConsistentOptionalId(payload.guestId, recipientId, "guestId");
+      }
       return {
         senderId,
         recipientId,
@@ -457,14 +526,17 @@ class MessageService {
       ? { threadId }
       : await this.resolveThread(resolvedPayload, senderId, recipientId);
 
+    const delivery = await this.resolveDelivery(resolvedPayload, resolvedThreadId, senderId, recipientId);
+    const isExternalDelivery = isExternalProviderPayload(delivery.payload);
+
     let providerResult = null;
     let platformMessageId = resolvedPayload.platformMessageId ?? null;
-    let deliveryStatus = isExternalProviderPayload(resolvedPayload) ? "pending" : "delivered";
+    let deliveryStatus = isExternalDelivery ? "pending" : "delivered";
     let errorCode = null;
     let errorMessage = null;
 
-    if (isExternalProviderPayload(resolvedPayload)) {
-      const sendResult = await this.sendViaProviderAdapter(resolvedPayload, recipientId);
+    if (isExternalDelivery) {
+      const sendResult = await this.sendViaProviderAdapter(delivery.payload, delivery.providerRecipientId);
       providerResult = sendResult.providerResult;
       platformMessageId = sendResult.platformMessageId;
       deliveryStatus = sendResult.deliveryStatus;
@@ -480,12 +552,12 @@ class MessageService {
       recipientId,
       content: messageContent,
       platformMessageId,
-      metadata: buildStoredMetadata(resolvedPayload, providerResult),
+      metadata: buildStoredMetadata(delivery.payload, providerResult),
       attachments: resolvedPayload.attachments,
       deliveryStatus,
       direction: "OUTBOUND",
       externalCreatedAt: null,
-      externalSenderType: isExternalProviderPayload(resolvedPayload) ? "HOST" : null,
+      externalSenderType: isExternalDelivery ? "HOST" : null,
       complianceStatus: null,
       errorCode,
       errorMessage,
@@ -496,6 +568,16 @@ class MessageService {
       direction: "OUTBOUND",
       eventAt: Date.now(),
     });
+
+    if (idsEqual(resolvedPayload.hostId, recipientId)) {
+      await this.guestMessageNotifier.notify({
+        messageId: message.id,
+        threadId: resolvedThreadId,
+        hostId: recipientId,
+        propertyId: resolvedPayload.propertyId ?? null,
+        createdAt: message.createdAt,
+      });
+    }
 
     return {
       statusCode: errorCode ? 502 : 201,
@@ -518,7 +600,7 @@ class MessageService {
     const thread = await this.threadRepository.getThreadById(message.threadId);
     await this.assertThreadAccess(thread, authenticatedUser);
 
-    const retryPayload = {
+    const threadPayload = {
       platform: thread.platform,
       integrationAccountId: thread.integrationAccountId,
       externalThreadId: thread.externalThreadId,
@@ -526,16 +608,26 @@ class MessageService {
       attachments: parseStoredAttachments(message.attachments),
       metadata: parseStoredMetadata(message.metadata),
     };
+    const whatsappTarget =
+      thread.platform === "DOMITS" && isWhatsAppGuestLinkOn() ? readWhatsAppTarget(threadPayload.metadata) : null;
+    const retryPayload = whatsappTarget ? toWhatsAppReplyPayload(threadPayload, whatsappTarget) : threadPayload;
 
     if (message.deliveryStatus !== "failed" || !isExternalProviderPayload(retryPayload)) {
       throw conflict("Only a failed message on a connected channel can be retried.");
     }
     this.assertSupportedProvider(retryPayload);
+    if (whatsappTarget) {
+      await this.assertWhatsAppConnected(whatsappTarget.integrationAccountId, authenticatedUser.userId);
+      await this.assertReplyWindowOpen(message.threadId, authenticatedUser.userId);
+    }
 
     const claimed = await this.messageRepository.claimFailedMessageForRetry(message.id);
     if (!claimed) throw conflict("This message is already being retried.");
 
-    const sendResult = await this.sendViaProviderAdapter(retryPayload, message.recipientId);
+    const sendResult = await this.sendViaProviderAdapter(
+      retryPayload,
+      whatsappTarget?.whatsappNumber ?? message.recipientId
+    );
 
     const updated = await this.messageRepository.updateDeliveryResult(message.id, {
       deliveryStatus: sendResult.deliveryStatus,
@@ -713,20 +805,39 @@ class MessageService {
       }
     }
 
+    const hiddenPlatforms = await this.findHiddenPlatforms(authenticatedUser);
+    const bookingDetails = await this.findChannexBookingDetails(visible, authenticatedUser.userId);
+    const shown = visible.filter(
+      (t) =>
+        !idsEqual(t.hostId, authenticatedUser.userId) ||
+        !isThreadHidden(t.platform, bookingDetails[t.bookingId]?.bookingSource, hiddenPlatforms)
+    );
+
     const unreadCounts = await this.messageRepository.getUnreadCountsForThreads(
-      visible.map((t) => t.id),
+      shown.map((t) => t.id),
       authenticatedUser.userId
     );
-    const bookingDetails = await this.findChannexBookingDetails(visible, authenticatedUser.userId);
 
     return {
       statusCode: 200,
-      response: visible.map((t) => ({
+      response: shown.map((t) => ({
         ...t,
         unreadCount: unreadCounts[t.id] || 0,
         ...(t.platform === "CHANNEX" ? channexBookingDetails(bookingDetails[t.bookingId]) : {}),
       })),
     };
+  }
+
+  async findHiddenPlatforms(authenticatedUser) {
+    if (!authenticatedUser.isHost) return new Set();
+    try {
+      return findHiddenPlatforms(await this.inboxChannelPreferences.listForHost(authenticatedUser.userId));
+    } catch (error) {
+      console.warn("Inbox channel preferences unavailable, showing every channel", {
+        code: error?.code || error?.name || "UNKNOWN",
+      });
+      return new Set();
+    }
   }
 
   async findChannexBookingDetails(threads, hostId) {

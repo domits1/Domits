@@ -423,7 +423,7 @@ function _intToDate(val) {
 
 function _mapBookingStatus(status) {
   const s = String(status || "").toLowerCase();
-  if (s === "cancelled" || s === "canceled" || s === "declined" || s === "failed") return "canceled";
+  if (s === "cancelled" || s === "canceled" || s === "declined" || s === "failed" || s === "expired") return "canceled";
   return "booked";
 }
 

@@ -12,7 +12,9 @@ Start here, then follow the links for detail:
 |---|---|
 | [ARI outbox design](./channex_ari_outbox_design.md) | How calendar changes are queued, batched, rate-limited and retried |
 | [Booking webhook design](./channex_booking_webhook_design.md) | How bookings arrive, are verified, stored and acknowledged |
-| [Health dashboard design](./channex_health_dashboard_design.md) | The internal admin view of outbox, bookings, alarms and accounts (#2869, not built yet) |
+| [Health dashboard design](./channex_health_dashboard_design.md) | The internal admin view of outbox, bookings, alarms and accounts (#2869); built as the Health tab, live since 12 Nov 2026 (#3878) |
+| [Connect guide design](./channex_connect_guide_design.md) ([plan](./channex_connect_guide_plan.md)) | The per-platform guide pages hosts open from the connect checklist (#506) |
+| [Run limits design](./channex_run_limits_design.md) ([plan](./channex_run_limits_plan.md)) | Time budgets and row caps that keep the booking poll and outbox worker inside the Lambda timeout (#3927) |
 | [Production switch runbook](./channex_production_switch_runbook.md) | Switching between staging and production, connecting an OTA, alarms, rollback, rotating the webhook secret |
 | [DSQL outbox runbook](./dsql_channex_ari_outbox_runbook.md) | Creating the outbox table in Aurora DSQL |
 | [Booking.com](../booking.com/README.md), [Airbnb](../airbnb/README.md) | Connecting a listing to that OTA through Channex |

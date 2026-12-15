@@ -64,6 +64,7 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     status: "Loading status...",
     payment: "Loading payment...",
     paymentStatus: "Loading payment status...",
+    amount: "Loading amount...",
     reservationDetails: "Loading reservation details...",
     houseRules: "Loading house rules...",
     cancellationPolicy: "Loading cancellation policy...",
@@ -81,11 +82,13 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
   },
   status: {
     PAID: "Paid",
-    AWAITING_PAYMENT: "Awaiting payment",
+    AWAITING_PAYMENT: "Reserved",
     FAILED: "Failed",
     DECLINED: "Declined",
     CANCELLED: "Cancelled",
     INQUIRY: "Request",
+    EXPIRED: "Expired",
+    CLOSED: "Closed",
   },
   paymentStatus: {
     PAID: {
@@ -111,6 +114,10 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     INQUIRY: {
       label: "Request",
       text: "Pending request",
+    },
+    EXPIRED: {
+      label: "Expired",
+      text: "Payment not received in time",
     },
   },
   requestActions: {
