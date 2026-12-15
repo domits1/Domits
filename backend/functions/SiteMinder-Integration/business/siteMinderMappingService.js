@@ -23,6 +23,7 @@ export class SiteMinderMappingService {
 
     await this.#checkOwner(owner, propertyId);
     const account = await this.#hotelAccount(owner, hotel);
+    await this.#checkVillaHasNoOtherHotel(propertyId, account.id);
     await this.#checkRoomIsFree({ accountId: account.id, hotel, roomCode, propertyId });
 
     const rooms = await readHotelRooms({ restClient: this.restClient, hotelCode: hotel, logger: this.logger });
@@ -101,6 +102,19 @@ export class SiteMinderMappingService {
       return false;
     }
     return this.fullSync.linkVilla(link);
+  }
+
+  async #checkVillaHasNoOtherHotel(domitsPropertyId, accountId) {
+    for (const row of await this.props.listActiveByDomitsPropertyId(domitsPropertyId)) {
+      if (row.integrationAccountId === accountId) continue;
+      const other = await this.accounts.getById(row.integrationAccountId);
+      if (other?.channel === SITEMINDER_CHANNEL) {
+        throw new SiteMinderMappingError(
+          "SITEMINDER_PROPERTY_ALREADY_MAPPED",
+          `Domits property ${domitsPropertyId} is already linked to SiteMinder hotel ${row.externalPropertyId}`
+        );
+      }
+    }
   }
 
   async #checkRoomIsFree({ accountId, hotel, roomCode, propertyId }) {
