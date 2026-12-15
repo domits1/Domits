@@ -2,6 +2,7 @@ import BookingRepository from "../data/bookingRepository.js";
 import GuestEmailRepository from "../data/guestEmailRepository.js";
 import HostEmailRepository from "../data/hostEmailRepository.js";
 import MessageRepository from "../data/messageRepository.js";
+import ThreadRepository from "../data/threadRepository.js";
 import { createReplyAddress } from "../util/emailReplyAddress.js";
 import { hasProfile } from "../util/guestProfile.js";
 import { toSingleLine } from "../util/singleLine.js";
@@ -22,6 +23,11 @@ const readReplyConfig = () => ({
 
 const failure = (code, text) => Object.assign(new Error(text), { code });
 
+const describeAttachment = (hasAccount) =>
+  hasAccount
+    ? "Your host sent an attachment. Open the conversation in Domits to see it."
+    : "Your host sent an attachment that this email cannot show. Ask your host to send it in another way.";
+
 const buildEmail = ({ propertyTitle, content, attachments, hasAccount }) => {
   const title = toSingleLine(propertyTitle);
   const hasAttachments = Boolean(parseStoredAttachments(attachments)?.length);
@@ -31,7 +37,7 @@ const buildEmail = ({ propertyTitle, content, attachments, hasAccount }) => {
       ANSWER_ABOVE_LINE,
       title ? `Your host sent you a message about "${title}":` : "Your host sent you a message:",
       String(content ?? "").trim(),
-      hasAttachments ? "Your host sent an attachment." : "",
+      hasAttachments ? describeAttachment(hasAccount) : "",
       "You can answer this email to write back to your host.",
       hasAccount ? `Or open the conversation in Domits:\n${GUEST_INBOX_URL}` : "",
     ]
@@ -45,6 +51,7 @@ export default class HostMessageNotifier {
     isEnabled = isSwitchedOn,
     replyConfig = readReplyConfig,
     messages = new MessageRepository(),
+    threads = new ThreadRepository(),
     bookings = new BookingRepository(),
     guestEmails = new GuestEmailRepository(),
     emails = new HostEmailRepository(),
@@ -52,6 +59,7 @@ export default class HostMessageNotifier {
     this.isEnabled = isEnabled;
     this.replyConfig = replyConfig;
     this.messages = messages;
+    this.threads = threads;
     this.bookings = bookings;
     this.guestEmails = guestEmails;
     this.emails = emails;
@@ -69,27 +77,40 @@ export default class HostMessageNotifier {
     }
   }
 
-  async emailGuest({ messageId, threadId, guestId, bookingId, propertyId, content, attachments, createdAt }) {
+  async emailGuest({ messageId, threadId, recipientId, content, attachments, createdAt }) {
     const replyTo = createReplyAddress(threadId, this.replyConfig());
+    const { hostId, guestId, bookingId, propertyId } = await this.findConversation(threadId, recipientId);
+    if (!bookingId && !(await this.messages.getLatestIncomingMessage(threadId, hostId))) {
+      throw failure("NO_CONTACT_WITH_GUEST", "The guest has no booking here and never wrote to this host.");
+    }
+
     const hasAccount = hasProfile(guestId);
-    if (hasAccount && (await this.wasJustEmailed({ messageId, threadId, guestId, createdAt }))) return;
+    const since = createdAt - ONE_EMAIL_PER_MS;
+    if (hasAccount && (await this.messages.hasUnreadEmailedMessage({ threadId, recipientId: guestId, since }))) return;
 
     const [toEmail, propertyTitle] = await Promise.all([
       this.guestEmails.getGuestEmail({ guestId, bookingId }),
-      this.bookings.getPropertyTitle(propertyId),
+      this.readPropertyTitle(propertyId),
     ]);
     if (!toEmail) throw failure("GUEST_EMAIL_MISSING", "The guest has no email address.");
 
     await this.emails.send({ toEmail, replyTo, ...buildEmail({ propertyTitle, content, attachments, hasAccount }) });
+    await this.messages.markEmailed(messageId);
   }
 
-  async wasJustEmailed({ messageId, threadId, guestId, createdAt }) {
-    return this.messages.hasOlderUnreadMessage({
-      messageId,
-      threadId,
-      recipientId: guestId,
-      createdAt,
-      since: createdAt - ONE_EMAIL_PER_MS,
-    });
+  async findConversation(threadId, recipientId) {
+    const thread = await this.threads.getThreadById(threadId);
+    if (!thread || thread.guestId !== recipientId) {
+      throw failure("RECIPIENT_IS_NOT_THE_GUEST", "The recipient is not the guest of this conversation.");
+    }
+    return thread;
+  }
+
+  async readPropertyTitle(propertyId) {
+    try {
+      return await this.bookings.getPropertyTitle(propertyId);
+    } catch {
+      return null;
+    }
   }
 }

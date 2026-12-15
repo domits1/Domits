@@ -584,9 +584,7 @@ class MessageService {
       await this.hostMessageNotifier.notify({
         messageId: message.id,
         threadId: resolvedThreadId,
-        guestId: recipientId,
-        bookingId: resolvedPayload.bookingId ?? null,
-        propertyId: resolvedPayload.propertyId ?? null,
+        recipientId,
         content: messageContent,
         attachments: resolvedPayload.attachments,
         createdAt: message.createdAt,
