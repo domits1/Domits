@@ -1,6 +1,6 @@
 # feat(messaging): email the guest when the host writes
 
-Pull request: fill in when opened
+Pull request: #4289
 Scope: Email, SMS and WhatsApp channels (email, step 2)
 Builds on: #4281 and #4286
 Reviewed commits: the branch feat/email-host-message-to-guest
@@ -34,6 +34,7 @@ EmailNotificationService, Reply-To: the address of this conversation
 | P2 (8/10) | messageService.js | A reply on WhatsApp or a booking platform would reach the guest twice. | Fixed: no email for those. Tests added. |
 | P3 (8/10) | hostMessageNotifier.js | Attachment links are signed for a short time. | Accepted: the email only says that there is an attachment. A guest without an account cannot open it yet. |
 | P3 (8/10) | messageService.js | Automated messages are stored in another way and send no email. | Not in scope. To decide with the team. |
+| P3 (8/10) | emailReplyAddress.js | From the review of #4286: with a space around the configured domain, the address was made but refused when reading it. | Fixed: both functions trim the domain. Test added. |
 
 ## Before the switch goes on
 
