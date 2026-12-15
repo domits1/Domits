@@ -1402,7 +1402,6 @@ const PaymentAmounts = ({ reservation, viewModel, isLoading, t }) => {
 
   return (
     <>
-      {/* The OTA sends only its total; the Domits nightly price and cleaning fee would not add up to it. */}
       {reservation.channelTotal === null ? (
         <>
           <div className={styles.row}>
