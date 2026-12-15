@@ -6,25 +6,11 @@ const {
   buildThread,
 } = require("./messageServiceTestUtils.js");
 
-const mockMessageRepository = { ...createMockMessageRepository(), getLatestIncomingMessage: jest.fn() };
-const mockThreadRepository = createMockThreadRepository();
-const mockBookingRepository = createMockBookingRepository();
-
-jest.mock("../data/messageRepository.js", () => ({
-  __esModule: true,
-  default: jest.fn().mockImplementation(() => mockMessageRepository),
-}));
-jest.mock("../data/threadRepository.js", () => ({
-  __esModule: true,
-  isDomitsBookingThreadUniqueError: jest.fn(() => false),
-  default: jest.fn().mockImplementation(() => mockThreadRepository),
-}));
-jest.mock("../data/bookingRepository.js", () => ({
-  __esModule: true,
-  default: jest.fn().mockImplementation(() => mockBookingRepository),
-}));
-
 const MessageService = require("./messageService.js").default;
+
+const messageRepository = { ...createMockMessageRepository(), getLatestIncomingMessage: jest.fn() };
+const threadRepository = createMockThreadRepository();
+const bookingRepository = createMockBookingRepository();
 
 const NOW = 1_000_000_000_000;
 const bookingThread = buildThread({
@@ -47,6 +33,7 @@ const buildService = () => {
     guestMessageNotifier: { notify: notifyHost },
     hostMessageNotifier: { notify: notifyGuest },
   });
+  Object.assign(service, { messageRepository, threadRepository, bookingRepository });
   return { service, notifyGuest, notifyHost, adapter };
 };
 
@@ -58,14 +45,14 @@ describe("MessageService.sendMessage email to the guest", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(Date, "now").mockReturnValue(NOW);
-    mockThreadRepository.getThreadById.mockResolvedValue(bookingThread);
-    mockMessageRepository.createMessage.mockImplementation(async (row) => ({
+    threadRepository.getThreadById.mockResolvedValue(bookingThread);
+    messageRepository.createMessage.mockImplementation(async (row) => ({
       id: "message-1",
       createdAt: NOW,
       ...row,
     }));
-    mockMessageRepository.getLatestIncomingMessage.mockResolvedValue(null);
-    mockBookingRepository.getBookingById.mockResolvedValue({
+    messageRepository.getLatestIncomingMessage.mockResolvedValue(null);
+    bookingRepository.getBookingById.mockResolvedValue({
       id: "booking-1",
       guestid: "guest-1",
       hostid: "host-1",
@@ -98,7 +85,7 @@ describe("MessageService.sendMessage email to the guest", () => {
 
   test("sends no email when the reply goes out on WhatsApp", async () => {
     process.env.WHATSAPP_GUEST_LINK_ENABLED = "true";
-    mockMessageRepository.getLatestIncomingMessage.mockResolvedValue({
+    messageRepository.getLatestIncomingMessage.mockResolvedValue({
       createdAt: NOW,
       direction: "INBOUND",
       externalSenderType: "GUEST",
@@ -117,7 +104,7 @@ describe("MessageService.sendMessage email to the guest", () => {
   });
 
   test("sends no email for a conversation of a booking platform", async () => {
-    mockThreadRepository.getThreadById.mockResolvedValue({
+    threadRepository.getThreadById.mockResolvedValue({
       ...bookingThread,
       platform: "CHANNEX",
       integrationAccountId: "integration-1",
