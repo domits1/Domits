@@ -2,7 +2,7 @@
 
 Pull request: fill in when opened
 Scope: Email, SMS and WhatsApp channels (email, step 3, part 2)
-Builds on: the branch feat/email-guest-reply (step 3, part 1)
+Builds on: #4293 (step 3, part 1)
 Reviewed commits: the branch feat/email-receive-ses
 Result: no blocking findings. Off until `EMAIL_CHANNEL_ENABLED` is `true`.
 
