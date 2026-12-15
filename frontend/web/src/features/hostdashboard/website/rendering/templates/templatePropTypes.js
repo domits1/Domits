@@ -72,7 +72,6 @@ export const availabilityPropType = PropTypes.shape({
   blockedDateSummary: PropTypes.string,
   lastSyncLabel: PropTypes.string,
   nextBlockedLabel: PropTypes.string,
-  callout: PropTypes.string,
 });
 
 export const callToActionPropType = PropTypes.shape({

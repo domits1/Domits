@@ -4,7 +4,7 @@ jest.mock("@aws-sdk/client-ses", () => ({
 }), { virtual: true });
 
 import { SESClient } from "@aws-sdk/client-ses";
-import { handler } from "../../../EmailNotificationService-source/index.mjs";
+import { handler } from "../../infrastructure/EmailNotificationService-source/index.mjs";
 
 const body = { toEmail: "guest@example.com", subject: "Review your stay", body: "Plain text invitation" };
 const client = () => SESClient.mock.results[0].value;

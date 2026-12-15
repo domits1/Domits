@@ -34,7 +34,7 @@ EmailNotificationService, Reply-To: the address of this conversation
 
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
-| P1 (9/10) | EmailNotificationService-source/index.mjs | The deploy workflow only deploys `backend/functions`, so this file is uploaded by hand. With the old version live, the reply address is ignored and answers still go to the Gmail inbox. | Upload it before the switch goes on, see the steps below. |
+| P1 (9/10) | backend/infrastructure/EmailNotificationService-source/index.mjs | The deploy workflow only deploys `backend/functions`, so this file is uploaded by hand. With the old version live, the reply address is ignored and answers still go to the Gmail inbox. | Upload it before the switch goes on, see the steps below. |
 | P2 (9/10) | hostMessageNotifier.js | Guests of website bookings have no account, so they cannot open Domits to read a message that was skipped. | Fixed: they get an email for every message. Test added. |
 | P2 (8/10) | hostMessageNotifier.js | A slow or failed email could fail the host's message. | Fixed: 3 seconds at most, errors are only logged, without the email address. Tests added. |
 | P2 (8/10) | messageService.js | A reply on WhatsApp or a booking platform would reach the guest twice. | Fixed: no email for those. Tests added. |
@@ -46,14 +46,14 @@ EmailNotificationService, Reply-To: the address of this conversation
 | P1 (8/10) | hostMessageNotifier.js | Also with equal ids, a host can start a conversation with any user id. | Fixed: no email without a booking, unless the guest wrote to this host before. Tests added. |
 | P2 (9/10) | hostMessageNotifier.js | Found in review: a host who writes every 45 minutes caused only one email, and a failed email silenced the rest of the hour. | Fixed: an emailed message is marked in its metadata, and only those count. No change in the database. Tests added. |
 | P2 (8/10) | hostMessageNotifier.js | Found in review: a failed title lookup dropped the email. | Fixed: the general subject is used. Test added. |
-| P2 (8/10) | EmailNotificationService-source/index.mjs | Found in review: the whole SES error was logged, which can contain the address of the guest. | Fixed: only the code and the request id. Test changed. |
+| P2 (8/10) | backend/infrastructure/EmailNotificationService-source/index.mjs | Found in review: the whole SES error was logged, which can contain the address of the guest. | Fixed: only the code and the request id. Test changed. |
 | P3 (8/10) | hostMessageNotifier.js | Two messages at the same moment can both be emailed. | Accepted: one extra email is better than none. |
 
 ## Before the switch goes on
 
 1. The team agrees on the reply domain and on when a guest gets an email.
 2. Step 3, receiving the answers, is merged and works. Until then the email would invite answers that nobody reads.
-3. Upload `EmailNotificationService-source/index.mjs` to the `EmailNotificationService` Lambda. **Do this before step 4**: the old version ignores the reply address, so answers would not reach the conversation.
+3. Upload `backend/infrastructure/EmailNotificationService-source/index.mjs` to the `EmailNotificationService` Lambda. **Do this before step 4**: the old version ignores the reply address, so answers would not reach the conversation.
 4. Set `EMAIL_REPLY_SECRET` and `EMAIL_REPLY_DOMAIN` on UnifiedMessaging, and then `EMAIL_CHANNEL_ENABLED`.
 
 ## Failure modes

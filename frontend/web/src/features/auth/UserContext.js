@@ -6,7 +6,7 @@ const UserContext = createContext();
 
 export const useUser = () => useContext(UserContext);
 
-export const UserProvider = ({ children }) => {
+export const UserProvider = ({ children, loadsUser = true }) => {
     const [user, setUser] = useState(null);
     const [role, setRole] = useState(null);
     const [isPOM, setIsPOM] = useState(false);
@@ -14,6 +14,9 @@ export const UserProvider = ({ children }) => {
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
+        if (!loadsUser) {
+            return;
+        }
         const initialize = async () => {
             try {
                 const userInfo = await Auth.currentAuthenticatedUser({ bypassCache: true });
@@ -42,13 +45,13 @@ export const UserProvider = ({ children }) => {
             }
         };
         initialize();
-    }, []);
+    }, [loadsUser]);
 
     const hasRole = (allowedRoles) => allowedRoles.includes(role);
 
     const contextValue = useMemo(
-        () => ({ user, role, isPOM, memberships, isLoading, hasRole }),
-        [user, role, isPOM, memberships, isLoading]
+        () => ({ user, role, isPOM, memberships, isLoading: loadsUser && isLoading, hasRole }),
+        [user, role, isPOM, memberships, isLoading, loadsUser]
     );
 
     return (
