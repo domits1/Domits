@@ -79,6 +79,7 @@ const ChatScreen = ({
   dashboardType,
   capabilities: providedCapabilities = null,
   handleContactListMessage,
+  onCreateTask,
   testMessages = [],
   bookingInDetailsPanel = false,
 }) => {
@@ -125,6 +126,20 @@ const ChatScreen = ({
   const resolvedContactId = contactId || null;
   const resolvedPlatform = String(platform || "DOMITS").toUpperCase();
   const isWhatsApp = resolvedPlatform === "WHATSAPP";
+  // Only a Domits conversation has a Domits guest id, and a task needs the booking and the property to link to.
+  const canCreateTask =
+    typeof onCreateTask === "function" &&
+    dashboardType === "host" &&
+    resolvedPlatform === "DOMITS" &&
+    Boolean(resolvedContactId && bookingId && propertyId);
+
+  const handleCreateTask = (message) =>
+    onCreateTask({
+      text: String(message?.text || message?.content || ""),
+      guestId: resolvedContactId,
+      bookingId,
+      propertyId,
+    });
 
   // An unsent upload belongs to the thread it was attached in; the next thread may not accept attachments.
   useEffect(() => {
@@ -453,6 +468,7 @@ const ChatScreen = ({
               contactImage={contactImage}
               onRetry={handleRetry}
               onAttachmentError={handleAttachmentError}
+              onCreateTask={canCreateTask ? handleCreateTask : undefined}
               isRetrying={Boolean(retryingIds[message.id])}
             />
           ))
@@ -569,6 +585,7 @@ ChatScreen.propTypes = {
   dashboardType: PropTypes.string,
   capabilities: PropTypes.object,
   handleContactListMessage: PropTypes.func,
+  onCreateTask: PropTypes.func,
   testMessages: PropTypes.arrayOf(PropTypes.object),
   bookingInDetailsPanel: PropTypes.bool,
 };

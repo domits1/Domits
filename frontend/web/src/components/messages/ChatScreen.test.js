@@ -123,6 +123,69 @@ jest.mock("./BookingTab", () => {
   return MockBookingTab;
 });
 
+describe("ChatScreen create task from a guest message", () => {
+  const GUEST_MESSAGE = {
+    id: "message-5",
+    userId: "guest-9",
+    senderId: "guest-9",
+    recipientId: "host-1",
+    text: "Could we get a baby cot?",
+    createdAt: "2026-01-01T10:00:00.000Z",
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockMessagesByThread = { "thread-1": [GUEST_MESSAGE] };
+  });
+
+  const renderHostChat = (props = {}) => {
+    const onCreateTask = jest.fn();
+    render(
+      <ChatScreen
+        userId="host-1"
+        contactId="guest-9"
+        contactName="Guest"
+        threadId="thread-1"
+        propertyId="property-1"
+        bookingId="booking-7"
+        dashboardType="host"
+        capabilities={getMessageCapabilities("host")}
+        onCreateTask={onCreateTask}
+        {...props}
+      />
+    );
+    return { onCreateTask };
+  };
+
+  const getButton = () => screen.queryByRole("button", { name: "Create task from this message" });
+
+  test("hands over the message with the guest, the booking and the property of the conversation", () => {
+    const { onCreateTask } = renderHostChat();
+
+    fireEvent.click(getButton());
+
+    expect(onCreateTask).toHaveBeenCalledWith({
+      text: "Could we get a baby cot?",
+      guestId: "guest-9",
+      bookingId: "booking-7",
+      propertyId: "property-1",
+    });
+  });
+
+  test.each([
+    ["on the guest dashboard", { dashboardType: "guest", capabilities: getMessageCapabilities("guest") }],
+    ["in a WhatsApp conversation", { platform: "WHATSAPP" }],
+    ["in a Channex conversation", { platform: "CHANNEX" }],
+    ["without a booking", { bookingId: null }],
+    ["without a property", { propertyId: null }],
+    ["when nothing handles it", { onCreateTask: undefined }],
+  ])("is not offered %s", (_name, props) => {
+    renderHostChat(props);
+
+    expect(getButton()).not.toBeInTheDocument();
+  });
+});
+
 describe("ChatScreen reservation messaging", () => {
   beforeEach(() => {
     jest.clearAllMocks();
