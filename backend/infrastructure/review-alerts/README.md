@@ -28,6 +28,14 @@ ORDER BY table_schema;
 No live migration or database verification was performed as part of this code change.
 Do not drop `published_at` during rollback while any deployed code still selects it.
 
+## Required before enabling email delivery
+
+The delivery service currently sends a JSON body and technical alert-type subject.
+Before connecting a publication hook or scheduled consumer, replace these with readable,
+alert-specific email subjects and text. Preserve the content allowlist and fixed dashboard
+link; do not include review text or private feedback. Verify all four alert types and
+missing-score handling before activation.
+
 ## Endpoint follow-up
 
 There is no alert-list endpoint in this branch. Before adding one, replace filtered
