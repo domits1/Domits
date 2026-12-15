@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { recordPublicWebsiteAnalyticsEventSafely } from "./analytics/websiteAnalyticsService";
 import {
   WEBSITE_ANALYTICS_SURFACE_LIVE,
@@ -20,6 +20,19 @@ import { WebsiteTemplateSurface } from "./rendering/WebsiteTemplatePreview";
 import { applyWebsiteDraftContentOverrides } from "./rendering/websiteDraftContentOverrides";
 import { applyWebsiteDraftThemeOverrides, resolveWebsiteBackgroundColor } from "./rendering/websiteDraftThemeOverrides";
 import { MAIN_SITE_PAGE_KEY, resolveSitePageFromPath, resolveSitePageTitle } from "./rendering/websitePages";
+import {
+  buildSitePropertyModel,
+  buildSitePropertyRequestHref,
+  limitSitePropertyStayGuests,
+  listRoutableSiteProperties,
+  normalizeServedSiteProperties,
+  readSitePropertyStayQuery,
+  resolveSitePropertyPageTitle,
+  resolveSitePropertyRoute,
+} from "./rendering/websiteSiteProperties";
+import { SITE_PROPERTY_PAGES, buildSiteBookingHref } from "./rendering/WebsiteSitePropertyPage";
+import { resolveGuestCapacity } from "./rendering/booking/quoteModel";
+import EliteSitePropertiesHome from "./rendering/templates/elite/EliteSitePropertiesHome";
 import PageNotFound from "../../../utils/error/404NotFound";
 import { enrichWebsitePropertyDetails } from "./services/websitePropertyService";
 import {
@@ -100,6 +113,7 @@ const resolveUnavailableWebsiteTitle = ({ renderPayload, resolution, requestedDo
 
 function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = false }) {
   const { domain: routeDomain = "", "*": routeSitePath = "" } = useParams();
+  const { search: locationSearch } = useLocation();
   const [resolution, setResolution] = useState(null);
   const [renderPayload, setRenderPayload] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -203,15 +217,43 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
       renderPayload?.site?.templateKey || resolution?.templateKey || ""
     );
   }, [renderPayload, resolution?.templateKey]);
+  const servedSiteProperties = useMemo(
+    () => normalizeServedSiteProperties(renderPayload?.siteProperties),
+    [renderPayload?.siteProperties]
+  );
+  const routableSiteProperties = useMemo(() => listRoutableSiteProperties(renderPayload), [renderPayload]);
 
+  const templateId = renderPayload?.site?.templateKey || resolution?.templateKey || "";
   const isCurrentRequestSettled = settledRequestKeyRef.current === requestKey;
   const activePageKey = resolveSitePageFromPath(routeSitePath, isCurrentRequestSettled ? publicModel?.sitePages : null);
+  const sitePropertyRoute = resolveSitePropertyRoute(
+    routeSitePath,
+    isCurrentRequestSettled ? routableSiteProperties : []
+  );
+  const activeSiteProperty = sitePropertyRoute?.property || null;
+  const sitePropertyModel = useMemo(
+    () =>
+      activeSiteProperty && publicModel
+        ? buildSitePropertyModel({
+            siteModel: publicModel,
+            property: activeSiteProperty,
+            contentOverrides: renderPayload?.contentOverrides,
+            themeOverrides: renderPayload?.themeOverrides,
+            templateKey: templateId,
+          })
+        : null,
+    [activeSiteProperty, publicModel, renderPayload?.contentOverrides, renderPayload?.themeOverrides, templateId]
+  );
+  const isActivePageFound = sitePropertyRoute ? sitePropertyRoute.isFound : activePageKey !== MAIN_SITE_PAGE_KEY;
+  const isMissingSiteProperty = sitePropertyRoute?.isFound === false;
   const isMissingRequiredPage =
-    requiresActivePage && (!isCurrentRequestSettled || (!isLoading && activePageKey === MAIN_SITE_PAGE_KEY));
-  const activePageTitle = resolveSitePageTitle(publicModel?.sitePages, activePageKey);
+    isMissingSiteProperty || (requiresActivePage && (!isCurrentRequestSettled || (!isLoading && !isActivePageFound)));
+  const pageModel = sitePropertyModel || publicModel;
+  const activePageTitle = sitePropertyModel
+    ? resolveSitePropertyPageTitle(sitePropertyModel)
+    : resolveSitePageTitle(publicModel?.sitePages, activePageKey);
   const pageBasePath = routeDomain ? `/website-live/${encodeURIComponent(requestedDomain)}` : "";
   const pageSearch = requestedSiteId ? `?siteId=${encodeURIComponent(requestedSiteId)}` : "";
-  const templateId = renderPayload?.site?.templateKey || resolution?.templateKey || "";
   const TemplateComponent = getWebsiteTemplateRenderer(templateId);
   const canRenderPublishedSite = !loadError && publicModel && TemplateComponent;
   const isPanoramaTemplate = templateId === "panorama-landing";
@@ -249,7 +291,7 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     const loadedDomain = normalizeWebsiteDomain(renderPayload?.domain?.domain || "");
     return !loadedDomain || loadedDomain === requestedDomain;
   }, [renderPayload, requestedDomain, requestedSiteId]);
-  const headTagsModel = isRequestedSiteLoaded ? publicModel : null;
+  const headTagsModel = isRequestedSiteLoaded ? pageModel : null;
   const websiteHeadTags = useMemo(() => {
     if (!isDirectBookingWebsiteHost) {
       return buildWebsiteHeadTags({ model: headTagsModel, isDirectBookingHost: false, pageTitle: activePageTitle });
@@ -261,7 +303,7 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
 
     if (canRenderPublishedSite) {
       return buildWebsiteHeadTags({
-        model: publicModel,
+        model: pageModel,
         fallbackTitle: unavailableWebsiteTitle,
         pageTitle: activePageTitle,
       });
@@ -284,7 +326,7 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     isLoading,
     isMissingPublishedWebsite,
     isRequestedSiteLoaded,
-    publicModel,
+    pageModel,
     unavailableWebsiteTitle,
   ]);
 
@@ -295,9 +337,9 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
 
   useEffect(() => {
     if (onSitePagesLoaded && !isLoading && isCurrentRequestSettled) {
-      onSitePagesLoaded(publicModel?.sitePages);
+      onSitePagesLoaded(publicModel?.sitePages, routableSiteProperties);
     }
-  }, [isCurrentRequestSettled, isLoading, onSitePagesLoaded, publicModel]);
+  }, [isCurrentRequestSettled, isLoading, onSitePagesLoaded, publicModel, routableSiteProperties]);
 
   const clearRefreshRetryWindow = useCallback(() => {
     if (refreshRetryIntervalRef.current) {
@@ -425,6 +467,22 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     );
   }
 
+  const isHomePage = isCurrentRequestSettled && !sitePropertyRoute && activePageKey === MAIN_SITE_PAGE_KEY;
+  if (canRenderPublishedSite && isHomePage && servedSiteProperties.length > 0) {
+    return (
+      <EliteSitePropertiesHome
+        siteModel={publicModel}
+        siteProperties={servedSiteProperties}
+        contentOverrides={renderPayload.contentOverrides}
+        themeOverrides={renderPayload.themeOverrides}
+        templateKey={templateId}
+        siteId={String(renderPayload.site?.id || "")}
+        pageBasePath={pageBasePath}
+        pageSearch={pageSearch}
+      />
+    );
+  }
+
   if (canRenderPublishedSite) {
     const publishedSitePageStyle = {
       "--website-surface-background": resolveWebsiteBackgroundColor(publicModel?.theme?.backgroundColor),
@@ -435,21 +493,59 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     const publicPreviewCanvasClassName = `${styles.publicPreviewCanvas} ${
       isPanoramaTemplate ? styles.publicPreviewCanvasWide : ""
     } ${isPanoramaTemplate ? styles.publicPreviewCanvasFlush : ""}`.trim();
+    const onlySiteProperty = routableSiteProperties.find((entry) => entry.isOnlyProperty);
+    const onlyPropertyRequest = onlySiteProperty
+      ? {
+          buildRequestHref: (stay) =>
+            buildSitePropertyRequestHref(pageBasePath, onlySiteProperty.slug, pageSearch, stay),
+          initialStay: limitSitePropertyStayGuests(
+            readSitePropertyStayQuery(locationSearch),
+            resolveGuestCapacity(publicModel)
+          ),
+        }
+      : {};
+    const quoteContext = renderPayload?.site?.id
+      ? { siteId: String(renderPayload.site.id), ...onlyPropertyRequest }
+      : null;
+    const SitePropertyPage = sitePropertyModel ? SITE_PROPERTY_PAGES[sitePropertyRoute.pageKind] : null;
 
     return (
       <main className={publicPreviewPageClassName} style={publishedSitePageStyle}>
         <div className={publicPreviewCanvasClassName}>
-          <WebsiteTemplateSurface
-            templateId={templateId}
-            model={publicModel}
-            showContactWidget={publicModel.visibility?.chatWidget ?? true}
-            showBrowserChrome={false}
-            enableScrollReveal={isPanoramaTemplate}
-            quoteContext={renderPayload?.site?.id ? { siteId: String(renderPayload.site.id) } : null}
-            activePageKey={activePageKey}
-            pageBasePath={pageBasePath}
-            pageSearch={pageSearch}
-          />
+          {SitePropertyPage ? (
+            <SitePropertyPage
+              pageKind={sitePropertyRoute.pageKind}
+              templateId={templateId}
+              model={sitePropertyModel}
+              property={activeSiteProperty}
+              propertyRules={
+                (activeSiteProperty.isMainProperty ? renderPayload.propertySnapshot : activeSiteProperty.propertySnapshot)
+                  ?.rules
+              }
+              quoteContext={quoteContext}
+              pageBasePath={pageBasePath}
+              pageSearch={pageSearch}
+            />
+          ) : (
+            <WebsiteTemplateSurface
+              templateId={templateId}
+              model={publicModel}
+              showContactWidget={publicModel.visibility?.chatWidget ?? true}
+              showBrowserChrome={false}
+              enableScrollReveal={isPanoramaTemplate}
+              quoteContext={quoteContext}
+              activePageKey={activePageKey}
+              pageBasePath={pageBasePath}
+              pageSearch={pageSearch}
+              bookingHref={buildSiteBookingHref({
+                property: servedSiteProperties.find((entry) => entry.isMainProperty),
+                quoteContext,
+                model: publicModel,
+                pageBasePath,
+                pageSearch,
+              })}
+            />
+          )}
         </div>
       </main>
     );

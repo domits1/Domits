@@ -26,6 +26,7 @@ const mockBookingRepository = {
 const mockIntegrationAccountRepository = {
   getById: jest.fn(),
 };
+const mockInboxChannelPreferences = { listForHost: jest.fn() };
 const mockWhatsAppAdapterInstance = { sendMessage: jest.fn() };
 const mockChannexAdapterInstance = { sendMessage: jest.fn() };
 
@@ -43,6 +44,11 @@ jest.mock("../data/threadRepository.js", () => ({
 jest.mock("../data/bookingRepository.js", () => ({
   __esModule: true,
   default: jest.fn().mockImplementation(() => mockBookingRepository),
+}));
+
+jest.mock("../data/inboxChannelPreferenceRepository.js", () => ({
+  __esModule: true,
+  default: jest.fn().mockImplementation(() => mockInboxChannelPreferences),
 }));
 
 jest.mock("./whatsappProviderAdapter.js", () => ({
@@ -109,6 +115,7 @@ describe("MessageService authorization and booking scoping", () => {
     jest.clearAllMocks();
     mockThreadRepository.updateThreadActivity.mockResolvedValue(undefined);
     mockMessageRepository.getUnreadCountsForThreads.mockResolvedValue({});
+    mockInboxChannelPreferences.listForHost.mockResolvedValue([]);
     service = new MessageService();
   });
 
@@ -244,6 +251,124 @@ describe("MessageService authorization and booking scoping", () => {
       propertyId: "property-1",
     });
     expect(mockMessageRepository.getMessagesByThreadId).not.toHaveBeenCalled();
+  });
+
+  describe("guest message email", () => {
+    const guestMessageNotifier = { notify: jest.fn() };
+
+    beforeEach(() => {
+      service = new MessageService({ guestMessageNotifier });
+      mockMessageRepository.createMessage.mockResolvedValue({ id: "message-1", createdAt: 2000 });
+      mockBookingRepository.getBookingById.mockResolvedValue(booking());
+      mockThreadRepository.getThreadById.mockResolvedValue(thread({ bookingId: "booking-1" }));
+    });
+
+    test("notifies the host after a guest's message is saved", async () => {
+      const result = await service.sendMessage({ threadId: "thread-1", content: "Hello" }, guestAuth);
+
+      expect(result.statusCode).toBe(201);
+      expect(guestMessageNotifier.notify).toHaveBeenCalledTimes(1);
+      expect(guestMessageNotifier.notify).toHaveBeenCalledWith({
+        messageId: "message-1",
+        threadId: "thread-1",
+        hostId: "host-1",
+        propertyId: "property-1",
+        createdAt: 2000,
+      });
+    });
+
+    test("notifies the host when a guest starts a conversation from a booking", async () => {
+      mockThreadRepository.findThreadByBookingId.mockResolvedValue(null);
+      mockThreadRepository.createThread.mockResolvedValue(thread({ id: "thread-new", bookingId: "booking-1" }));
+
+      await service.sendMessage({ bookingId: "booking-1", content: "Hello" }, guestAuth);
+
+      expect(guestMessageNotifier.notify).toHaveBeenCalledWith(
+        expect.objectContaining({ threadId: "thread-new", hostId: "host-1", propertyId: "property-1" })
+      );
+    });
+
+    test("sends no email for a message from the host", async () => {
+      await service.sendMessage({ threadId: "thread-1", content: "Hello" }, hostAuth);
+
+      expect(guestMessageNotifier.notify).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("inbox channel preferences in /threads", () => {
+    const hostThreads = [
+      thread({ id: "domits-thread", bookingId: null, propertyId: null }),
+      thread({ id: "whatsapp-thread", bookingId: null, propertyId: null, platform: "WHATSAPP" }),
+      thread({ id: "channex-thread", bookingId: null, propertyId: null, platform: "CHANNEX" }),
+    ];
+
+    beforeEach(() => {
+      mockThreadRepository.getThreadsForUser.mockResolvedValue(hostThreads);
+    });
+
+    test("leaves out the channels the host switched off", async () => {
+      mockInboxChannelPreferences.listForHost.mockResolvedValue([
+        { platform: "WHATSAPP", enabled: false },
+        { platform: "CHANNEX", enabled: true },
+      ]);
+
+      const result = await service.getThreads(hostAuth);
+
+      expect(result.response.map((item) => item.id)).toEqual(["domits-thread", "channex-thread"]);
+      expect(mockInboxChannelPreferences.listForHost).toHaveBeenCalledWith("host-1");
+      expect(mockMessageRepository.getUnreadCountsForThreads).toHaveBeenCalledWith(
+        ["domits-thread", "channex-thread"],
+        "host-1"
+      );
+    });
+
+    test("hides only the booking platform the host switched off", async () => {
+      mockThreadRepository.getThreadsForUser.mockResolvedValue([
+        channexThreadWithBooking(),
+        thread({ id: "airbnb-thread", bookingId: "booking-2", platform: "CHANNEX" }),
+        thread({ id: "channex-thread-without-booking", bookingId: null, platform: "CHANNEX" }),
+      ]);
+      mockBookingRepository.findBookingDetailsForHostBookings.mockResolvedValue({
+        "booking-1": { guestName: "Tst Domits", bookingSource: "BookingCom" },
+        "booking-2": { guestName: "Ada Guest", bookingSource: "Airbnb" },
+      });
+      mockInboxChannelPreferences.listForHost.mockResolvedValue([{ platform: "BOOKING_COM", enabled: false }]);
+
+      const result = await service.getThreads(hostAuth);
+
+      expect(result.response.map((item) => item.id)).toEqual(["airbnb-thread", "channex-thread-without-booking"]);
+      expect(result.response[0]).toMatchObject({ guestName: "Ada Guest", bookingSource: "Airbnb" });
+      expect(mockBookingRepository.findBookingDetailsForHostBookings).toHaveBeenCalledTimes(1);
+    });
+
+    test("always shows Domits threads, even with a stored DOMITS row switched off", async () => {
+      mockInboxChannelPreferences.listForHost.mockResolvedValue([{ platform: "DOMITS", enabled: false }]);
+
+      const result = await service.getThreads(hostAuth);
+
+      expect(result.response.map((item) => item.id)).toEqual(["domits-thread", "whatsapp-thread", "channex-thread"]);
+    });
+
+    test("shows every channel when the preferences cannot be read", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      mockInboxChannelPreferences.listForHost.mockRejectedValue(Object.assign(new Error("missing"), { code: "42P01" }));
+
+      const result = await service.getThreads(hostAuth);
+
+      expect(result.response).toHaveLength(3);
+      expect(warn).toHaveBeenCalledWith("Inbox channel preferences unavailable, showing every channel", {
+        code: "42P01",
+      });
+      warn.mockRestore();
+    });
+
+    test("does not read host preferences for a guest", async () => {
+      mockThreadRepository.getThreadsForUser.mockResolvedValue([]);
+
+      await service.getThreads(guestAuth);
+
+      expect(mockInboxChannelPreferences.listForHost).not.toHaveBeenCalled();
+    });
   });
 
   test("keeps host old and external conversations visible in /threads", async () => {

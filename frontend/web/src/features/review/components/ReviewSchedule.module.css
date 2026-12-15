@@ -1,0 +1,29 @@
+.actionButton {
+  color: white;
+  background-color: var(--domits-host-blue);
+  border: none;
+  padding: 10px 25px;
+  border-radius: 10px;
+  cursor: pointer;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  min-width: 180px;
+  transition: opacity 0.2s ease;
+}
+
+.actionButton:hover {
+  opacity: 0.9;
+}
+
+.actionButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1200px) {
+  .actionButton {
+    width: 100%;
+    min-width: 0;
+  }
+}

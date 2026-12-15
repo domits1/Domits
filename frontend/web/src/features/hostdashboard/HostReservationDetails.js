@@ -43,6 +43,8 @@ import { fetchPropertySummaries } from "../guestdashboard/services/propertySumma
 import { OTA_DISPLAY_NAMES } from "../../utils/otaDisplayName.js";
 import { isChannexBooking, resolveChannexBookingTotal } from "./utils/reservationCalculations.js";
 import { bookingCurrencyCode, bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
+import GuestScreeningCard from "./hostreservations/components/GuestScreeningCard";
+import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
 
 const STATUS_CLASS = {
   PAID: styles.statusPaid,
@@ -51,6 +53,8 @@ const STATUS_CLASS = {
   DECLINED: styles.statusFailed,
   CANCELLED: styles.statusFailed,
   INQUIRY: styles.statusAwaiting,
+  EXPIRED: styles.statusFailed,
+  CLOSED: styles.statusPaid,
 };
 
 const PAYMENT_BOX_CLASS = {
@@ -60,15 +64,19 @@ const PAYMENT_BOX_CLASS = {
   DECLINED: styles.paymentBoxFailed,
   CANCELLED: styles.paymentBoxFailed,
   INQUIRY: styles.paymentBoxAwaiting,
+  EXPIRED: styles.paymentBoxFailed,
 };
 
 const RECEIPT_STATUS_LABELS = {
   PAID: "Confirmed",
+  CLOSED: "Closed",
   AWAITING_PAYMENT: "Awaiting payment",
+  AWAITING_PAYMENT: "Reserved",
   FAILED: "Failed",
   DECLINED: "Declined",
   CANCELLED: "Cancelled",
   INQUIRY: "Request",
+  EXPIRED: "Expired",
 };
 
 const RECEIPT_PAYMENT_STATUS_LABELS = {
@@ -78,6 +86,7 @@ const RECEIPT_PAYMENT_STATUS_LABELS = {
   DECLINED: "Payment declined",
   CANCELLED: "Reservation cancelled",
   INQUIRY: "Pending request",
+  EXPIRED: "Payment not received in time",
 };
 
 const DEFAULT_CHANNEL = "Direct";
@@ -92,7 +101,12 @@ const getStatusConfig = (t) => ({
   DECLINED: { label: t.status.DECLINED, icon: <FiAlertCircle /> },
   CANCELLED: { label: t.status.CANCELLED, icon: <FiAlertCircle /> },
   INQUIRY: { label: t.status.INQUIRY, icon: <FiClock /> },
+  EXPIRED: { label: t.status.EXPIRED, icon: <FiAlertCircle /> },
+  CLOSED: { label: t.status.CLOSED, icon: <FiCheckCircle /> },
 });
+
+const toDisplayStatus = (reservation) =>
+  reservation.status === "PAID" && reservation.checked_out_at ? "CLOSED" : reservation.status;
 
 const getPaymentStatusConfig = (t) => ({
   PAID: {
@@ -124,6 +138,11 @@ const getPaymentStatusConfig = (t) => ({
     label: t.paymentStatus.INQUIRY.label,
     text: t.paymentStatus.INQUIRY.text,
     className: styles.awaiting,
+  },
+  EXPIRED: {
+    label: t.paymentStatus.EXPIRED.label,
+    text: t.paymentStatus.EXPIRED.text,
+    className: styles.failed,
   },
 });
 
@@ -418,7 +437,7 @@ const resolveActiveCancellationPolicy = ({ booking, propertyDetails }) => {
 
   const parsedBookingPolicy = bookingPolicyCandidate ? parseCancellationPolicyString(bookingPolicyCandidate) : null;
 
-  const activePolicy = parsedPropertyPolicy || parsedBookingPolicy;
+  const activePolicy = parsedBookingPolicy || parsedPropertyPolicy;
 
   return {
     type: normalizeStringValue(activePolicy?.type),
@@ -669,12 +688,18 @@ const buildBookedOnText = (bookedOn, isShellLoading, t) => {
 
 // Next to "Reservation cancelled" the date must be the cancel date. Cancellations from
 // before the cancel time was stored have none; the booking date there would be wrong (#3585).
-const resolvePaymentDate = (reservation) =>
-  reservation.status === "CANCELLED" ? reservation.cancelledAt : reservation.bookedOn;
+// An expired booking was never paid, so it has no payment date; the booking date there would be wrong.
+const resolvePaymentDate = (reservation) => {
+  if (reservation.status === "EXPIRED") return null;
+  return reservation.status === "CANCELLED" ? reservation.cancelledAt : reservation.bookedOn;
+};
 const resolvePaymentDateLabel = (reservation, t) =>
   reservation.status === "CANCELLED" ? t.labels.cancelledOn : t.labels.paymentDate;
 
 const buildPaymentDateText = (reservation, isShellLoading, t) => {
+  if (reservation.status === "EXPIRED") {
+    return t.labels.unavailable;
+  }
   if (reservation.status === "CANCELLED") {
     return formatShortDate(resolvePaymentDate(reservation));
   }
@@ -692,7 +717,7 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
   const paymentStatusConfig = getPaymentStatusConfig(t);
   const nights = calculateReservationNights(reservation.arrivaldate, reservation.departuredate);
   const total = reservation.channelTotal ?? reservation.pricePerNight * nights + reservation.cleaningFee;
-  const statusMeta = statusConfig[reservation.status] || {
+  const statusMeta = statusConfig[toDisplayStatus(reservation)] || {
     label: isShellLoading ? t.loading.status : t.empty.reservation,
     icon: null,
   };
@@ -783,7 +808,7 @@ const buildReservationReceiptPayload = (reservation, t) => {
     bookingId: getBookingId(reservation),
     reservationId: reservation.reservationId || "unavailable",
     confirmationCode: reservation.confirmationCode || "unavailable",
-    statusLabel: RECEIPT_STATUS_LABELS[reservation.status] || "Reservation",
+    statusLabel: RECEIPT_STATUS_LABELS[toDisplayStatus(reservation)] || "Reservation",
     channel: reservation.channel || DEFAULT_CHANNEL,
     bookedOn: reservation.bookedOn,
     title: reservation.title || "Listing",
@@ -962,7 +987,7 @@ const viewModelShape = PropTypes.shape({
 });
 
 const findReservationBooking = async ({ reservationId, initialBooking, authToken }) => {
-  if (initialBooking) {
+  if (!authToken && initialBooking) {
     return initialBooking;
   }
 
@@ -1653,7 +1678,10 @@ const HostReservationDetails = () => {
     t,
   });
   const showRequestActions = reservation.status === "INQUIRY";
-  const showCheckOutAction = reservation.status === "PAID" && !reservation.checked_out_at;
+  const showCheckOutAction =
+    reservation.status === "PAID" &&
+    !reservation.checked_out_at &&
+    Date.now() >= new Date(reservation.arrivaldate).getTime();
 
   const handleViewInCalendar = () => {
     if (!hasReservationData) {
@@ -1720,7 +1748,9 @@ const HostReservationDetails = () => {
       });
 
       if (action === "accept-inquiry") {
-        if (declinedCount > 0) {
+        if (result?.paymentLink) {
+          notifyAccepted(result);
+        } else if (declinedCount > 0) {
           toast.success(
             formatTemplate(t.requestActions.acceptedWithOverlap, {
               count: declinedCount,
@@ -1734,7 +1764,14 @@ const HostReservationDetails = () => {
       }
     } catch (updateError) {
       console.error("Failed to update request status:", updateError);
-      toast.error(t.requestActions.updateFailed);
+      if (action === "accept-inquiry" && updateError?.status === 502 && updateError?.response?.paymentSetupFailed) {
+        setReservationData((currentReservation) =>
+          currentReservation ? { ...currentReservation, status: "AWAITING_PAYMENT" } : currentReservation
+        );
+        toast.warning(updateError.message);
+      } else {
+        toast.error(describeUpdateFailure(updateError, t.requestActions.updateFailed));
+      }
     } finally {
       setIsUpdatingInquiry(false);
     }
@@ -1861,7 +1898,7 @@ const HostReservationDetails = () => {
       <h1 className={styles.title}>{viewModel.title}</h1>
 
       <div className={styles.meta}>
-        <span className={`${styles.status} ${STATUS_CLASS[reservation.status] || ""}`}>
+        <span className={`${styles.status} ${STATUS_CLASS[toDisplayStatus(reservation)] || ""}`}>
           {viewModel.statusMeta.icon}
           {viewModel.statusMeta.label}
         </span>
@@ -1886,6 +1923,7 @@ const HostReservationDetails = () => {
             t={t}
             onMessageGuest={handleMessageGuest}
           />
+          <GuestScreeningCard screening={reservation.guestScreening} />
           <PaymentCard reservation={reservation} viewModel={viewModel} t={t} />
         </div>
 

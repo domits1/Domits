@@ -85,6 +85,48 @@ describe("classifySyncResponse, review fixes", () => {
   });
 });
 
+// Monitoring test of 30 Nov: Channex answered 200 "Success" with a warning and no task for a
+// property it does not know, so the change reached no one while the row said PROCESSED.
+describe("classifySyncResponse, a 2xx with warnings", () => {
+  const notFound = { warning: { property_id: ["Not found property for this change"] }, date_from: "2027-01-12" };
+  const pushWithWarning = (taskId) => ({
+    success: false,
+    httpStatus: 200,
+    providerStatus: "ACCEPTED_WITH_WARNINGS",
+    taskId,
+    warnings: [notFound],
+  });
+
+  test("a push of which Channex accepted nothing (a warning and no task) is FAILED with the warning as reason", () => {
+    const result = withResults(500, [pushWithWarning(null)], { taskIds: [] });
+
+    expect(classifySyncResponse(result)).toMatchObject({
+      outcome: OUTCOME.FAILED,
+      reason: "CHANNEX_WARNING property_id: Not found property for this change",
+    });
+  });
+
+  test("a warning sent as plain text is kept readable in the reason", () => {
+    const textWarning = { ...pushWithWarning(null), warnings: [{ warning: "Not found property for this change" }] };
+    const result = withResults(500, [textWarning], { taskIds: [] });
+
+    expect(classifySyncResponse(result).reason).toBe("CHANNEX_WARNING Not found property for this change");
+  });
+
+  test("a push Channex accepted with a remark (a warning and a task) stays PROCESSED", () => {
+    const result = withResults(500, [pushWithWarning("task-3")], { taskIds: ["task-3"] });
+
+    expect(classifySyncResponse(result)).toEqual({ outcome: OUTCOME.PROCESSED, reason: null, taskIds: ["task-3"] });
+  });
+
+  test("a rate limit in the same answer is still tried again, so its unsent part is not dropped", () => {
+    const limited = { success: false, httpStatus: 429, errorCode: "CHANNEX_RATE_LIMITED" };
+    const result = withResults(500, [pushWithWarning(null), limited], { taskIds: [] });
+
+    expect(classifySyncResponse(result).outcome).toBe(OUTCOME.RETRY);
+  });
+});
+
 describe("worstOutcome", () => {
   test("one retry among successes sends everything again, which is harmless", () => {
     expect(worstOutcome([OUTCOME.PROCESSED, OUTCOME.RETRY])).toBe(OUTCOME.RETRY);

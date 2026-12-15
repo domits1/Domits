@@ -255,6 +255,29 @@ const withSkip = (evidence, reason, extra = {}) => ({
 });
 
 export class ChannexBookingAvailabilityRepository {
+  // The listing's active bookings that have not ended yet, counted per booking_source (design note D5).
+  async countUpcomingBookingsBySource(propertyId, nowMs) {
+    const client = await Database.getInstance();
+    const statuses = Array.from(ACTIVE_BOOKING_STATUSES);
+    const statusPlaceholders = statuses.map((_, index) => `$${index + 3}`).join(", ");
+    const rows = await client.query(
+      `
+        SELECT booking_source, COUNT(*) AS count
+        FROM ${qualifyTableName(client, "booking")}
+        WHERE property_id = $1
+          AND departuredate > $2
+          AND LOWER(status) IN (${statusPlaceholders})
+          AND booking_source IS NOT NULL
+        GROUP BY booking_source
+      `,
+      [propertyId, Math.trunc(Number(nowMs)), ...statuses]
+    );
+    return (Array.isArray(rows) ? rows : []).map((row) => ({
+      bookingSource: requireStr(row?.booking_source),
+      count: Number(row?.count) || 0,
+    }));
+  }
+
   async listActiveBookingsOverlappingRange(propertyId, fromMs, toMs, excludeBookingId = null) {
     const normalizedPropertyId = requireStr(propertyId);
     if (!normalizedPropertyId || !Number.isFinite(Number(fromMs)) || !Number.isFinite(Number(toMs))) return [];
