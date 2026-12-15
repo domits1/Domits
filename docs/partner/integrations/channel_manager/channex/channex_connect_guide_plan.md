@@ -1,6 +1,5 @@
 # Connect guide Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** One guide page per platform (Booking.com, Airbnb, Vrbo) with all connect steps and pictures, linked from the connect checklist and the Channex screen popup, opening in a new tab.
 
@@ -8,7 +7,7 @@
 
 **Tech Stack:** React 18, react-router-dom v6, Jest + Testing Library (react-scripts), plain CSS in `styles/HostChannelDistribution.css`.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-distribution-connect-guide-design.md`
+**Spec:** `docs/partner/integrations/channel_manager/channex/channex_connect_guide_design.md`
 
 ## Global Constraints
 
