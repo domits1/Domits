@@ -52,6 +52,8 @@ export const DOCUMENT_EXTENSION_ALIASES = Object.freeze({ jpeg: "jpg" });
 
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
+export const UPLOAD_TIMEOUT_MS = 120000;
+
 export const MAX_TITLE_LENGTH = 255;
 
 export const MAX_FILE_NAME_LENGTH = 255;

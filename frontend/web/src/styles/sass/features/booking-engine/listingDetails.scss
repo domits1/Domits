@@ -1517,6 +1517,13 @@
         justify-content: center;
         pointer-events: none;
         z-index: 1;
+
+        &--point {
+            top: calc(50% + 35px);
+            left: calc(50% + 35px);
+            width: var(--approx-area-size);
+            height: var(--approx-area-size);
+        }
     }
 
     &__disclaimer {

@@ -71,8 +71,9 @@
     left: var(--swiper-navigation-sides-offset, 10px);
     right: auto;
 
-    &:after {
-      content: 'prev';
+    // Swiper draws the arrow as an svg that points right; the previous button turns it around.
+    svg {
+      transform: rotate(180deg);
     }
   }
 
@@ -80,10 +81,6 @@
   .swiper-rtl &-prev {
     right: var(--swiper-navigation-sides-offset, 10px);
     left: auto;
-
-    &:after {
-      content: 'next';
-    }
   }
 
   &-lock {

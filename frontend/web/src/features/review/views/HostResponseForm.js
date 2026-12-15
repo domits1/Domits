@@ -18,6 +18,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
   const [editing, setEditing] = useState(!initialResponse || initialResponse.status === "draft");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const published = Boolean(response && response.status !== "draft");
@@ -31,11 +32,13 @@ export default function HostResponseForm({ review, onResponseChange }) {
     event.preventDefault();
     if (!canPublish) return;
     const text = normalizedMessage;
+    setSavingDraft(action === "draft");
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      const saved = action === "publish" ? await saveHostResponse(review.id, text)
-        : await saveHostResponse(review.id, text, action);
+      const saved = await saveHostResponse(review.id, text, action,
+        response ? Number(response.updatedAt) : null);
       setResponse(saved);
       setMessage(saved.message);
       setEditing(false);
@@ -53,6 +56,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
     if (!canDelete || !confirmDelete) return;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await deleteHostResponse(review.id);
       setResponse(null);
@@ -60,6 +64,7 @@ export default function HostResponseForm({ review, onResponseChange }) {
       setMessage("");
       setEditing(true);
       setConfirmDelete(false);
+      setNotice("Response deleted.");
     } catch (cause) {
       setError(
         cause instanceof Error && cause.message ? cause.message : "Could not delete your response. Please try again."
@@ -157,9 +162,9 @@ export default function HostResponseForm({ review, onResponseChange }) {
               </button>
             )}
             {!published && <button type="button" disabled={!canPublish}
-              onClick={(event) => submit(event, response ? "edit" : "draft")}>Save Draft</button>}
+              onClick={(event) => submit(event, "draft")}>{busy && savingDraft ? "Saving..." : "Save Draft"}</button>}
             <button type="submit" className={styles.publish} disabled={!canPublish}>
-              {busy ? "Publishing..." : "Publish"}
+              {busy && !savingDraft ? "Publishing..." : "Publish"}
             </button>
           </div>
         )}

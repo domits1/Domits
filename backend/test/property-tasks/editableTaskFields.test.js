@@ -11,6 +11,13 @@ describe("assertOnlyEditableFields", () => {
             .toThrow("These fields cannot be changed: host_id, source");
     });
 
+    it("does not let anyone change the guest or the booking a task was created for", () => {
+        expect(() => assertOnlyEditableFields(TASK_EDITOR_ROLES.HOST, { guest_id: "guest-2", booking_id: "booking-2" }))
+            .toThrow("These fields cannot be changed: guest_id, booking_id");
+        expect(() => assertOnlyEditableFields(TASK_EDITOR_ROLES.TEAM_MEMBER, { booking_id: "booking-2" }))
+            .toThrow("These fields cannot be changed: booking_id");
+    });
+
     it("lets a role it does not know change nothing", () => {
         expect(() => assertOnlyEditableFields("Traveler", { title: "Renamed" })).toThrow(/title/);
     });

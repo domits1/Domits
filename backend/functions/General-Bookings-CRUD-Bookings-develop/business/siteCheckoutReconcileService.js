@@ -6,6 +6,7 @@ const RECONCILE_BATCH_SIZE = 50;
 
 const isPaid = (session) => session?.status === "complete" && session?.payment_status === "paid";
 const isExpired = (session) => session?.status === "expired";
+const PAYMENT_STILL_OPEN = new Set(["processing", "requires_action", "requires_confirmation", "requires_capture"]);
 
 const paymentIntentIdOf = (session) =>
   typeof session?.payment_intent === "string" ? session.payment_intent : session?.payment_intent?.id || null;
@@ -14,6 +15,11 @@ const belongsTo = (session, booking) =>
   session?.metadata?.bookingId === booking.id &&
   Number(session?.amount_total) === Number(booking.total_price_minor) &&
   String(session?.currency || "").toLowerCase() === "eur";
+
+const paymentBelongsTo = (paymentIntent, booking) =>
+  paymentIntent?.metadata?.bookingId === booking.id &&
+  Number(paymentIntent?.amount) === Number(booking.total_price_minor) &&
+  String(paymentIntent?.currency || "").toLowerCase() === "eur";
 
 export default class SiteCheckoutReconcileService {
   constructor({
@@ -58,7 +64,7 @@ export default class SiteCheckoutReconcileService {
     if (stored?.metadata?.bookingId !== booking.id) return this.mismatch(booking, stored);
     const session = await this.closeIfTimeIsUp(booking, stored);
     if (isPaid(session)) return this.markPaid(booking, session);
-    if (isExpired(session)) return this.markExpired(booking);
+    if (isExpired(session)) return this.settleExpired(booking, session);
     return "skipped";
   }
 
@@ -88,6 +94,10 @@ export default class SiteCheckoutReconcileService {
   async markPaid(booking, session) {
     const paymentIntentId = paymentIntentIdOf(session);
     if (!paymentIntentId || !belongsTo(session, booking)) return this.mismatch(booking, session);
+    return this.recordPaid(booking, paymentIntentId);
+  }
+
+  async recordPaid(booking, paymentIntentId) {
     const newlyPaid = await this.reservationRepository.markSiteCheckoutPaid({
       bookingId: booking.id,
       sessionId: booking.paymentid,
@@ -96,6 +106,25 @@ export default class SiteCheckoutReconcileService {
     if (!newlyPaid) return "skipped";
     await this.notify("paid", booking);
     return "paid";
+  }
+
+  async settleExpired(booking, session) {
+    const paymentIntentId = paymentIntentIdOf(session);
+    if (!paymentIntentId) return this.markExpired(booking);
+    const paymentIntent = await this.siteCheckoutRepository.retrievePaymentIntent(paymentIntentId);
+    if (paymentIntent?.status === "succeeded") {
+      if (!paymentBelongsTo(paymentIntent, booking)) return this.mismatch(booking, session);
+      return this.recordPaid(booking, paymentIntentId);
+    }
+    if (PAYMENT_STILL_OPEN.has(paymentIntent?.status)) {
+      console.warn("Website checkout: the session expired while its payment is still open; waiting for Stripe.", {
+        bookingId: booking.id,
+        paymentIntentId,
+        paymentStatus: paymentIntent.status,
+      });
+      return "skipped";
+    }
+    return this.markExpired(booking);
   }
 
   async markExpired(booking) {

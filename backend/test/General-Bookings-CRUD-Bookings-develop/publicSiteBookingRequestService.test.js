@@ -70,7 +70,10 @@ const REQUEST = {
 const uniqueViolation = (constraint) => Object.assign(new Error("duplicate key"), { code: "23505", constraint });
 const serializationFailure = () => Object.assign(new Error("transaction conflict (OC000)"), { code: "40001" });
 
+const EMAIL_DETAILS = { siteName: "Kahani Paradise", city: "Modica", checkInFrom: "15:00:00", propertyUrl: "https://k.example" };
+
 const buildDeps = (overrides = {}) => ({
+  guestEmailDetailsRepository: { getDetails: jest.fn().mockResolvedValue(EMAIL_DETAILS) },
   standaloneSiteRepository: { getSiteById: jest.fn().mockResolvedValue(SITE) },
   reservationRepository: {
     getByIdempotencyKey: jest.fn().mockResolvedValue(null),
@@ -233,9 +236,16 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
           guests: 2,
           checkIn: "2026-10-01",
           checkOut: "2026-10-05",
+          ...EMAIL_DETAILS,
+          priceBreakdown: PRICE_BREAKDOWN,
+          total: 81000,
         }),
       })
     );
+    expect(deps.guestEmailDetailsRepository.getDetails).toHaveBeenCalledWith({
+      siteId: "site-1",
+      propertyId: "property-1",
+    });
     const insertOrder = deps.reservationRepository.createPublicSiteBookingRequest.mock.invocationCallOrder[0];
     expect(deps.sendBookingRequestEmails.mock.invocationCallOrder[0]).toBeGreaterThan(insertOrder);
     expect(deps.standaloneSiteEventRepository.recordEvent.mock.invocationCallOrder[0]).toBeGreaterThan(insertOrder);
@@ -248,6 +258,24 @@ describe("PublicSiteBookingRequestService.createBookingRequest", () => {
     });
 
     await expect(service.createBookingRequest(REQUEST)).resolves.toMatchObject({ statusCode: 201 });
+  });
+
+  it("still sends the request emails without the site details when they cannot be read", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const { service, deps } = buildService({
+      guestEmailDetailsRepository: { getDetails: jest.fn().mockRejectedValue(new Error("db down")) },
+    });
+
+    await expect(service.createBookingRequest(REQUEST)).resolves.toMatchObject({ statusCode: 201 });
+
+    const [{ bookingInfo }] = deps.sendBookingRequestEmails.mock.calls[0];
+    expect(bookingInfo).toMatchObject({ publicBookingRef: "DBW-ABCDEFGHJK", propertyName: "Sea View Loft", total: 81000 });
+    expect(bookingInfo).not.toHaveProperty("siteName");
+    expect(log).toHaveBeenCalledWith(
+      "The details for the booking request email could not be read.",
+      expect.objectContaining({ siteId: "site-1", message: "db down" })
+    );
+    log.mockRestore();
   });
 
   it("falls back to the WIP-Host sentinel and skips the host email when the host lookup fails", async () => {

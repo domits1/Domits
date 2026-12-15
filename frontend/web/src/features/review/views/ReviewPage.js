@@ -46,6 +46,16 @@ const validateWrittenReview = value => {
   return "";
 };
 
+const validateDomitsFeedback = value => {
+  if (INVALID_TEXT_CONTROLS.test(value)) {
+    return "Please remove unsupported control characters from your Domits feedback.";
+  }
+  if (normalizeReviewText(value).length > REVIEW_MAX_LENGTH) {
+    return `Domits feedback must be ${REVIEW_MAX_LENGTH} characters or fewer.`;
+  }
+  return "";
+};
+
 const validateReviewForm = ({ form, reviewId, categories, categoryRatings }) => {
   if (!/^[1-5]$/.test(form.rating)) {
     return { field: "rating", message: "Please select an overall experience rating from 1 to 5 stars.", selector: 'input[name="stars"]' };
@@ -56,11 +66,7 @@ const validateReviewForm = ({ form, reviewId, categories, categoryRatings }) => 
   const message = validateWrittenReview(form.publicReview);
   if (message) return { field: "review", message, selector: "#publicReview" };
   if (reviewId) return null;
-  const feedback = normalizeReviewText(form.domitsPrivateFeedback);
-  const feedbackError = INVALID_TEXT_CONTROLS.test(form.domitsPrivateFeedback)
-    ? "Please remove unsupported control characters from your Domits feedback."
-    : feedback.length > REVIEW_MAX_LENGTH
-      ? `Domits feedback must be ${REVIEW_MAX_LENGTH} characters or fewer.` : "";
+  const feedbackError = validateDomitsFeedback(form.domitsPrivateFeedback);
   if (feedbackError) return { field: "domitsFeedback", message: feedbackError, selector: "#domitsPrivateFeedback" };
   const missing = categories.find(category => ![1, 2, 3, 4, 5].includes(categoryRatings[category.key]));
   if (missing) return { field: "category", message: "Please rate every category before submitting your review.", selector: `input[name="category-${missing.key}"]` };
@@ -174,7 +180,7 @@ const ReviewFormContent = ({
           <label htmlFor="domitsPrivateFeedback">Private Feedback to Domits</label>
           <p id="domitsFeedback-help">
             Optional. Share concerns, suggestions, or experiences about your booking,
-            property, or the platform. Visible only to you and authorized Domits staff.
+            property, or the platform. Only accessible to you and authorized Domits staff.
             This feedback will not be shared with your Host or published.
           </p>
           <textarea
@@ -190,7 +196,7 @@ const ReviewFormContent = ({
             aria-describedby={`domitsFeedback-help domitsFeedback-count${domitsFeedbackError ? " domitsFeedback-error" : ""}`}
           />
           <p id="domitsFeedback-count" className={styles.characterCount}>
-            {form.domitsPrivateFeedback.length}/{REVIEW_MAX_LENGTH} characters
+            {normalizeReviewText(form.domitsPrivateFeedback).length}/{REVIEW_MAX_LENGTH} characters
           </p>
           {domitsFeedbackError && <p id="domitsFeedback-error" role="alert">{domitsFeedbackError}</p>}
         </section>}

@@ -38,6 +38,12 @@ const formatMonthLabel = (viewMonth) =>
     year: "numeric",
   }).format(viewMonth);
 
+const countMonthsFrom = (baseMonth, dateKey) => {
+  const [year, month] = String(dateKey || "").split("-").map(Number);
+  const isDateKey = Number.isInteger(year) && Number.isInteger(month);
+  return isDateKey ? (year - baseMonth.getFullYear()) * 12 + month - 1 - baseMonth.getMonth() : 0;
+};
+
 const getCalendarOffsetBounds = (visibleMonthCount) => ({
   minOffset: 0,
   maxOffset: Math.max(0, MAX_CALENDAR_NAVIGATION_MONTHS - Math.max(1, visibleMonthCount)),
@@ -504,7 +510,9 @@ function PanoramaAvailabilityCalendar({
     return new Date(today.getFullYear(), today.getMonth(), 1);
   }, []);
   const [{ minOffset, maxOffset }] = useState(() => getCalendarOffsetBounds(2));
-  const [monthOffset, setMonthOffset] = useState(0);
+  const [monthOffset, setMonthOffset] = useState(() =>
+    Math.min(maxOffset, Math.max(minOffset, countMonthsFrom(baseMonth, selection?.checkIn)))
+  );
   const blockedDateCount = useMemo(() => {
     const normalizedBlockedDateCount = Number(availability?.blockedDateCount);
     if (Number.isFinite(normalizedBlockedDateCount)) {
