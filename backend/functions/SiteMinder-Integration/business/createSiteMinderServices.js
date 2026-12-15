@@ -13,6 +13,7 @@ import { SiteMinderSecretRepository } from "../data/siteMinderSecretRepository.j
 import { SiteMinderFullSyncRepository } from "../data/siteMinderFullSyncRepository.js";
 import { SiteMinderOutboxQueueRepository } from "../data/siteMinderOutboxQueueRepository.js";
 import { VillaAvailabilityRepository } from "../data/villaAvailabilityRepository.js";
+import { SiteMinderHostRepository } from "../data/siteMinderHostRepository.js";
 import { readSiteMinderConfig } from "../util/siteMinderConfig.js";
 import { SiteMinderAvailabilityPusher } from "./siteMinderAvailabilityPusher.js";
 import { SiteMinderAvailabilityWorker } from "./siteMinderAvailabilityWorker.js";
@@ -20,6 +21,7 @@ import { SiteMinderFullSync } from "./siteMinderFullSync.js";
 import { SiteMinderRestrictionsPusher } from "./siteMinderRestrictionsPusher.js";
 import { SiteMinderRatesPusher } from "./siteMinderRatesPusher.js";
 import { SiteMinderMappingService } from "./siteMinderMappingService.js";
+import { SiteMinderHotelAssignment } from "./siteMinderHotelAssignment.js";
 import { SiteMinderInventoryService } from "./siteMinderInventoryService.js";
 import { SiteMinderReservationsReader } from "./siteMinderReservationsReader.js";
 import { SiteMinderReservationImporter } from "./siteMinderReservationImporter.js";
@@ -47,6 +49,7 @@ export const createSiteMinderServices = async ({ env = process.env, secretReposi
     ratesPusher: new SiteMinderRatesPusher({ soapClient }),
     currency: config.currency,
   });
+  const restClient = new SiteMinderRestClient(login);
   const fullSync = new SiteMinderFullSync({
     queue: new SiteMinderFullSyncRepository({ writer: new SiteMinderAriOutboxWriter({ env }) }),
   });
@@ -55,9 +58,14 @@ export const createSiteMinderServices = async ({ env = process.env, secretReposi
     mapping: new SiteMinderMappingService({
       ...tables,
       fullSync,
-      restClient: new SiteMinderRestClient(login),
+      restClient,
       propertyLookup: new ChannexExternalBookingImportRepository(),
-      pmsCode: config.pmsCode,
+    }),
+    hotelAssignment: new SiteMinderHotelAssignment({
+      accounts: tables.accounts,
+      props: tables.props,
+      restClient,
+      hostLookup: new SiteMinderHostRepository(),
       credentialsRef: config.secretName,
       newId: randomUUID,
     }),

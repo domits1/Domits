@@ -7,6 +7,9 @@ import { SiteMinderAvailabilityWorker } from "../../functions/SiteMinder-Integra
 import { SiteMinderFullSync } from "../../functions/SiteMinder-Integration/business/siteMinderFullSync.js";
 import { SiteMinderOutboxQueueRepository } from "../../functions/SiteMinder-Integration/data/siteMinderOutboxQueueRepository.js";
 import { VillaAvailabilityRepository } from "../../functions/SiteMinder-Integration/data/villaAvailabilityRepository.js";
+import { SiteMinderHotelAssignment } from "../../functions/SiteMinder-Integration/business/siteMinderHotelAssignment.js";
+import { SiteMinderHostRepository } from "../../functions/SiteMinder-Integration/data/siteMinderHostRepository.js";
+import { readSiteMinderConfig } from "../../functions/SiteMinder-Integration/util/siteMinderConfig.js";
 
 jest.mock("database", () => ({
   __esModule: true,
@@ -64,5 +67,19 @@ describe("createSiteMinderServices", () => {
     expect(availabilityWorker.props.listActiveByDomitsPropertyId).toEqual(expect.any(Function));
     expect(availabilityWorker.accounts.getById).toEqual(expect.any(Function));
     expect(availabilityWorker.roomTypes.listByAccountId).toEqual(expect.any(Function));
+  });
+
+  test("gives a hotel assignment that checks the host and stores the hotel with the secret name", async () => {
+    const secretRepository = { getCredentials: jest.fn(async () => ({ username: "user", password: "pass" })) };
+
+    const { hotelAssignment } = await createSiteMinderServices({ env: { SITEMINDER_PMS_CODE: "PMSXTEST" }, secretRepository });
+
+    expect(hotelAssignment).toBeInstanceOf(SiteMinderHotelAssignment);
+    expect(hotelAssignment.hostLookup).toBeInstanceOf(SiteMinderHostRepository);
+    expect(hotelAssignment.restClient.getRoomRates).toEqual(expect.any(Function));
+    expect(hotelAssignment.accounts.reassignUserIfCurrent).toEqual(expect.any(Function));
+    expect(hotelAssignment.props.listByAccountId).toEqual(expect.any(Function));
+    expect(hotelAssignment.credentialsRef).toBe(readSiteMinderConfig({ SITEMINDER_PMS_CODE: "PMSXTEST" }).secretName);
+    expect(hotelAssignment.newId()).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
