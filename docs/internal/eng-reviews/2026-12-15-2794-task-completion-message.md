@@ -10,7 +10,7 @@ Result: no blocking findings
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
 | P1 (9/10) | messageService.js (`sendTaskCompletionMessage`) | The ids on a task come from the browser and were only checked on create. If the message were sent from the task's ids alone, a task linked to another host's booking, or moved to another property, would message the wrong guest. | Fixed. UnifiedMessaging loads the booking itself and refuses with a 403 unless its host, guest and property all equal the task's. Tests cover another host, another guest and another property, and check nothing is stored or published. |
-| P2 (9/10) | AWS, property-tasks Lambda role | The tasks Lambda has to invoke `UnifiedMessaging`. Without the permission the call fails, and the guest is never told. | Handled in the run order, see below. The failure is logged and the task is still completed, so nothing breaks for the host. |
+| P2 (9/10) | AWS, property-tasks Lambda role | The tasks Lambda has to invoke `UnifiedMessaging`. Without the permission the call fails, and the guest is never told. | Checked, no change needed. In the Lambda console (Configuration, Permissions, Resource summary, AWS Lambda) the execution role `General-Lambda-Function` allows `lambda:InvokeFunction` on all resources, through the managed policy `General-Lambda-Function`, statement `VisualEditor0`. The role is shared with `AutomatedMessaging`. If the call is ever refused, the failure is logged and the task is still completed, so nothing breaks for the host. |
 | P2 (8/10) | taskGuestMessageService.js | A task with the source `guest_request` but without both ids is accepted by the create check. | Fixed as the reviews of the earlier pull request asked: the message goes by `guest_id` and `booking_id`, not by `source`. A test covers a `guest_request` task without links. |
 | P2 (8/10) | messageService.js, messageRepository.js | A task can be reopened and completed again, and two people can complete it at the same moment. | One message per task: `platformMessageId` is `property-task-completed:<task id>`, which has a unique index per thread, and the task side only notifies the request that won the completion write. A test checks a second call sends and publishes nothing. |
 | P3 (7/10) | taskService.js | The message is sent after the task is saved, so a failure cannot roll the completion back. | Accepted. The failure is logged with the task id, and the host's request still succeeds. The host is not told, and nothing retries. |
@@ -20,7 +20,7 @@ Result: no blocking findings
 
 ## Run order (AWS)
 
-1. Give the `property-tasks` Lambda's execution role permission to invoke `UnifiedMessaging` (`lambda:InvokeFunction` on that function). No new environment variable is needed, because the name defaults to `UnifiedMessaging`.
+1. AWS: nothing to change. The execution role `General-Lambda-Function` already allows `lambda:InvokeFunction` on all resources (checked in the console on 2026-12-15). No new environment variable is needed, because the function name defaults to `UnifiedMessaging`.
 2. Deploy `UnifiedMessaging` and `property-tasks` (the usual deploy after the merge). Order does not matter for safety: until both are deployed, a completion logs an error and sends no message.
 3. Check once: complete a task made from a guest message and see the message in the guest's chat.
 
