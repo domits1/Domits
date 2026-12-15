@@ -1,6 +1,6 @@
 # feat: assign a SiteMinder hotel to a host, and the link rules L1 to L3 #603
 
-Pull request: to be opened
+Pull request: #4299
 Issue: #603
 Reviewed commit: 6e1f01ebd
 Result: no blocking findings
