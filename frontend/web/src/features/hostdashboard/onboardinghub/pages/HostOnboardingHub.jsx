@@ -10,6 +10,7 @@ import OnboardingModeTabs from "../components/OnboardingModeTabs";
 import PropertyPicker from "../components/PropertyPicker";
 import OnboardingStepTile from "../components/OnboardingStepTile";
 import OnboardingProgressBar from "../components/OnboardingProgressBar";
+import { useChannelsStepLink } from "../hooks/useChannelsStepLink";
 import {
   fetchHostProperties,
   checkListPropertyStatus,
@@ -117,11 +118,13 @@ const HostOnboardingHub = () => {
       : `/hostdashboard/website?propertyId=${encodeURIComponent(selectedProperty.propertyId)}`
     : null;
 
+  const channelsLink = useChannelsStepLink("/hostdashboard/integrations-marketplace");
+
   const stepLinks = selectedProperty
     ? {
         listProperty: "/hostdashboard/hostonboarding",
         website: websiteLink,
-        channels: "/hostdashboard/distribution",
+        channels: channelsLink,
         automate: "/hostdashboard/finance",
       }
     : null;
