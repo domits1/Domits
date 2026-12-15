@@ -286,6 +286,15 @@ describe("MessageService.retryMessage for a failed WhatsApp reply", () => {
     expect(result.statusCode).toBe(200);
   });
 
+  test("does not call the guest's older email a WhatsApp message when the host retries", async () => {
+    mockMessageRepository.getLatestIncomingMessage.mockResolvedValue(
+      guestMessage({ createdAt: NOW - 25 * HOUR, metadata: { channel: "EMAIL" } })
+    );
+    const { service } = buildService();
+
+    await expect(service.retryMessage("reply-1", hostAuth)).resolves.toMatchObject({ statusCode: 200 });
+  });
+
   test("refuses a retry more than 24 hours after the guest's WhatsApp message, with the reason", async () => {
     mockMessageRepository.getLatestIncomingMessage.mockResolvedValue(guestMessage({ createdAt: NOW - 25 * HOUR }));
     const { service, whatsapp } = buildService();

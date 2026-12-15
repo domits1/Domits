@@ -105,7 +105,10 @@ const readWhatsAppTarget = (metadata) => {
   return { whatsappNumber: metadata.whatsappNumber, integrationAccountId: metadata.integrationAccountId };
 };
 
-const cameInFromWhatsApp = (message) => message?.direction === "INBOUND" && message.externalSenderType === "GUEST";
+const cameInFromWhatsApp = (message) =>
+  message?.direction === "INBOUND" &&
+  message.externalSenderType === "GUEST" &&
+  readWhatsAppTarget(parseStoredMetadata(message.metadata)) !== null;
 
 const isReplyWindowClosed = (message, now) =>
   now - Number(message.externalCreatedAt ?? message.createdAt) > WHATSAPP_REPLY_WINDOW_MS;
