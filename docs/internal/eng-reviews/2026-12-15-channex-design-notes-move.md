@@ -1,7 +1,7 @@
 # docs(channex): move the Channex design notes next to the others
 
-Pull request: (fill in after opening)
-Issue: none (docs cleanup)
+Pull request: #4290
+Issue: related to #506 and #3927 (docs cleanup)
 Reviewed: the working-tree diff before the commit (self-review: no second reviewer was run)
 Result: no blocking findings
 
