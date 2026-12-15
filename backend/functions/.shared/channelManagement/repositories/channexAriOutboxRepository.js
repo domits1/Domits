@@ -160,7 +160,7 @@ export default class ChannexAriOutboxRepository {
   // caller treats as "another run has these rows".
   // Channex limits availability calls and price/restriction calls separately, so a row
   // waiting after a 429 only holds back rows of the same call type (#3280).
-  async claim(domitsPropertyId, { now = Date.now(), runStartedAt = now } = {}) {
+  async claim(domitsPropertyId, { now = Date.now(), runStartedAt = now, batch = CHANNEX_ARI_OUTBOX_DEFAULTS.CLAIM_BATCH } = {}) {
     const { client, table } = await this.table();
 
     const [rows] = await client.query(
@@ -168,11 +168,18 @@ export default class ChannexAriOutboxRepository {
           SET status = $1,
               attemptcount = attemptcount + 1,
               updatedat = $2
-        WHERE target.domitspropertyid = $3
-          AND target.createdat <= $5
-          AND ${claimableRowSql(table, { pending: "$4", now: "$2" })}
+        WHERE target.status = $4
+          AND target.id IN (
+            SELECT target.id
+              FROM ${table} AS target
+             WHERE target.domitspropertyid = $3
+               AND target.createdat <= $5
+               AND ${claimableRowSql(table, { pending: "$4", now: "$2" })}
+             ORDER BY target.createdat
+             LIMIT $6
+          )
         RETURNING id, domitspropertyid, kind, changetypes, datefrom, dateto, source, attemptcount`,
-      [CHANNEX_ARI_OUTBOX_STATUS.PROCESSING, now, domitsPropertyId, CHANNEX_ARI_OUTBOX_STATUS.PENDING, runStartedAt]
+      [CHANNEX_ARI_OUTBOX_STATUS.PROCESSING, now, domitsPropertyId, CHANNEX_ARI_OUTBOX_STATUS.PENDING, runStartedAt, batch]
     );
 
     return (Array.isArray(rows) ? rows : []).map(toRow);
@@ -181,7 +188,11 @@ export default class ChannexAriOutboxRepository {
   // A PROCESSING row that has not moved for staleMs belongs to a run that died
   // before it could record a result. A worker run cannot outlive the Lambda's
   // 60 seconds, so five minutes cannot catch a run that is still alive.
-  async recoverStaleProcessing({ now = Date.now(), staleMs = CHANNEX_ARI_OUTBOX_DEFAULTS.STALE_PROCESSING_MS } = {}) {
+  async recoverStaleProcessing({
+    now = Date.now(),
+    staleMs = CHANNEX_ARI_OUTBOX_DEFAULTS.STALE_PROCESSING_MS,
+    batch = CHANNEX_ARI_OUTBOX_DEFAULTS.RECOVER_BATCH,
+  } = {}) {
     const { client, table } = await this.table();
 
     const [rows] = await client.query(
@@ -189,9 +200,15 @@ export default class ChannexAriOutboxRepository {
           SET status = $1,
               updatedat = $2
         WHERE status = $3
-          AND updatedat <= $4
+          AND id IN (
+            SELECT id
+              FROM ${table}
+             WHERE status = $3
+               AND updatedat <= $4
+             LIMIT $5
+          )
         RETURNING id`,
-      [CHANNEX_ARI_OUTBOX_STATUS.PENDING, now, CHANNEX_ARI_OUTBOX_STATUS.PROCESSING, now - staleMs]
+      [CHANNEX_ARI_OUTBOX_STATUS.PENDING, now, CHANNEX_ARI_OUTBOX_STATUS.PROCESSING, now - staleMs, batch]
     );
 
     return Array.isArray(rows) ? rows.length : 0;

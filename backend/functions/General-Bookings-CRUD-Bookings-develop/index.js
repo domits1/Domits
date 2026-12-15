@@ -16,6 +16,9 @@ const isPublicSiteBookingRequest = (event, httpMethod) =>
   httpMethod === "POST" &&
   (event?.resource === PUBLIC_SITE_BOOKINGS_RESOURCE || PUBLIC_SITE_BOOKINGS_PATH_PATTERN.test(String(event?.path || "")));
 
+const isScheduledExpiryRun = (event, httpMethod) =>
+  !httpMethod && event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event";
+
 const buildPublicSiteBookingFailure = (event) => ({
   statusCode: 500,
   headers: responseHeaders,
@@ -42,6 +45,10 @@ export const handler = async (event) => {
       headers: responseHeaders,
       body: "",
     };
+  }
+
+  if (isScheduledExpiryRun(event, httpMethod)) {
+    return controller.expireOverdueBookings();
   }
 
   if (isPublicSiteBookingRequest(event, httpMethod)) {

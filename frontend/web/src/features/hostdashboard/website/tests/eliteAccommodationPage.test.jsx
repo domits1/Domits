@@ -110,7 +110,7 @@ describe("the Elite accommodation page", () => {
     ).toEqual([
       ["No smoking", "SmokingAllowed", "SmokeFreeRoundedIcon"],
       ["No pets", "PetsAllowed", "PetsRoundedIcon"],
-      ["Limited (Cancel up to 14 days before)", "CancellationPolicy:Strict", "EventAvailableRoundedIcon"],
+      ["Strict (Cancel up to 90 days before)", "CancellationPolicy:Strict", "EventAvailableRoundedIcon"],
       ["Quiet hours enforced", "other", "RuleRoundedIcon"],
     ]);
     expect(rules.every((rule) => rule.querySelector("svg[aria-hidden='true']"))).toBe(true);

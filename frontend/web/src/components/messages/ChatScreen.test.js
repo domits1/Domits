@@ -123,6 +123,69 @@ jest.mock("./BookingTab", () => {
   return MockBookingTab;
 });
 
+describe("ChatScreen create task from a guest message", () => {
+  const GUEST_MESSAGE = {
+    id: "message-5",
+    userId: "guest-9",
+    senderId: "guest-9",
+    recipientId: "host-1",
+    text: "Could we get a baby cot?",
+    createdAt: "2026-01-01T10:00:00.000Z",
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockMessagesByThread = { "thread-1": [GUEST_MESSAGE] };
+  });
+
+  const renderHostChat = (props = {}) => {
+    const onCreateTask = jest.fn();
+    render(
+      <ChatScreen
+        userId="host-1"
+        contactId="guest-9"
+        contactName="Guest"
+        threadId="thread-1"
+        propertyId="property-1"
+        bookingId="booking-7"
+        dashboardType="host"
+        capabilities={getMessageCapabilities("host")}
+        onCreateTask={onCreateTask}
+        {...props}
+      />
+    );
+    return { onCreateTask };
+  };
+
+  const getButton = () => screen.queryByRole("button", { name: "Create task from this message" });
+
+  test("hands over the message with the guest, the booking and the property of the conversation", () => {
+    const { onCreateTask } = renderHostChat();
+
+    fireEvent.click(getButton());
+
+    expect(onCreateTask).toHaveBeenCalledWith({
+      text: "Could we get a baby cot?",
+      guestId: "guest-9",
+      bookingId: "booking-7",
+      propertyId: "property-1",
+    });
+  });
+
+  test.each([
+    ["on the guest dashboard", { dashboardType: "guest", capabilities: getMessageCapabilities("guest") }],
+    ["in a WhatsApp conversation", { platform: "WHATSAPP" }],
+    ["in a Channex conversation", { platform: "CHANNEX" }],
+    ["without a booking", { bookingId: null }],
+    ["without a property", { propertyId: null }],
+    ["when nothing handles it", { onCreateTask: undefined }],
+  ])("is not offered %s", (_name, props) => {
+    renderHostChat(props);
+
+    expect(getButton()).not.toBeInTheDocument();
+  });
+});
+
 describe("ChatScreen reservation messaging", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -484,6 +547,60 @@ describe("ChatScreen reservation messaging", () => {
       />
     );
     const renderHostChat = (platform) => render(hostChat({ platform }));
+
+    const whatsAppMessage = {
+      id: "whatsapp-1",
+      threadId: "thread-1",
+      userId: "guest-1",
+      recipientId: "host-1",
+      text: "What time can we check in?",
+      createdAt: "2026-12-14T10:00:00.000Z",
+      metadata: { channel: "WHATSAPP", whatsappNumber: "31612345678" },
+    };
+    const domitsMessage = {
+      ...whatsAppMessage,
+      id: "domits-1",
+      text: "Thank you!",
+      metadata: { isAutomated: false },
+    };
+    const channelLabels = () => screen.queryAllByText("WhatsApp", { selector: ".message-channel" });
+
+    test("labels only the WhatsApp messages in a booking conversation", () => {
+      mockMessagesByThread = { "thread-1": [whatsAppMessage, domitsMessage] };
+      renderHostChat("DOMITS");
+
+      expect(screen.getByText("Thank you!")).toBeInTheDocument();
+      expect(channelLabels()).toHaveLength(1);
+      expect(channelLabels()[0].closest(".chat-message")).toHaveTextContent("What time can we check in?");
+    });
+
+    test.each([
+      ["sent on WhatsApp", { channel: "WHATSAPP", whatsappNumber: "31612345678" }, 1],
+      ["sent on Domits", { isAutomated: false }, 0],
+    ])("labels the host's reply right after it was %s", async (_label, metadata, labelCount) => {
+      mockSendMessage.mockResolvedValue({
+        success: true,
+        saved: {
+          id: "reply-1",
+          threadId: "thread-1",
+          deliveryStatus: "sent",
+          metadata: JSON.stringify(metadata),
+        },
+      });
+      renderHostChat("DOMITS");
+      typeAndSend("From 15:00.");
+
+      expect(await screen.findByText("✓", { selector: ".message-status" })).toBeInTheDocument();
+      expect(channelLabels()).toHaveLength(labelCount);
+    });
+
+    test("does not label each message in a separate WhatsApp thread, because the contact already has the label", () => {
+      mockMessagesByThread = { "thread-1": [whatsAppMessage] };
+      renderHostChat("WHATSAPP");
+
+      expect(screen.getByText("What time can we check in?")).toBeInTheDocument();
+      expect(channelLabels()).toHaveLength(0);
+    });
 
     test("starts a fresh uploader when the host opens another thread", () => {
       const { rerender } = render(hostChat());

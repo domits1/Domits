@@ -11,7 +11,7 @@ import getReservationsFromToken from "./services/getReservationsFromToken.js";
 
 jest.mock("../../services/getAccessToken.js", () => ({ getAccessToken: () => "token", getCognitoUserId: () => null }));
 jest.mock("../guestdashboard/services/propertySummaryService", () => ({ fetchPropertySummaries: async () => ({}) }));
-jest.mock("./services/getReservationsFromToken.js", () => jest.fn());
+jest.mock("./services/getReservationsFromToken.js", () => jest.fn(async () => []));
 jest.mock("react-toastify", () => ({ toast: { error: jest.fn(), success: jest.fn(), warning: jest.fn() } }));
 
 const REQUEST = {
@@ -29,9 +29,15 @@ const REQUEST = {
 const PAYMENT_URL = "https://checkout.stripe.test/c/pay/cs_test_1";
 
 const acceptAnswering = async (status, body) => {
-  getReservationsFromToken.mockResolvedValue({
-    response: [{ id: REQUEST.property_id, res: { response: [REQUEST] } }],
-  });
+  getReservationsFromToken.mockResolvedValue([
+    {
+      id: REQUEST.property_id,
+      title: REQUEST.title,
+      city: REQUEST.city,
+      country: REQUEST.country,
+      res: { response: [REQUEST] },
+    },
+  ]);
   global.fetch = jest.fn(async (url, options) => {
     if (options?.method === "PATCH") return { ok: status < 400, status, json: async () => body };
     return { ok: false, status: 404, json: async () => ({}) };

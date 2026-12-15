@@ -17,6 +17,7 @@ import {
   getPhotoSaveSuccessMessage,
   getSaveSuccessMessage,
   mapPropertyImagesToState,
+  normalizeBooleanLike,
   normalizeCheckInDetails,
   normalizePhotoSaveInput,
   normalizePolicyAvailabilitySettings,
@@ -42,16 +43,21 @@ const CHECK_IN_RULE_NAMES = Object.freeze({
   }),
 });
 
-const sleep = (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs));
-
-const normalizeBooleanLike = (value) => {
-  if (typeof value === "string") {
-    const normalizedValue = value.trim().toLowerCase();
-    if (normalizedValue === "true") return true;
-    if (normalizedValue === "false") return false;
-  }
-  return Boolean(value);
+const getSelectedCancellationPolicy = (rulesPayload = []) => {
+  const activePolicyRule = rulesPayload.find(
+    (rule) => rule?.rule?.startsWith("CancellationPolicy:") && Boolean(rule.value)
+  );
+  return activePolicyRule
+    ? activePolicyRule.rule
+        .replace("CancellationPolicy:", "")
+        .trim()
+        .toLowerCase()
+        .replaceAll(/\s+/g, "-")
+        .replaceAll("_", "-")
+    : undefined;
 };
+
+const sleep = (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs));
 
 const getRestrictionValueWithFallbacks = (restrictionValueMap, restrictionName) => {
   if (restrictionValueMap.has(restrictionName)) {
@@ -82,9 +88,7 @@ const fetchHostPropertyOptions = async (url) => {
 export const fetchPropertyAndListings = async (propertyId, managedHostId = null) => {
   const hostPropertiesUrls = [`${PROPERTY_API_BASE}/hostDashboard/all`];
   if (managedHostId) {
-    hostPropertiesUrls.push(
-      `${PROPERTY_API_BASE}/hostDashboard/byHostId?hostId=${encodeURIComponent(managedHostId)}`
-    );
+    hostPropertiesUrls.push(`${PROPERTY_API_BASE}/hostDashboard/byHostId?hostId=${encodeURIComponent(managedHostId)}`);
   }
 
   const [response, ...hostPropertiesResults] = await Promise.all([
@@ -327,6 +331,7 @@ export const savePropertyChanges = async ({
       }))
     : undefined;
   const checkInPayload = isSavingPolicies ? normalizedCheckInDetails : undefined;
+  const cancellationPolicyPayload = isSavingPolicies ? getSelectedCancellationPolicy(rulesPayload) : undefined;
 
   const response = await fetch(`${PROPERTY_API_BASE}/overview`, {
     method: "PATCH",
@@ -350,6 +355,7 @@ export const savePropertyChanges = async ({
       location: getLocationPayload(address),
       amenities: amenitiesPayload,
       rules: rulesPayload,
+      cancellationPolicy: cancellationPolicyPayload,
       checkIn: checkInPayload,
       pricing: pricingPayload,
       availabilityRestrictions: availabilityRestrictionsPayload,
