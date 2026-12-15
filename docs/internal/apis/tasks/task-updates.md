@@ -13,7 +13,7 @@ Who the caller is, and for which host they act, comes from the signed-in user. N
 
 There is no separate assignee role. An assignee who signs in is a team member of the host and may change the same fields as any other team member. The two lists are kept apart in `business/model/editableTaskFields.js`, so one can be narrowed without touching the other.
 
-Every other column is set by the server: `id`, `host_id`, `completed_date`, `escalated_at`, `approved_at`, `overdue_last_notified_at`, `overdue_notify_count`, `due_soon_notified_for`, `is_legacy`, `source`, `guest_id`, `booking_id`, `created_at` and `updated_at`. `DELETE` is the only way to set `is_legacy`, `POST ?action=escalate` the only way to set `escalated_at`, and `POST ?action=approve` the only way to set `approved_at`.
+Every other column is set by the server: `id`, `host_id`, `completed_date`, `escalated_at`, `approved_at`, `overdue_last_notified_at`, `overdue_notify_count`, `due_soon_notified_for`, `is_legacy`, `source`, `created_at` and `updated_at`. `DELETE` is the only way to set `is_legacy`, `POST ?action=escalate` the only way to set `escalated_at`, and `POST ?action=approve` the only way to set `approved_at`.
 
 `guest_id` and `booking_id` link a task to the guest and the booking it is about, for example a task made from a guest request. They are sent once, in the body of the `POST` that creates the task (text of 1 to 255 characters, or left out), and a `PATCH` that sends them is refused like any other locked field. A task made by an automation or by hand has neither.
 
