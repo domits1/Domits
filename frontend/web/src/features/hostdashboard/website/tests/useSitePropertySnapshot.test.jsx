@@ -4,6 +4,7 @@ import {
   fetchPublicWebsiteSitePropertySnapshot,
   SitePropertyUnavailableError,
 } from "../services/websitePublicSiteService";
+import { answerSitePropertySnapshotsInOrder } from "./support/sitePropertySnapshotAnswers";
 
 jest.mock("../services/websitePublicSiteService", () => ({
   ...jest.requireActual("../services/websitePublicSiteService"),
@@ -19,26 +20,6 @@ const card = (slug) => ({
   propertySnapshot: { property: { id: `property-${slug}`, title: slug } },
 });
 const full = (slug) => ({ property: { id: `property-${slug}`, title: slug, description: `All of ${slug}` } });
-
-const deferred = () => {
-  let resolve;
-  let reject;
-  const promise = new Promise((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-};
-
-const answersInOrder = () => {
-  const answers = new Map();
-  fetchPublicWebsiteSitePropertySnapshot.mockImplementation(({ slug }) => {
-    const answer = deferred();
-    answers.set(slug, answer);
-    return answer.promise;
-  });
-  return answers;
-};
 
 const renderSnapshot = (property) =>
   renderHook((props) => useSitePropertySnapshot({ domain: DOMAIN, ...props }), { initialProps: { property } });
@@ -63,7 +44,7 @@ describe("the full snapshot of the property a page shows", () => {
   });
 
   it("loads the full snapshot of a card, and shows nothing of the card meanwhile", async () => {
-    const answers = answersInOrder();
+    const answers = answerSitePropertySnapshotsInOrder();
     const { result } = renderSnapshot(card("old-barn"));
 
     expect(result.current).toMatchObject({ state: SITE_PROPERTY_SNAPSHOT_STATES.loading, property: null });
@@ -84,7 +65,7 @@ describe("the full snapshot of the property a page shows", () => {
   });
 
   it("keeps the property asked last when the answer of an earlier one arrives later", async () => {
-    const answers = answersInOrder();
+    const answers = answerSitePropertySnapshotsInOrder();
     const { result, rerender } = renderSnapshot(card("old-barn"));
     rerender({ property: card("beach-house") });
 
@@ -95,7 +76,7 @@ describe("the full snapshot of the property a page shows", () => {
   });
 
   it("keeps the property asked last when an earlier one fails later", async () => {
-    const answers = answersInOrder();
+    const answers = answerSitePropertySnapshotsInOrder();
     const { result, rerender } = renderSnapshot(card("old-barn"));
     rerender({ property: card("beach-house") });
 
@@ -107,7 +88,7 @@ describe("the full snapshot of the property a page shows", () => {
   });
 
   it("shows a property that was loaded before at once, without asking again", async () => {
-    const answers = answersInOrder();
+    const answers = answerSitePropertySnapshotsInOrder();
     const { result, rerender } = renderSnapshot(card("old-barn"));
     await act(async () => answers.get("old-barn").resolve(full("old-barn")));
     rerender({ property: card("beach-house") });
@@ -120,7 +101,7 @@ describe("the full snapshot of the property a page shows", () => {
   });
 
   it("tells a property that is not available apart from a failed request", async () => {
-    const answers = answersInOrder();
+    const answers = answerSitePropertySnapshotsInOrder();
     const { result, rerender } = renderSnapshot(card("old-barn"));
     await act(async () => answers.get("old-barn").reject(new SitePropertyUnavailableError()));
     expect(result.current).toMatchObject({ state: SITE_PROPERTY_SNAPSHOT_STATES.unavailable, property: null });
@@ -132,7 +113,7 @@ describe("the full snapshot of the property a page shows", () => {
   });
 
   it("asks again on retry after a failed request", async () => {
-    const answers = answersInOrder();
+    const answers = answerSitePropertySnapshotsInOrder();
     const { result } = renderSnapshot(card("old-barn"));
     await act(async () => answers.get("old-barn").reject(new TypeError("Failed to fetch")));
     expect(result.current.state).toBe(SITE_PROPERTY_SNAPSHOT_STATES.failed);

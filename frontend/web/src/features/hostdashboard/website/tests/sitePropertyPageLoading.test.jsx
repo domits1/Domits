@@ -7,6 +7,7 @@ import WebsitePublicSitePage from "../WebsitePublicSitePage";
 import { buildWebsiteTemplateModel } from "../rendering/buildWebsiteTemplateModel";
 import { buildSitePropertyCards } from "../rendering/websiteSitePropertySearch";
 import { SitePropertyUnavailableError } from "../services/websitePublicSiteService";
+import { answerSitePropertySnapshotsInOrder } from "./support/sitePropertySnapshotAnswers";
 
 jest.mock("../rendering/booking/QuoteAvailabilitySection", () => ({
   __esModule: true,
@@ -51,26 +52,6 @@ const payloadWith = (siteProperties) => ({
   siteProperties: [MAIN_ENTRY, ...siteProperties],
 });
 
-const deferred = () => {
-  let resolve;
-  let reject;
-  const promise = new Promise((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-};
-
-const answersInOrder = () => {
-  const answers = new Map();
-  fetchPublicWebsiteSitePropertySnapshot.mockImplementation(({ slug }) => {
-    const answer = deferred();
-    answers.set(slug, answer);
-    return answer.promise;
-  });
-  return answers;
-};
-
 let navigateTo;
 function NavigationProbe() {
   navigateTo = useNavigate();
@@ -105,7 +86,7 @@ afterEach(() => {
 
 describe("a property page of an Elite website that sends cards", () => {
   it("shows a loader while the full snapshot loads, then the property", async () => {
-    const answers = answersInOrder();
+    const answers = answerSitePropertySnapshotsInOrder();
     renderAt("/properties/villa-b");
 
     expect(await screen.findByRole("status", { name: "Loading this property" })).toBeInTheDocument();
@@ -123,7 +104,7 @@ describe("a property page of an Elite website that sends cards", () => {
   });
 
   it("shows a clear message with Try again when the full snapshot fails, and the property after a retry", async () => {
-    const answers = answersInOrder();
+    const answers = answerSitePropertySnapshotsInOrder();
     renderAt("/properties/villa-b");
     await screen.findByRole("status", { name: "Loading this property" });
 
@@ -139,7 +120,7 @@ describe("a property page of an Elite website that sends cards", () => {
   });
 
   it("tells the guest a property is not available, with a way to the other properties", async () => {
-    const answers = answersInOrder();
+    const answers = answerSitePropertySnapshotsInOrder();
     renderAt("/properties/villa-b");
     await screen.findByRole("status", { name: "Loading this property" });
 
@@ -151,7 +132,7 @@ describe("a property page of an Elite website that sends cards", () => {
   });
 
   it("shows the property the guest moved to last, also when the first one answers later", async () => {
-    const answers = answersInOrder();
+    const answers = answerSitePropertySnapshotsInOrder();
     renderAt("/properties/villa-b");
     await screen.findByRole("status", { name: "Loading this property" });
 
