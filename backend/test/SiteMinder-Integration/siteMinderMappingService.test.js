@@ -6,21 +6,17 @@ const linkingFullSync = (tables, queued = true) => ({
   linkVilla: jest.fn(async (roomType) => (await tables.roomTypes.upsert(roomType), queued)),
 });
 
-const build = ({ roomRates = PMSXTEST1_ROOM_RATES, hostId = "host-1", tables = fakeTables(), logger = { warn: jest.fn() }, accountPrefix = "account", fullSync = linkingFullSync(tables) } = {}) => {
+const assignHotel = (tables, { id = "account-1", userId = "host-1", hotelCode = "PMSXTEST1", status = "CONNECTED" } = {}) => {
+  if (!tables.rows.accounts.some((row) => row.id === id)) {
+    tables.rows.accounts.push({ id, userId, channel: "SITEMINDER", externalAccountId: hotelCode, status });
+  }
+};
+
+const build = ({ roomRates = PMSXTEST1_ROOM_RATES, hostId = "host-1", tables = fakeTables(), logger = { warn: jest.fn() }, fullSync = linkingFullSync(tables), assigned = true } = {}) => {
   const restClient = { getRoomRates: jest.fn(async () => roomRates) };
   const propertyLookup = { getDomitsPropertyContext: jest.fn(async (id) => (id === "missing" ? null : { propertyId: id, hostId })) };
-  let n = 0;
-  const service = new SiteMinderMappingService({
-    ...tables,
-    restClient,
-    propertyLookup,
-    fullSync,
-    pmsCode: "PMSXTEST",
-    credentialsRef: "domits/siteminder/pmsxchange",
-    now: () => 1000,
-    newId: () => `${accountPrefix}-${(n += 1)}`,
-    logger,
-  });
+  if (assigned) assignHotel(tables);
+  const service = new SiteMinderMappingService({ ...tables, restClient, propertyLookup, fullSync, logger });
   return { service, tables, restClient, logger, fullSync };
 };
 
@@ -30,15 +26,13 @@ const sync = (service, overrides = {}) =>
 const codes = (rows) => rows.map((row) => `${row.domitsPropertyId}:${row.externalRoomTypeId}${row.externalRatePlanId ? `/${row.externalRatePlanId}` : ""}:${row.status}`);
 
 describe("SiteMinderMappingService.syncRoomType", () => {
-  test("creates a SITEMINDER account and links one room type and its rate plans to one Domits property", async () => {
+  test("links one room type and its rate plans to one Domits property, under the account of the hotel", async () => {
     const { service, tables, restClient } = build();
 
     const result = await sync(service);
 
     expect(restClient.getRoomRates).toHaveBeenCalledWith("PMSXTEST1");
-    expect(tables.rows.accounts).toEqual([
-      expect.objectContaining({ id: "account-1", userId: "host-1", channel: "SITEMINDER", externalAccountId: "PMSXTEST", status: "CONNECTED", credentialsRef: "domits/siteminder/pmsxchange" }),
-    ]);
+    expect(tables.rows.accounts).toEqual([expect.objectContaining({ id: "account-1", externalAccountId: "PMSXTEST1" })]);
     expect(tables.rows.props).toEqual([
       expect.objectContaining({ integrationAccountId: "account-1", domitsPropertyId: "property-1", externalPropertyId: "PMSXTEST1", status: "ACTIVE" }),
     ]);
@@ -70,44 +64,6 @@ describe("SiteMinderMappingService.syncRoomType", () => {
     expect(codes(tables.rows.roomTypes)).toEqual(["property-1:DORM:ACTIVE"]);
     expect(tables.rows.ratePlans).toHaveLength(2);
     expect(result.deactivated).toBe(0);
-  });
-
-  test("queues a full sync for a new link, once the villa has only this room type", async () => {
-    const tables = fakeTables();
-    const seen = [];
-    const fullSync = {
-      linkVilla: jest.fn(async (roomType) => {
-        await tables.roomTypes.upsert(roomType);
-        seen.push([roomType.domitsPropertyId, ...codes(tables.rows.roomTypes)]);
-        return true;
-      }),
-    };
-    const { service } = build({ tables, fullSync });
-
-    await sync(service);
-    await sync(service, { roomTypeCode: "FAM" });
-
-    expect(seen).toEqual([
-      ["property-1", "property-1:DORM:ACTIVE"],
-      ["property-1", "property-1:DORM:INACTIVE", "property-1:FAM:ACTIVE"],
-    ]);
-  });
-
-  test("never has two room types active for one villa while it moves, because then its nights are refused", async () => {
-    const tables = fakeTables();
-    const { service } = build({ tables });
-    await sync(service);
-    const activeAtOnce = [];
-    const { upsert } = tables.roomTypes;
-    tables.roomTypes.upsert = async (row) => {
-      const saved = await upsert(row);
-      activeAtOnce.push(tables.rows.roomTypes.filter(({ status }) => status === "ACTIVE").length);
-      return saved;
-    };
-
-    await sync(service, { roomTypeCode: "FAM" });
-
-    expect(Math.max(...activeAtOnce)).toBe(1);
   });
 
   test("queues no second full sync for the same link, because SiteMinder forbids frequent ones", async () => {
@@ -153,20 +109,27 @@ describe("SiteMinderMappingService.syncRoomType", () => {
     expect(fullSync.linkVilla).toHaveBeenCalledTimes(1);
   });
 
-  test("moves a Domits property to another room and switches the old room and its rate plans off", async () => {
+  test("refuses a switch to another room type of the hotel and keeps the old one, because SiteMinder would keep selling the old room", async () => {
+    const tables = fakeTables();
+    const { service, restClient, fullSync } = build({ tables });
+    await sync(service);
+    restClient.getRoomRates.mockClear();
+
+    await expect(sync(service, { roomTypeCode: "FAM" })).rejects.toMatchObject({ code: "SITEMINDER_VILLA_ALREADY_LINKED" });
+    expect(restClient.getRoomRates).not.toHaveBeenCalled();
+    expect(fullSync.linkVilla).toHaveBeenCalledTimes(1);
+    expect(codes(tables.rows.roomTypes)).toEqual(["property-1:DORM:ACTIVE"]);
+    expect(codes(tables.rows.ratePlans)).toEqual(["property-1:DORM/NonRef1:ACTIVE", "property-1:DORM/BAR1:ACTIVE"]);
+  });
+
+  test("links a villa to another room type once its old link was switched off", async () => {
     const tables = fakeTables();
     const { service } = build({ tables });
     await sync(service);
+    tables.rows.roomTypes[0].status = "INACTIVE";
 
-    const result = await sync(service, { roomTypeCode: "FAM" });
-
+    await expect(sync(service, { roomTypeCode: "FAM" })).resolves.toMatchObject({ roomTypeCode: "FAM", fullSyncQueued: true });
     expect(codes(tables.rows.roomTypes)).toEqual(["property-1:DORM:INACTIVE", "property-1:FAM:ACTIVE"]);
-    expect(codes(tables.rows.ratePlans)).toEqual([
-      "property-1:DORM/NonRef1:INACTIVE",
-      "property-1:DORM/BAR1:INACTIVE",
-      "property-1:FAM/BAR:ACTIVE",
-    ]);
-    expect(result.deactivated).toBe(3);
   });
 
   test("switches off a rate plan that SiteMinder no longer returns for the room", async () => {
@@ -194,21 +157,62 @@ describe("SiteMinderMappingService.syncRoomType", () => {
     const tables = fakeTables();
     const { service } = build({ tables });
     await sync(service);
-    await sync(service, { roomTypeCode: "FAM" });
+    tables.rows.roomTypes[0].status = "INACTIVE";
 
     await sync(service, { domitsPropertyId: "property-2", roomTypeCode: "DORM" });
 
     expect(codes(tables.rows.roomTypes)).toContain("property-2:DORM:ACTIVE");
   });
 
-  test("refuses a hotel that belongs to another host", async () => {
+  test("refuses a hotel that is assigned to another host, without calling SiteMinder or writing anything", async () => {
     const tables = fakeTables();
     await sync(build({ tables }).service);
+    const { service: otherHost, restClient } = build({ tables, hostId: "host-2" });
 
-    const otherHost = build({ tables, hostId: "host-2", accountPrefix: "other" }).service;
     await expect(
       otherHost.syncRoomType({ userId: "host-2", domitsPropertyId: "property-9", hotelCode: "PMSXTEST1", roomTypeCode: "FAM" })
-    ).rejects.toMatchObject({ code: "SITEMINDER_HOTEL_ALREADY_MAPPED" });
+    ).rejects.toMatchObject({ code: "SITEMINDER_HOTEL_NOT_ASSIGNED" });
+    expect(restClient.getRoomRates).not.toHaveBeenCalled();
+    expect(codes(tables.rows.roomTypes)).toEqual(["property-1:DORM:ACTIVE"]);
+  });
+
+  test("refuses a hotel that was never assigned, and creates no account for it", async () => {
+    const { service, tables, restClient } = build({ assigned: false });
+
+    await expect(sync(service)).rejects.toMatchObject({ code: "SITEMINDER_HOTEL_NOT_ASSIGNED" });
+    expect(restClient.getRoomRates).not.toHaveBeenCalled();
+    expect(tables.rows.accounts).toEqual([]);
+    expect(tables.rows.props).toEqual([]);
+  });
+
+  test("refuses a hotel whose account is no longer connected", async () => {
+    const tables = fakeTables();
+    assignHotel(tables, { status: "DISCONNECTED" });
+    const { service } = build({ tables });
+
+    await expect(sync(service)).rejects.toMatchObject({ code: "SITEMINDER_HOTEL_NOT_ASSIGNED" });
+  });
+
+  test("refuses a villa that is already linked in another hotel of the same host, so it never gets two calendars at SiteMinder", async () => {
+    const tables = fakeTables();
+    const { service, restClient, fullSync } = build({ tables });
+    assignHotel(tables, { id: "account-2", hotelCode: "PMSXTEST2" });
+    await sync(service);
+    restClient.getRoomRates.mockClear();
+
+    await expect(sync(service, { hotelCode: "PMSXTEST2" })).rejects.toMatchObject({ code: "SITEMINDER_PROPERTY_ALREADY_MAPPED" });
+    expect(restClient.getRoomRates).not.toHaveBeenCalled();
+    expect(fullSync.linkVilla).toHaveBeenCalledTimes(1);
+    expect(tables.rows.props.map((row) => row.integrationAccountId)).toEqual(["account-1"]);
+  });
+
+  test("still links a villa that is also connected to another channel", async () => {
+    const tables = fakeTables();
+    tables.rows.accounts.push({ id: "channex-1", userId: "host-1", channel: "CHANNEX", status: "CONNECTED" });
+    await tables.props.upsert({ integrationAccountId: "channex-1", domitsPropertyId: "property-1", externalPropertyId: "channex-hotel", status: "ACTIVE" });
+    const { service } = build({ tables });
+
+    await expect(sync(service)).resolves.toMatchObject({ hotelCode: "PMSXTEST1" });
   });
 
   test("refuses a room type that SiteMinder does not have for the hotel", async () => {

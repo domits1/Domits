@@ -1,6 +1,6 @@
 # fix(messaging): refuse a new conversation when the recipient is not the guest
 
-Pull request: fill in when opened
+Pull request: #4297
 Follows: the review of #4289
 Reviewed commits: the branch fix/new-conversation-guest
 Result: no blocking findings
