@@ -116,7 +116,7 @@ jest.mock("./ContactList", () => {
 jest.mock("./ChatScreen", () => {
   const PropTypes = require("prop-types");
 
-  function MockChatScreen({ contactId, threadId, bookingId, propertyId, bookingInDetailsPanel }) {
+  function MockChatScreen({ contactId, threadId, bookingId, propertyId, bookingInDetailsPanel, isWhatsAppConnected }) {
     return (
       <div
         data-testid="chat-screen"
@@ -125,6 +125,7 @@ jest.mock("./ChatScreen", () => {
         data-booking-id={bookingId || ""}
         data-property-id={propertyId || ""}
         data-booking-in-details-panel={String(Boolean(bookingInDetailsPanel))}
+        data-whatsapp-connected={String(isWhatsAppConnected)}
       />
     );
   }
@@ -135,6 +136,7 @@ jest.mock("./ChatScreen", () => {
     bookingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     propertyId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     bookingInDetailsPanel: PropTypes.bool,
+    isWhatsAppConnected: PropTypes.bool,
   };
 
   return MockChatScreen;
@@ -373,6 +375,27 @@ describe("Messages integrations request", () => {
     await flushPromises();
 
     expect(screen.queryByText(WHATSAPP_BANNER)).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["true when it is connected", mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "CONNECTED" }]), "true"],
+    [
+      "false when it needs a reconnect",
+      mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "RECONNECT_REQUIRED" }]),
+      "false",
+    ],
+    ["false when there is no WhatsApp account", mockJsonResponse([]), "false"],
+    ["unknown when the request fails", mockJsonResponse([], false), "null"],
+  ])("tells the chat whether a reply can go on WhatsApp: %s", async (_label, response, expected) => {
+    getIdToken.mockResolvedValue("id-token-1");
+    globalThis.fetch.mockResolvedValue(response);
+
+    render(hostMessages());
+    expect(screen.getByTestId("chat-screen")).toHaveAttribute("data-whatsapp-connected", "null");
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    await flushPromises();
+
+    expect(screen.getByTestId("chat-screen")).toHaveAttribute("data-whatsapp-connected", expected);
   });
 
   test.each([

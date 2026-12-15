@@ -57,6 +57,7 @@ const MessagesContent = ({ dashboardType }) => {
   const [isNewMessageOpen, setIsNewMessageOpen] = useState(false);
   const [integrationsLoading, setIntegrationsLoading] = useState(true);
   const [whatsAppConnected, setWhatsAppConnected] = useState(false);
+  const [canReplyOnWhatsApp, setCanReplyOnWhatsApp] = useState(null);
 
   const isMobile = screenWidth < 768;
   const isTablet = screenWidth >= 768 && screenWidth < 1280;
@@ -290,6 +291,8 @@ const MessagesContent = ({ dashboardType }) => {
     let cancelled = false;
 
     const run = async () => {
+      setCanReplyOnWhatsApp(null);
+
       if (dashboardType !== "host" || !userId) {
         setIntegrationsLoading(false);
         setWhatsAppConnected(false);
@@ -316,14 +319,12 @@ const MessagesContent = ({ dashboardType }) => {
         const data = await res.json();
         const list = Array.isArray(data) ? data : [];
 
-        const hasWhatsApp = list.some(
-          (item) =>
-            String(item?.channel || "").toUpperCase() === "WHATSAPP" &&
-            !!String(item?.externalAccountId || "").trim()
-        );
+        const whatsAppAccounts = list.filter((item) => String(item?.channel || "").toUpperCase() === "WHATSAPP");
+        const hasWhatsApp = whatsAppAccounts.some((item) => !!String(item?.externalAccountId || "").trim());
 
         if (!cancelled) {
           setWhatsAppConnected(hasWhatsApp);
+          setCanReplyOnWhatsApp(whatsAppAccounts.some((item) => item.status === "CONNECTED"));
         }
       } catch {
         if (!cancelled) {
@@ -520,6 +521,7 @@ const MessagesContent = ({ dashboardType }) => {
                     dashboardType={dashboardType}
                     capabilities={capabilities}
                     bookingInDetailsPanel={showDetailsPanel}
+                    isWhatsAppConnected={canReplyOnWhatsApp}
                   />
                 </div>
               )}
