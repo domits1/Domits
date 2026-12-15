@@ -99,6 +99,14 @@ describe("GuestEmailReplyService", () => {
     expect(guestMessageNotifier.notify).toHaveBeenCalledTimes(1);
   });
 
+  test("shortens a very long answer", async () => {
+    const { service, ingestion } = createService();
+
+    await service.receive({ ...email, text: "a".repeat(20_000) });
+
+    expect(ingestion.storeMessages.mock.calls[0][1][0].content).toBe(`${"a".repeat(10_000)}...`);
+  });
+
   test("names the attachments, because the conversation does not show them yet", async () => {
     const { service, ingestion } = createService();
 
