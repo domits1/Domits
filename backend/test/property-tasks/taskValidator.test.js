@@ -54,6 +54,7 @@ describe("validateTaskPayload", () => {
         expect(() => validateTaskPayload(task)).toThrow(/parent_task_id must be a valid UUID/);
     });
 });
+
 describe("validateTaskPayload guest and booking links", () => {
     const baseValidTask = {
         title: "Extra towels",
