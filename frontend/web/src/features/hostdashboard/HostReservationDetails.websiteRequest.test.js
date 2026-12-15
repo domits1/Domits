@@ -111,20 +111,17 @@ describe("the payment of a website request per status", () => {
     ["Awaiting Payment", "Total to pay", "Awaiting payment"],
     ["Failed", "Total", "Payment failed"],
     ["Declined", "Total", "Request declined"],
-  ])(
-    "a %s request shows its stored total as %s, says %s and shows no payment method or date",
-    async (status, totalLabel, text) => {
-      await renderDetailsFor({ ...WEBSITE_REQUEST, status });
+  ])("a %s request shows its total as %s, says %s and no payment method or date", async (status, label, text) => {
+    await renderDetailsFor({ ...WEBSITE_REQUEST, status });
 
-      expect(screen.getByText(totalLabel).nextElementSibling.textContent).toBe("€2,450.00");
-      expect(screen.queryByText("Total paid")).toBeNull();
-      expect(screen.queryByText("€200.00")).toBeNull();
-      expect(paymentText(text).nextElementSibling.textContent).toBe("");
-      expect(screen.queryByText("Method")).toBeNull();
-      expect(screen.queryByText("Card")).toBeNull();
-      expect(screen.queryByText("Payment declined")).toBeNull();
-    }
-  );
+    expect(screen.getByText(label).nextElementSibling.textContent).toBe("€2,450.00");
+    expect(screen.queryByText("Total paid")).toBeNull();
+    expect(screen.queryByText("€200.00")).toBeNull();
+    expect(paymentText(text).nextElementSibling.textContent).toBe("");
+    expect(screen.queryByText("Method")).toBeNull();
+    expect(screen.queryByText("Card")).toBeNull();
+    expect(screen.queryByText("Payment declined")).toBeNull();
+  });
 
   test("a paid website request shows Total paid and the method, but no payment date it does not know", async () => {
     await renderDetailsFor({ ...WEBSITE_REQUEST, status: "Paid" });
@@ -135,36 +132,31 @@ describe("the payment of a website request per status", () => {
     expect(screen.getByText("Card")).toBeInTheDocument();
   });
 
-  test("a marketplace request keeps the total worked out from the listing rate", async () => {
-    await renderDetailsFor({ ...MARKETPLACE_REQUEST, total_price: 2450 });
-
-    expect(screen.getByText("Total").nextElementSibling.textContent).toBe("€200.00");
-  });
-
   test.each([
-    [null, "-"],
-    [0, "€0.00"],
-  ])("a marketplace request on a listing with rate %p shows the total as %s", async (rate, expected) => {
-    await renderDetailsFor({ ...MARKETPLACE_REQUEST, rate });
+    [100, "€200.00", 200],
+    [null, "-", null],
+    [0, "€0.00", 0],
+  ])("a marketplace request on a listing with rate %p shows %s, and %p on the receipt", async (rate, shown, total) => {
+    await renderDetailsFor({ ...MARKETPLACE_REQUEST, total_price: 2450, rate });
+    fireEvent.click(screen.getByRole("button", { name: /Download receipt/ }));
 
-    expect(screen.getByText("Total").nextElementSibling.textContent).toBe(expected);
+    expect(screen.getByText("Total").nextElementSibling.textContent).toBe(shown);
+    const receipt = expect.objectContaining({ total, showPriceBreakdown: total !== null });
+    await waitFor(() => expect(downloadReservationReceiptPdf).toHaveBeenLastCalledWith(receipt));
   });
 
   test("the receipt of a request carries no made-up payment method or date", async () => {
     await renderDetailsFor({ ...WEBSITE_REQUEST, status: "Declined" });
     fireEvent.click(screen.getByRole("button", { name: /Download receipt/ }));
 
-    await waitFor(() =>
-      expect(downloadReservationReceiptPdf).toHaveBeenCalledWith(
-        expect.objectContaining({
-          total: 2450,
-          showPriceBreakdown: false,
-          paymentStatusLabel: "Request declined",
-          paymentMethod: null,
-          paymentDate: null,
-        })
-      )
-    );
+    const receipt = expect.objectContaining({
+      total: 2450,
+      showPriceBreakdown: false,
+      paymentStatusLabel: "Request declined",
+      paymentMethod: null,
+      paymentDate: null,
+    });
+    await waitFor(() => expect(downloadReservationReceiptPdf).toHaveBeenCalledWith(receipt));
   });
 });
 

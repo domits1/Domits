@@ -719,12 +719,17 @@ const buildPaymentDateText = (reservation, isShellLoading, t) => {
   );
 };
 
+const hasPriceBreakdown = (reservation) => (reservation.channelTotal ?? null) === null && reservation.hasNightlyRate;
+
+const resolveReservationTotal = (reservation, nights) =>
+  reservation.channelTotal ??
+  (reservation.hasNightlyRate ? reservation.pricePerNight * nights + reservation.cleaningFee : null);
+
 const buildReservationViewModel = ({ reservation, isShellLoading, t }) => {
   const statusConfig = getStatusConfig(t);
   const paymentStatusConfig = getPaymentStatusConfig(t);
   const nights = calculateReservationNights(reservation.arrivaldate, reservation.departuredate);
-  const rateTotal = reservation.hasNightlyRate ? reservation.pricePerNight * nights + reservation.cleaningFee : null;
-  const total = reservation.channelTotal ?? rateTotal;
+  const total = resolveReservationTotal(reservation, nights);
   const statusMeta = statusConfig[toDisplayStatus(reservation)] || {
     label: isShellLoading ? t.loading.status : t.empty.reservation,
     icon: null,
@@ -812,8 +817,7 @@ const buildMessageContext = (reservation) => ({
 const buildReservationReceiptPayload = (reservation, t) => {
   const nights = calculateReservationNights(reservation.arrivaldate, reservation.departuredate);
   const refundStatus = resolveRefundStatus(reservation);
-  const total =
-    reservation.channelTotal ?? nights * Number(reservation.pricePerNight || 0) + Number(reservation.cleaningFee || 0);
+  const total = resolveReservationTotal(reservation, nights);
   const isPaidOnChannel = reservation.isChannelBooking && reservation.status === "PAID";
 
   return {
@@ -841,7 +845,7 @@ const buildReservationReceiptPayload = (reservation, t) => {
     // The code of the total, so the receipt does not print a booking paid in pounds as euros (#3583).
     currency: bookingCurrencyCode(reservation),
     // The OTA sends only its total; a Domits nightly rate next to it would not add up.
-    showPriceBreakdown: (reservation.channelTotal ?? null) === null,
+    showPriceBreakdown: hasPriceBreakdown(reservation),
     paymentStatusLabel: isPaidOnChannel
       ? CHANNEL_PAYMENT_STATUS_TEXT
       : RECEIPT_PAYMENT_STATUS_LABELS[reservation.status] || "Payment status unavailable",
@@ -1421,7 +1425,7 @@ const PaymentAmounts = ({ reservation, viewModel, isLoading, t }) => {
 
   return (
     <>
-      {reservation.channelTotal === null && reservation.hasNightlyRate ? (
+      {hasPriceBreakdown(reservation) ? (
         <>
           <div className={styles.row}>
             <span>

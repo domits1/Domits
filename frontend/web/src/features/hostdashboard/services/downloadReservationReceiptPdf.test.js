@@ -75,6 +75,11 @@ describe("downloadReservationReceiptPdf payment section", () => {
     expect(writtenTexts).toContain(expected);
   });
 
+  test("writes a dash, not EUR 0.00, for a total it does not know", async () => {
+    await downloadReservationReceiptPdf({ ...receipt, total: null, showPriceBreakdown: false });
+    expect(writtenTexts[writtenTexts.indexOf("Total:") + 1]).toBe("-");
+  });
+
   test("keeps the price breakdown for a Domits booking", async () => {
     await downloadReservationReceiptPdf(receipt);
 
