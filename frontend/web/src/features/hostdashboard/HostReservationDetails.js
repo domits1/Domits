@@ -772,8 +772,10 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
       t.labels.loadingValue,
       t.labels.unavailable
     ),
-    nightCountText: buildCountLabel(nights, t.labels.night, t.labels.nights),
-    guestCountText: buildCountLabel(reservation.guests, t.labels.guest, t.labels.guests),
+    nightCountText: isShellLoading ? t.labels.loadingValue : buildCountLabel(nights, t.labels.night, t.labels.nights),
+    guestCountText: isShellLoading
+      ? t.labels.loadingValue
+      : buildCountLabel(reservation.guests, t.labels.guest, t.labels.guests),
   };
 };
 
@@ -904,6 +906,7 @@ const reservationTranslationShape = PropTypes.shape({
     cancellationPolicy: PropTypes.string.isRequired,
     payment: PropTypes.string.isRequired,
     paymentStatus: PropTypes.string.isRequired,
+    amount: PropTypes.string.isRequired,
   }).isRequired,
   empty: PropTypes.shape({
     noCheckInInstructions: PropTypes.string.isRequired,
@@ -1392,7 +1395,57 @@ GuestCard.propTypes = {
   onMessageGuest: PropTypes.func.isRequired,
 };
 
-const PaymentCard = ({ reservation, viewModel, t }) => (
+const PaymentAmounts = ({ reservation, viewModel, isLoading, t }) => {
+  if (isLoading) {
+    return <InlineLoader message={t.loading.amount} />;
+  }
+
+  return (
+    <>
+      {reservation.channelTotal === null ? (
+        <>
+          <div className={styles.row}>
+            <span>
+              {"\u20AC"}
+              {formatCurrency(reservation.pricePerNight)} x {viewModel.nightCountText}
+            </span>
+            <span>
+              {"\u20AC"}
+              {formatCurrency(reservation.pricePerNight * viewModel.nights)}
+            </span>
+          </div>
+
+          <div className={styles.row}>
+            <span>{t.labels.cleaningFee}</span>
+            <span>
+              {"\u20AC"}
+              {formatCurrency(reservation.cleaningFee)}
+            </span>
+          </div>
+
+          <div className={styles.divider}></div>
+        </>
+      ) : null}
+
+      <div className={`${styles.row} ${styles.total}`}>
+        <span>{t.labels.totalPaid}</span>
+        <span>
+          {bookingCurrencyPrefix(reservation)}
+          {formatCurrency(viewModel.total)}
+        </span>
+      </div>
+    </>
+  );
+};
+
+PaymentAmounts.propTypes = {
+  reservation: reservationShape.isRequired,
+  viewModel: viewModelShape.isRequired,
+  isLoading: PropTypes.bool.isRequired,
+  t: reservationTranslationShape.isRequired,
+};
+
+const PaymentCard = ({ reservation, viewModel, isLoading, t }) => (
   <div className={styles.card}>
     <div className={styles.blockHeader}>
       <span>{t.headings.payment}</span>
@@ -1400,39 +1453,7 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
 
     <div className={styles.paymentWrapper}>
       <div className={styles.payment}>
-        {/* The OTA sends only its total; the Domits nightly price and cleaning fee would not add up to it. */}
-        {reservation.channelTotal === null ? (
-          <>
-            <div className={styles.row}>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.pricePerNight)} x {viewModel.nightCountText}
-              </span>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.pricePerNight * viewModel.nights)}
-              </span>
-            </div>
-
-            <div className={styles.row}>
-              <span>{t.labels.cleaningFee}</span>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.cleaningFee)}
-              </span>
-            </div>
-
-            <div className={styles.divider}></div>
-          </>
-        ) : null}
-
-        <div className={`${styles.row} ${styles.total}`}>
-          <span>{t.labels.totalPaid}</span>
-          <span>
-            {bookingCurrencyPrefix(reservation)}
-            {formatCurrency(viewModel.total)}
-          </span>
-        </div>
+        <PaymentAmounts reservation={reservation} viewModel={viewModel} isLoading={isLoading} t={t} />
       </div>
 
       <div className={`${styles.paymentBox} ${PAYMENT_BOX_CLASS[reservation.status] || ""}`}>
@@ -1465,6 +1486,7 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
 PaymentCard.propTypes = {
   reservation: reservationShape.isRequired,
   viewModel: viewModelShape.isRequired,
+  isLoading: PropTypes.bool.isRequired,
   t: reservationTranslationShape.isRequired,
 };
 
@@ -1924,7 +1946,7 @@ const HostReservationDetails = () => {
             onMessageGuest={handleMessageGuest}
           />
           <GuestScreeningCard screening={reservation.guestScreening} />
-          <PaymentCard reservation={reservation} viewModel={viewModel} t={t} />
+          <PaymentCard reservation={reservation} viewModel={viewModel} isLoading={isShellLoading} t={t} />
         </div>
 
         <div className={styles.right}>
