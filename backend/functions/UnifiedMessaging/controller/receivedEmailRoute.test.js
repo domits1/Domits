@@ -12,7 +12,11 @@ const event = {
       eventSource: "aws:ses",
       ses: {
         mail: { messageId: "ses-1", source: "sam@example.com" },
-        receipt: { timestamp: "2026-12-15T12:00:00.000Z", recipients: [createReplyAddress(THREAD_ID, reply)] },
+        receipt: {
+          timestamp: "2026-12-15T12:00:00.000Z",
+          recipients: [createReplyAddress(THREAD_ID, reply)],
+          dmarcVerdict: { status: "PASS" },
+        },
       },
     },
   ],

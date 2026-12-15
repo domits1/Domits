@@ -39,10 +39,13 @@ export const parseReceivedEmail = async ({ mail, receipt }, raw) => {
       .filter(({ disposition }) => disposition !== "inline")
       .map(({ filename }) => filename || "file"),
     isAutomatic: isAutomatic(headers, mail.source),
+    returnPath: mail.source,
     verdicts: {
       spam: receipt.spamVerdict?.status,
       virus: receipt.virusVerdict?.status,
       dmarc: receipt.dmarcVerdict?.status,
+      spf: receipt.spfVerdict?.status,
+      dkim: receipt.dkimVerdict?.status,
     },
     receivedAt: Date.parse(receipt.timestamp),
   };

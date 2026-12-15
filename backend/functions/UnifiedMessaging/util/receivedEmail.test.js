@@ -9,6 +9,8 @@ const record = (patch = {}) => ({
     spamVerdict: { status: "PASS" },
     virusVerdict: { status: "PASS" },
     dmarcVerdict: { status: "GRAY" },
+    spfVerdict: { status: "PASS" },
+    dkimVerdict: { status: "FAIL" },
     ...patch.receipt,
   },
 });
@@ -27,7 +29,8 @@ describe("parseReceivedEmail", () => {
       text: "Thanks, até logo!\n",
       attachmentNames: [],
       isAutomatic: false,
-      verdicts: { spam: "PASS", virus: "PASS", dmarc: "GRAY" },
+      returnPath: "sam@example.com",
+      verdicts: { spam: "PASS", virus: "PASS", dmarc: "GRAY", spf: "PASS", dkim: "FAIL" },
       receivedAt: Date.parse(RECEIVED_AT),
     });
   });
