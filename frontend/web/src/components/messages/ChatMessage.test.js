@@ -86,6 +86,21 @@ describe("ChatMessage create task button", () => {
   });
 });
 
+describe("ChatMessage channel label", () => {
+  test.each([
+    ["a guest message", "guest-1"],
+    ["a host reply", "host-1"],
+  ])("shows the channel on %s", (_label, senderId) => {
+    render(<ChatMessage message={{ ...baseMessage, userId: senderId }} userId="host-1" channelLabel="WhatsApp" />);
+    expect(screen.getByText("WhatsApp", { selector: ".message-channel" })).toBeInTheDocument();
+  });
+
+  test("shows no label without a channel", () => {
+    render(<ChatMessage message={baseMessage} userId="host-1" />);
+    expect(screen.queryByText(() => true, { selector: ".message-channel" })).not.toBeInTheDocument();
+  });
+});
+
 describe("ChatMessage retry button", () => {
   const renderMessage = (patch = {}, props = {}) => {
     const onRetry = jest.fn();

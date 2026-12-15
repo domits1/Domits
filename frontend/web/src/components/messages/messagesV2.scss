@@ -662,6 +662,17 @@
   font-weight: 800;
 }
 
+.messages-v2 .message-channel {
+  padding: 3px 6px;
+  border: 1px solid #b7e3c2;
+  border-radius: 999px;
+  background: #e8f7ec;
+  color: #15803d;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .messages-v2 .message-status {
   font-weight: 900;
   opacity: 0.7;
