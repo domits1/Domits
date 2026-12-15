@@ -1,5 +1,5 @@
 import React from "react";
-import {act,fireEvent,render,screen} from "@testing-library/react";
+import {act,fireEvent,render,screen,within} from "@testing-library/react";
 import {MemoryRouter,Route,Routes} from "react-router-dom";
 import {LanguageContext} from "../../../../context/LanguageContext";
 import en from "../../../../content/en.json";
@@ -24,8 +24,8 @@ const preview={
     sourceReadiness:{
       calculationEnabled:false,
       bookings:[{bookingId:"booking-1",amountAndCurrencyStatus:"incomplete",blockers:["missing_minor_unit_amount"],refundReviewRequired:true}],
-      invoices:[],
-      summary:{bookingCount:1,bookingsWithCompleteAmountAndCurrency:0,bookingsWithBlockers:1,bookingsRequiringRefundReview:1,invoiceCount:0,invoicesWithMissingSnapshotFields:0},
+      invoices:[{invoiceId:"invoice-1",missingFields:["grossAmountMinor"]}],
+      summary:{bookingCount:1,bookingsWithCompleteAmountAndCurrency:0,bookingsWithBlockers:1,bookingsRequiringRefundReview:1,invoiceCount:1,invoicesWithMissingSnapshotFields:1},
     },
   },
 };
@@ -40,6 +40,34 @@ const renderAt=(pathname="/owners/statements",language="en")=>render(
     </MemoryRouter>
   </LanguageContext.Provider>
 );
+
+const createInvoicePreview = ({
+  invoiceSnapshots = preview.invoiceSnapshots,
+  invoices = preview.dataQuality.sourceReadiness.invoices,
+  summary = {},
+} = {}) => ({
+  ...preview,
+  invoiceSnapshots,
+  dataQuality: {
+    ...preview.dataQuality,
+    sourceReadiness: {
+      ...preview.dataQuality.sourceReadiness,
+      invoices,
+      summary: {
+        ...preview.dataQuality.sourceReadiness.summary,
+        ...summary,
+      },
+    },
+  },
+});
+
+const renderInvoicePreview = async (data) => {
+  getFinancialSourceData.mockResolvedValueOnce(data);
+  renderAt();
+  await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+  fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+  await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+};
 
 beforeEach(()=>{jest.clearAllMocks();listOwners.mockResolvedValue([owner]);getFinancialSourceData.mockResolvedValue(preview);});
 
@@ -62,8 +90,99 @@ describe("HostOwnerStatements",()=>{
     expect(screen.getAllByText("booking-1").length).toBeGreaterThan(0);
     expect(screen.getByText(en.hostOwnerStatements.missingMinorUnitAmount)).toBeTruthy();
     expect(screen.getByText(en.hostOwnerStatements.refundReview)).toBeTruthy();
+    expect(screen.getByText(en.hostOwnerStatements.invoiceMissingGrossAmountMinor)).toBeTruthy();
+    expect(screen.getByText(en.hostOwnerStatements.invoicesToReview)).toBeTruthy();
     expect(screen.getByText(en.hostOwnerStatements.sourcePreviewNote)).toBeTruthy();
     expect(screen.queryByText(/net owner earnings|amount payable/i)).toBeNull();
+  });
+
+  test("shows complete invoice snapshot readiness when all required fields are present",async()=>{
+    const completePreview={
+      ...preview,
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          invoices:[{invoiceId:"invoice-1",missingFields:[]}],
+          summary:{...preview.dataQuality.sourceReadiness.summary,invoicesWithMissingSnapshotFields:0},
+        },
+      },
+    };
+    getFinancialSourceData.mockResolvedValueOnce(completePreview);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+
+    expect(await screen.findByText(en.hostOwnerStatements.invoiceSnapshotFieldsPresent)).toBeTruthy();
+    expect(screen.getByText(en.hostOwnerStatements.invoicesToReview)).toBeTruthy();
+  });
+
+  test("counts invoice snapshots without readiness metadata as requiring review",async()=>{
+    const missingReadinessPreview={
+      ...preview,
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          invoices:[],
+          summary:{...preview.dataQuality.sourceReadiness.summary,invoiceCount:0,invoicesWithMissingSnapshotFields:0},
+        },
+      },
+    };
+    getFinancialSourceData.mockResolvedValueOnce(missingReadinessPreview);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+
+    expect(screen.getByText(en.hostOwnerStatements.readinessUnavailable)).toBeTruthy();
+    const reviewLabel=screen.getByText(en.hostOwnerStatements.invoicesToReview);
+    expect(reviewLabel.parentElement.querySelector("strong").textContent).toBe("1");
+  });
+
+  test("filters invoice snapshots to records that need review",async()=>{
+    const completeInvoice={
+      ...preview.invoiceSnapshots[0],
+      invoiceId:"invoice-2",
+      invoiceNumber:"INV-002",
+      bookingId:"booking-2",
+      grossAmount:"200.00",
+      grossAmountMinor:"20000",
+    };
+    const twoInvoicePreview=createInvoicePreview({
+      invoiceSnapshots:[...preview.invoiceSnapshots,completeInvoice],
+      invoices:[
+        ...preview.dataQuality.sourceReadiness.invoices,
+        {invoiceId:"invoice-2",missingFields:[]},
+      ],
+      summary:{invoiceCount:2,invoicesWithMissingSnapshotFields:1},
+    });
+    await renderInvoicePreview(twoInvoicePreview);
+
+    const invoiceRegion=screen.getByRole("region",{name:en.hostOwnerStatements.invoiceSnapshotsTitle});
+    const filter=screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyInvoicesToReview});
+    fireEvent.click(filter);
+
+    expect(within(invoiceRegion).getByText("INV-001")).toBeTruthy();
+    expect(within(invoiceRegion).queryByText("INV-002")).toBeNull();
+
+    fireEvent.click(filter);
+    expect(within(invoiceRegion).getByText("INV-002")).toBeTruthy();
+  });
+
+  test("shows the invoice review-filter empty state when all snapshots are complete",async()=>{
+    const completePreview=createInvoicePreview({
+      invoices:[{invoiceId:"invoice-1",missingFields:[]}],
+      summary:{invoicesWithMissingSnapshotFields:0},
+    });
+    await renderInvoicePreview(completePreview);
+
+    fireEvent.click(screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyInvoicesToReview}));
+
+    const invoiceRegion=screen.getByRole("region",{name:en.hostOwnerStatements.invoiceSnapshotsTitle});
+    expect(within(invoiceRegion).getByText(en.hostOwnerStatements.noInvoicesNeedReview)).toBeTruthy();
   });
 
   test("clears the preview when the owner or reporting dates change",async()=>{
