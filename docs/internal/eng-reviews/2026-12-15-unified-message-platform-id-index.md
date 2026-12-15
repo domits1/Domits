@@ -1,6 +1,6 @@
 # feat(messaging): index on platformMessageId in unified_message
 
-Pull request: fill in when opened
+Pull request: #4282
 Scope: Email, SMS and WhatsApp channels (before the WhatsApp switch goes on)
 Follows: #4251, where a reviewer asked whether this lookup has an index
 Reviewed commits: the branch feat/unified-message-platform-id-index
