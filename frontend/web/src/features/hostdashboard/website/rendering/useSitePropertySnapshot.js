@@ -21,12 +21,12 @@ const resolveSnapshotState = (key, answer) => {
   return answer.key === key ? answer.state : SITE_PROPERTY_SNAPSHOT_STATES.loading;
 };
 
-export const useSitePropertySnapshot = ({ property, siteId = "", domain = "" }) => {
+export const useSitePropertySnapshot = ({ property, siteId = "", domain = "", revision = null }) => {
   const loadedSnapshots = useRef(new Map());
   const [answer, setAnswer] = useState({ key: "", state: SITE_PROPERTY_SNAPSHOT_STATES.loading });
   const [attempt, setAttempt] = useState(0);
   const slug = property?.slug || "";
-  const key = needsFullSnapshot(property) ? JSON.stringify([siteId, domain, slug]) : "";
+  const key = needsFullSnapshot(property) ? JSON.stringify([siteId, domain, revision, slug]) : "";
 
   useEffect(() => {
     if (!key) {

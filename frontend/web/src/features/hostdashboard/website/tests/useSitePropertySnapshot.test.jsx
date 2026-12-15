@@ -112,6 +112,22 @@ describe("the full snapshot of the property a page shows", () => {
     expect(result.current).toMatchObject({ state: SITE_PROPERTY_SNAPSHOT_STATES.failed, property: null });
   });
 
+  it("asks again when the site is published anew, so a live update shows the new snapshot", async () => {
+    const answers = answerSitePropertySnapshotsInOrder();
+    const { result, rerender } = renderHook((props) => useSitePropertySnapshot({ domain: DOMAIN, ...props }), {
+      initialProps: { property: card("old-barn"), revision: 1 },
+    });
+    await act(async () => answers.get("old-barn").resolve(full("old-barn")));
+
+    rerender({ property: card("old-barn"), revision: 2 });
+    await act(async () =>
+      answers.get("old-barn").resolve({ property: { id: "property-old-barn", title: "Renovated" } })
+    );
+
+    expect(result.current.property.propertySnapshot.property.title).toBe("Renovated");
+    expect(fetchPublicWebsiteSitePropertySnapshot).toHaveBeenCalledTimes(2);
+  });
+
   it("asks again on retry after a failed request", async () => {
     const answers = answerSitePropertySnapshotsInOrder();
     const { result } = renderSnapshot(card("old-barn"));

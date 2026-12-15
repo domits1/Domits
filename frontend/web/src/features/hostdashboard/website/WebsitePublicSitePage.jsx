@@ -242,6 +242,7 @@ function WebsitePublicSitePage({ onSitePagesLoaded = null, requiresActivePage = 
     property: activeSiteProperty,
     siteId: requestedSiteId,
     domain: requestedDomain,
+    revision: renderPayload?.resolution?.publishedAt ?? null,
   });
   const shownSiteProperty = sitePropertySnapshot.property;
   const sitePropertyModel = useMemo(
