@@ -93,6 +93,7 @@ const HostOwnerStatements=()=>{
   const [selectedOwnerId,setSelectedOwnerId]=useState("");
   const [period,setPeriod]=useState(defaultPeriod);
   const [previewState,setPreviewState]=useState({status:"idle"});
+  const [onlyBookingsToReview,setOnlyBookingsToReview]=useState(false);
   const [loadingMore,setLoadingMore]=useState(false);
   const [loadMoreError,setLoadMoreError]=useState("");
   const [onlyInvoicesToReview,setOnlyInvoicesToReview]=useState(false);
@@ -119,6 +120,7 @@ const HostOwnerStatements=()=>{
     setPreviewState({status:"idle"});
     setLoadingMore(false);
     setLoadMoreError("");
+    setOnlyBookingsToReview(false);
     setOnlyInvoicesToReview(false);
     setInvoiceSearchQuery("");
   };
@@ -129,6 +131,7 @@ const HostOwnerStatements=()=>{
     ++loadMoreRequestId.current;
     setLoadingMore(false);
     setLoadMoreError("");
+    setOnlyBookingsToReview(false);
     setOnlyInvoicesToReview(false);
     setInvoiceSearchQuery("");
     const start=dateInputToUtcMidnight(period.startDate);
@@ -173,7 +176,10 @@ const HostOwnerStatements=()=>{
   const readinessByBookingId=new Map((readiness?.bookings||[]).map((item)=>[item.bookingId,item]));
   const readinessByInvoiceId=new Map((readiness?.invoices||[]).map((item)=>[item.invoiceId,item]));
   const summary=readiness?.summary||{};
-  const bookingsToReview=(readiness?.bookings||[]).filter((item)=>item.blockers?.length>0||item.refundReviewRequired).length;
+  const bookingsToReview=(data?.bookingCandidates||[]).filter((booking)=>{
+    const check=readinessByBookingId.get(booking.bookingId);
+    return !check||check.blockers?.length>0||check.refundReviewRequired;
+  }).length;
   const invoicesToReview=(data?.invoiceSnapshots||[]).filter((invoice)=>{
     const check=readinessByInvoiceId.get(invoice.invoiceId);
     return !check||check.missingFields?.length>0;
@@ -208,6 +214,8 @@ const HostOwnerStatements=()=>{
         <BookingCandidatesTable
           bookings={data.bookingCandidates}
           readinessByBookingId={readinessByBookingId}
+          onlyBookingsToReview={onlyBookingsToReview}
+          onOnlyBookingsToReviewChange={setOnlyBookingsToReview}
           language={activeLanguage}
           pagination={data.pagination}
           loadingMore={loadingMore}

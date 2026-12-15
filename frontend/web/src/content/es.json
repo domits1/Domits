@@ -2339,7 +2339,10 @@
     "invoiceMissingRatePerNightMinor": "Falta la tarifa nocturna exacta o no es válida",
     "invoiceMissingGrossAmountMinor": "Falta el importe bruto exacto o no es válido",
     "invoiceMissingCommissionAmountMinor": "Falta la comisión exacta o no es válida",
-    "invoiceMissingNetAmountMinor": "Falta el importe neto exacto o no es válido"
+    "invoiceMissingNetAmountMinor": "Falta el importe neto exacto o no es válido",
+    "onlyBookingsToReview": "Mostrar solo las reservas que requieren revisión",
+    "noBookingsNeedReview": "No hay reservas que requieran revisión.",
+    "noLoadedBookingsNeedReview": "Ninguna de las reservas cargadas requiere revisión. Al cargar las páginas restantes, podrían aparecer más reservas que necesiten revisión."
   },
   "hostDocuments": {
     "title": "Documentos",

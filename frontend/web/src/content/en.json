@@ -2338,7 +2338,10 @@
     "invoiceMissingRatePerNightMinor": "Exact nightly rate is missing or invalid",
     "invoiceMissingGrossAmountMinor": "Exact gross amount is missing or invalid",
     "invoiceMissingCommissionAmountMinor": "Exact commission amount is missing or invalid",
-    "invoiceMissingNetAmountMinor": "Exact net amount is missing or invalid"
+    "invoiceMissingNetAmountMinor": "Exact net amount is missing or invalid",
+    "onlyBookingsToReview": "Show only bookings needing review",
+    "noBookingsNeedReview": "No bookings need review.",
+    "noLoadedBookingsNeedReview": "No loaded bookings need review. More bookings may need review after you load the remaining pages."
   },
   "hostDocuments": {
     "title": "Documents",

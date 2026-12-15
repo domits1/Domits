@@ -2339,7 +2339,10 @@
     "invoiceMissingRatePerNightMinor": "Der genaue Übernachtungspreis fehlt oder ist ungültig",
     "invoiceMissingGrossAmountMinor": "Der genaue Bruttobetrag fehlt oder ist ungültig",
     "invoiceMissingCommissionAmountMinor": "Der genaue Provisionsbetrag fehlt oder ist ungültig",
-    "invoiceMissingNetAmountMinor": "Der genaue Nettobetrag fehlt oder ist ungültig"
+    "invoiceMissingNetAmountMinor": "Der genaue Nettobetrag fehlt oder ist ungültig",
+    "onlyBookingsToReview": "Nur Buchungen anzeigen, die geprüft werden müssen",
+    "noBookingsNeedReview": "Keine Buchungen müssen geprüft werden.",
+    "noLoadedBookingsNeedReview": "Keine der geladenen Buchungen muss geprüft werden. Nach dem Laden der übrigen Seiten können weitere prüfpflichtige Buchungen hinzukommen."
   },
   "hostDocuments": {
     "title": "Dokumente",

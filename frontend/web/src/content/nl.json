@@ -2339,7 +2339,10 @@
     "invoiceMissingRatePerNightMinor": "Exact nachttarief ontbreekt of is ongeldig",
     "invoiceMissingGrossAmountMinor": "Exact brutobedrag ontbreekt of is ongeldig",
     "invoiceMissingCommissionAmountMinor": "Exact commissiebedrag ontbreekt of is ongeldig",
-    "invoiceMissingNetAmountMinor": "Exact nettobedrag ontbreekt of is ongeldig"
+    "invoiceMissingNetAmountMinor": "Exact nettobedrag ontbreekt of is ongeldig",
+    "onlyBookingsToReview": "Toon alleen boekingen die gecontroleerd moeten worden",
+    "noBookingsNeedReview": "Er zijn geen boekingen die gecontroleerd moeten worden.",
+    "noLoadedBookingsNeedReview": "Er zijn geen geladen boekingen die gecontroleerd moeten worden. Na het laden van de resterende pagina's kunnen er nog boekingen bijkomen die gecontroleerd moeten worden."
   },
   "hostDocuments": {
     "title": "Documenten",
