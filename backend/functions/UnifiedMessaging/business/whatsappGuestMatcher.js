@@ -5,6 +5,7 @@ import { toInternationalDigits } from "../util/phoneDigits.js";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ENDED_STAYS_KEPT_MS = 14 * DAY_MS;
 const MAX_STAYS = 50;
+const PROFILES_AT_ONCE = 10;
 const GUEST_WITHOUT_PROFILE = /^(?:dbw-|[A-Z]+_GUEST:)/;
 
 const hasProfile = (guestId) => Boolean(guestId) && !GUEST_WITHOUT_PROFILE.test(guestId);
@@ -61,15 +62,22 @@ export default class WhatsAppGuestMatcher {
 
   async readProfilePhones(hostId, stays) {
     const guestIds = [...new Set(stays.map((stay) => stay.guestid).filter(hasProfile))];
-    const results = await Promise.allSettled(guestIds.map((guestId) => this.guestPhones.getGuestPhone(guestId)));
+    const phones = new Map();
 
-    const failures = results.filter((result) => result.status === "rejected");
-    if (failures.length > 0) {
-      const reasons = [...new Set(failures.map(({ reason }) => reason?.code || reason?.name || "UNKNOWN"))];
-      console.warn("WHATSAPP_GUEST_MATCH_LOOKUP_FAILED", { hostId, failed: failures.length, reasons });
-      return null;
+    for (let start = 0; start < guestIds.length; start += PROFILES_AT_ONCE) {
+      const batch = guestIds.slice(start, start + PROFILES_AT_ONCE);
+      const results = await Promise.allSettled(batch.map((guestId) => this.guestPhones.getGuestPhone(guestId)));
+
+      const failures = results.filter((result) => result.status === "rejected");
+      if (failures.length > 0) {
+        const reasons = [...new Set(failures.map(({ reason }) => reason?.code || reason?.name || "UNKNOWN"))];
+        console.warn("WHATSAPP_GUEST_MATCH_LOOKUP_FAILED", { hostId, failed: failures.length, reasons });
+        return null;
+      }
+
+      batch.forEach((guestId, index) => phones.set(guestId, results[index].value ?? null));
     }
 
-    return new Map(guestIds.map((guestId, index) => [guestId, results[index].value ?? null]));
+    return phones;
   }
 }
