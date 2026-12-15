@@ -96,6 +96,7 @@ const HostOwnerStatements=()=>{
   const [loadingMore,setLoadingMore]=useState(false);
   const [loadMoreError,setLoadMoreError]=useState("");
   const [onlyInvoicesToReview,setOnlyInvoicesToReview]=useState(false);
+  const [invoiceSearchQuery,setInvoiceSearchQuery]=useState("");
   const previewRequestId=useRef(0);
   const loadMoreRequestId=useRef(0);
 
@@ -119,6 +120,7 @@ const HostOwnerStatements=()=>{
     setLoadingMore(false);
     setLoadMoreError("");
     setOnlyInvoicesToReview(false);
+    setInvoiceSearchQuery("");
   };
 
   const handlePreview=async(event)=>{
@@ -128,6 +130,7 @@ const HostOwnerStatements=()=>{
     setLoadingMore(false);
     setLoadMoreError("");
     setOnlyInvoicesToReview(false);
+    setInvoiceSearchQuery("");
     const start=dateInputToUtcMidnight(period.startDate);
     const inclusiveEnd=dateInputToUtcMidnight(period.endDate);
     if(start===null||inclusiveEnd===null||inclusiveEnd<start){setPreviewState({status:"error",message:t.invalidDates});return;}
@@ -217,6 +220,8 @@ const HostOwnerStatements=()=>{
           readinessByInvoiceId={readinessByInvoiceId}
           onlyInvoicesToReview={onlyInvoicesToReview}
           onOnlyInvoicesToReviewChange={setOnlyInvoicesToReview}
+          invoiceSearchQuery={invoiceSearchQuery}
+          onInvoiceSearchQueryChange={setInvoiceSearchQuery}
           t={t}
         />
       </>:null}

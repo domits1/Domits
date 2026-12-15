@@ -64,6 +64,7 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     status: "Loading status...",
     payment: "Loading payment...",
     paymentStatus: "Loading payment status...",
+    amount: "Loading amount...",
     reservationDetails: "Loading reservation details...",
     houseRules: "Loading house rules...",
     cancellationPolicy: "Loading cancellation policy...",
