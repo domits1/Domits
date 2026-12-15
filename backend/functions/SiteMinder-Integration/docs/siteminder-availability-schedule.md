@@ -152,9 +152,11 @@ Before you start, this must be done:
 2. Run the manual test event below while `SITEMINDER_AVAILABILITY_ENABLED` is not set. Expect `{ "skipped": true, ... }`.
 3. Set `SITEMINDER_AVAILABILITY_ENABLED=true` on `SiteMinder-Integration` first and run the test event again. Expect the counts, all 0. The worker must be able to run before rows are written.
 4. Set it on the other four Lambdas. From here on a failing SiteMinder writer also stops a booking or a calendar change of a linked villa.
-5. Block a night in the calendar of a linked test villa, run the test event and check the night in SiteMinder. Expect `sent: 1`.
-6. Create the EventBridge rule, disabled, and a CloudWatch alarm on the Lambda `Errors` metric.
-7. Enable the rule and watch `SITEMINDER_AVAILABILITY_RUN` in the logs.
+5. Run `full-sync` with `all` (see Full Sync). A villa linked while `SITEMINDER_AVAILABILITY_ENABLED` was off got no full sync, because the writer wrote nothing then. Expect `failed: []`. A villa linked after step 3 already got its full sync when it was linked, and SiteMinder forbids two in 24 hours. If there is one, run `full-sync` per villa for the others instead of `all`.
+6. Run the test event until every queued night was sent: the query in step 3 of "To turn it back on" under Rollback / Disable must return no rows. Step 5 queued every linked villa, and one run sends at most 25 villas, so the counts are higher than 1 here.
+7. Block a night in the calendar of a linked test villa, run the test event and check the night in SiteMinder. Expect `sent: 1`.
+8. Create the EventBridge rule, disabled, and a CloudWatch alarm on the Lambda `Errors` metric.
+9. Enable the rule and watch `SITEMINDER_AVAILABILITY_RUN` in the logs.
 
 ## Manual Lambda Test Event
 
