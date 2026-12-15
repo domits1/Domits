@@ -1,25 +1,14 @@
-import { groupByRoomType, mapRoomRates } from "../util/roomRates.js";
 import { SITEMINDER_CHANNEL } from "../util/siteMinderConfig.js";
 import { MappingConflictError } from "../.shared/integrations/repositories/integrationPropertyRepository.js";
+import { SiteMinderMappingError, requireText } from "./siteMinderMappingError.js";
+import { readHotelRooms } from "./siteMinderHotelRooms.js";
 
 const ACTIVE = "ACTIVE";
 const INACTIVE = "INACTIVE";
 
-export class SiteMinderMappingError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.name = "SiteMinderMappingError";
-    this.code = code;
-  }
-}
+export { SiteMinderMappingError };
 
 const isActive = (row) => String(row?.status ?? "").toUpperCase() === ACTIVE;
-const requireText = (value, label) => {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new SiteMinderMappingError("SITEMINDER_MAPPING_INVALID", `${label} is required`);
-  }
-  return value.trim();
-};
 
 export class SiteMinderMappingService {
   constructor({ restClient, accounts, props, roomTypes, ratePlans, propertyLookup, fullSync, pmsCode, credentialsRef, now = () => Date.now(), newId, logger = console }) {
@@ -37,14 +26,7 @@ export class SiteMinderMappingService {
     await this.#checkHotelIsFree(hotel, account.id);
     await this.#checkRoomIsFree({ accountId: account.id, hotel, roomCode, propertyId });
 
-    const roomRates = await this.restClient.getRoomRates(hotel);
-    const rooms = groupByRoomType(mapRoomRates(roomRates, { logger: this.logger, hotelCode: hotel }));
-    if (rooms.length === 0) {
-      throw new SiteMinderMappingError(
-        "SITEMINDER_HOTEL_HAS_NO_ROOM_RATES",
-        `SiteMinder has no room rates mapped to our PMS for hotel ${hotel}`
-      );
-    }
+    const rooms = await readHotelRooms({ restClient: this.restClient, hotelCode: hotel, logger: this.logger });
     const room = rooms.find((candidate) => candidate.roomTypeCode === roomCode);
     if (!room) {
       throw new SiteMinderMappingError("SITEMINDER_ROOM_TYPE_NOT_FOUND", `SiteMinder hotel ${hotel} has no room type ${roomCode}`);
