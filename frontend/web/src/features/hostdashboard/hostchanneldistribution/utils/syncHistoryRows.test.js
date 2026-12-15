@@ -23,6 +23,7 @@ describe("toSyncHistoryRow: the kind of sync in host words", () => {
     ["calendar-change", "Calendar update"],
     ["certification_full", "Full sync"],
     ["booking_pull", "Bookings import"],
+    ["booking_poll", "Bookings check"],
     ["booking_receive", "Booking received"],
     ["booking_ack", "Booking confirmed"],
   ])("%s is shown as %s", (syncType, label) => {

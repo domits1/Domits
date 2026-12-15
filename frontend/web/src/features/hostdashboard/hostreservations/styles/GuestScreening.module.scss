@@ -51,20 +51,20 @@
 .title {
   margin: 0;
   color: #111827;
-  font-size: 23px;
+  font-size: clamp(1.125rem, 1rem + 0.6vw, 1.4375rem);
   font-weight: 650;
 }
 
 .text {
   margin: 0;
   color: #374151;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
 }
 
 .reason {
   margin: 0.75rem 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
 
   dt {

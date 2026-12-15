@@ -1,9 +1,10 @@
 import MessageRepository from "../data/messageRepository.js";
-import ThreadRepository, { isDomitsBookingThreadUniqueError } from "../data/threadRepository.js";
+import ThreadRepository from "../data/threadRepository.js";
 import BookingRepository from "../data/bookingRepository.js";
 import InboxChannelPreferenceRepository from "../data/inboxChannelPreferenceRepository.js";
 import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
 import GuestMessageNotifier from "./guestMessageNotifier.js";
+import { findOrCreateBookingThread } from "./bookingThread.js";
 import IntegrationAccountRepository from "../.shared/integrations/repositories/integrationAccountRepository.js";
 import { createDefaultProviderAdapters, resolveProviderAdapter } from "./providerAdapterRegistry.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
@@ -135,19 +136,7 @@ class MessageService {
   }
 
   async resolveDomitsBookingThread(payload, senderId, recipientId) {
-    const existing = await this.threadRepository.findThreadByBookingId(payload.bookingId);
-    if (existing) return existing;
-
-    try {
-      return await this.threadRepository.createThread(buildThreadPayload(payload, senderId, recipientId));
-    } catch (error) {
-      if (!isDomitsBookingThreadUniqueError(error)) throw error;
-
-      const racedThread = await this.threadRepository.findThreadByBookingId(payload.bookingId);
-      if (!racedThread) throw error;
-
-      return racedThread;
-    }
+    return findOrCreateBookingThread(this.threadRepository, buildThreadPayload(payload, senderId, recipientId));
   }
 
   async resolveThread(payload, senderId, recipientId) {

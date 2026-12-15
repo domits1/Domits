@@ -135,8 +135,16 @@ export const visibilityPropType = PropTypes.shape({
   quotePanel: PropTypes.bool,
 });
 
+export const stayPropType = PropTypes.shape({
+  checkIn: PropTypes.string,
+  checkOut: PropTypes.string,
+  guests: PropTypes.number,
+});
+
 export const quoteContextPropType = PropTypes.shape({
   siteId: PropTypes.string,
+  buildRequestHref: PropTypes.func,
+  initialStay: stayPropType,
 });
 
 export const sitePagesPropType = PropTypes.objectOf(
@@ -151,6 +159,8 @@ export const sitePropertyPagePropType = PropTypes.shape({
   pageKey: PropTypes.string.isRequired,
   title: PropTypes.string.isRequired,
   overviewHref: PropTypes.string.isRequired,
+  overviewLabel: PropTypes.string.isRequired,
+  hasOtherProperties: PropTypes.bool.isRequired,
   propertyHref: PropTypes.string.isRequired,
   photosHref: PropTypes.string.isRequired,
   sentHref: PropTypes.string.isRequired,

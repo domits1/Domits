@@ -146,6 +146,7 @@ const buildBookingSide = (store, quoteController) => {
     systemManagerRepository: { getSystemManagerParameter: jest.fn(async () => SECRET) },
     getHostContactById: jest.fn(async () => ({ email: "host@example.com", name: "Amara Host" })),
     sendBookingRequestEmails: (input) => sendBookingRequestEmails(input, { lambdaClient: emailLambda }),
+    guestEmailDetailsRepository: { getDetails: jest.fn(async () => ({ siteName: "Kahani Paradise" })) },
     generatePublicBookingRef: () => `DBW-${String((refCount += 1)).padStart(10, "A")}`,
     clock: () => NOW,
   });
@@ -291,20 +292,6 @@ const expectedBookingEvent = ({ quoteId, publicBookingRef, payloadFields = {} })
     occurredAt: NOW,
   });
 
-const guestEmailText = ({ propertyName, publicBookingRef }) => `Hello Guest Name,
-
-We have received your booking request for "${propertyName}".
-
-Details:
-- Booking reference: ${publicBookingRef}
-- Number of guests: 2
-- Arrival date: 2026-10-01
-- Departure date: 2026-10-05
-
-Your stay is not booked yet. The host still has to confirm your request.
-
-Thank you for your request!`;
-
 const hostEmailText = ({ propertyName, publicBookingRef }) => `Hello,
 
 You have received a new booking request for your property "${propertyName}" through your direct booking website.
@@ -323,10 +310,15 @@ const emailPayload = (toEmail, subject, body) => [
   JSON.stringify({ body: { toEmail, subject, body } }),
 ];
 
-const expectedEmails = (texts, hostText = hostEmailText(texts)) => [
-  emailPayload(GUEST.email, "Booking Request Received", guestEmailText(texts)),
-  emailPayload("host@example.com", "New Booking Request", hostText),
-];
+const expectRequestEmails = (flow, texts) => {
+  const [guest, host, ...others] = flow.sentEmails();
+  expect(others).toEqual([]);
+  expect(host).toEqual(emailPayload("host@example.com", "New Booking Request", hostEmailText(texts)));
+  const { body } = JSON.parse(guest[1]);
+  const subject = `Your request for ${texts.propertyName} has been sent`;
+  expect(body).toMatchObject({ toEmail: GUEST.email, subject, senderName: "Kahani Paradise", replyTo: "host@example.com" });
+  expect(body.body).toContain(`Total: €${(texts.total / 100).toFixed(2)}\nBooking reference: ${texts.publicBookingRef}`);
+};
 
 const expectedAnswer = ({ publicBookingRef, total }) =>
   JSON.stringify({
@@ -347,7 +339,7 @@ const expectMainBookingAsToday = (flow, response, quoteId) => {
   expect(flow.requoteEvents()).toEqual([["PropertyHandler", expectedRequoteEvent({})]]);
   expect(storedRows(flow)).toEqual([expectedRow({ propertyId: MAIN, total: 81000, publicBookingRef })]);
   expect(flow.bookingEvents()).toEqual([expectedBookingEvent({ quoteId, publicBookingRef })]);
-  expect(flow.sentEmails()).toEqual(expectedEmails({ propertyName: TITLES[MAIN], publicBookingRef }));
+  expectRequestEmails(flow, { propertyName: TITLES[MAIN], publicBookingRef, total: 81000 });
 };
 
 beforeEach(() => {
@@ -421,7 +413,7 @@ describe("booking another property of an Elite website", () => {
     expect(flow.bookingEvents()).toEqual([
       expectedBookingEvent({ quoteId, publicBookingRef, payloadFields: { propertyId: OWN } }),
     ]);
-    expect(flow.sentEmails()).toEqual(expectedEmails({ propertyName: TITLES[OWN], publicBookingRef }));
+    expectRequestEmails(flow, { propertyName: TITLES[OWN], publicBookingRef, total: 51000 });
   });
 
   it("uses the token's property, not a property or a site named in the body", async () => {

@@ -1,3 +1,4 @@
+import { toApproximateCoordinates } from "../approximateCoordinates.js";
 import { PropertyLocation } from "../../business/model/propertyLocation.js";
 
 export class LocationMapping {
@@ -7,6 +8,7 @@ export class LocationMapping {
             property_id: locationEntry.property_id,
             country: locationEntry.country,
             city: locationEntry.city,
+            ...toApproximateCoordinates(locationEntry.latitude, locationEntry.longitude),
         }
     }
 

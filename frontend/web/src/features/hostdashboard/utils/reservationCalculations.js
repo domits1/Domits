@@ -29,6 +29,24 @@ export const resolveChannexBookingTotal = (booking) => {
   return Number.isFinite(total) ? total : null;
 };
 
+const WEBSITE_BOOKING_SOURCE = "STANDALONE_SITE";
+
+export const isWebsiteBooking = (booking) => booking?.booking_source === WEBSITE_BOOKING_SOURCE;
+
+const readStoredNumber = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
+export const resolveWebsiteBookingTotal = (booking) =>
+  isWebsiteBooking(booking) ? readStoredNumber(booking.total_price) : null;
+
+export const resolveWebsiteBookingCommission = (booking) => {
+  const cents = readStoredNumber(booking?.commission_amount_cents);
+  return cents === null ? null : cents / 100;
+};
+
 export function calculateTotalPayment(rate, arrival, departure) {
   const nights = calculateNights(arrival, departure);
   const numericRate = Number(rate) || 0;

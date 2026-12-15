@@ -1,5 +1,7 @@
 import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
 
+import { findAttribute, readUserAttributes } from "./userInfoLambda.js";
+
 const lookupFailed = () =>
   Object.assign(new Error("The host's email could not be read."), { code: "HOST_EMAIL_LOOKUP_FAILED" });
 
@@ -9,16 +11,7 @@ export default class HostEmailRepository {
   }
 
   async getHostEmail(hostId) {
-    const response = await this.client.send(
-      new InvokeCommand({ FunctionName: "GetUserInfo", Payload: JSON.stringify({ UserId: hostId }) })
-    );
-    if (response.FunctionError) throw lookupFailed();
-
-    const result = JSON.parse(new TextDecoder().decode(response.Payload));
-    if (result?.statusCode !== 200) throw lookupFailed();
-
-    const attributes = JSON.parse(result.body)?.[0]?.Attributes || [];
-    return attributes.find((attribute) => attribute?.Name === "email")?.Value || null;
+    return findAttribute(await readUserAttributes(this.client, hostId, lookupFailed), "email");
   }
 
   async send({ toEmail, subject, body }) {
