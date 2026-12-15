@@ -1,8 +1,8 @@
 # feat(property-tasks): link a task to the guest and the booking it is about (#2794, item 19)
 
-Pull request: #
+Pull request: #4276
 Issue: #2794
-Reviewed commit:
+Reviewed commit: c9908b304
 Result: no blocking findings
 
 ## Findings
