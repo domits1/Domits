@@ -1,6 +1,6 @@
 # feat(messaging): put a guest's email answer in the booking conversation
 
-Pull request: fill in when opened
+Pull request: #4293
 Scope: Email, SMS and WhatsApp channels (email, step 3, part 1)
 Builds on: #4289
 Reviewed commits: the branch feat/email-guest-reply
