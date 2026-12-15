@@ -131,6 +131,7 @@ describe('HostTasks', () => {
             expect(screen.getByLabelText('Description')).toHaveValue(GUEST_REQUEST.text);
             expect(screen.getByLabelText('Type')).toHaveValue('Guest Experience');
             await waitFor(() => expect(screen.getByLabelText('Property')).toHaveValue('prop-1'));
+            expect(screen.getByLabelText('Property')).toBeDisabled();
             expect(mockNavigate).toHaveBeenCalledWith('/hostdashboard/tasks', { replace: true, state: null });
         });
 
