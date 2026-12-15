@@ -6,10 +6,19 @@ const isNonNegativeMinorUnitInteger = (value) => {
   return typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value);
 };
 
+const DECIMAL_AMOUNT_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
 const hasNonZeroAmount = (value) => {
   if (value === null || value === undefined || value === "") return false;
-  const amount = Number(value);
-  return !Number.isFinite(amount) || amount !== 0;
+  if (typeof value === "bigint") return value !== 0n;
+  if (typeof value === "number") return !Number.isFinite(value) || value !== 0;
+  if (typeof value !== "string") return true;
+
+  const normalized = value.trim();
+  if (normalized === "" || !DECIMAL_AMOUNT_PATTERN.test(normalized)) return true;
+
+  const coefficient = normalized.split(/[eE]/, 1)[0].replace(/[+-]/g, "").replace(".", "");
+  return /[1-9]/.test(coefficient);
 };
 
 export const assessOwnerStatementSourceReadiness = ({ bookingCandidates = [], invoiceSnapshots = [] }) => {

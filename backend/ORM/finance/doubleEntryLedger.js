@@ -4,6 +4,9 @@ import {
   createFinancialRecordContext,
   createFinancialScope,
   createMoney,
+  rejectUnknownFields,
+  requireIdentifier,
+  requireObject,
 } from "./domainModel.js";
 
 export const JOURNAL_LINE_DIRECTIONS = Object.freeze({
@@ -11,26 +14,6 @@ export const JOURNAL_LINE_DIRECTIONS = Object.freeze({
   CREDIT: "CREDIT",
 });
 
-const requireObject = (value, fieldName) => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    throw new TypeError(fieldName + " must be an object.");
-  }
-  return value;
-};
-
-const rejectUnknownFields = (value, allowedFields, fieldName) => {
-  const unknownField = Object.keys(value).find((field) => !allowedFields.includes(field));
-  if (unknownField) {
-    throw new TypeError("Unsupported " + fieldName + " field: " + unknownField + ".");
-  }
-};
-
-const requireIdentifier = (value, fieldName) => {
-  if (typeof value !== "string" || value.trim() === "" || value !== value.trim()) {
-    throw new TypeError(fieldName + " must be a non-empty identifier without surrounding whitespace.");
-  }
-  return value;
-};
 
 const requireDescription = (value, fieldName) => {
   if (typeof value !== "string" || value.trim() === "") {
@@ -65,8 +48,8 @@ const normalizeJournalLine = (line = {}) => {
   }
 
   return Object.freeze({
-    id: requireIdentifier(line.id, "journalLine.id"),
-    accountId: requireIdentifier(line.accountId, "journalLine.accountId"),
+    id: requireIdentifier(line.id, "journalLine.id", "a non-empty identifier without surrounding whitespace"),
+    accountId: requireIdentifier(line.accountId, "journalLine.accountId", "a non-empty identifier without surrounding whitespace"),
     direction,
     money,
     description: optionalDescription(line.description, "journalLine.description"),
@@ -93,7 +76,7 @@ export const createJournalEntry = (input = {}) => {
     "journal entry"
   );
 
-  const id = requireIdentifier(input.id, "journalEntry.id");
+  const id = requireIdentifier(input.id, "journalEntry.id", "a non-empty identifier without surrounding whitespace");
   const description = requireDescription(input.description, "journalEntry.description");
   const context = createFinancialRecordContext({
     scope: input.scope,

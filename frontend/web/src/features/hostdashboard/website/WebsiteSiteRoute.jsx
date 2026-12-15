@@ -5,7 +5,7 @@ import WebsitePublicSitePage, { normalizeWebsiteDomain } from "./WebsitePublicSi
 import { MAIN_SITE_PAGE_KEY, isSitePagePath, resolveSitePageFromPath } from "./rendering/websitePages";
 import {
   isSitePropertyPath,
-  normalizeServedSiteProperties,
+  listRoutableSiteProperties,
   resolveSitePropertyRoute,
 } from "./rendering/websiteSiteProperties";
 import { fetchPublicWebsiteRenderModel } from "./services/websitePublicSiteService";
@@ -18,7 +18,7 @@ const readServedSite = async ({ siteId, domain }) => {
     const renderPayload = await fetchPublicWebsiteRenderModel({ siteId, domain });
     return {
       sitePages: renderPayload?.contentOverrides?.sitePages,
-      siteProperties: normalizeServedSiteProperties(renderPayload?.siteProperties),
+      siteProperties: listRoutableSiteProperties(renderPayload),
     };
   } catch {
     return { sitePages: undefined, siteProperties: [] };

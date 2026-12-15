@@ -52,6 +52,16 @@ const toBackendPayload = (taskData) => {
     return payload;
 };
 
+// Only sent when a task is created. The backend refuses to change the guest, the booking or the source later,
+// and updateTask sends a whole loaded task, so these must stay out of toBackendPayload.
+const toCreationLinks = (taskData) => {
+    const links = {};
+    if (taskData.guest_id) links.guest_id = taskData.guest_id;
+    if (taskData.booking_id) links.booking_id = taskData.booking_id;
+    if (taskData.source) links.source = taskData.source;
+    return links;
+};
+
 export const fetchTasks = async (filters = {}, asHostId = null) => {
     const params = new URLSearchParams();
     if (filters.propertyId) params.set("propertyId", filters.propertyId);
@@ -79,7 +89,7 @@ export const createTask = async (taskData, asHostId = null) => {
     const response = await fetch(url, {
         method: "POST",
         headers: getHeaders(),
-        body: JSON.stringify(toBackendPayload(taskData)),
+        body: JSON.stringify({ ...toBackendPayload(taskData), ...toCreationLinks(taskData) }),
     });
 
     if (!response.ok) {

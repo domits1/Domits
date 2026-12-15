@@ -9,7 +9,14 @@ jest.mock("react-icons/fa", () => ({
 }));
 
 const MAP_TITLE = "Where you'll be";
-const address = { street: "Damstraat", houseNumber: "1", city: "Amsterdam", country: "Netherlands" };
+const address = {
+  street: "Damstraat",
+  houseNumber: "4711",
+  houseNumberExtension: "zwart",
+  postalCode: "1012AB",
+  city: "Amsterdam",
+  country: "Netherlands",
+};
 
 const renderSection = (location) =>
   render(
@@ -47,8 +54,11 @@ describe("LocationSection approximate area", () => {
     expect(circle.getAttribute("style")).toBeNull();
   });
 
-  test("never uses the street or house number in the map address", () => {
-    renderSection({ ...address, latitude: 52.37, longitude: 4.89 });
-    expect(screen.getByTitle(MAP_TITLE).src).not.toContain("Damstraat");
+  test.each([
+    ["with coordinates", { latitude: 52.37, longitude: 4.89 }],
+    ["without coordinates", {}],
+  ])("never uses the street, house number, extension or postal code in the map address %s", (_label, coordinates) => {
+    renderSection({ ...address, ...coordinates });
+    expect(decodeURIComponent(screen.getByTitle(MAP_TITLE).src)).not.toMatch(/Damstraat|4711|zwart|1012AB/);
   });
 });

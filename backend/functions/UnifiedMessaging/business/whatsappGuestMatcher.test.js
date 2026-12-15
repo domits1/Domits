@@ -60,6 +60,56 @@ describe("WhatsAppGuestMatcher", () => {
     expect(console.warn).toHaveBeenCalledWith("WHATSAPP_GUEST_MATCH_TOO_MANY_STAYS", { hostId: "host-1" });
   });
 
+  test("does not look up website and channel guests, because they have no Domits profile", async () => {
+    const noProfile = new Error("User does not exist.");
+    const { matcher, guestPhones } = createMatcher({
+      stays: [
+        stay("booking-1", "guest-1", NOW - DAY, NOW + DAY),
+        stay("booking-2", "dbw-0d9a", NOW, NOW + DAY),
+        stay("booking-3", "CHANNEX_GUEST:res-1", NOW, NOW + DAY),
+        stay("booking-4", "SITEMINDER_GUEST:res-2", NOW, NOW + DAY),
+      ],
+      profilePhones: {
+        "guest-1": "+31612345678",
+        "dbw-0d9a": noProfile,
+        "CHANNEX_GUEST:res-1": noProfile,
+        "SITEMINDER_GUEST:res-2": noProfile,
+      },
+    });
+
+    await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: "booking-1" });
+    expect(guestPhones.getGuestPhone.mock.calls).toEqual([["guest-1"]]);
+  });
+
+  test("reads at most 10 profiles at the same time and still compares every guest", async () => {
+    const stays = Array.from({ length: 25 }, (_, index) => stay(`booking-${index}`, `guest-${index}`, NOW, NOW + DAY));
+    const { matcher, guestPhones } = createMatcher({ stays });
+    let reading = 0;
+    let mostAtOnce = 0;
+    guestPhones.getGuestPhone.mockImplementation(async (guestId) => {
+      reading += 1;
+      mostAtOnce = Math.max(mostAtOnce, reading);
+      await Promise.resolve();
+      reading -= 1;
+      return guestId === "guest-24" ? "+31612345678" : null;
+    });
+
+    await expect(findStay(matcher)).resolves.toMatchObject({ bookingId: "booking-24" });
+    expect(mostAtOnce).toBe(10);
+    expect(guestPhones.getGuestPhone).toHaveBeenCalledTimes(25);
+  });
+
+  test("stops reading profiles after a failed lookup, because there is no match anyway", async () => {
+    const stays = Array.from({ length: 25 }, (_, index) => stay(`booking-${index}`, `guest-${index}`, NOW, NOW + DAY));
+    const { matcher, guestPhones } = createMatcher({
+      stays,
+      profilePhones: { "guest-0": new Error("GetUserInfo down") },
+    });
+
+    await expect(findStay(matcher)).resolves.toBeNull();
+    expect(guestPhones.getGuestPhone).toHaveBeenCalledTimes(10);
+  });
+
   test("reads each guest's profile once", async () => {
     const { matcher, guestPhones } = createMatcher({
       stays: [
@@ -176,10 +226,17 @@ describe("WhatsAppGuestMatcher", () => {
   test("finds nothing when one profile cannot be read, because that guest could have the same number", async () => {
     const { matcher } = createMatcher({
       stays: [stay("booking-1", "guest-1", NOW, NOW + DAY), stay("booking-2", "guest-2", NOW, NOW + DAY)],
-      profilePhones: { "guest-1": new Error("GetUserInfo down"), "guest-2": "+31612345678" },
+      profilePhones: {
+        "guest-1": Object.assign(new Error("Not allowed"), { name: "AccessDeniedException" }),
+        "guest-2": "+31612345678",
+      },
     });
 
     await expect(findStay(matcher)).resolves.toBeNull();
-    expect(console.warn).toHaveBeenCalledWith("WHATSAPP_GUEST_MATCH_LOOKUP_FAILED", { hostId: "host-1", failed: 1 });
+    expect(console.warn).toHaveBeenCalledWith("WHATSAPP_GUEST_MATCH_LOOKUP_FAILED", {
+      hostId: "host-1",
+      failed: 1,
+      reasons: ["AccessDeniedException"],
+    });
   });
 });

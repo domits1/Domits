@@ -42,7 +42,8 @@ describe("hasValidCoordinates", () => {
 describe("getGuestMap", () => {
   const address = {
     street: "Damstraat",
-    houseNumber: "1",
+    houseNumber: "4711",
+    houseNumberExtension: "zwart",
     postalCode: "1012AB",
     city: "Amsterdam",
     country: "Netherlands",
@@ -57,6 +58,15 @@ describe("getGuestMap", () => {
     expect(circleDiameterPixels).toBeGreaterThan(0);
   });
 
+  test.each([
+    ["positive", { latitude: 52.37403, longitude: 4.88969 }, "52.37,4.89"],
+    ["negative", { latitude: -8.5069123, longitude: -73.9857 }, "-8.51,-73.99"],
+    ["close to zero", { latitude: -0.001, longitude: 0.002 }, "0,0"],
+  ])("rounds %s coordinates to two decimals in the url", (_label, coordinates, expected) => {
+    const { url } = getGuestMap({ ...address, ...coordinates });
+    expect(new URL(url).searchParams.get("ll")).toBe(expected);
+  });
+
   test("falls back to the city and country when coordinates are not valid", () => {
     const { url, circleDiameterPixels } = getGuestMap({ ...address, latitude: null, longitude: null });
     const params = new URL(url).searchParams;
@@ -69,9 +79,9 @@ describe("getGuestMap", () => {
   test.each([
     ["with coordinates", { latitude: 52.37, longitude: 4.89 }],
     ["without coordinates", {}],
-  ])("never puts the street, house number or postal code in the url %s", (_label, coordinates) => {
+  ])("never puts the street, house number, extension or postal code in the url %s", (_label, coordinates) => {
     const { url } = getGuestMap({ ...address, ...coordinates });
-    expect(decodeURIComponent(url)).not.toMatch(/Damstraat|1012AB/);
+    expect(decodeURIComponent(url)).not.toMatch(/Damstraat|4711|zwart|1012AB/);
   });
 });
 

@@ -36,9 +36,37 @@ describe("toApproximateCoordinates", () => {
     expect(toApproximateCoordinates(52.37, bad)).toEqual({ latitude: null, longitude: null });
   });
 
+  it.each([
+    ["latitude above 90", 90.01, 4.89],
+    ["latitude below -90", -90.01, 4.89],
+    ["longitude above 180", 52.37, 180.01],
+    ["longitude below -180", 52.37, -180.01],
+    ["both out of range", 200, 400],
+  ])("answers null coordinates for %s", (_label, latitude, longitude) => {
+    expect(toApproximateCoordinates(latitude, longitude)).toEqual({ latitude: null, longitude: null });
+  });
+
+  it.each([
+    [90, 180],
+    [-90, -180],
+  ])("still accepts the limits %s and %s", (latitude, longitude) => {
+    expect(toApproximateCoordinates(latitude, longitude)).toEqual({ latitude, longitude });
+  });
+
+  it("answers null coordinates for any point outside the valid range", () => {
+    const outsideLatitude = fc.oneof(fc.double({ min: 90.01, max: 1e6, noNaN: true }), fc.double({ min: -1e6, max: -90.01, noNaN: true }));
+    const outsideLongitude = fc.oneof(fc.double({ min: 180.01, max: 1e6, noNaN: true }), fc.double({ min: -1e6, max: -180.01, noNaN: true }));
+    fc.assert(
+      fc.property(outsideLatitude, fc.double({ min: -180, max: 180, noNaN: true }), outsideLongitude, fc.double({ min: -90, max: 90, noNaN: true }), (badLat, lng, badLng, lat) => {
+        expect(toApproximateCoordinates(badLat, lng)).toEqual({ latitude: null, longitude: null });
+        expect(toApproximateCoordinates(lat, badLng)).toEqual({ latitude: null, longitude: null });
+      })
+    );
+  });
+
   it("never returns more than two decimals and stays within 0.005 degrees of the input", () => {
     fc.assert(
-      fc.property(fc.double({ min: -180, max: 180, noNaN: true }), fc.double({ min: -180, max: 180, noNaN: true }), (lat, lng) => {
+      fc.property(fc.double({ min: -90, max: 90, noNaN: true }), fc.double({ min: -180, max: 180, noNaN: true }), (lat, lng) => {
         const result = toApproximateCoordinates(lat, lng);
         expect(decimalsOf(result.latitude)).toBeLessThanOrEqual(2);
         expect(decimalsOf(result.longitude)).toBeLessThanOrEqual(2);
@@ -50,7 +78,7 @@ describe("toApproximateCoordinates", () => {
 });
 
 describe("LocationMapping coordinates", () => {
-  it("gives guests the rounded point and never the exact one", () => {
+  it("gives guests the point rounded to at most two decimals", () => {
     const location = LocationMapping.mapDatabaseEntryToLocation(EXACT_LOCATION_ROW);
     expect(location).toEqual({
       property_id: "property-1",
@@ -66,6 +94,11 @@ describe("LocationMapping coordinates", () => {
 
   it("keeps null coordinates null so the city can be used instead", () => {
     const location = LocationMapping.mapDatabaseEntryToLocation({ ...EXACT_LOCATION_ROW, latitude: null, longitude: null });
+    expect(location).toMatchObject({ latitude: null, longitude: null });
+  });
+
+  it("gives no coordinates for a stored point outside the valid range", () => {
+    const location = LocationMapping.mapDatabaseEntryToLocation({ ...EXACT_LOCATION_ROW, latitude: "95.5", longitude: "115.2625987" });
     expect(location).toMatchObject({ latitude: null, longitude: null });
   });
 

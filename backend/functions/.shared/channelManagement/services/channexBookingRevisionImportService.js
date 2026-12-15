@@ -1828,7 +1828,8 @@ export default class ChannexBookingRevisionImportService {
   }
 
   // Polling and the manual pull: one page, exactly as before the webhook.
-  async pullSingleFeedPage({ integration, normalizedDomitsPropertyId, propertyMapping, secret }) {
+  // revisionDeadlineMs: the poll's run deadline; revisions after it stay unacknowledged for the next poll.
+  async pullSingleFeedPage({ integration, normalizedDomitsPropertyId, propertyMapping, secret, revisionDeadlineMs = null }) {
     const providerResult = await this.channexProviderClient.listBookingRevisionFeed(secret, {
       externalPropertyId: propertyMapping.externalPropertyId,
     });
@@ -1840,11 +1841,13 @@ export default class ChannexBookingRevisionImportService {
       normalizedDomitsPropertyId,
       propertyMapping,
       secret,
+      deadlineMs: revisionDeadlineMs,
     });
+    const fetchedCount = Array.isArray(providerResult.revisions) ? providerResult.revisions.length : 0;
     return {
       items,
-      fetchedCount: Array.isArray(providerResult.revisions) ? providerResult.revisions.length : 0,
-      stoppedAtDeadline: false,
+      fetchedCount,
+      stoppedAtDeadline: items.length < fetchedCount,
       laterPageFailure: null,
       feedMeta: providerResult.meta ?? null,
       providerResult,
@@ -1978,6 +1981,7 @@ export default class ChannexBookingRevisionImportService {
     action = CHANNEX_BOOKING_PULL_ACTION,
     trigger = "MANUAL_PULL",
     deadlineMs = null,
+    revisionDeadlineMs = null,
     options = {},
   }) {
     const finalize = async (result, evidencePatch = {}) =>
@@ -2002,7 +2006,7 @@ export default class ChannexBookingRevisionImportService {
       "Modified/cancelled revisions are acknowledged only when a prior imported Domits booking link is available.",
     ];
     const mappingSnapshot = this.buildChannexBookingMappingSnapshot(propertyMapping);
-    const pageContext = { integration, normalizedDomitsPropertyId, propertyMapping, secret, deadlineMs };
+    const pageContext = { integration, normalizedDomitsPropertyId, propertyMapping, secret, deadlineMs, revisionDeadlineMs };
     const pulled =
       deadlineMs === null
         ? await this.pullSingleFeedPage(pageContext)
@@ -2048,6 +2052,7 @@ export default class ChannexBookingRevisionImportService {
       notes,
       ...(isPoll || isWebhook ? { trigger } : {}),
       ...(deadlineMs === null ? {} : { stoppedAtDeadline, laterPageFailure, feedMeta }),
+      ...(deadlineMs === null && revisionDeadlineMs !== null ? { stoppedAtDeadline } : {}),
     });
 
     return await finalize(response, {

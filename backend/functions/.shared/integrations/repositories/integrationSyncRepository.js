@@ -90,6 +90,19 @@ class IntegrationSyncRepository {
     });
   }
 
+  // One query for all state rows of an account whose sync type starts with prefix, for example
+  // every "booking_poll:<listing>" lock, so the poll can order its listings without a query per listing.
+  async listStatesBySyncTypePrefix(integrationAccountId, prefix) {
+    const client = await Database.getInstance();
+    return client
+      .getRepository(IntegrationSyncState)
+      .createQueryBuilder("s")
+      .select(["s.syncType", "s.lastSyncedAt"])
+      .where("s.integrationAccountId = :a", { a: integrationAccountId })
+      .andWhere("s.syncType LIKE :p", { p: `${prefix}%` })
+      .getMany();
+  }
+
   async insertLog(row) {
     const client = await Database.getInstance();
     await client.createQueryBuilder().insert().into(IntegrationSyncLog).values(row).execute();

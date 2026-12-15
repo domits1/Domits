@@ -1,6 +1,8 @@
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import PropertyRepository from "../data/propertyRepository.js";
 import getHostContactById from "./getHostContactById.js";
+import GuestEmailDetailsRepository from "../data/guestEmailDetailsRepository.js";
+import { guestEmailPayload, paymentLinkGuestEmail } from "./guestEmails.js";
 
 const defaultLambdaClient = new LambdaClient({ region: "eu-north-1" });
 const FALLBACK_PROPERTY_NAME = "the property";
@@ -54,23 +56,24 @@ ${SIGN_OFF}`,
   return emails;
 };
 
-const deadline = (expiresAt) => `${new Date(expiresAt).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-
-export const paymentLinkEmail = (booking, { propertyName, url, expiresAt }) => ({
-  toEmail: booking.guest_email,
-  subject: `Your request for ${propertyName} was accepted: please pay to book`,
-  body: `Hello ${booking.guestname},
-
-The host accepted your request for "${propertyName}". Pay before ${deadline(expiresAt)} to book your stay:
-
-${url}
-
-The payment page is Stripe's. If you do not pay in time, the dates are released and nothing is charged.
-
-${stayDetails(booking, propertyName)}
-
-${SIGN_OFF}`,
-});
+export const paymentLinkEmail = (booking, { propertyName, url, expiresAt, details = {}, hostEmail = null }) =>
+  guestEmailPayload(
+    booking.guest_email,
+    paymentLinkGuestEmail({
+      ...details,
+      propertyName,
+      guestName: booking.guestname,
+      checkIn: booking.arrivaldate,
+      checkOut: booking.departuredate,
+      guests: booking.guests,
+      total: booking.total_price_minor,
+      currency: booking.currency,
+      publicBookingRef: booking.public_booking_ref,
+      url,
+      expiresAt,
+    }),
+    { siteName: details.siteName, hostEmail }
+  );
 
 export const paymentExpiredEmail = (booking, { propertyName }) => ({
   toEmail: booking.guest_email,
@@ -89,10 +92,12 @@ export default class SiteCheckoutNotifier {
     lambdaClient = defaultLambdaClient,
     propertyRepository = new PropertyRepository(),
     hostContact = getHostContactById,
+    guestEmailDetailsRepository = new GuestEmailDetailsRepository(),
   } = {}) {
     this.lambdaClient = lambdaClient;
     this.propertyRepository = propertyRepository;
     this.hostContact = hostContact;
+    this.guestEmailDetailsRepository = guestEmailDetailsRepository;
   }
 
   async paid(booking) {
@@ -101,7 +106,24 @@ export default class SiteCheckoutNotifier {
   }
 
   async paymentLink(booking, { url, expiresAt }) {
-    await this.send([paymentLinkEmail(booking, { propertyName: await this.propertyName(booking), url, expiresAt })]);
+    const [propertyName, hostEmail, details] = await Promise.all([
+      this.propertyName(booking),
+      this.hostEmail(booking),
+      this.emailDetails(booking),
+    ]);
+    await this.send([paymentLinkEmail(booking, { propertyName, url, expiresAt, details, hostEmail })]);
+  }
+
+  async emailDetails(booking) {
+    try {
+      return await this.guestEmailDetailsRepository.getDetails({
+        siteId: booking.site_id,
+        propertyId: booking.property_id,
+      });
+    } catch (error) {
+      console.error("Website checkout: the details for an email could not be read.", { bookingId: booking.id });
+      return {};
+    }
   }
 
   async expired(booking) {

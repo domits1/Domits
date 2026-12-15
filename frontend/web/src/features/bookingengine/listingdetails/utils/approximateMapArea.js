@@ -1,5 +1,6 @@
 export const APPROXIMATE_AREA_DIAMETER_METERS = 1600;
 
+const PUBLIC_COORDINATE_DECIMALS = 2;
 const COORDINATE_MAP_ZOOM = 13;
 const CITY_MAP_ZOOM = 14;
 const METERS_PER_PIXEL_AT_ZOOM_ZERO = 156543.03392;
@@ -17,8 +18,15 @@ export const buildCityMapUrl = (location) => {
   return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&z=${CITY_MAP_ZOOM}&output=embed`;
 };
 
+// The API already rounds. Rounding again keeps the map approximate if it ever sends more digits.
+// Adding 0 turns -0 into 0.
+const roundCoordinate = (value) => {
+  const factor = 10 ** PUBLIC_COORDINATE_DECIMALS;
+  return Math.round(value * factor) / factor + 0;
+};
+
 export const buildCoordinateMapUrl = ({ latitude, longitude }) =>
-  `https://maps.google.com/maps?ll=${latitude},${longitude}&z=${COORDINATE_MAP_ZOOM}&output=embed`;
+  `https://maps.google.com/maps?ll=${roundCoordinate(latitude)},${roundCoordinate(longitude)}&z=${COORDINATE_MAP_ZOOM}&output=embed`;
 
 export const getApproximateCircleDiameterPixels = (latitude) => {
   const metersPerPixel = (METERS_PER_PIXEL_AT_ZOOM_ZERO * Math.cos((latitude * Math.PI) / 180)) / 2 ** COORDINATE_MAP_ZOOM;

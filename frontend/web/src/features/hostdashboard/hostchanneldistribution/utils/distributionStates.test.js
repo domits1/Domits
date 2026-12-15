@@ -6,7 +6,7 @@ import {
   describeMissingItems,
 } from "./distributionStates";
 
-const channel = (otaCode, label) => ({ otaCode, label });
+const channel = (otaCode, label) => ({ channexChannelId: `c-${otaCode}`, otaCode, label });
 const listing = (overrides = {}) => ({
   propertyId: "p1",
   distribution: { status: "READY", missing: [] },
@@ -178,6 +178,33 @@ describe("describePlatformCard", () => {
 
     expect(state.note).toBeNull();
     expect(state).toMatchObject({ label: "Disconnected", switchOn: false, switchDisabled: false });
+  });
+
+  describe("the note for a channel that is on but has no id", () => {
+    const UNIDENTIFIED = "We couldn't identify this connection. Click Refresh to try again.";
+    const withoutId = (label, channexChannelId) => listing({ channels: [{ otaCode: "BookingCom", label, channexChannelId }] });
+
+    test.each([
+      ["LIVE", undefined],
+      ["SYNCING", undefined],
+      ["LIVE", null],
+      ["LIVE", ""],
+    ])("tells the host why the switch is locked: %s with id %j", (label, channexChannelId) => {
+      expect(booking(withoutId(label, channexChannelId)).note).toBe(UNIDENTIFIED);
+    });
+
+    test("shows nothing when the channel has an id", () => {
+      expect(booking(withoutId("LIVE", "c-BookingCom")).note).toBeNull();
+    });
+
+    test.each(["DISCONNECTED", "DISCONNECTING"])("shows no unidentified note for a switch that is off: %s", (label) => {
+      expect(booking(withoutId(label, undefined)).note).not.toBe(UNIDENTIFIED);
+    });
+
+    test("keeps the own note of a channel that needs attention or is unknown", () => {
+      expect(booking(withoutId("NEEDS_ATTENTION", undefined)).note).toBe("Something needs your attention on Booking.com.");
+      expect(booking(withoutId("SOMETHING_NEW", undefined)).note).toBe("We couldn't check this connection. Click Refresh to try again.");
+    });
   });
 
   describe("the sentence under the platform name", () => {

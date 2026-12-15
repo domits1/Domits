@@ -2,7 +2,7 @@
 
 Pull request: #4254
 Issue: #506
-Design: `docs/superpowers/specs/2026-12-10-distribution-connect-guide-design.md` (approved by Enes 10 Dec), plan `docs/superpowers/plans/2026-12-10-distribution-connect-guide.md`
+Design: `docs/partner/integrations/channel_manager/channex/channex_connect_guide_design.md` (approved by Enes 10 Dec), plan `docs/partner/integrations/channel_manager/channex/channex_connect_guide_plan.md`
 Reviewed: the branch on top of #4249, each task before its commit, then the whole branch (self-review: no second reviewer was run)
 Result: no blocking findings
 

@@ -24,6 +24,7 @@ LocationSection ──▶ getGuestMap
 - **Zoom 13.** At zoom 13 the circle fits the 220 px mobile map. The size in pixels follows the latitude (`156543 × cos(lat) / 2^13` metres per pixel): about 136 px at 52°N, 84 px at the equator, 167 px at 60°N, capped at 300 px.
 - **The circle is shifted by 35 px for coordinates only.** The iframe is `calc(100% + 70px)` wide and tall inside a clipped shell, so the map centre is 35 px right and down of the shell centre. The fallback circle is unchanged.
 - **No address fields in the query.** Only coordinates, or city and country.
+- **The point can be a postal-code centre (Enes).** When geocoding could not find the street address, it falls back to the postal code (`geocoding.js`, the coarse retry). The stored point is then the centre of the postal code area, so the circle is centred there and may not contain the property. The circle shows the area of the point, not a guarantee about the property.
 
 ## Findings
 
