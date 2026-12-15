@@ -626,6 +626,16 @@
   border-radius: 8px;
 }
 
+.messages-v2 .message-create-task-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .messages-v2 .message-retry-button {
   border: 0;
   padding: 0;

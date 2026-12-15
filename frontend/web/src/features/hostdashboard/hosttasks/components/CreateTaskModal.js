@@ -26,6 +26,11 @@ const CreateTaskModal = ({
 }) => {
     if (!isOpen) return null;
 
+    // A task made from a guest message belongs to that guest's booking, and the booking belongs to one property.
+    // The server refuses another property, so the field is locked once the property name is known.
+    const isLinkedToBooking = Boolean(newTask.guest_id && newTask.booking_id);
+    const isPropertyLocked = isLinkedToBooking && Boolean(newTask.property);
+
     return (
         <>
             <button className="modal-backdrop" onClick={onCancel} aria-label="Close modal" />
@@ -47,12 +52,15 @@ const CreateTaskModal = ({
                         <div className="form-row-grid">
                             <div className="form-group">
                                 <label htmlFor='task-property'>Property</label>
-                                <select id='task-property' name="property" value={newTask.property_id} onChange={onPropertyChange} required>
+                                <select id='task-property' name="property" value={newTask.property_id} onChange={onPropertyChange} disabled={isPropertyLocked} required>
                                     <option value="" disabled hidden>Select Property</option>
                                     {propertyOptions.map(o => (
                                         <option key={o.id} value={o.id}>{o.label}</option>
                                     ))}
                                 </select>
+                                {isLinkedToBooking && (
+                                    <small>Linked to this guest's booking, so the property cannot be changed.</small>
+                                )}
                             </div>
                             <div className="form-group">
                                 <label htmlFor='task-type'>Type</label>
@@ -119,7 +127,10 @@ CreateTaskModal.propTypes = {
     newTask: PropTypes.shape({
         title: PropTypes.string,
         description: PropTypes.string,
+        property: PropTypes.string,
         property_id: PropTypes.string,
+        guest_id: PropTypes.string,
+        booking_id: PropTypes.string,
         bookingRef: PropTypes.string,
         type: PropTypes.string,
         assignee: PropTypes.string,
