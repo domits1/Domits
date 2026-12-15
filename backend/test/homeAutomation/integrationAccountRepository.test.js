@@ -51,3 +51,21 @@ describe("IntegrationAccountRepository.updateStatusIfCurrent", () => {
     ).resolves.toBe(false);
   });
 });
+
+describe("IntegrationAccountRepository.reassignUserIfCurrent", () => {
+  it("moves the account in one statement that only matches the expected user", async () => {
+    const builder = clientReturning(1);
+
+    const moved = await new IntegrationAccountRepository().reassignUserIfCurrent(ACCOUNT, "host-1", "host-2");
+
+    expect(moved).toBe(true);
+    expect(builder.where).toHaveBeenCalledWith("id = :id AND userId = :expectedUserId", { id: ACCOUNT, expectedUserId: "host-1" });
+    expect(builder.set).toHaveBeenCalledWith({ userId: "host-2", updatedAt: expect.any(Number) });
+  });
+
+  it("answers false when the account was moved or removed in the meantime", async () => {
+    clientReturning(0);
+
+    await expect(new IntegrationAccountRepository().reassignUserIfCurrent(ACCOUNT, "host-1", "host-2")).resolves.toBe(false);
+  });
+});
