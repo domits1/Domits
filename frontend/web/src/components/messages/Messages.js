@@ -411,6 +411,10 @@ const MessagesContent = ({ dashboardType }) => {
     setMessage(sentMessage);
   };
 
+  const handleCreateTaskFromMessage = (guestRequest) => {
+    navigate("/hostdashboard/tasks", { state: { guestRequest } });
+  };
+
   const showContactList = isMobile ? !selectedContactId : true;
   const showChatScreen = isMobile ? !!selectedContactId : true;
   const showDetailsPanel = !isMobile && !isTablet && selectedPlatform !== "WHATSAPP" && capabilities.canViewListingPanel;
@@ -520,6 +524,7 @@ const MessagesContent = ({ dashboardType }) => {
                     dashboardType={dashboardType}
                     capabilities={capabilities}
                     bookingInDetailsPanel={showDetailsPanel}
+                    onCreateTask={dashboardType === "host" ? handleCreateTaskFromMessage : undefined}
                   />
                 </div>
               )}
