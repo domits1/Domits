@@ -33,7 +33,7 @@ export default function WebsiteBuilderPropertiesStep({ mainListing, siteProperti
 
       {hasSearch ? (
         <label className={stepStyles.searchField}>
-          Find a listing
+          <span>Find a listing</span>
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
         </label>
       ) : null}
