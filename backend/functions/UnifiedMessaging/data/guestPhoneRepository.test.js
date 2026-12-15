@@ -34,4 +34,14 @@ describe("GuestPhoneRepository", () => {
 
     await expect(repository.getGuestPhone("guest-1")).rejects.toMatchObject({ code: "GUEST_PHONE_LOOKUP_FAILED" });
   });
+
+  test("keeps the AWS error when the Lambda may not call GetUserInfo, so the log shows the reason", async () => {
+    const { repository, client } = createRepository();
+    client.send.mockRejectedValue(Object.assign(new Error("Not authorized"), { name: "AccessDeniedException" }));
+
+    const error = await repository.getGuestPhone("guest-1").catch((caught) => caught);
+
+    expect(error.name).toBe("AccessDeniedException");
+    expect(error.code).toBeUndefined();
+  });
 });
