@@ -1,8 +1,8 @@
 # feat(tasks): create a task from a guest message in the host chat (#2794, item 19)
 
-Pull request: #
+Pull request: #4280
 Issue: #2794
-Reviewed commit:
+Reviewed commit: a8e70417a
 Result: no blocking findings
 
 ## Findings
