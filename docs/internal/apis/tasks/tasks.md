@@ -61,7 +61,7 @@ guest sees it in the chat of the booking
 - It is sent whoever completes the task (the host or a team member), once per task. A task that is completed again after a reopen does not send a second message, because the message id contains the task id.
 - A task that was moved to another property before it was completed sends nothing, because the task's property no longer equals the booking's property. The refusal is logged.
 - The task is saved before this runs. A failed or refused message is logged and does not fail the request, so the host is not told. The booking status is not checked.
-- The tasks Lambda needs permission to invoke `UnifiedMessaging` (`lambda:InvokeFunction`). The function name is read from `UNIFIED_MESSAGING_LAMBDA_NAME` and defaults to `UnifiedMessaging`.
+- The tasks Lambda invokes `UnifiedMessaging` (`lambda:InvokeFunction`). Its role `General-Lambda-Function` already allows this on all resources, so no AWS change is needed. The function name is read from `UNIFIED_MESSAGING_LAMBDA_NAME` and defaults to `UnifiedMessaging`.
 
 ### The overdue sweep
 
