@@ -122,4 +122,14 @@ describe("the reservation details while the booking loads", () => {
     expect(await screen.findByText("Loading amount...")).toBeInTheDocument();
     expect(screen.queryByText(/0\.00/)).toBeNull();
   });
+
+  test("the property card shows no night or guest count of 0", async () => {
+    getAccessToken.mockReturnValue("token");
+    getReservationsFromToken.mockReturnValue(new Promise(() => {}));
+
+    renderPage(bookingWith({ status: "PENDING", reason: null }));
+
+    expect(await screen.findByText("Loading amount...")).toBeInTheDocument();
+    expect(screen.queryByText(/^0 (nights|guests)$/)).toBeNull();
+  });
 });

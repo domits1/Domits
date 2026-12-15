@@ -772,8 +772,10 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
       t.labels.loadingValue,
       t.labels.unavailable
     ),
-    nightCountText: buildCountLabel(nights, t.labels.night, t.labels.nights),
-    guestCountText: buildCountLabel(reservation.guests, t.labels.guest, t.labels.guests),
+    nightCountText: isShellLoading ? t.labels.loadingValue : buildCountLabel(nights, t.labels.night, t.labels.nights),
+    guestCountText: isShellLoading
+      ? t.labels.loadingValue
+      : buildCountLabel(reservation.guests, t.labels.guest, t.labels.guests),
   };
 };
 
