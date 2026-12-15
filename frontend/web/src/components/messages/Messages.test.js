@@ -116,7 +116,15 @@ jest.mock("./ContactList", () => {
 jest.mock("./ChatScreen", () => {
   const PropTypes = require("prop-types");
 
-  function MockChatScreen({ contactId, threadId, bookingId, propertyId, bookingInDetailsPanel, onCreateTask }) {
+  function MockChatScreen({
+    contactId,
+    threadId,
+    bookingId,
+    propertyId,
+    bookingInDetailsPanel,
+    isWhatsAppConnected,
+    onCreateTask,
+  }) {
     return (
       <div
         data-testid="chat-screen"
@@ -125,6 +133,7 @@ jest.mock("./ChatScreen", () => {
         data-booking-id={bookingId || ""}
         data-property-id={propertyId || ""}
         data-booking-in-details-panel={String(Boolean(bookingInDetailsPanel))}
+        data-whatsapp-connected={String(isWhatsAppConnected)}
       >
         {onCreateTask ? (
           <button
@@ -146,6 +155,7 @@ jest.mock("./ChatScreen", () => {
     bookingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     propertyId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     bookingInDetailsPanel: PropTypes.bool,
+    isWhatsAppConnected: PropTypes.bool,
     onCreateTask: PropTypes.func,
   };
 
@@ -385,6 +395,37 @@ describe("Messages integrations request", () => {
     await flushPromises();
 
     expect(screen.queryByText(WHATSAPP_BANNER)).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["true when it is healthy", mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "HEALTHY" }]), "true"],
+    [
+      "true when the token expires soon",
+      mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "TOKEN_EXPIRING_SOON" }]),
+      "true",
+    ],
+    [
+      "false when it needs a reconnect",
+      mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "RECONNECT_REQUIRED" }]),
+      "false",
+    ],
+    [
+      "unknown when the status is unknown",
+      mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "UNKNOWN" }]),
+      "null",
+    ],
+    ["false when there is no WhatsApp account", mockJsonResponse([]), "false"],
+    ["unknown when the request fails", mockJsonResponse([], false), "null"],
+  ])("tells the chat whether a reply can go on WhatsApp: %s", async (_label, response, expected) => {
+    getIdToken.mockResolvedValue("id-token-1");
+    globalThis.fetch.mockResolvedValue(response);
+
+    render(hostMessages());
+    expect(screen.getByTestId("chat-screen")).toHaveAttribute("data-whatsapp-connected", "null");
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    await flushPromises();
+
+    expect(screen.getByTestId("chat-screen")).toHaveAttribute("data-whatsapp-connected", expected);
   });
 
   test.each([
