@@ -8,6 +8,7 @@ import SettingsSubPage from "../../hostsettings/components/SettingsSubPage";
 import OnboardingModeTabs from "../components/OnboardingModeTabs";
 import OnboardingStepTile from "../components/OnboardingStepTile";
 import OnboardingProgressBar from "../components/OnboardingProgressBar";
+import { useChannelsStepLink } from "../hooks/useChannelsStepLink";
 import {
   fetchHostProperties,
   checkCompanyStatus,
@@ -47,6 +48,8 @@ const REQUIRED_STEP_KEYS = new Set(["company", "team", "listProperties", "websit
 
 // Pricing points at Calendar & Pricing for now rather than its eventual dedicated
 // page (PriceLabs setup) -- the destination asked for while that flow is not ready yet.
+// Channels points at Calendar & Pricing too, but goes to Distribution for a host with Channex access
+// (see useChannelsStepLink).
 const STEP_LINKS = {
   company: "/hostdashboard/settings/company",
   team: "/hostdashboard/settings/team",
@@ -55,7 +58,7 @@ const STEP_LINKS = {
   messaging: "/hostdashboard/messages",
   listProperties: "/hostdashboard/listings",
   website: "/hostdashboard/website",
-  channels: "/hostdashboard/distribution",
+  channels: "/hostdashboard/calendar-pricing",
   payments: "/hostdashboard/finance",
   pricing: "/hostdashboard/calendar-pricing",
   tasks: "/hostdashboard/tasks",
@@ -72,6 +75,7 @@ const HostOnboardingEnterprise = () => {
 
   const [stepStatus, setStepStatus] = useState({});
   const [isLoadingStatus, setIsLoadingStatus] = useState(true);
+  const channelsLink = useChannelsStepLink(STEP_LINKS.channels);
 
   useEffect(() => {
     let isCancelled = false;
@@ -150,7 +154,7 @@ const HostOnboardingEnterprise = () => {
           return (
             <OnboardingStepTile
               key={key}
-              to={STEP_LINKS[key]}
+              to={key === "channels" ? channelsLink : STEP_LINKS[key]}
               title={enterprise.steps[key].title}
               desc={enterprise.steps[key].desc}
               isComplete={Boolean(tileStatus?.complete)}
