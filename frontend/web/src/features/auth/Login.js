@@ -59,6 +59,7 @@ const Login = () => {
           navigate(returnTo, { replace: true });
           return;
         }
+
         const adminLanding = await getAdminLanding();
         if (!active) return;
         if (adminLanding) {
@@ -95,6 +96,7 @@ const Login = () => {
       navigate(returnTo, { replace: true });
       return;
     }
+
     const adminLanding = await getAdminLanding();
     if (adminLanding) {
       window.location.href = adminLanding;

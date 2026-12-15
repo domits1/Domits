@@ -366,7 +366,6 @@ const buildDraftCardFallbackPreviewModel = (draft) => {
         lastSyncLabel: "",
         nextBlockedDate: "",
         nextBlockedLabel: "",
-        callout: "Saved draft preview uses persisted content first and hydrates listing details in the background.",
       },
       gallery: {
         images: normalizedGalleryImages,
