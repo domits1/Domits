@@ -9,8 +9,10 @@ export default function SitePropertyLoadState({ state, siteTitle = "", overviewH
   if (state === SITE_PROPERTY_SNAPSHOT_STATES.loading) {
     return (
       <main className={styles.publicPreviewPage}>
-        <div className={styles.publicPreviewCanvas} role="status" aria-label="Loading this property">
-          <WebsitePreviewSkeleton viewport={skeletonViewport} />
+        <div className={styles.publicPreviewCanvas}>
+          <output aria-label="Loading this property">
+            <WebsitePreviewSkeleton viewport={skeletonViewport} />
+          </output>
         </div>
       </main>
     );
