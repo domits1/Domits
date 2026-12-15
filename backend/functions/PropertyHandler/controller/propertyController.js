@@ -75,6 +75,10 @@ import {
     resolveDirectBookingWebsiteRuntimeDomainStatus,
 } from "../util/directBookingWebsiteRouting.js";
 
+const SITE_PROPERTY_NOT_FOUND = Object.freeze({
+    code: "site_property_not_found",
+    message: "This property is not available.",
+});
 const draftResponseHeaders = {
     ...responseHeaders,
     "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -3337,6 +3341,11 @@ export class PropertyController {
                 };
             }
 
+            const requestedSitePropertySlug = cleanWebsiteText(event.queryStringParameters?.siteProperty).toLowerCase();
+            if (requestedSitePropertySlug) {
+                return await this.servePublicWebsiteSiteProperty(resolutionResult.site, requestedSitePropertySlug);
+            }
+
             await this.recordStandaloneWebsiteEventSafely({
                 draftId: null,
                 propertyId: resolutionResult.site.propertyId,
@@ -3390,6 +3399,27 @@ export class PropertyController {
             }
             return this.websiteServerError();
         }
+    }
+
+    async servePublicWebsiteSiteProperty(site, slug) {
+        const siteSettings = await this.getWebsiteElitePageSettings().servePublicSiteSettings({
+            hostId: site.hostId,
+            overrides: site.publishedContentOverrides,
+        });
+        const served = await this.getWebsiteSitePropertySnapshots().serveOrFail({
+            site,
+            overrides: siteSettings.overrides,
+        });
+        const property = served.find((entry) => !entry.isMainProperty && entry.slug === slug);
+        if (!property) {
+            return { statusCode: 404, headers: draftResponseHeaders, body: JSON.stringify(SITE_PROPERTY_NOT_FOUND) };
+        }
+        const { propertyId, propertySnapshot } = property;
+        return {
+            statusCode: 200,
+            headers: draftResponseHeaders,
+            body: JSON.stringify({ siteProperty: { propertyId, slug, propertySnapshot } }),
+        };
     }
 
     // -------------------------

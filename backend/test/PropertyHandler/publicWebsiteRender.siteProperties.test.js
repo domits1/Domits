@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@jest/globals";
+import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import {
   EXISTING_DOMAIN,
   EXISTING_SITE,
@@ -63,6 +63,10 @@ const render = (controller, query = {}) =>
 
 const withoutSiteProperties = ({ siteProperties, ...rest }) => rest;
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 describe("the properties a live Elite website sends to its home page", () => {
   it("sends every full snapshot when the page does not ask for cards, as before", async () => {
     const { controller } = buildSite();
@@ -105,5 +109,81 @@ describe("the properties a live Elite website sends to its home page", () => {
       })),
     ]);
     expect(withoutSiteProperties(cards)).toEqual(withoutSiteProperties(full));
+  });
+});
+
+const NOT_AVAILABLE = { code: "site_property_not_found", message: "This property is not available." };
+
+describe("the full snapshot of one property of a live Elite website", () => {
+  it("sends the full snapshot of the asked property only, and counts no extra site visit", async () => {
+    const { controller } = buildSite();
+
+    const response = await render(controller, { siteProperties: "cards", siteProperty: "old-barn" });
+
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({
+      siteProperty: {
+        propertyId: "property-barn",
+        slug: "old-barn",
+        propertySnapshot: fullSnapshot("property-barn", "Old barn"),
+      },
+    });
+    expect(controller.directBookingWebsiteEventRepository.recordEvent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an unknown slug", "no-such-villa", () => {}],
+    ["the main property, whose full snapshot the page has", "villa-main", () => {}],
+    [
+      "a property of another host",
+      "old-barn",
+      (states) => states.set("property-barn", { hostId: "host-other", status: "ACTIVE" }),
+    ],
+    [
+      "a property that is no longer active",
+      "old-barn",
+      (states) => states.set("property-barn", { hostId: HOST, status: "ARCHIVED" }),
+    ],
+  ])("answers %s as not available, without any listing data", async (_label, slug, change) => {
+    const { controller, states } = buildSite();
+    change(states);
+
+    const response = await render(controller, { siteProperties: "cards", siteProperty: slug });
+
+    expect(response.statusCode).toBe(404);
+    expect(JSON.parse(response.body)).toEqual(NOT_AVAILABLE);
+  });
+
+  it("answers not available when the host's plan no longer serves other properties", async () => {
+    const { controller } = buildSite({ planRow: null });
+
+    const response = await render(controller, { siteProperties: "cards", siteProperty: "old-barn" });
+
+    expect(response.statusCode).toBe(404);
+    expect(JSON.parse(response.body)).toEqual(NOT_AVAILABLE);
+  });
+
+  it("answers a failed read with a server error the page retries, never as not available", async () => {
+    const { controller } = buildSite();
+    controller.directBookingWebsiteSiteRepository.getPublishedSitePropertySnapshots = async () => {
+      throw new Error("read failed");
+    };
+    jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await render(controller, { siteProperties: "cards", siteProperty: "old-barn" });
+
+    expect(response.statusCode).toBe(500);
+    expect(JSON.parse(response.body).siteProperty).toBeUndefined();
+    expect(JSON.parse(response.body).code).toBeUndefined();
+  });
+
+  it("answers a website that is not live as not found, as every render does", async () => {
+    const { controller } = buildSite();
+    controller.directBookingWebsiteSiteRepository.getSiteById = async () => ({ ...EXISTING_SITE, status: "DRAFT" });
+
+    const response = await render(controller, { siteProperties: "cards", siteProperty: "old-barn" });
+
+    expect(response.statusCode).toBe(404);
+    expect(JSON.parse(response.body)).toEqual({ message: "Published website not found." });
   });
 });
