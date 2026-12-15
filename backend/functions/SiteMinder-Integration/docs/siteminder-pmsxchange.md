@@ -15,6 +15,7 @@ Docs: https://developer.siteminder.com/pmsxchange-api
 | Rates (Per Day Pricing) | `util/ratesMessage.js`, `business/siteMinderRatesPusher.js` | Domits -> SiteMinder | `OTA_HotelRateAmountNotifRQ` |
 | Assigning a hotel to a host | `business/siteMinderHotelAssignment.js`, `data/siteMinderHostRepository.js` | SiteMinder -> Domits | REST/JSON, shared tables |
 | Mapping | `business/siteMinderMappingService.js` | - | shared tables |
+| Host routes: the hotels of a host, and linking a villa | `controller/siteMinderHostController.js`, `business/siteMinderHotelOverview.js`, `util/httpResponse.js` | web app -> Domits | REST/JSON |
 | Checked sending | `business/siteMinderInventoryService.js` | Domits -> SiteMinder | - |
 | Reading reservations | `util/reservationsMessage.js` | SiteMinder -> Domits | `OTA_ResRetrieveRS` |
 | Asking for, confirming and failing reservations | `util/reservationsMessage.js`, `business/siteMinderReservationsReader.js` | both | `OTA_ReadRQ`, `OTA_NotifReportRQ` |
@@ -166,6 +167,43 @@ The task has no kill switch, because it sends nothing to SiteMinder. A refusal f
 Checks 1 to 5 run before SiteMinder is called. They read and then write, so two links for the same villa or room at the same second can both pass. The worker then stops sending for that villa with `SITEMINDER_ROOM_TYPE_AMBIGUOUS`, and staff fix the links.
 
 Linking the same room again is safe and queues no second full sync. SiteMinder keeps the last availability of a room type that is no longer linked; close it in SiteMinder.
+
+### Host routes
+
+The connect screen uses two routes of this Lambda. The host comes only from the Cognito token; a user id in the query or the body is ignored. Without a user in the token the answer is 401 and nothing is read. A request can never start a task such as `assign-hotel`, because an event with an `httpMethod` only goes to these routes.
+
+`GET /integrations/siteminder/hotels` gives the `CONNECTED` hotels of the host:
+
+```json
+{
+  "hotels": [
+    {
+      "hotelCode": "PMSXTEST1",
+      "rooms": [
+        { "roomTypeCode": "DORM", "roomTypeName": "Dormitory Room", "domitsPropertyId": "<linked villa>" },
+        { "roomTypeCode": "FAM", "roomTypeName": "Family Room", "domitsPropertyId": null }
+      ],
+      "roomsError": null
+    }
+  ]
+}
+```
+
+`domitsPropertyId` is `null` for a room that is free. When SiteMinder fails for a hotel, that hotel has `roomsError: "SITEMINDER_UNAVAILABLE"` and no rooms, and the other hotels still load. A hotel without room rates has no rooms and no error.
+
+`POST /integrations/siteminder/links` with `{ "hotelCode", "roomTypeCode", "domitsPropertyId" }` calls `syncRoomType` and answers what it answers. A refusal answers `{ "code", "message" }`:
+
+| Status | Codes |
+| ------ | ----- |
+| 400 | `SITEMINDER_MAPPING_INVALID` |
+| 401 | `UNAUTHORIZED` |
+| 403 | `SITEMINDER_HOTEL_NOT_ASSIGNED`, `SITEMINDER_MAPPING_PROPERTY_NOT_OWNED` |
+| 404 | `SITEMINDER_MAPPING_PROPERTY_NOT_FOUND`, `SITEMINDER_ROOM_TYPE_NOT_FOUND` |
+| 409 | `SITEMINDER_PROPERTY_ALREADY_MAPPED`, `SITEMINDER_ROOM_TYPE_ALREADY_MAPPED`, `SITEMINDER_VILLA_ALREADY_LINKED`, `SITEMINDER_HOTEL_HAS_NO_ROOM_RATES` |
+| 502 | `SITEMINDER_UNAVAILABLE` |
+| 500 | `SITEMINDER_REQUEST_FAILED`; the real error is only in the log |
+
+The routes do not work yet. API Gateway needs both paths with the Cognito authorizer, CORS and a deployment, and the Lambda still has `.deployment-disabled`.
 
 ### Where the tables are
 

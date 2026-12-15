@@ -1,6 +1,6 @@
 # Design: the SiteMinder connect screen (#603)
 
-Status: PR 1 (assign a hotel, L1 to L3) is built. PR 2 and PR 3 are still to do.
+Status: PR 1 (assign a hotel, L1 to L3) and PR 2 (host routes) are built. PR 3 is still to do.
 
 ## Problem
 
