@@ -22,7 +22,10 @@ const findRefusal = ({ isAutomatic, verdicts }) => {
 };
 
 const buildContent = ({ text, attachmentNames = [] }) => {
-  const names = attachmentNames.map(toSingleLine).filter(Boolean).join(", ");
+  const names = attachmentNames
+    .map((name) => toSingleLine(name))
+    .filter(Boolean)
+    .join(", ");
   return [readNewText(text), names ? `[Attachments in the email, not shown here: ${names}]` : ""]
     .filter(Boolean)
     .join("\n\n");
