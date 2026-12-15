@@ -38,6 +38,22 @@ describe("DisconnectConfirmModal", () => {
     expect(screen.getByText(/You can turn .* on again later\./)).toBeInTheDocument();
   });
 
+  test("shows a warning icon above the title, hidden from screen readers since the title says it", () => {
+    renderModal();
+
+    const icon = screen.getByRole("dialog").querySelector(".chdist-modal__warning-icon");
+    expect(icon).not.toBeNull();
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    const title = screen.getByRole("heading", { name: "Turn off Airbnb?" });
+    expect(icon.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("the switched-off-outside confirm shows the same warning icon", () => {
+    renderModal({ label: "NEEDS_ATTENTION", attentionReason: "DISCONNECTED_OUTSIDE_DOMITS" });
+
+    expect(screen.getByRole("dialog").querySelector(".chdist-modal__warning-icon")).not.toBeNull();
+  });
+
   test.each([
     [1, "You have 1 upcoming booking from Airbnb."],
     [4, "You have 4 upcoming bookings from Airbnb."],

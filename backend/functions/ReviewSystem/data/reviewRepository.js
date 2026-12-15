@@ -74,8 +74,8 @@ export class ReviewRepository {
     return this.#hostReviews.findResponseEligibleReviews(username);
   }
 
-  async saveHostResponse(user, reviewId, message, action, now) {
-    return this.#hostReviews.saveHostResponse(user, reviewId, message, action, now);
+  async saveHostResponse(user, reviewId, message, action, now, expectedUpdatedAt) {
+    return this.#hostReviews.saveHostResponse(user, reviewId, message, action, now, expectedUpdatedAt);
   }
 
   async deleteHostResponse(user, reviewId, deletedAt) {
@@ -327,6 +327,14 @@ export class ReviewRepository {
     return dataSource.getRepository(Booking).findOne({
       where: { id: bookingId },
     });
+  }
+
+  async findDomitsPrivateFeedbackByReviewId(reviewId) {
+    const dataSource = await Database.getInstance();
+    return dataSource.getRepository(Review).createQueryBuilder("review")
+      .select(["review.id", "review.booking_id", "review.property_id", "review.reviewer_user_id", "review.status"])
+      .addSelect("review.domits_private_feedback")
+      .where("review.id = :reviewId", { reviewId }).getOne();
   }
 
   async findReviewByBookingTypeAndReviewer(key) {

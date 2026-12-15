@@ -8,7 +8,8 @@ const FOCUSABLE_SELECTOR =
 // modals. Focuses the dialog (or initialFocusRef) on open, restores focus to whatever triggered
 // it on close, traps Tab within the dialog, and closes on Escape or a backdrop click -- unless
 // closeDisabled is set, so a host can't dismiss it mid-request. `wide` is for content that needs
-// more room than a form, such as the embedded Channex screen.
+// more room than a form, such as the embedded Channex screen. `icon` sits above the title, such as
+// the platform logo when connecting.
 function ChannexModalShell({
   titleId,
   title,
@@ -16,6 +17,7 @@ function ChannexModalShell({
   closeDisabled = false,
   wide = false,
   initialFocusRef = null,
+  icon = null,
   children,
 }) {
   const dialogRef = useRef(null);
@@ -100,9 +102,12 @@ function ChannexModalShell({
         tabIndex={-1}
       >{/* NOSONAR: role="dialog" kept intentionally -- see the jsdom explanation just above. */}
         <div className="chdist-modal__header">
-          <h3 className="chdist-modal__title" id={titleId}>
-            {title}
-          </h3>
+          <div className="chdist-modal__heading">
+            {icon}
+            <h3 className="chdist-modal__title" id={titleId}>
+              {title}
+            </h3>
+          </div>
           <button
             type="button"
             className="chdist-modal__close"
@@ -126,6 +131,7 @@ ChannexModalShell.propTypes = {
   closeDisabled: PropTypes.bool,
   wide: PropTypes.bool,
   initialFocusRef: PropTypes.shape({ current: PropTypes.any }),
+  icon: PropTypes.node,
   children: PropTypes.node.isRequired,
 };
 

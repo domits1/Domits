@@ -11,6 +11,20 @@ import Database from "database";
 import {Property_Location} from "database/models/Property_Location";
 import {Property} from "database/models/Property";
 
+const normalizeAddressPart = (value) => String(value ?? "").trim().toLowerCase();
+
+// Compares the fields geocoding uses, plus the extension. Without a stored row there is nothing to keep.
+const hasAddressChanged = (stored, location) =>
+    !stored ||
+    [
+        [stored.street, location.street],
+        [stored.housenumber, location.houseNumber],
+        [stored.housenumberextension, location.houseNumberExtension],
+        [stored.postalcode, location.postalCode],
+        [stored.city, location.city],
+        [stored.country, location.country],
+    ].some(([before, after]) => normalizeAddressPart(before) !== normalizeAddressPart(after));
+
 export class PropertyLocationRepository {
 
     constructor(systemManager) {
@@ -66,6 +80,11 @@ export class PropertyLocationRepository {
 
     async updatePropertyLocationById(propertyId, location) {
         const client = await Database.getInstance();
+        const stored = await client
+            .getRepository(Property_Location)
+            .createQueryBuilder("property_location")
+            .where("property_id = :propertyId", { propertyId })
+            .getOne();
         // Address may have changed — re-derive coordinates (best effort).
         const coords = await geocodeAddress(location);
         const fields = {
@@ -79,6 +98,10 @@ export class PropertyLocationRepository {
         if (coords) {
             fields.latitude = coords.latitude;
             fields.longitude = coords.longitude;
+        } else if (hasAddressChanged(stored, location)) {
+            // The point is public (rounded), so an old point must not stay next to a new address.
+            fields.latitude = null;
+            fields.longitude = null;
         }
         await client
             .createQueryBuilder()

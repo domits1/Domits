@@ -21,9 +21,65 @@ describe("ConnectChecklistModal", () => {
     const boxes = screen.getAllByRole("checkbox");
     expect(boxes).toHaveLength(2);
     boxes.forEach((box) => expect(box).not.toBeChecked());
-    expect(screen.getByRole("checkbox", { name: /owner of the Airbnb account/ })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /disconnect only with the switch/ })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "I am the owner of the Airbnb account, not a co-host" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /disconnect only with the switch/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  });
+
+  test("says under the title that the listing must already exist on the platform", () => {
+    renderModal();
+
+    expect(screen.getByText("Your listing must already exist on Airbnb.")).toBeInTheDocument();
+  });
+
+  test("shows the platform's logo above the title, as decoration", () => {
+    renderModal();
+
+    const logo = screen.getByRole("dialog").querySelector("img.chdist-modal__logo");
+    expect(logo).not.toBeNull();
+    expect(logo).toHaveAttribute("alt", "");
+    const title = screen.getByRole("heading", { name: "Connect Airbnb" });
+    expect(logo.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("links under the checkboxes to the platform's guide, in a new tab", () => {
+    renderModal();
+
+    const link = screen.getByRole("link", { name: "How do I do this?" });
+    expect(link).toHaveAttribute("href", "/hostdashboard/distribution/guide/airbnb");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    const lastBox = screen.getAllByRole("checkbox").at(-1);
+    expect(lastBox.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("clicking the guide link ticks nothing, and neither continues nor closes", async () => {
+    const user = userEvent.setup();
+    const { onContinue, onClose } = renderModal();
+    const link = screen.getByRole("link", { name: "How do I do this?" });
+    // jsdom cannot open a tab; stop the navigation so only the effect on the popup is tested.
+    link.addEventListener("click", (event) => event.preventDefault());
+
+    await user.click(link);
+
+    screen.getAllByRole("checkbox").forEach((box) => expect(box).not.toBeChecked());
+    expect(onContinue).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test("a platform without a guide shows no guide link", () => {
+    render(
+      <ConnectChecklistModal platform={{ otaCode: "Expedia", name: "Expedia" }} onContinue={jest.fn()} onClose={jest.fn()} />
+    );
+
+    expect(screen.queryByRole("link", { name: "How do I do this?" })).not.toBeInTheDocument();
+  });
+
+  test("puts each line in its own row", () => {
+    renderModal();
+
+    const rows = screen.getByRole("dialog").querySelectorAll(".chdist-checklist__row");
+    expect(rows).toHaveLength(2);
   });
 
   test("Continue stays disabled until every line is ticked, and unticking one disables it again", async () => {
