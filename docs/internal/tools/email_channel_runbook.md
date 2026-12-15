@@ -52,7 +52,7 @@ All steps are in region `eu-north-1`, in the AWS console. Replace `<...>` with t
    - Action 1: Deliver to S3 bucket, prefix `inbound/`. Leave **Message encryption off**: with it on, UnifiedMessaging cannot read the emails.
    - Action 2: Invoke Lambda function UnifiedMessaging, invocation type **Event**. Let the console add the permission.
    - The order matters: S3 first, then Lambda.
-5. **Sender.** Upload `EmailNotificationService-source/index.mjs` to the Lambda EmailNotificationService. It is not in the deploy workflow.
+5. **Sender.** Upload `backend/infrastructure/EmailNotificationService-source/index.mjs` to the Lambda EmailNotificationService. It is not in the deploy workflow.
 6. **Settings** on UnifiedMessaging. Keep the settings that are already there.
    - `EMAIL_REPLY_DOMAIN` = `reply.domits.com`
    - `EMAIL_REPLY_SECRET` = a new random value of at least 32 characters. Do not share it. Changing it later makes the addresses in older emails invalid.
