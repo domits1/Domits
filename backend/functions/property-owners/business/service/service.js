@@ -184,7 +184,10 @@ export class Service {
             limit,
             offset,
           }),
-      this.propertyTitles(hostId, ownershipAssignments).catch(() => new Map()),
+      this.propertyTitles(hostId, ownershipAssignments).catch((error) => {
+        console.error("Owner statement property-title lookup failed.", error);
+        return new Map();
+      }),
     ]);
     const hasMore = sourceRows.length > limit;
     const bookingCandidates = sourceRows.slice(0, limit);

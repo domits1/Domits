@@ -1,6 +1,6 @@
 # Owner Statements property context review
 
-Pull request: pending — `feat(owner-statements): show property context in source preview (#633)`
+Pull request: #4278 — `feat(owner-statements): show property context in source preview (#633)`
 Issue: #633; related issue #4266
 Reviewed branch diff: `mounir-owner-statement-property-context` against `acceptance`
 
@@ -51,6 +51,8 @@ Property labels and ID captions are supplied in English, Dutch, German and Spani
 ## Findings
 
 No P0–P2 findings identified in the scoped review.
+
+Screenshots of the property columns and known-limitations block remain to be attached to PR #4278 after an authenticated browser check.
 
 ## Not in scope
 

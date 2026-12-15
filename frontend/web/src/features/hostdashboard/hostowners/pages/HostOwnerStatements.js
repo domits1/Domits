@@ -19,6 +19,7 @@ const defaultPeriod=()=>{const today=new Date();return {startDate:today.getFullY
 const errorText=(error,t)=>error?.status===401?t.errorSignedOut:error?.status===403?t.errorForbidden:t.previewLoadError;
 const isRecord=(value)=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const isNonNegativeSafeInteger=(value)=>Number.isSafeInteger(value)&&value>=0;
+const limitationCodesOf=(dataQuality)=>Array.isArray(dataQuality?.limitationCodes)?dataQuality.limitationCodes:[];
 const validateFinancialSourceDataResponse=(data,expectedOffset)=>{
   const pagination=data?.pagination;
   const dataQuality=data?.dataQuality;
@@ -66,7 +67,7 @@ const appendPreviewData=(current,next)=>{
       missingCurrencyBookingIds:[...new Set([...(current.dataQuality?.missingCurrencyBookingIds||[]),...(next.dataQuality?.missingCurrencyBookingIds||[])])],
       missingChannexCurrencyBookingIds:[...new Set([...(current.dataQuality?.missingChannexCurrencyBookingIds||[]),...(next.dataQuality?.missingChannexCurrencyBookingIds||[])])],
       missingMinorUnitAmountBookingIds:[...new Set([...(current.dataQuality?.missingMinorUnitAmountBookingIds||[]),...(next.dataQuality?.missingMinorUnitAmountBookingIds||[])])],
-      limitationCodes:[...new Set([...(current.dataQuality?.limitationCodes||[]),...(next.dataQuality?.limitationCodes||[])])],
+      limitationCodes:[...new Set([...limitationCodesOf(current.dataQuality),...limitationCodesOf(next.dataQuality)])],
       sourceReadiness:{
         ...oldReady,
         ...newReady,
@@ -208,7 +209,7 @@ const HostOwnerStatements=()=>{
       {previewState.status==="idle"?<section className="host-owner-statements-empty"><h3>{t.previewPromptTitle}</h3><p>{t.previewPromptDescription}</p></section>:null}
       {data?<>
         <OwnerStatementsPreviewSummary data={data} summary={summary} bookingsToReview={bookingsToReview} invoicesToReview={invoicesToReview} t={t}/>
-        <SourceLimitations codes={data.dataQuality.limitationCodes} t={t}/>
+        <SourceLimitations codes={limitationCodesOf(data.dataQuality)} t={t}/>
         <OwnershipAssignmentsTable assignments={data.ownershipAssignments} language={activeLanguage} t={t}/>
         <BookingCandidatesTable
           bookings={data.bookingCandidates}

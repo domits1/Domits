@@ -322,7 +322,7 @@ describe("Service.getFinancialSourceData", () => {
     expect(result.dataQuality.limitations.join(" ")).toMatch(/accounting-period attribution policy has not been selected/i);
   });
 
-  test("keeps source records available when the optional property-title lookup fails", async () => {
+  test("keeps source records available and logs when the optional property-title lookup fails", async () => {
     const assignments = [{ owner_id: OWNER_ID, property_id: "property-1", ownership_basis_points: 10000, effective_from: PERIOD_START, effective_to: null }];
     const bookings = [{
       id: "booking-without-title",
@@ -337,7 +337,9 @@ describe("Service.getFinancialSourceData", () => {
       currency: "EUR",
     }];
     const { repository, service } = createService({ assignments, bookings });
-    repository.findPropertyTitlesByIds.mockRejectedValueOnce(new Error("property title lookup unavailable"));
+    const titleLookupError = new Error("property title lookup unavailable");
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    repository.findPropertyTitlesByIds.mockRejectedValueOnce(titleLookupError);
 
     const result = await service.getFinancialSourceData("host-1", QUERY);
 
@@ -349,6 +351,8 @@ describe("Service.getFinancialSourceData", () => {
     ]);
     expect(result.dataQuality.limitationCodes).toHaveLength(8);
     expect(result.dataQuality.limitations).toHaveLength(8);
+    expect(errorSpy).toHaveBeenCalledWith("Owner statement property-title lookup failed.", titleLookupError);
+    errorSpy.mockRestore();
   });
 
   test("reports legacy amounts without exact minor-unit snapshots on the returned page", async () => {

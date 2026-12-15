@@ -117,6 +117,33 @@ describe("HostOwnerStatements",()=>{
     expect(screen.queryByRole("heading",{name:en.hostOwnerStatements.knownLimitationsTitle})).toBeNull();
   });
 
+  test("loads more source records when limitation metadata is not an array",async()=>{
+    const firstPage={
+      ...preview,
+      dataQuality:{...preview.dataQuality,limitationCodes:undefined},
+      pagination:{...preview.pagination,hasMore:true,nextOffset:100},
+    };
+    const nextPage={
+      ...preview,
+      bookingCandidates:[{...preview.bookingCandidates[0],bookingId:"booking-2"}],
+      invoiceSnapshots:[],
+      dataQuality:{...preview.dataQuality,limitationCodes:{}},
+      pagination:{...preview.pagination,offset:100,returned:1,hasMore:false,nextOffset:null},
+    };
+    getFinancialSourceData.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(nextPage);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.loadMore}));
+
+    expect(await screen.findByText("booking-2")).toBeTruthy();
+    expect(screen.getByText("booking-1")).toBeTruthy();
+    expect(screen.queryByRole("heading",{name:en.hostOwnerStatements.knownLimitationsTitle})).toBeNull();
+  });
+
   test("counts bookings without readiness metadata as requiring review",async()=>{
     const missingReadinessPreview={
       ...preview,
