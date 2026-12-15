@@ -199,7 +199,7 @@ describe("Service.listOwners", () => {
 
     expect(repository.findPropertyTitlesByIds).toHaveBeenCalledTimes(1);
     expect(repository.findPropertyTitlesByIds).toHaveBeenCalledWith(
-      ["property-1", "property-2", "property-1"],
+      ["property-1", "property-2"],
       "host-1"
     );
     expect(result.map(({ properties }) => properties.map(({ property_title }) => property_title))).toEqual([

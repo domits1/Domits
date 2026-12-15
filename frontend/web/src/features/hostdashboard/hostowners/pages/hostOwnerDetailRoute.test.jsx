@@ -7,6 +7,8 @@ jest.mock("../../Pages2", () => () => null);
 
 jest.mock("./HostOwners", () => () => "Owners list page");
 
+jest.mock("../../hostdocuments/pages/HostDocuments", () => () => "Documents page");
+
 jest.mock("./HostOwnerDetail", () => {
   const { useParams: useRouteParams } = jest.requireActual("react-router-dom");
   return () => `Owner detail page for ${useRouteParams().id}`;
@@ -32,5 +34,12 @@ describe("Owner detail route", () => {
     renderAt("/hostdashboard/owners");
 
     expect(screen.getByText("Owners list page")).toBeTruthy();
+  });
+
+  test("serves the documents page at owners/documents, not the owner detail", () => {
+    renderAt("/hostdashboard/owners/documents");
+
+    expect(screen.getByText("Documents page")).toBeTruthy();
+    expect(screen.queryByText(/Owner detail page/)).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import { Review_Rating } from "../../ORM/models/Review_Rating.js";
 import { Review_Category } from "../../ORM/models/Review_Category.js";
 import { Review_Request } from "../../ORM/models/Review_Request.js";
 import { Tables } from "../../ORM/util/database/Tables.js";
+import { ReviewPublishedAt20261215 } from "../../ORM/migrations/20261215_review_published_at.js";
 import { CreateReviews20260930 } from "../../ORM/migrations/20260930_create_reviews.js";
 
 const entities = [Review, Review_Rating, Review_Category, Review_Request];
@@ -21,7 +22,7 @@ const expectedDefaults = {
 };
 
 const expectedTransformers = {
-  review: ["overall_rating", "created_at", "updated_at"],
+  review: ["overall_rating", "created_at", "published_at", "updated_at"],
   review_rating: ["rating", "created_at"],
   review_category: ["created_at", "updated_at"],
   review_request: [
@@ -38,8 +39,9 @@ describe.each(entities.map((entity) => [entity.options.tableName, entity]))(
       const source = new DataSource({ type: "postgres", entities: [entity] });
       await source.buildMetadatas();
       const metadata = source.getMetadata(entity);
-      // The Domits feedback column is installed by the later 20261027 migration.
-      const initialColumns = metadata.columns.filter(column => column.databaseName !== "domits_private_feedback");
+      // These columns are installed by later migrations, not the initial CREATE TABLE.
+      const initialColumns = metadata.columns.filter(column =>
+        !["domits_private_feedback", "published_at"].includes(column.databaseName));
       expect(metadata.primaryColumns.map((column) => column.databaseName)).toEqual(["id"]);
 
       for (const schema of ["test", "main"]) {
@@ -107,5 +109,25 @@ describe("review migration", () => {
     const rollback = readFileSync("ORM/migrations/20260930_create_reviews_rollback.sql", "utf8");
     const executable = rollback.replace(/--[^\n]*/g, "");
     expect(normalize(executable)).toBe("SELECT 1 AS review_rollback_preserves_data;");
+  });
+});
+
+describe("review publication timestamp migration", () => {
+  it("adds a nullable bigint in both schemas without guessing historical times, and rolls back", async () => {
+    const statements = [];
+    const runner = { query: async (sql) => statements.push(sql) };
+    const migration = new ReviewPublishedAt20261215();
+    await migration.up(runner);
+    expect(statements).toEqual([
+      "ALTER TABLE test.review ADD COLUMN IF NOT EXISTS published_at BIGINT NULL;",
+      "ALTER TABLE main.review ADD COLUMN IF NOT EXISTS published_at BIGINT NULL;",
+    ]);
+    expect(Review.options.columns.publishedAt).toMatchObject({ name: "published_at", type: "bigint", nullable: true });
+    statements.length = 0;
+    await migration.down(runner);
+    expect(statements).toEqual([
+      "ALTER TABLE main.review DROP COLUMN IF EXISTS published_at;",
+      "ALTER TABLE test.review DROP COLUMN IF EXISTS published_at;",
+    ]);
   });
 });

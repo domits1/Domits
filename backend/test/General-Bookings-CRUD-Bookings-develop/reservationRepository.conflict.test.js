@@ -98,7 +98,7 @@ describe("ReservationRepository same-channel double-booking guard", () => {
     await repository.assertNoBookingConflict(BASE_REQUEST);
 
     expect(chain.andWhere).toHaveBeenCalledWith("booking.status NOT IN (:...excludedStatuses)", {
-      excludedStatuses: ["Failed", "Declined", "Inquiry", "Cancelled", "Canceled"],
+      excludedStatuses: ["Failed", "Declined", "Inquiry", "Cancelled", "Canceled", "Expired"],
     });
   });
 

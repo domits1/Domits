@@ -13,14 +13,6 @@ const METRIC_INFO = {
   ALOS: { label: "Average Length of Stay", key: "alos", format: (v) => `${Number(v).toFixed(1)} nights` },
 };
 
-const getMonthRange = (year, monthIndex) => {
-  const start = new Date(year, monthIndex, 1);
-  const end = new Date(year, monthIndex + 1, 0);
-  const format = (d) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  return { start: format(start), end: format(end) };
-};
-
 const extractAlos = (raw) => Number(raw?.averageLengthOfStay?.averageLengthOfStay ?? raw?.averageLengthOfStay ?? 0);
 
 const yTickFormatter = (selectedMetric) => (v) =>
@@ -58,23 +50,18 @@ const MonthlyComparison = ({ hostId, kpiAll, totalRevenue = 0, bookedNights = 0,
     setTrendError(null);
 
     try {
-      const year = new Date().getFullYear();
-      const results = await Promise.all(
-        Array.from({ length: 12 }, (_, monthIndex) => {
-          const { start, end } = getMonthRange(year, monthIndex);
-          return HostKpiAllService.fetchAll(hostId, "custom", start, end);
-        })
-      );
+      const trend = await HostKpiAllService.fetchMonthlyTrend(new Date().getFullYear());
 
       if (!isMountedRef.current) return;
+      if (trend === null) throw new Error("Monthly trend unavailable");
 
       const occ = [];
       const adr = [];
       const revpar = [];
       const alos = [];
 
-      results.forEach((raw, monthIndex) => {
-        const month = SHORT_MONTHS[monthIndex];
+      SHORT_MONTHS.forEach((month, monthIndex) => {
+        const raw = trend.months.find((entry) => entry.month === monthIndex + 1);
         occ.push({ month, value: Number(raw?.occupancyRate ?? 0) });
         adr.push({ month, value: Number(raw?.averageDailyRate ?? 0) });
         revpar.push({ month, value: Number(raw?.revenuePerAvailableRoom ?? 0) });

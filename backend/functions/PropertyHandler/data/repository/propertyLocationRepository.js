@@ -11,14 +11,28 @@ import Database from "database";
 import {Property_Location} from "database/models/Property_Location";
 import {Property} from "database/models/Property";
 
+const normalizeAddressPart = (value) => String(value ?? "").trim().toLowerCase();
+
+// Compares the fields geocoding uses, plus the extension. Without a stored row there is nothing to keep.
+const hasAddressChanged = (stored, location) =>
+    !stored ||
+    [
+        [stored.street, location.street],
+        [stored.housenumber, location.houseNumber],
+        [stored.housenumberextension, location.houseNumberExtension],
+        [stored.postalcode, location.postalCode],
+        [stored.city, location.city],
+        [stored.country, location.country],
+    ].some(([before, after]) => normalizeAddressPart(before) !== normalizeAddressPart(after));
+
 export class PropertyLocationRepository {
 
     constructor(systemManager) {
         this.systemManager = systemManager
     }
 
-    async getPropertyLocationById(id) {
-        const client = await Database.getInstance();
+    async getPropertyLocationById(id, transactionManager = null) {
+        const client = transactionManager || (await Database.getInstance());
         const result = await client
             .getRepository(Property_Location)
             .createQueryBuilder("property_location")
@@ -37,11 +51,13 @@ export class PropertyLocationRepository {
         return result ? LocationMapping.mapDatabaseEntryToFullLocation(result) : null;
     }
 
-    async create(location) {
-        const client = await Database.getInstance();
+    // `coordinates` is the answer of a geocode the caller already ran (null when it found nothing).
+    // A transaction passes it in so no network call is made while the transaction is open.
+    async create(location, transactionManager = null, { coordinates } = {}) {
+        const client = transactionManager || (await Database.getInstance());
         // Derive coordinates from the address (best effort — null on failure).
         // External integrations such as PriceLabs require latitude/longitude.
-        const coords = await geocodeAddress(location);
+        const coords = coordinates === undefined ? await geocodeAddress(location) : coordinates;
         await client
             .createQueryBuilder()
             .insert()
@@ -58,12 +74,17 @@ export class PropertyLocationRepository {
                 longitude: coords?.longitude ?? null
             })
             .execute();
-        const result = await this.getPropertyLocationById(location.property_id);
+        const result = await this.getPropertyLocationById(location.property_id, transactionManager);
         return result ? result : null;
     }
 
     async updatePropertyLocationById(propertyId, location) {
         const client = await Database.getInstance();
+        const stored = await client
+            .getRepository(Property_Location)
+            .createQueryBuilder("property_location")
+            .where("property_id = :propertyId", { propertyId })
+            .getOne();
         // Address may have changed — re-derive coordinates (best effort).
         const coords = await geocodeAddress(location);
         const fields = {
@@ -77,6 +98,10 @@ export class PropertyLocationRepository {
         if (coords) {
             fields.latitude = coords.latitude;
             fields.longitude = coords.longitude;
+        } else if (hasAddressChanged(stored, location)) {
+            // The point is public (rounded), so an old point must not stay next to a new address.
+            fields.latitude = null;
+            fields.longitude = null;
         }
         await client
             .createQueryBuilder()

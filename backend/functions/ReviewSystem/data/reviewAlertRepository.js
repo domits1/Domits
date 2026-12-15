@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Database from "database";
 import { Review_Alert } from "database/models/Review_Alert";
+import { withDsqlRetry } from "../.shared/dsqlRetry.js";
 import { ALERT_TYPES } from "../business/model/reviewAlertRules.js";
 
 const STATUSES = ["UNREAD", "READ", "DISMISSED"];
@@ -19,12 +20,7 @@ export class ReviewAlertRepository {
 
   async execute(operation) {
     const database = await this.getDatabase();
-    for (let attempt = 0; ; attempt++) {
-      try { return await operation(database.getRepository(Review_Alert)); }
-      catch (error) {
-        if (attempt >= 2 || !["40001", "OC001"].includes((error.driverError ?? error).code)) throw error;
-      }
-    }
+    return withDsqlRetry(() => operation(database.getRepository(Review_Alert)));
   }
 
   async createAlertIfMissing({ recipient_user_id, property_id, review_id = null, alert_type, event_key }) {
@@ -41,6 +37,8 @@ export class ReviewAlertRepository {
     });
   }
 
+  // Before exposing a filtered list endpoint, use a (created_at, id) cursor:
+  // changing a prior row's status can shift offsets and skip an unread alert.
   async getAlertsForRecipient(recipientUserId, { status, limit = 50, offset = 0 } = {}) {
     text(recipientUserId, "recipient");
     if (status !== undefined && !STATUSES.includes(status)) throw new TypeError("Invalid alert status.");

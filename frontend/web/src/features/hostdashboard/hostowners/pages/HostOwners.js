@@ -17,12 +17,28 @@ const upsertOwner = (owners, saved) =>
     ? owners.map((owner) => (owner.id === saved.id ? saved : owner))
     : [...owners, saved];
 
+const ownerMatchesSearch = (owner, terms, language) => {
+  const searchableText = [
+    owner.first_name,
+    owner.last_name,
+    owner.company_name,
+    owner.email,
+    owner.phone,
+    ...(Array.isArray(owner.properties) ? owner.properties.map((property) => property?.property_title) : []),
+  ]
+    .filter((value) => typeof value === "string")
+    .join(" ")
+    .toLocaleLowerCase(language);
+  return terms.every((term) => searchableText.includes(term));
+};
+
 const HostOwners = () => {
   const { language } = useContext(LanguageContext);
   const { activeLanguage, t } = resolveOwnerContent(language);
 
   const [loadState, setLoadState] = useState({ status: "loading" });
   const [showArchived, setShowArchived] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [editor, setEditor] = useState(null);
 
   const closeEditor = useCallback(() => setEditor(null), []);
@@ -78,21 +94,36 @@ const HostOwners = () => {
     }
 
     const visibleOwners = showArchived ? owners : owners.filter((owner) => owner.status !== ARCHIVED_OWNER_STATUS);
+    const searchTerms = searchQuery.trim().toLocaleLowerCase(activeLanguage).split(/\s+/).filter(Boolean);
+    const matchingOwners = searchTerms.length === 0
+      ? visibleOwners
+      : visibleOwners.filter((owner) => ownerMatchesSearch(owner, searchTerms, activeLanguage));
 
     return (
       <>
-        <label className="host-owners-toggle">
-          <input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />
-          <span>{t.showArchived}</span>
-        </label>
-        {visibleOwners.length === 0 ? (
+        <div className="host-owners-controls">
+          <label className="host-owners-search">
+            <span>{t.searchLabel}</span>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder={t.searchPlaceholder}
+            />
+          </label>
+          <label className="host-owners-toggle">
+            <input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />
+            <span>{t.showArchived}</span>
+          </label>
+        </div>
+        {matchingOwners.length === 0 ? (
           <div className="host-owners-message">
-            <p>{t.allArchived}</p>
+            <p>{searchTerms.length > 0 ? t.noSearchResults : t.allArchived}</p>
           </div>
         ) : (
           <div className="host-owners-card">
             <OwnersTable
-              owners={visibleOwners}
+              owners={matchingOwners}
               t={t}
               language={activeLanguage}
               labelledBy={TITLE_ID}

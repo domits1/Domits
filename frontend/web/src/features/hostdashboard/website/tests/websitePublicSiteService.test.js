@@ -1,4 +1,5 @@
 import {
+  fetchPublicWebsiteRenderModel,
   isMissingPublishedWebsiteError,
   PublicWebsiteRequestError,
 } from "../services/websitePublicSiteService";
@@ -38,4 +39,48 @@ describe("isMissingPublishedWebsiteError", () => {
     expect(new PublicWebsiteRequestError("Published website not found.", 404).status).toBe(404);
     expect(new PublicWebsiteRequestError("Missing status.").status).toBe(0);
   });
+});
+
+describe("fetchPublicWebsiteRenderModel", () => {
+  const RENDER_ANSWER = { site: { id: "site-1" }, propertySnapshot: { property: { id: "property-a" } } };
+  const answerWith = (body) =>
+    jest.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200, json: async () => body });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("passes the served list of properties on", async () => {
+    const siteProperties = [{ propertyId: "property-a", slug: "villa-a", isMainProperty: true }];
+    answerWith({ ...RENDER_ANSWER, siteProperties });
+
+    expect((await fetchPublicWebsiteRenderModel({ siteId: "site-1" })).siteProperties).toEqual(siteProperties);
+  });
+
+  it("passes on that the plan of the site allows Elite site features", async () => {
+    answerWith({ ...RENDER_ANSWER, allowsEliteSiteFeatures: true });
+
+    expect((await fetchPublicWebsiteRenderModel({ siteId: "site-1" })).allowsEliteSiteFeatures).toBe(true);
+  });
+
+  it("passes on the slug the host gave the main property", async () => {
+    answerWith({ ...RENDER_ANSWER, mainPropertySlug: "villa-main" });
+
+    expect((await fetchPublicWebsiteRenderModel({ siteId: "site-1" })).mainPropertySlug).toBe("villa-main");
+  });
+
+  it.each([[undefined], [false], ["true"]])("adds no Elite flag for an answer with %p", async (value) => {
+    answerWith({ ...RENDER_ANSWER, allowsEliteSiteFeatures: value });
+
+    expect(await fetchPublicWebsiteRenderModel({ siteId: "site-1" })).not.toHaveProperty("allowsEliteSiteFeatures");
+  });
+
+  it.each([[undefined], [{ villa: "a" }], ["villa-a"]])(
+    "adds no list for an answer with the list %p",
+    async (siteProperties) => {
+      answerWith({ ...RENDER_ANSWER, siteProperties });
+
+      expect(await fetchPublicWebsiteRenderModel({ siteId: "site-1" })).not.toHaveProperty("siteProperties");
+    }
+  );
 });

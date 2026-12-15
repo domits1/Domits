@@ -16,6 +16,7 @@ const alert = { recipient_user_id: "host", property_id: "property", review_id: "
 const driver = `const { DatabaseSync } = require('node:sqlite');
   const [file, sql, values, mode] = JSON.parse(process.argv[1]);
   const db = new DatabaseSync(file, { timeout: 5000 });
+  db.exec('PRAGMA busy_timeout = 5000');
   db.function('GREATEST', (a, b) => Math.max(a, b));
   const result = mode === 'ddl' ? db.exec(sql) : mode === 'rows'
     ? db.prepare(sql.replace(/\\$\\d+/g, '?')).all(...values)
@@ -113,6 +114,7 @@ describe("ReviewAlertRepository storage", () => {
       const code = \`const { parentPort, workerData } = require('node:worker_threads');
         const { DatabaseSync } = require('node:sqlite');
         const db = new DatabaseSync(workerData.file, { timeout: 5000 });
+        db.exec('PRAGMA busy_timeout = 5000');
         parentPort.postMessage(db.prepare(workerData.sql).all(...workerData.values).length); db.close();\`;
       Promise.all(Array.from({ length: 8 }, (_, i) => new Promise((resolve, reject) => {
         const worker = new Worker(code, { eval: true, workerData: { file, sql: sql.replace(/\\$\\d+/g, '?'),
@@ -138,8 +140,8 @@ describe("ReviewAlertRepository storage", () => {
     expect(queries).toEqual([]);
   });
 
-  test("retries serialization conflicts but propagates unrelated failures", async () => {
-    const conflict = Object.assign(new Error("retry"), { driverError: { code: "40001" } });
+  test.each(["40001", "OC001"])("retries %s conflicts but propagates unrelated failures", async (code) => {
+    const conflict = Object.assign(new Error("retry"), { driverError: { code } });
     const operation = jest.fn().mockRejectedValueOnce(conflict).mockResolvedValue(true);
     expect(await rules.execute(operation)).toBe(true);
     expect(operation).toHaveBeenCalledTimes(2);
@@ -165,14 +167,18 @@ describe("ReviewAlertRepository storage", () => {
     ]);
   });
 
-  test("DSQL migration waits for asynchronous index builds and rejects failed builds", async () => {
-    const runner = { connection: { options: { host: "cluster.dsql.us-east-1.on.aws" } },
-      query: jest.fn(async (sql) => sql.startsWith("CREATE INDEX ASYNC") ? [{ job_id: "job" }]
-        : sql.startsWith("SELECT") ? [{ ready: true }] : []) };
+  test.each([undefined, "localhost", "cluster.dsql.us-east-1.on.aws"])(
+    "migration submits asynchronous indexes regardless of host %p", async (host) => {
+    const runner = { ...(host ? { connection: { options: { host } } } : {}),
+      query: jest.fn(async (sql) => {
+        if (sql.startsWith("CREATE TABLE")) return [];
+        if (sql.startsWith("CREATE INDEX ASYNC IF NOT EXISTS")) return [{ job_id: "job" }];
+        throw new Error("Unexpected migration SQL: " + sql);
+      }) };
     await new CreateReviewAlert20261113().up(runner);
-    expect(runner.query.mock.calls.filter(([sql]) => sql.startsWith("CREATE INDEX ASYNC"))).toHaveLength(6);
-    expect(runner.query).toHaveBeenCalledWith("SELECT sys.wait_for_job($1) AS ready", ["job"]);
-    runner.query.mockImplementation(async (sql) => sql.startsWith("SELECT") ? [{ ready: false }] : [{ job_id: "job" }]);
-    await expect(new CreateReviewAlert20261113().up(runner)).rejects.toThrow("index creation failed");
+    expect(runner.query).toHaveBeenCalledTimes(8);
+    const indexes = runner.query.mock.calls.filter(([sql]) => sql.startsWith("CREATE INDEX ASYNC"));
+    expect(indexes).toHaveLength(6);
+    expect(indexes.every(([sql]) => !sql.includes("DESC"))).toBe(true);
   });
 });
