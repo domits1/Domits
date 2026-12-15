@@ -11,8 +11,8 @@ export { SiteMinderMappingError };
 const isActive = (row) => String(row?.status ?? "").toUpperCase() === ACTIVE;
 
 export class SiteMinderMappingService {
-  constructor({ restClient, accounts, props, roomTypes, ratePlans, propertyLookup, fullSync, pmsCode, credentialsRef, now = () => Date.now(), newId, logger = console }) {
-    Object.assign(this, { restClient, accounts, props, roomTypes, ratePlans, propertyLookup, fullSync, pmsCode, credentialsRef, now, newId, logger });
+  constructor({ restClient, accounts, props, roomTypes, ratePlans, propertyLookup, fullSync, logger = console }) {
+    Object.assign(this, { restClient, accounts, props, roomTypes, ratePlans, propertyLookup, fullSync, logger });
   }
 
   async syncRoomType({ userId, domitsPropertyId, hotelCode, roomTypeCode }) {
@@ -22,8 +22,7 @@ export class SiteMinderMappingService {
     const roomCode = requireText(roomTypeCode, "roomTypeCode");
 
     await this.#checkOwner(owner, propertyId);
-    const account = await this.#account(owner);
-    await this.#checkHotelIsFree(hotel, account.id);
+    const account = await this.#hotelAccount(owner, hotel);
     await this.#checkRoomIsFree({ accountId: account.id, hotel, roomCode, propertyId });
 
     const rooms = await readHotelRooms({ restClient: this.restClient, hotelCode: hotel, logger: this.logger });
@@ -66,27 +65,12 @@ export class SiteMinderMappingService {
     }
   }
 
-  async #account(userId) {
-    const existing = await this.accounts.findByUserIdAndChannel(userId, SITEMINDER_CHANNEL);
-    if (existing) {
-      return existing;
+  async #hotelAccount(userId, hotelCode) {
+    const account = await this.accounts.findByChannelAndExternalAccountId(SITEMINDER_CHANNEL, hotelCode);
+    if (account?.userId !== userId || account.status !== "CONNECTED") {
+      throw new SiteMinderMappingError("SITEMINDER_HOTEL_NOT_ASSIGNED", `SiteMinder hotel ${hotelCode} is not assigned to this host`);
     }
-    const now = this.now();
-    return this.accounts.create({
-      id: this.newId(),
-      userId,
-      channel: SITEMINDER_CHANNEL,
-      externalAccountId: this.pmsCode,
-      displayName: "SiteMinder",
-      status: "CONNECTED",
-      credentialsRef: this.credentialsRef,
-      lastSuccessfulSyncAt: null,
-      lastFailedSyncAt: null,
-      lastErrorCode: null,
-      lastErrorMessage: null,
-      createdAt: now,
-      updatedAt: now,
-    });
+    return account;
   }
 
   // The shared repository refuses a listing that is already linked to another hotel (#506, design
@@ -117,15 +101,6 @@ export class SiteMinderMappingService {
       return false;
     }
     return this.fullSync.linkVilla(link);
-  }
-
-  async #checkHotelIsFree(hotelCode, accountId) {
-    for (const row of await this.props.findByExternalPropertyId(hotelCode)) {
-      const owner = await this.accounts.getById(row.integrationAccountId);
-      if (owner?.channel === SITEMINDER_CHANNEL && row.integrationAccountId !== accountId) {
-        throw new SiteMinderMappingError("SITEMINDER_HOTEL_ALREADY_MAPPED", `SiteMinder hotel ${hotelCode} belongs to another Domits host`);
-      }
-    }
   }
 
   async #checkRoomIsFree({ accountId, hotel, roomCode, propertyId }) {

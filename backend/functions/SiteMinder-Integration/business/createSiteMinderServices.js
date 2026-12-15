@@ -60,9 +60,6 @@ export const createSiteMinderServices = async ({ env = process.env, secretReposi
       fullSync,
       restClient,
       propertyLookup: new ChannexExternalBookingImportRepository(),
-      pmsCode: config.pmsCode,
-      credentialsRef: config.secretName,
-      newId: randomUUID,
     }),
     hotelAssignment: new SiteMinderHotelAssignment({
       accounts: tables.accounts,
