@@ -4,6 +4,7 @@ import styles from "./QuoteAvailabilitySection.module.scss";
 import GuestCountField from "./GuestCountField";
 import BookingRequestForm, { NO_HOUSE_RULES_BOX, houseRulesBoxPropType } from "./BookingRequestForm";
 import BookingRequestSuccess from "./BookingRequestSuccess";
+import PanoramaPageLink from "../templates/PanoramaPageLink";
 import { QUOTE_STALE_REASONS, QUOTE_STATUS } from "./useWebsiteQuote";
 import { BOOKING_REQUEST_STATUS } from "./useWebsiteBookingRequest";
 import { QUOTE_ERROR_SCOPES, resolveQuoteErrorPresentation } from "./quoteErrorCopy";
@@ -13,7 +14,8 @@ import {
   resolveBookingRequestErrorPresentation,
 } from "./bookingRequestErrorCopy";
 import { EMPTY_BOOKING_GUEST } from "./bookingRequestContact";
-import { countStayNights, formatMinorUnits, formatQuoteValidUntil, formatStayDate } from "./quoteSelection";
+import { countStayNights, formatQuoteValidUntil, formatStayDate } from "./quoteSelection";
+import { formatSiteMoney } from "../formatSiteMoney";
 
 const IDLE_BOOKING_STATE = Object.freeze({ status: BOOKING_REQUEST_STATUS.IDLE, result: null, error: null });
 const noop = () => {};
@@ -78,24 +80,25 @@ export function QuoteBreakdown({ quote, isStale, staleReason }) {
   const { priceBreakdown, nights } = quote;
   const nightlyRate = nights > 0 ? Math.round(priceBreakdown.nightlyBaseTotal / nights) : null;
   const validUntil = formatQuoteValidUntil(quote.expiresAt);
+  const formatMoney = (amount) => formatSiteMoney(amount, priceBreakdown.currency);
 
   return (
     <div className={`${styles.breakdown} ${isStale ? styles.breakdownStale : ""}`.trim()} aria-live="polite">
       {isStale ? <p className={styles.staleNotice}>{resolveStaleNotice(staleReason)}</p> : null}
       <dl className={styles.breakdownList}>
         <div className={styles.breakdownRow}>
-          <dt>{`${formatMinorUnits(nightlyRate)} × ${pluralizeNights(nights)}`}</dt>
-          <dd>{formatMinorUnits(priceBreakdown.nightlyBaseTotal)}</dd>
+          <dt>{`${formatMoney(nightlyRate)} × ${pluralizeNights(nights)}`}</dt>
+          <dd>{formatMoney(priceBreakdown.nightlyBaseTotal)}</dd>
         </div>
         {priceBreakdown.cleaningFee > 0 ? (
           <div className={styles.breakdownRow}>
             <dt>Cleaning fee</dt>
-            <dd>{formatMinorUnits(priceBreakdown.cleaningFee)}</dd>
+            <dd>{formatMoney(priceBreakdown.cleaningFee)}</dd>
           </div>
         ) : null}
         <div className={`${styles.breakdownRow} ${styles.breakdownTotal}`}>
           <dt>Total</dt>
-          <dd>{formatMinorUnits(priceBreakdown.total)}</dd>
+          <dd>{formatMoney(priceBreakdown.total)}</dd>
         </div>
       </dl>
       {!isStale && validUntil ? <p className={styles.validity}>{`Valid until ${validUntil}`}</p> : null}
@@ -108,6 +111,7 @@ QuoteBreakdown.propTypes = {
     nights: PropTypes.number.isRequired,
     expiresAt: PropTypes.string,
     priceBreakdown: PropTypes.shape({
+      currency: PropTypes.string,
       nightlyBaseTotal: PropTypes.number.isRequired,
       cleaningFee: PropTypes.number.isRequired,
       total: PropTypes.number.isRequired,
@@ -223,6 +227,7 @@ function QuotePanelBody({
   hideAction,
   canRequestQuote,
   showRequestForm,
+  requestHref,
   houseRulesBox,
 }) {
   const { isLoading, isStale, showBreakdown, guestsError, panelError } = quoteView;
@@ -266,6 +271,12 @@ function QuotePanelBody({
           contactHref={contactHref}
           onRetry={onSubmitBookingRequest}
         />
+      ) : null}
+
+      {requestHref ? (
+        <PanoramaPageLink href={requestHref} className={`${styles.action} ${styles.requestLink}`}>
+          Request to book
+        </PanoramaPageLink>
       ) : null}
 
       {showRequestForm ? (
@@ -340,6 +351,7 @@ QuotePanelBody.propTypes = {
   hideAction: PropTypes.bool.isRequired,
   canRequestQuote: PropTypes.bool.isRequired,
   showRequestForm: PropTypes.bool.isRequired,
+  requestHref: PropTypes.string.isRequired,
   houseRulesBox: houseRulesBoxPropType.isRequired,
 };
 
@@ -358,6 +370,7 @@ export default function QuotePanel({
   onGuestChange = noop,
   onSubmitBookingRequest = noop,
   houseRulesBox = NO_HOUSE_RULES_BOX,
+  buildRequestHref = null,
 }) {
   const quoteView = deriveQuoteView(quoteState);
   const bookingView = deriveBookingView(bookingState);
@@ -370,7 +383,12 @@ export default function QuotePanel({
   const datesError = quoteView.datesError || bookingView.bookingDatesError;
   const hideAction = Boolean(quoteView.panelError?.hideAction || bookingView.bookingPanelError?.hideAction);
   const canRequestQuote = nights > 0 && guests >= 1 && !quoteView.isLoading && !bookingView.isSubmitting;
-  const showRequestForm = quoteView.isQuoted && !hideAction;
+  const canRequestToBook = quoteView.isQuoted && !hideAction;
+  const requestHref =
+    canRequestToBook && buildRequestHref
+      ? buildRequestHref({ ...quoteState.quote, guests: quoteState.quote.guestCount })
+      : "";
+  const showRequestForm = canRequestToBook && !buildRequestHref;
   const bookingRequestId = bookingState.error?.requestId || "";
 
   return (
@@ -408,6 +426,7 @@ export default function QuotePanel({
           hideAction={hideAction}
           canRequestQuote={canRequestQuote}
           showRequestForm={showRequestForm}
+          requestHref={requestHref}
           houseRulesBox={houseRulesBox}
         />
       )}
@@ -433,4 +452,5 @@ QuotePanel.propTypes = {
   onGuestChange: PropTypes.func,
   onSubmitBookingRequest: PropTypes.func,
   houseRulesBox: houseRulesBoxPropType,
+  buildRequestHref: PropTypes.func,
 };

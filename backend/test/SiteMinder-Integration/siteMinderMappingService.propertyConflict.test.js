@@ -9,6 +9,7 @@ import { fakeTables, PMSXTEST1_ROOM_RATES } from "./siteMinderFakeTables.js";
 describe("SiteMinderMappingService.syncRoomType for a listing already linked to another hotel", () => {
   test("refuses with SITEMINDER_PROPERTY_ALREADY_MAPPED and links no room type", async () => {
     const tables = fakeTables();
+    await tables.accounts.create({ id: "account-1", userId: "host-1", channel: "SITEMINDER", externalAccountId: "PMSXTEST1", status: "CONNECTED" });
     tables.props.upsert = jest.fn(async () => {
       throw new MappingConflictError("OTHER-HOTEL");
     });
@@ -16,10 +17,6 @@ describe("SiteMinderMappingService.syncRoomType for a listing already linked to 
       ...tables,
       restClient: { getRoomRates: jest.fn(async () => PMSXTEST1_ROOM_RATES) },
       propertyLookup: { getDomitsPropertyContext: jest.fn(async (id) => ({ propertyId: id, hostId: "host-1" })) },
-      pmsCode: "PMSXTEST",
-      credentialsRef: "domits/siteminder/pmsxchange",
-      now: () => 1000,
-      newId: () => "account-1",
       logger: { warn: jest.fn() },
     });
 

@@ -125,7 +125,7 @@ export default function EliteSitePropertyRequestContent({
   stay,
   rules,
   propertyHref,
-  overviewHref,
+  otherPropertiesHref,
   sentHref,
   buildRequestHref,
 }) {
@@ -147,10 +147,10 @@ export default function EliteSitePropertyRequestContent({
     setFieldErrors(errors);
     setErrorFocusRequest((count) => count + 1);
   };
-  const { checkInLabel, checkOutLabel } = model.stay ?? {};
+  const { checkInLabel, checkOutLabel, checkInTime, checkOutTime } = model.stay ?? {};
   const houseRules = useMemo(
-    () => listRequestHouseRules({ rules, checkInLabel, checkOutLabel }),
-    [rules, checkInLabel, checkOutLabel]
+    () => listRequestHouseRules({ rules, checkInTime, checkOutTime }),
+    [rules, checkInTime, checkOutTime]
   );
   const houseRulesFingerprint = useMemo(
     () => fingerprintRequestHouseRules({ rules, checkInLabel, checkOutLabel }),
@@ -248,9 +248,11 @@ export default function EliteSitePropertyRequestContent({
           <PanoramaPageLink href={propertyHref} className={styles.eliteButton}>
             {`Back to ${title}`}
           </PanoramaPageLink>
-          <PanoramaPageLink href={overviewHref} className={styles.eliteCrumbLink}>
-            See our other properties
-          </PanoramaPageLink>
+          {otherPropertiesHref ? (
+            <PanoramaPageLink href={otherPropertiesHref} className={styles.eliteCrumbLink}>
+              See our other properties
+            </PanoramaPageLink>
+          ) : null}
         </div>
       </div>
     );
@@ -314,7 +316,7 @@ EliteSitePropertyRequestContent.propTypes = {
   stay: PropTypes.shape({ checkIn: PropTypes.string, checkOut: PropTypes.string, guests: PropTypes.number }).isRequired,
   rules: PropTypes.arrayOf(PropTypes.object).isRequired,
   propertyHref: PropTypes.string.isRequired,
-  overviewHref: PropTypes.string.isRequired,
+  otherPropertiesHref: PropTypes.string.isRequired,
   sentHref: PropTypes.string.isRequired,
   buildRequestHref: PropTypes.func.isRequired,
 };

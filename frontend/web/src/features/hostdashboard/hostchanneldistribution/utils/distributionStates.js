@@ -59,6 +59,7 @@ const TURNING_OFF = { label: "Turning off…", tone: "pending", switchOn: false,
 
 // No duration: how long Channex takes is not ours to promise.
 const DISCONNECTING_HINT = "Click Refresh in a few minutes to see the result.";
+const UNIDENTIFIED_NOTE = "We couldn't identify this connection. Click Refresh to try again.";
 
 export function describeListingView(listing) {
   if (listing.distribution?.missing?.length) return LISTING_VIEW.NOT_READY;
@@ -117,5 +118,7 @@ export function describePlatformCard(listing, otaCode, { turningOff = false } = 
     return { ...state, note: describeAttentionNote(platformName, channel.attentionReason), description };
   if (state === CHANNEL_STATES.DISCONNECTING) return { ...state, note: DISCONNECTING_HINT, description };
   if (state === CHANNEL_STATES.UNKNOWN) return { ...state, note: UNKNOWN_NOTE, description };
-  return { ...state, note: null, description };
+  // PlatformCardsSection keeps a switch that is on locked without an id, so say why instead of leaving it silent.
+  const unidentified = state.switchOn && !channel.channexChannelId;
+  return { ...state, note: unidentified ? UNIDENTIFIED_NOTE : null, description };
 }

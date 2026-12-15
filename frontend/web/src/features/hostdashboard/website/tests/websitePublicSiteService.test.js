@@ -57,6 +57,24 @@ describe("fetchPublicWebsiteRenderModel", () => {
     expect((await fetchPublicWebsiteRenderModel({ siteId: "site-1" })).siteProperties).toEqual(siteProperties);
   });
 
+  it("passes on that the plan of the site allows Elite site features", async () => {
+    answerWith({ ...RENDER_ANSWER, allowsEliteSiteFeatures: true });
+
+    expect((await fetchPublicWebsiteRenderModel({ siteId: "site-1" })).allowsEliteSiteFeatures).toBe(true);
+  });
+
+  it("passes on the slug the host gave the main property", async () => {
+    answerWith({ ...RENDER_ANSWER, mainPropertySlug: "villa-main" });
+
+    expect((await fetchPublicWebsiteRenderModel({ siteId: "site-1" })).mainPropertySlug).toBe("villa-main");
+  });
+
+  it.each([[undefined], [false], ["true"]])("adds no Elite flag for an answer with %p", async (value) => {
+    answerWith({ ...RENDER_ANSWER, allowsEliteSiteFeatures: value });
+
+    expect(await fetchPublicWebsiteRenderModel({ siteId: "site-1" })).not.toHaveProperty("allowsEliteSiteFeatures");
+  });
+
   it.each([[undefined], [{ villa: "a" }], ["villa-a"]])(
     "adds no list for an answer with the list %p",
     async (siteProperties) => {

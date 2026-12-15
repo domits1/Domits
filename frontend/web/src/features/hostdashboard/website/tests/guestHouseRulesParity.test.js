@@ -50,8 +50,8 @@ const STAY_TIMES = [
 
 const formInputOf = ({ rules, checkIn }) => {
   const model = buildWebsiteTemplateModel({ propertyDetails: { property: {}, rules, checkIn } });
-  const { checkInLabel, checkOutLabel } = model.stay;
-  return { rules: model.policies.rules, checkInLabel, checkOutLabel };
+  const { checkInTime, checkOutTime } = model.stay;
+  return { rules: model.policies.rules, checkInTime, checkOutTime };
 };
 const formShowsHouseRules = (listing) => listRequestHouseRules(formInputOf(listing)).length > 0;
 

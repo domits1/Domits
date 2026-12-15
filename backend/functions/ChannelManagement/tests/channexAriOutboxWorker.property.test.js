@@ -423,6 +423,56 @@ describe("ChannexAriOutboxWorker call limit", () => {
     expect(outbox.markProcessed).toHaveBeenCalledWith(spreadRows(10, ["availability"], "row").map((row) => row.id), expect.anything());
   });
 
+  // One listing can need up to 20 calls of 8 seconds, far past the Lambda's 60. The budget is
+  // checked before every call; a call that cannot start in time waits for the next run, without an attempt.
+  test("defers the calls that cannot start before the deadline", async () => {
+    let clock = NOW;
+    const syncCalendarChange = jest.fn(async () => {
+      clock += 20_000;
+      return sent;
+    });
+    const { worker, outbox } = createWorker({ syncCalendarChange, now: () => clock });
+    outbox.claim.mockResolvedValue(spreadRows(3, ["availability"], "row"));
+
+    await expect(
+      worker.processProperty("property-1", { runStartedAt: NOW, deadline: NOW + 30_000 })
+    ).resolves.toBe("DEFERRED");
+    expect(syncCalendarChange).toHaveBeenCalledTimes(2);
+    expect(outbox.markProcessed).toHaveBeenCalledWith(["row-1", "row-2"], expect.anything());
+    expect(outbox.release).toHaveBeenCalledWith(["row-3"], expect.objectContaining({ now: NOW + 40_000 }));
+    expect(outbox.returnToPending).not.toHaveBeenCalled();
+  });
+
+  // A group with availability and prices makes two requests of up to 8 s each; its last
+  // request must still start before the deadline, or the group waits for the next run.
+  test("defers a group whose last request could not start before the deadline", async () => {
+    const { worker, syncCalendarChange, outbox } = createWorker();
+    outbox.claim.mockResolvedValue([claimedRow({ changeTypes: ["availability", "rates"] })]);
+
+    await expect(
+      worker.processProperty("property-1", { runStartedAt: NOW, deadline: NOW + 5_000 })
+    ).resolves.toBe("DEFERRED");
+    expect(syncCalendarChange).not.toHaveBeenCalled();
+  });
+
+  test("sends a two-request group when both requests can start before the deadline", async () => {
+    const { worker, syncCalendarChange, outbox } = createWorker();
+    outbox.claim.mockResolvedValue([claimedRow({ changeTypes: ["availability", "rates"] })]);
+
+    await expect(
+      worker.processProperty("property-1", { runStartedAt: NOW, deadline: NOW + 9_000 })
+    ).resolves.toBe("PROCESSED");
+    expect(syncCalendarChange).toHaveBeenCalledTimes(1);
+  });
+
+  test("sends every call when no deadline is given", async () => {
+    const { worker, syncCalendarChange, outbox } = createWorker();
+    outbox.claim.mockResolvedValue(spreadRows(3, ["availability"], "row"));
+
+    await expect(worker.processProperty("property-1", { runStartedAt: NOW })).resolves.toBe("PROCESSED");
+    expect(syncCalendarChange).toHaveBeenCalledTimes(3);
+  });
+
   test("counts availability and prices/restrictions separately", async () => {
     const { worker, syncCalendarChange, outbox } = createWorker();
     // Rates one day later, so availability and rates never share a call.

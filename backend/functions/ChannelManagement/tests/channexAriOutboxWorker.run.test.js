@@ -62,6 +62,14 @@ describe("ChannexAriOutboxWorker.run", () => {
     expect(summary.stoppedEarly).toBe(true);
   });
 
+  test("gives every property the run's deadline, so it can stop between its own calls", async () => {
+    const { worker } = createWorker({ clock: [1000] });
+
+    await worker.run({ timeBudgetMs: 45_000 });
+
+    expect(worker.processProperty).toHaveBeenCalledWith("property-1", { runStartedAt: 1000, deadline: 46_000 });
+  });
+
   test("a 40001 while recovering stale rows means another run did it: carry on", async () => {
     const { worker, outbox } = createWorker();
     outbox.recoverStaleProcessing.mockRejectedValue(Object.assign(new Error("conflict"), { code: "40001" }));

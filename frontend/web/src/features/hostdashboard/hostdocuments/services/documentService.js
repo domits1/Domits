@@ -63,8 +63,13 @@ export const getUploadUrl = async (fileType, fileSize) => {
   return { uploadUrl: payload.uploadUrl, key: payload.key };
 };
 
-export const uploadFile = async (uploadUrl, file, fileType) => {
-  const response = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": fileType }, body: file });
+export const uploadFile = async (uploadUrl, file, fileType, { signal } = {}) => {
+  const response = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": fileType },
+    body: file,
+    ...(signal ? { signal } : {}),
+  });
   if (!response.ok) {
     throw new DocumentApiError(`The file upload failed with status ${response.status}.`, {
       status: response.status,

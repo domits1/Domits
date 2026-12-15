@@ -97,7 +97,7 @@ const renderSiteAt = (url, payload = PAYLOAD) => {
 };
 
 const findForm = async () => {
-  await screen.findByText("€850.00");
+  await screen.findByText("€850");
   return screen.getByRole("button", { name: "Request to book" });
 };
 
@@ -136,7 +136,7 @@ describe("the request to book page of an Elite website", () => {
     );
     expect(within(summary).getByText("Canggu, Indonesia")).toBeInTheDocument();
     expect(within(summary).getByText("Sat 10 Jan to Wed 14 Jan")).toBeInTheDocument();
-    expect(within(summary).getByText("€200.00 × 4 nights")).toBeInTheDocument();
+    expect(within(summary).getByText("€200 × 4 nights")).toBeInTheDocument();
     expect(within(summary).getByText("Cleaning fee")).toBeInTheDocument();
     expect(document.querySelector("[data-panorama-page-header] h1").textContent).toBe("Request to book");
     expect(quoteBodies()).toEqual([
@@ -206,6 +206,17 @@ describe("the request to book page of an Elite website", () => {
       `/properties/villa-b?${STAY_QUERY}`
     );
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("offers the other properties when the property cannot be booked", async () => {
+    answerWith({ quotes: [errorAnswer("property_not_found", 404)] });
+    renderSiteAt(REQUEST_URL);
+
+    expect(await screen.findByRole("link", { name: "See our other properties" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Back to Villa B" })).toHaveAttribute(
+      "href",
+      `/properties/villa-b?${STAY_QUERY}`
+    );
   });
 
   it("sends one request for a double click", async () => {
