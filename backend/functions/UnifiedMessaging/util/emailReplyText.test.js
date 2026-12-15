@@ -7,7 +7,10 @@ describe("readNewText", () => {
   test.each([
     ["Gmail", `Thanks!\n\nOn Tue, 15 Dec 2026 at 10:00, Domits <info@example.com> wrote:\n\n${quoted}`],
     ["Gmail in Dutch", `Thanks!\n\nOp di 15 dec 2026 om 10:00 schreef Domits <info@example.com>:\n\n${quoted}`],
-    ["a sender line over two lines", `Thanks!\n\nOn Tue, 15 Dec 2026 at 10:00, Domits\n<info@example.com> wrote:\n\n${quoted}`],
+    [
+      "a sender line over two lines",
+      `Thanks!\n\nOn Tue, 15 Dec 2026 at 10:00, Domits\n<info@example.com> wrote:\n\n${quoted}`,
+    ],
     ["Apple Mail", `Thanks!\n\n> On 15 Dec 2026, at 10:00, info@example.com wrote:\n> \n${quoted}`],
     [
       "Outlook",
@@ -29,7 +32,10 @@ describe("readNewText", () => {
     expect(readNewText(`On Tue, Domits <info@example.com> wrote:\n\n${quoted}\n\nThanks!`)).toBe("Thanks!");
   });
 
-  test.each([undefined, null, "", "  \n ", quoted, ours.join("\n")])("gives nothing when there is no answer", (text) => {
-    expect(readNewText(text)).toBe("");
-  });
+  test.each([undefined, null, "", "  \n ", quoted, ours.join("\n")])(
+    "gives nothing when there is no answer",
+    (text) => {
+      expect(readNewText(text)).toBe("");
+    }
+  );
 });
