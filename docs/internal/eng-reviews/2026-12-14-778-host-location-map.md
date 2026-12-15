@@ -5,6 +5,16 @@ Issue: #778 (related only)
 Reviewed commit: e7fcbd850
 Result: no blocking findings. Three reviews, one per commit, each on the staged diff.
 
+## Review by Karim (changes requested on #4275)
+
+| Point | Finding | What we did |
+|---|---|---|
+| Blocking | A changed address that geocoding cannot place kept the old latitude and longitude, so the editor showed the old pin as the stored location and the note never showed | Fixed by merging #4269 (`hasAddressChanged` in `updatePropertyLocationById` clears the point when the address changed and keeps it when it did not). No merge conflict. `propertyService.hostLocationRefresh.test.js` pins it on the owner route. Mutations: no clearing fails the changed-address case, clearing always fails the same-address case |
+| d | The comments in `hostPropertyApi.js` said every save sends the location, which is not true for an incomplete address | Fixed here |
+| a, b, c | a: `savedAddressRef` is updated after a save even when the address was incomplete and no location was sent, so the "address changed" hint disappears. b: a failed refetch after a good save shows "Save the address to try again", which is wrong. c: the refetch result is applied when the host opened another listing while it was loading | Follow-up pull request, left out here only to stay under 1000 lines. a: update it only when `getLocationPayload(address)` is not undefined. b: `fetchStoredLocationPoint` returns null for no point and `{ failed: true }` for a load failure, and the editor shows "We couldn't load the stored location. Reload the page to see it." with no pin. c: ignore the result when `propertyId` changed during the await. Each gets a test and a mutation check |
+
+The host route reads the location row twice (the shared full-location read, then the exact point). We keep it: the shared read also feeds the guest with a booking, the website snapshot and the admin review and must stay without coordinates, and one combined read means changing that shared read and its mapper. The second read is one row by property id, once per editor open and per save.
+
 ## Findings
 
 | Severity | Where | Finding | Decision |
@@ -29,7 +39,7 @@ Done before the backend commit. The website editor reads `hostDashboard/single`.
 ## Decisions
 
 - Footer text: "The pin is the location stored for your property. Only you and your co-hosts see this exact point. Guests see an approximate area until their booking is confirmed." It says what guests see before and after confirmation, so it does not promise that guests only ever see an area.
-- Refetch after every save: any save sends the address and the backend geocodes it again, so any save can move the point.
+- Refetch after every save: a save with a complete address sends it and the backend geocodes it again, so such a save can move the point.
 - A failed refetch gives no point. The note and the city map show instead, because the old pin next to a changed address would be wrong.
 - Hint "You changed the address...": shown only while the form address differs from the saved one and a pin is shown.
 - A small copy of the point helpers lives in the host feature. It does not import from bookingengine.
@@ -53,5 +63,5 @@ Full suites match the baseline: web 5 failed (`panoramaElitePagesPin`, `websiteE
 ## Not in scope
 
 - Dragging the marker to correct the point. Waiting for the map provider decision.
-- Unifying the three copies of the range rule. After #4269 is merged.
+- Unifying the three copies of the range rule. #4269 is merged, so it goes with the follow-up.
 - Backfilling points for older properties. That is #4270.
