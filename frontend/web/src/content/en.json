@@ -2332,7 +2332,19 @@
     "invoiceMissingRatePerNightMinor": "Exact nightly rate is missing or invalid",
     "invoiceMissingGrossAmountMinor": "Exact gross amount is missing or invalid",
     "invoiceMissingCommissionAmountMinor": "Exact commission amount is missing or invalid",
-    "invoiceMissingNetAmountMinor": "Exact net amount is missing or invalid"
+    "invoiceMissingNetAmountMinor": "Exact net amount is missing or invalid",
+    "propertyLabel": "Property",
+    "propertyIdValue": "ID: {id}",
+    "knownLimitationsTitle": "Known limitations",
+    "limitationPeriodAttribution": "The accounting period attribution rule has not been approved, so booking candidates are not final period revenue.",
+    "limitationStripeSettlement": "Stripe charges, balance transactions and payouts are not included; only booking payment references and stored refund fields are available.",
+    "limitationPropertyExpenses": "There is no persisted property-expense ledger with approved owner allocations.",
+    "limitationInvoiceCommission": "Invoice totals are supplemental only. The invoice's fixed 10% rate is not an authoritative owner commission.",
+    "limitationHistoricalInvoices": "Some historical invoices are missing currency or exact minor-unit snapshots.",
+    "limitationHistoricalBookings": "Some historical bookings are missing exact minor-unit amount snapshots.",
+    "limitationHistoricalRefunds": "Historical refunded amounts may include requested refunds and must be reconciled before being treated as confirmed refunds.",
+    "limitationFinancialPolicies": "Tax treatment, fee responsibility, ownership changes during stays and rounding rules still need Finance/Product approval.",
+    "unknownSourceLimitation": "An additional source-data limitation needs review."
   },
   "hostDocuments": {
     "title": "Documents",

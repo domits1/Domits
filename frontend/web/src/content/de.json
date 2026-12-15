@@ -2333,7 +2333,19 @@
     "invoiceMissingRatePerNightMinor": "Der genaue Übernachtungspreis fehlt oder ist ungültig",
     "invoiceMissingGrossAmountMinor": "Der genaue Bruttobetrag fehlt oder ist ungültig",
     "invoiceMissingCommissionAmountMinor": "Der genaue Provisionsbetrag fehlt oder ist ungültig",
-    "invoiceMissingNetAmountMinor": "Der genaue Nettobetrag fehlt oder ist ungültig"
+    "invoiceMissingNetAmountMinor": "Der genaue Nettobetrag fehlt oder ist ungültig",
+    "propertyLabel": "Unterkunft",
+    "propertyIdValue": "ID: {id}",
+    "knownLimitationsTitle": "Bekannte Einschränkungen",
+    "limitationPeriodAttribution": "Die Regel zur Zuordnung von Einnahmen zu einem Abrechnungszeitraum wurde noch nicht genehmigt. Buchungen sind daher noch keine endgültigen Periodeneinnahmen.",
+    "limitationStripeSettlement": "Stripe-Gebühren, Kontobewegungen und Auszahlungen sind nicht enthalten. Verfügbar sind nur Zahlungsreferenzen und gespeicherte Rückerstattungsfelder.",
+    "limitationPropertyExpenses": "Es gibt kein gespeichertes Ausgabenverzeichnis mit genehmigter Zuordnung zu Eigentümern.",
+    "limitationInvoiceCommission": "Rechnungssummen sind nur ergänzende Daten. Der feste Satz von 10 % auf Rechnungen ist keine maßgebliche Eigentümerprovision.",
+    "limitationHistoricalInvoices": "Bei einigen älteren Rechnungen fehlen Währung oder genaue Beträge in kleinsten Währungseinheiten.",
+    "limitationHistoricalBookings": "Bei einigen älteren Buchungen fehlen genaue Beträge in kleinsten Währungseinheiten.",
+    "limitationHistoricalRefunds": "Ältere Rückerstattungsbeträge können angeforderte Rückerstattungen enthalten und müssen geprüft werden, bevor sie als bestätigt gelten.",
+    "limitationFinancialPolicies": "Steuerbehandlung, Gebührenverantwortung, Eigentümerwechsel während eines Aufenthalts und Rundungsregeln benötigen noch die Genehmigung von Finance/Product.",
+    "unknownSourceLimitation": "Eine weitere Einschränkung der Quelldaten muss geprüft werden."
   },
   "hostDocuments": {
     "title": "Dokumente",

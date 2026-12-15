@@ -15,12 +15,13 @@ const secondOwner={id:"owner-2",first_name:"Omar",last_name:"Jansen",company_nam
 const preview={
   owner:{id:"owner-1",owner_type:"individual",status:"active"},
   reportingWindow:{startInclusiveMs:Date.UTC(2026,11,1),endExclusiveMs:Date.UTC(2027,0,1)},
-  ownershipAssignments:[{ownerId:"owner-1",propertyId:"property-1",ownershipBasisPoints:10000,effectiveFromMs:Date.UTC(2026,0,1),effectiveToMs:null}],
-  bookingCandidates:[{bookingId:"booking-1",propertyId:"property-1",bookingType:"direct",status:"checked_out",arrivalDateMs:Date.UTC(2026,11,10),departureDateMs:Date.UTC(2026,11,12),rawTotalPrice:"125.00",rawTotalPriceMinor:null,currency:"EUR"}],
-  invoiceSnapshots:[{invoiceId:"invoice-1",invoiceNumber:"INV-001",bookingId:"booking-1",grossAmount:"125.00",grossAmountMinor:null,currency:"EUR",status:"issued"}],
+  ownershipAssignments:[{ownerId:"owner-1",propertyId:"property-1",propertyTitle:"Canal House",ownershipBasisPoints:10000,effectiveFromMs:Date.UTC(2026,0,1),effectiveToMs:null}],
+  bookingCandidates:[{bookingId:"booking-1",propertyId:"property-1",propertyTitle:"Canal House",bookingType:"direct",status:"checked_out",arrivalDateMs:Date.UTC(2026,11,10),departureDateMs:Date.UTC(2026,11,12),rawTotalPrice:"125.00",rawTotalPriceMinor:null,currency:"EUR"}],
+  invoiceSnapshots:[{invoiceId:"invoice-1",invoiceNumber:"INV-001",bookingId:"booking-1",propertyId:"property-1",propertyTitle:"Canal House",grossAmount:"125.00",grossAmountMinor:null,currency:"EUR",status:"issued"}],
   pagination:{limit:100,offset:0,returned:1,hasMore:false,nextOffset:null},
   dataQuality:{
     missingCurrencyBookingIds:[],missingChannexCurrencyBookingIds:[],missingMinorUnitAmountBookingIds:["booking-1"],
+    limitationCodes:["accounting_period_attribution_unapproved","stripe_settlement_data_unavailable"],
     sourceReadiness:{
       calculationEnabled:false,
       bookings:[{bookingId:"booking-1",amountAndCurrencyStatus:"incomplete",blockers:["missing_minor_unit_amount"],refundReviewRequired:true}],
@@ -60,12 +61,54 @@ describe("HostOwnerStatements",()=>{
     await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
     expect(getFinancialSourceData).toHaveBeenCalledWith({ownerId:"owner-1",periodStartMs:Date.UTC(2026,11,1),periodEndMs:Date.UTC(2027,0,1),limit:100,offset:0});
     expect(screen.getAllByText("booking-1").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Canal House").length).toBe(3);
     expect(screen.getByText(en.hostOwnerStatements.missingMinorUnitAmount)).toBeTruthy();
     expect(screen.getByText(en.hostOwnerStatements.refundReview)).toBeTruthy();
     expect(screen.getByText(en.hostOwnerStatements.invoiceMissingGrossAmountMinor)).toBeTruthy();
     expect(screen.getByText(en.hostOwnerStatements.invoicesToReview)).toBeTruthy();
     expect(screen.getByText(en.hostOwnerStatements.sourcePreviewNote)).toBeTruthy();
+    expect(screen.getByRole("heading",{name:en.hostOwnerStatements.knownLimitationsTitle})).toBeTruthy();
+    expect(screen.getByText(en.hostOwnerStatements.limitationPeriodAttribution)).toBeTruthy();
+    expect(screen.getByText(en.hostOwnerStatements.limitationStripeSettlement)).toBeTruthy();
     expect(screen.queryByText(/net owner earnings|amount payable/i)).toBeNull();
+  });
+
+  test("rejects a preview response without source limitation codes",async()=>{
+    const invalidPreview={
+      ...preview,
+      dataQuality:{...preview.dataQuality,limitationCodes:undefined},
+    };
+    getFinancialSourceData.mockResolvedValueOnce(invalidPreview);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(en.hostOwnerStatements.previewLoadError);
+  });
+
+  test("counts bookings without readiness metadata as requiring review",async()=>{
+    const missingReadinessPreview={
+      ...preview,
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[],
+          summary:{...preview.dataQuality.sourceReadiness.summary,bookingsWithCompleteAmountAndCurrency:0,bookingsWithBlockers:0,bookingsRequiringRefundReview:0},
+        },
+      },
+    };
+    getFinancialSourceData.mockResolvedValueOnce(missingReadinessPreview);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+
+    expect(screen.getByText(en.hostOwnerStatements.readinessUnavailable)).toBeTruthy();
+    const reviewLabel=screen.getByText(en.hostOwnerStatements.bookingsToReview);
+    expect(reviewLabel.parentElement.querySelector("strong").textContent).toBe("1");
   });
 
   test("shows complete invoice snapshot readiness when all required fields are present",async()=>{

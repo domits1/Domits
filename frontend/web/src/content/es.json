@@ -2333,7 +2333,19 @@
     "invoiceMissingRatePerNightMinor": "Falta la tarifa nocturna exacta o no es válida",
     "invoiceMissingGrossAmountMinor": "Falta el importe bruto exacto o no es válido",
     "invoiceMissingCommissionAmountMinor": "Falta la comisión exacta o no es válida",
-    "invoiceMissingNetAmountMinor": "Falta el importe neto exacto o no es válido"
+    "invoiceMissingNetAmountMinor": "Falta el importe neto exacto o no es válido",
+    "propertyLabel": "Alojamiento",
+    "propertyIdValue": "ID: {id}",
+    "knownLimitationsTitle": "Limitaciones conocidas",
+    "limitationPeriodAttribution": "La regla para atribuir ingresos al periodo contable aún no está aprobada. Por eso, las reservas no representan ingresos definitivos del periodo.",
+    "limitationStripeSettlement": "No se incluyen cargos de Stripe, movimientos de saldo ni pagos. Solo están disponibles las referencias de pago de las reservas y los campos de reembolso guardados.",
+    "limitationPropertyExpenses": "No existe un registro persistente de gastos del alojamiento con asignaciones aprobadas para los propietarios.",
+    "limitationInvoiceCommission": "Los totales de las facturas son solo información complementaria. El tipo fijo del 10 % de la factura no es una comisión fiable del propietario.",
+    "limitationHistoricalInvoices": "Algunas facturas antiguas no contienen la moneda o los importes exactos en unidades menores.",
+    "limitationHistoricalBookings": "Algunas reservas antiguas no contienen el importe exacto en unidades menores.",
+    "limitationHistoricalRefunds": "Los importes reembolsados antiguos pueden incluir reembolsos solicitados y deben conciliarse antes de considerarse confirmados.",
+    "limitationFinancialPolicies": "El tratamiento fiscal, la responsabilidad de las comisiones, los cambios de titularidad durante la estancia y las reglas de redondeo aún requieren aprobación de Finance/Product.",
+    "unknownSourceLimitation": "Hay otra limitación de los datos de origen que debe revisarse."
   },
   "hostDocuments": {
     "title": "Documentos",

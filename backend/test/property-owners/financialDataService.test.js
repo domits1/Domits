@@ -23,10 +23,14 @@ const createService = ({
   assignments = [],
   bookings = [],
   invoices = [],
+  properties = [],
 } = {}) => {
   const repository = {
     findOwnerByIdAndHost: jest.fn(async () => owner),
     findAssignmentsByOwnerAndHostForPeriod: jest.fn(async () => assignments),
+    findPropertyTitlesByIds: jest.fn(async (propertyIds, hostId) =>
+      properties.filter((property) => propertyIds.includes(property.id) && property.hostId === hostId)
+    ),
     findBookingFinancialCandidates: jest.fn(async () => bookings),
     findInvoiceFinancialSnapshots: jest.fn(async () => invoices),
   };
@@ -217,7 +221,12 @@ describe("Service.getFinancialSourceData", () => {
       status: "finalized",
       created_at: PERIOD_START,
     }];
-    const { repository, service } = createService({ assignments, bookings, invoices });
+    const { repository, service } = createService({
+      assignments,
+      bookings,
+      invoices,
+      properties: [{ id: "property-1", title: "Canal House", hostId: "host-1" }],
+    });
 
     const result = await service.getFinancialSourceData("host-1", QUERY);
 
@@ -228,6 +237,7 @@ describe("Service.getFinancialSourceData", () => {
       PERIOD_START,
       PERIOD_END
     );
+    expect(repository.findPropertyTitlesByIds).toHaveBeenCalledWith(["property-1"], "host-1");
     expect(repository.findBookingFinancialCandidates).toHaveBeenCalledWith({
       hostId: "host-1",
       propertyIds: ["property-1"],
@@ -243,6 +253,7 @@ describe("Service.getFinancialSourceData", () => {
       {
         ownerId: OWNER_ID,
         propertyId: "property-1",
+        propertyTitle: "Canal House",
         ownershipBasisPoints: 6000,
         effectiveFromMs: PERIOD_START - 86400000,
         effectiveToMs: PERIOD_START + 86400000,
@@ -250,6 +261,7 @@ describe("Service.getFinancialSourceData", () => {
       {
         ownerId: OWNER_ID,
         propertyId: "property-1",
+        propertyTitle: "Canal House",
         ownershipBasisPoints: 4000,
         effectiveFromMs: PERIOD_START + 86400000,
         effectiveToMs: null,
@@ -258,6 +270,7 @@ describe("Service.getFinancialSourceData", () => {
     expect(result.bookingCandidates).toHaveLength(2);
     expect(result.bookingCandidates[0]).toMatchObject({
       bookingId: "booking-1",
+      propertyTitle: "Canal House",
       rawTotalPrice: 250,
       rawTotalPriceMinor: "25000",
       currency: "EUR",
@@ -275,6 +288,7 @@ describe("Service.getFinancialSourceData", () => {
       invoiceNumber: "INV-2026-000001",
       bookingId: "booking-1",
       propertyId: "property-1",
+      propertyTitle: "Canal House",
       arrivalDateMs: PERIOD_START,
       departureDateMs: PERIOD_END,
       currency: "EUR",
@@ -289,11 +303,22 @@ describe("Service.getFinancialSourceData", () => {
       createdAtMs: PERIOD_START,
     }]);
     expect(result).not.toHaveProperty("totals");
+    expect(repository.findPropertyTitlesByIds).toHaveBeenCalledTimes(1);
     expect(result).not.toHaveProperty("netOwnerEarnings");
     expect(result.pagination).toEqual({ limit: 2, offset: 4, returned: 2, hasMore: true, nextOffset: 6 });
     expect(result.dataQuality.missingCurrencyBookingIds).toEqual([]);
     expect(result.dataQuality.missingChannexCurrencyBookingIds).toEqual([]);
     expect(result.dataQuality.missingMinorUnitAmountBookingIds).toEqual([]);
+    expect(result.dataQuality.limitationCodes).toEqual([
+      "accounting_period_attribution_unapproved",
+      "stripe_settlement_data_unavailable",
+      "property_expense_ledger_unavailable",
+      "invoice_commission_not_authoritative",
+      "historical_invoice_snapshots_incomplete",
+      "historical_booking_minor_units_missing",
+      "historical_refund_amounts_need_reconciliation",
+      "tax_fee_ownership_rounding_policy_unapproved",
+    ]);
     expect(result.dataQuality.limitations.join(" ")).toMatch(/accounting-period attribution policy has not been selected/i);
   });
 

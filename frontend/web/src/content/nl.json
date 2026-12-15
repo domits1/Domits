@@ -2333,7 +2333,19 @@
     "invoiceMissingRatePerNightMinor": "Exact nachttarief ontbreekt of is ongeldig",
     "invoiceMissingGrossAmountMinor": "Exact brutobedrag ontbreekt of is ongeldig",
     "invoiceMissingCommissionAmountMinor": "Exact commissiebedrag ontbreekt of is ongeldig",
-    "invoiceMissingNetAmountMinor": "Exact nettobedrag ontbreekt of is ongeldig"
+    "invoiceMissingNetAmountMinor": "Exact nettobedrag ontbreekt of is ongeldig",
+    "propertyLabel": "Accommodatie",
+    "propertyIdValue": "ID: {id}",
+    "knownLimitationsTitle": "Bekende beperkingen",
+    "limitationPeriodAttribution": "De regel voor toerekening aan een boekingsperiode is nog niet goedgekeurd. Boekingen zijn daarom nog geen definitieve periode-inkomsten.",
+    "limitationStripeSettlement": "Stripe-kosten, balanstransacties en uitbetalingen zijn niet opgenomen. Alleen betalingsverwijzingen en opgeslagen terugbetalingsvelden zijn beschikbaar.",
+    "limitationPropertyExpenses": "Er is geen opgeslagen administratie van accommodatiekosten met goedgekeurde toewijzing aan eigenaren.",
+    "limitationInvoiceCommission": "Factuurtotalen zijn alleen aanvullend. Het vaste tarief van 10% op facturen is geen betrouwbare bron voor de eigenaarscommissie.",
+    "limitationHistoricalInvoices": "Bij sommige oudere facturen ontbreken de valuta of exacte bedragen in de kleinste geldeenheid.",
+    "limitationHistoricalBookings": "Bij sommige oudere boekingen ontbreekt het exacte bedrag in de kleinste geldeenheid.",
+    "limitationHistoricalRefunds": "Oudere terugbetalingsbedragen kunnen aangevraagde terugbetalingen bevatten. Controle is nodig voordat ze als bevestigde terugbetalingen tellen.",
+    "limitationFinancialPolicies": "De behandeling van belastingen, kosten, wijzigingen in eigendom tijdens een verblijf en afronding moet nog door Finance/Product worden goedgekeurd.",
+    "unknownSourceLimitation": "Er is een aanvullende beperking in de brongegevens die gecontroleerd moet worden."
   },
   "hostDocuments": {
     "title": "Documenten",

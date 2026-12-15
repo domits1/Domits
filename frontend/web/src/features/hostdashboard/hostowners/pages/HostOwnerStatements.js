@@ -7,7 +7,7 @@ import de from "../../../../content/de.json";
 import es from "../../../../content/es.json";
 import {getFinancialSourceData,listOwners} from "../services/ownerService";
 import {DAY_MS,dateInputToUtcMidnight} from "../utils/utcDate";
-import {BookingCandidatesTable,InvoiceSnapshotsTable,OwnerStatementsFilterForm,OwnerStatementsHeader,OwnerStatementsPreviewSummary,OwnershipAssignmentsTable} from "./HostOwnerStatementsComponents";
+import {BookingCandidatesTable,InvoiceSnapshotsTable,OwnerStatementsFilterForm,OwnerStatementsHeader,OwnerStatementsPreviewSummary,OwnershipAssignmentsTable,SourceLimitations} from "./HostOwnerStatementsComponents";
 import "../styles/HostOwnerStatements.scss";
 
 const contentByLanguage={en,nl,de,es};
@@ -43,6 +43,7 @@ const validateFinancialSourceDataResponse=(data,expectedOffset)=>{
     !Array.isArray(dataQuality.missingCurrencyBookingIds)||
     !Array.isArray(dataQuality.missingChannexCurrencyBookingIds)||
     !Array.isArray(dataQuality.missingMinorUnitAmountBookingIds)||
+    !Array.isArray(dataQuality.limitationCodes)||
     !isRecord(sourceReadiness)||
     !Array.isArray(sourceReadiness.bookings)||
     !Array.isArray(sourceReadiness.invoices)
@@ -66,6 +67,7 @@ const appendPreviewData=(current,next)=>{
       missingCurrencyBookingIds:[...new Set([...(current.dataQuality?.missingCurrencyBookingIds||[]),...(next.dataQuality?.missingCurrencyBookingIds||[])])],
       missingChannexCurrencyBookingIds:[...new Set([...(current.dataQuality?.missingChannexCurrencyBookingIds||[]),...(next.dataQuality?.missingChannexCurrencyBookingIds||[])])],
       missingMinorUnitAmountBookingIds:[...new Set([...(current.dataQuality?.missingMinorUnitAmountBookingIds||[]),...(next.dataQuality?.missingMinorUnitAmountBookingIds||[])])],
+      limitationCodes:[...new Set([...(current.dataQuality?.limitationCodes||[]),...(next.dataQuality?.limitationCodes||[])])],
       sourceReadiness:{
         ...oldReady,
         ...newReady,
@@ -167,7 +169,10 @@ const HostOwnerStatements=()=>{
   const readinessByBookingId=new Map((readiness?.bookings||[]).map((item)=>[item.bookingId,item]));
   const readinessByInvoiceId=new Map((readiness?.invoices||[]).map((item)=>[item.invoiceId,item]));
   const summary=readiness?.summary||{};
-  const bookingsToReview=(readiness?.bookings||[]).filter((item)=>item.blockers?.length>0||item.refundReviewRequired).length;
+  const bookingsToReview=(data?.bookingCandidates||[]).filter((booking)=>{
+    const check=readinessByBookingId.get(booking.bookingId);
+    return !check||check.blockers?.length>0||check.refundReviewRequired;
+  }).length;
   const invoicesToReview=(data?.invoiceSnapshots||[]).filter((invoice)=>{
     const check=readinessByInvoiceId.get(invoice.invoiceId);
     return !check||check.missingFields?.length>0;
@@ -198,6 +203,7 @@ const HostOwnerStatements=()=>{
       {previewState.status==="idle"?<section className="host-owner-statements-empty"><h3>{t.previewPromptTitle}</h3><p>{t.previewPromptDescription}</p></section>:null}
       {data?<>
         <OwnerStatementsPreviewSummary data={data} summary={summary} bookingsToReview={bookingsToReview} invoicesToReview={invoicesToReview} t={t}/>
+        <SourceLimitations codes={data.dataQuality.limitationCodes} t={t}/>
         <OwnershipAssignmentsTable assignments={data.ownershipAssignments} language={activeLanguage} t={t}/>
         <BookingCandidatesTable
           bookings={data.bookingCandidates}

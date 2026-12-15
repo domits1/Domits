@@ -208,6 +208,35 @@ export const OwnerStatementsPreviewSummary = ({
   </>
 );
 
+const sourceLimitationText = (code, t) => {
+  const labels = {
+    accounting_period_attribution_unapproved: t.limitationPeriodAttribution,
+    stripe_settlement_data_unavailable: t.limitationStripeSettlement,
+    property_expense_ledger_unavailable: t.limitationPropertyExpenses,
+    invoice_commission_not_authoritative: t.limitationInvoiceCommission,
+    historical_invoice_snapshots_incomplete: t.limitationHistoricalInvoices,
+    historical_booking_minor_units_missing: t.limitationHistoricalBookings,
+    historical_refund_amounts_need_reconciliation: t.limitationHistoricalRefunds,
+    tax_fee_ownership_rounding_policy_unapproved: t.limitationFinancialPolicies,
+  };
+  return labels[code] || t.unknownSourceLimitation;
+};
+
+export const SourceLimitations = ({ codes, t }) => {
+  if (!Array.isArray(codes) || codes.length === 0) return null;
+
+  return (
+    <section className="host-owner-statements-section" aria-label={t.knownLimitationsTitle}>
+      <h3>{t.knownLimitationsTitle}</h3>
+      <ul className="host-owner-statements-warnings">
+        {codes.map((code) => (
+          <li key={code}>{sourceLimitationText(code, t)}</li>
+        ))}
+      </ul>
+    </section>
+  );
+};
+
 export const OwnershipAssignmentsTable = ({ assignments, language, t }) => (
   <section className="host-owner-statements-section">
     <h3>{t.ownershipTitle}</h3>
@@ -218,7 +247,7 @@ export const OwnershipAssignmentsTable = ({ assignments, language, t }) => (
         <table className="host-owner-statements-table">
           <thead>
             <tr>
-              <th scope="col">{t.propertyIdLabel}</th>
+              <th scope="col">{t.propertyLabel}</th>
               <th scope="col">{t.ownerShareLabel}</th>
               <th scope="col">{t.effectiveFromLabel}</th>
               <th scope="col">{t.effectiveToLabel}</th>
@@ -227,7 +256,12 @@ export const OwnershipAssignmentsTable = ({ assignments, language, t }) => (
           <tbody>
             {assignments.map((item) => (
               <tr key={item.propertyId + "-" + item.effectiveFromMs}>
-                <td>{item.propertyId}</td>
+                <td>
+                  <span>{item.propertyTitle || item.propertyId || t.notProvided}</span>
+                  {item.propertyTitle && item.propertyId ? (
+                    <small>{t.propertyIdValue.replace("{id}", item.propertyId)}</small>
+                  ) : null}
+                </td>
                 <td>
                   {(item.ownershipBasisPoints / 100).toLocaleString(language, {
                     maximumFractionDigits: 2,
@@ -271,6 +305,7 @@ export const BookingCandidatesTable = ({
           <thead>
             <tr>
               <th scope="col">{t.bookingIdLabel}</th>
+              <th scope="col">{t.propertyLabel}</th>
               <th scope="col">{t.bookingStatusLabel}</th>
               <th scope="col">{t.bookingTypeLabel}</th>
               <th scope="col">{t.stayDatesLabel}</th>
@@ -285,6 +320,12 @@ export const BookingCandidatesTable = ({
               return (
                 <tr key={booking.bookingId}>
                   <td>{booking.bookingId}</td>
+                  <td>
+                    <span>{booking.propertyTitle || booking.propertyId || t.notProvided}</span>
+                    {booking.propertyTitle && booking.propertyId ? (
+                      <small>{t.propertyIdValue.replace("{id}", booking.propertyId)}</small>
+                    ) : null}
+                  </td>
                   <td>{booking.status || t.notProvided}</td>
                   <td>
                     {booking.bookingType ||
@@ -370,6 +411,7 @@ export const InvoiceSnapshotsTable = ({ invoices, readinessByInvoiceId, t }) => 
             <tr>
               <th scope="col">{t.invoiceNumberLabel}</th>
               <th scope="col">{t.bookingIdLabel}</th>
+              <th scope="col">{t.propertyLabel}</th>
               <th scope="col">{t.invoiceStatusLabel}</th>
               <th scope="col">{t.sourceAmountLabel}</th>
               <th scope="col">{t.invoiceReadinessLabel}</th>
@@ -383,6 +425,12 @@ export const InvoiceSnapshotsTable = ({ invoices, readinessByInvoiceId, t }) => 
                 <tr key={invoice.invoiceId}>
                   <td>{invoice.invoiceNumber || invoice.invoiceId}</td>
                   <td>{invoice.bookingId || t.notProvided}</td>
+                  <td>
+                    <span>{invoice.propertyTitle || invoice.propertyId || t.notProvided}</span>
+                    {invoice.propertyTitle && invoice.propertyId ? (
+                      <small>{t.propertyIdValue.replace("{id}", invoice.propertyId)}</small>
+                    ) : null}
+                  </td>
                   <td>{invoice.status || t.notProvided}</td>
                   <td>
                     <span>
