@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { AVAILABILITY_TASK, createHandler, FULL_SYNC_TASK, RESERVATIONS_TASK } from "../../functions/SiteMinder-Integration/index.js";
+import { ASSIGN_HOTEL_TASK, AVAILABILITY_TASK, createHandler, FULL_SYNC_TASK, RESERVATIONS_TASK } from "../../functions/SiteMinder-Integration/index.js";
 
 jest.mock("database", () => ({
   __esModule: true,
@@ -49,7 +49,7 @@ describe("SiteMinder-Integration handler", () => {
       const response = await handler(event);
 
       expect(response.statusCode).toBe(400);
-      expect(JSON.parse(response.body)).toEqual({ message: "Unknown task, expected read-reservations or push-availability or full-sync" });
+      expect(JSON.parse(response.body)).toEqual({ message: "Unknown task, expected read-reservations or push-availability or full-sync or assign-hotel" });
       expect(secretRepositoryFactory).not.toHaveBeenCalled();
       expect(createServices).not.toHaveBeenCalled();
     }
@@ -239,5 +239,35 @@ describe("SiteMinder-Integration handler, full-sync", () => {
     const { handler } = buildFullSync({ runResult: { villas: 2, queued: 1, failed: ["villa-1"] } });
 
     await expect(handler({ task: FULL_SYNC_TASK, domitsPropertyId: "all" })).rejects.toThrow('"failed":["villa-1"]');
+  });
+});
+
+describe("SiteMinder-Integration handler, assign-hotel task", () => {
+  const buildAssign = ({ env = { SITEMINDER_PMS_CODE: "PMSXTEST" } } = {}) => {
+    const hotelAssignment = { assign: jest.fn(async () => ({ outcome: "ASSIGNED", hotelCode: "PMSXTEST1" })) };
+    const fullSync = { run: jest.fn() };
+    const createServices = jest.fn(async () => ({ hotelAssignment, fullSync }));
+    const handler = createHandler({ createServices, secretRepositoryFactory: jest.fn(() => ({})), env });
+    return { handler, hotelAssignment, fullSync };
+  };
+
+  it("assigns the hotel of the event to the host while every switch is off, because it sends nothing to SiteMinder", async () => {
+    const { handler, hotelAssignment, fullSync } = buildAssign();
+
+    const response = await handler({ task: ASSIGN_HOTEL_TASK, userId: "host-1", hotelCode: "PMSXTEST1" });
+
+    expect(ASSIGN_HOTEL_TASK).toBe("assign-hotel");
+    expect(hotelAssignment.assign).toHaveBeenCalledWith(expect.objectContaining({ userId: "host-1", hotelCode: "PMSXTEST1" }));
+    expect(fullSync.run).not.toHaveBeenCalled();
+    expect(response).toEqual({ statusCode: 200, body: JSON.stringify({ outcome: "ASSIGNED", hotelCode: "PMSXTEST1" }) });
+  });
+
+  it("lets a refused assignment fail the run, so the person running it sees the code", async () => {
+    const { handler, hotelAssignment } = buildAssign();
+    hotelAssignment.assign.mockRejectedValueOnce(Object.assign(new Error("taken"), { code: "SITEMINDER_HOTEL_ASSIGNED_TO_OTHER_HOST" }));
+
+    await expect(handler({ task: ASSIGN_HOTEL_TASK, userId: "host-2", hotelCode: "PMSXTEST1" })).rejects.toMatchObject({
+      code: "SITEMINDER_HOTEL_ASSIGNED_TO_OTHER_HOST",
+    });
   });
 });
