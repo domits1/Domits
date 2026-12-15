@@ -51,12 +51,16 @@ describe("parseReceivedEmail", () => {
     expect(performance.now() - start).toBeLessThan(3000);
   });
 
+  const part = (headers, boundary = "b") => [`--${boundary}`, ...headers, "", "eA=="].join("\r\n");
+
   test("names the attachments, but not the images inside the text", async () => {
-    const part = (headers) => ["--b", ...headers, "", "eA=="].join("\r\n");
     const body = [
       ["--b", plain, "", "See the photo"].join("\r\n"),
       part(["Content-Type: image/png", 'Content-Disposition: attachment; filename="photo.png"']),
-      part(["Content-Type: image/png", 'Content-Disposition: inline; filename="logo.png"', "Content-ID: <logo>"]),
+      ["--b", 'Content-Type: multipart/related; boundary="r"', ""].join("\r\n"),
+      ["--r", "Content-Type: text/html", "", '<p>Bye</p><img src="cid:logo">'].join("\r\n"),
+      part(["Content-Type: image/png", 'Content-Disposition: inline; filename="logo.png"', "Content-ID: <logo>"], "r"),
+      "--r--",
       part(["Content-Type: application/pdf", "Content-Disposition: attachment"]),
       "--b--",
     ].join("\r\n");
@@ -67,6 +71,18 @@ describe("parseReceivedEmail", () => {
     );
 
     expect(email.attachmentNames).toEqual(["photo.png", "file"]);
+  });
+
+  test("names a photo from an iPhone, which is sent as inline next to the text", async () => {
+    const body = [
+      ["--b", plain, "", ""].join("\r\n"),
+      part(["Content-Type: image/jpeg", "Content-Disposition: inline; filename=IMG_1.jpeg", "Content-Id: <photo>"]),
+      "--b--",
+    ].join("\r\n");
+
+    const email = await parseReceivedEmail(record(), raw([fromSam, "Content-Type: multipart/mixed; boundary=b"], body));
+
+    expect(email.attachmentNames).toEqual(["IMG_1.jpeg"]);
   });
 
   test("knows no sender when there are two, because only one of them was checked", async () => {

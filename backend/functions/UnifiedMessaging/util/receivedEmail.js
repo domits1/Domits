@@ -35,9 +35,7 @@ export const parseReceivedEmail = async ({ mail, receipt }, raw) => {
     from: (hasOneSender && from?.address) || null,
     to: receipt.recipients ?? [],
     text: text?.trim() ? text : htmlToText(html),
-    attachmentNames: attachments
-      .filter(({ disposition }) => disposition !== "inline")
-      .map(({ filename }) => filename || "file"),
+    attachmentNames: attachments.filter(({ related }) => !related).map(({ filename }) => filename || "file"),
     isAutomatic: isAutomatic(headers, mail.source),
     returnPath: mail.source,
     verdicts: {
