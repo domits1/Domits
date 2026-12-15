@@ -1,6 +1,6 @@
 # feat(channex): Sync status card backend on the Distribution tab (#4294)
 
-Pull request: #<fill in after opening>
+Pull request: #4307
 Issue: #4294 (under #2869)
 Design: `docs/partner/integrations/channel_manager/channex/channex_sync_status_card_design.md` (approved by Enes 15 Dec), plan `channex_sync_status_card_plan.md` in the same folder
 Reviewed: each part before its commit, then the whole branch (self-review: no second reviewer was run)
