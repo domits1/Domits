@@ -99,7 +99,7 @@ limit notification concurrency and preserve per-booking failure isolation.
 ## Shared email Lambda deployment owner and order
 
 **Puok Kamler (@PuoK24), the PR #3648 author,** owns the manual deployment of
-EmailNotificationService-source/index.mjs to this environment's existing
+`backend/infrastructure/EmailNotificationService-source/index.mjs` to this environment's existing
 EmailNotificationService Lambda, or explicitly hands it off to an operator with
 AWS deployment permissions. Do not assume the standard CD workflow deploys this
 copy: it only packages functions under backend/functions with metadata.json.
