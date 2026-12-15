@@ -1,6 +1,6 @@
 # fix: Karim's last small points on the Truvi host labels #3371
 
-Pull request: to be opened
+Pull request: #4292
 Issue: #3371
 Reviewed commit: 619301c34
 Result: no blocking findings
