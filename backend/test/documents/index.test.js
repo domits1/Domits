@@ -2,6 +2,9 @@ const mockGetUploadUrl = jest.fn();
 const mockCreateDocument = jest.fn();
 const mockListDocuments = jest.fn();
 const mockGetViewUrl = jest.fn();
+const mockArchiveDocument = jest.fn();
+const mockUnarchiveDocument = jest.fn();
+const mockDeleteDocument = jest.fn();
 
 jest.mock("../../functions/documents/controller/controller.js", () => ({
   Controller: jest.fn().mockImplementation(() => ({
@@ -9,6 +12,9 @@ jest.mock("../../functions/documents/controller/controller.js", () => ({
     createDocument: mockCreateDocument,
     listDocuments: mockListDocuments,
     getViewUrl: mockGetViewUrl,
+    archiveDocument: mockArchiveDocument,
+    unarchiveDocument: mockUnarchiveDocument,
+    deleteDocument: mockDeleteDocument,
   })),
 }));
 
@@ -31,7 +37,21 @@ beforeEach(() => {
   mockListDocuments.mockResolvedValue(CONTROLLER_ANSWER);
   mockGetViewUrl.mockReset();
   mockGetViewUrl.mockResolvedValue(CONTROLLER_ANSWER);
+  mockArchiveDocument.mockReset();
+  mockArchiveDocument.mockResolvedValue(CONTROLLER_ANSWER);
+  mockUnarchiveDocument.mockReset();
+  mockUnarchiveDocument.mockResolvedValue(CONTROLLER_ANSWER);
+  mockDeleteDocument.mockReset();
+  mockDeleteDocument.mockResolvedValue(CONTROLLER_ANSWER);
 });
+
+const STATE_CHANGE_MOCKS = Object.freeze({
+  archive: mockArchiveDocument,
+  unarchive: mockUnarchiveDocument,
+  delete: mockDeleteDocument,
+});
+
+const DOCUMENT_ID = "0f1e2d3c-4b5a-4968-8776-655443322110";
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -71,6 +91,27 @@ describe("the documents router", () => {
     expect(mockListDocuments).not.toHaveBeenCalled();
   });
 
+  test.each(Object.keys(STATE_CHANGE_MOCKS))(
+    "sends POST ?action=%s to its own controller method with the whole event",
+    async (action) => {
+      const event = eventOf("POST", { action, id: DOCUMENT_ID });
+
+      await expect(handler(event)).resolves.toBe(CONTROLLER_ANSWER);
+      for (const [otherAction, mock] of Object.entries(STATE_CHANGE_MOCKS)) {
+        expect(mock).toHaveBeenCalledTimes(otherAction === action ? 1 : 0);
+      }
+      expect(STATE_CHANGE_MOCKS[action]).toHaveBeenCalledWith(event);
+      expect(mockCreateDocument).not.toHaveBeenCalled();
+    }
+  );
+
+  it("leaves the id to the controller, so POST archive without an id reaches it", async () => {
+    const event = eventOf("POST", { action: "archive" });
+
+    await expect(handler(event)).resolves.toBe(CONTROLLER_ANSWER);
+    expect(mockArchiveDocument).toHaveBeenCalledWith(event);
+  });
+
   it("answers the CORS preflight itself, for any query", async () => {
     const response = await handler(eventOf("OPTIONS", { action: "anything" }));
 
@@ -106,6 +147,15 @@ describe("the documents router", () => {
     ["DELETE upload-url", "DELETE", { action: "upload-url" }],
     ["an inherited property as method", "constructor", { action: "upload-url" }],
     ["no method", undefined, { action: "upload-url" }],
+    ["GET archive", "GET", { action: "archive", id: DOCUMENT_ID }],
+    ["GET unarchive", "GET", { action: "unarchive", id: DOCUMENT_ID }],
+    ["GET delete", "GET", { action: "delete", id: DOCUMENT_ID }],
+    ["DELETE delete", "DELETE", { action: "delete", id: DOCUMENT_ID }],
+    ["PATCH archive", "PATCH", { action: "archive", id: DOCUMENT_ID }],
+    ["PUT unarchive", "PUT", { action: "unarchive", id: DOCUMENT_ID }],
+    ["POST with archive in another case", "POST", { action: "ARCHIVE", id: DOCUMENT_ID }],
+    ["POST with an action that is not a route", "POST", { action: "restore", id: DOCUMENT_ID }],
+    ["POST with an id but without an action", "POST", { id: DOCUMENT_ID }],
   ])("answers 405 to %s without calling the controller", async (_label, httpMethod, query) => {
     const response = await handler(eventOf(httpMethod, query));
 
@@ -116,6 +166,9 @@ describe("the documents router", () => {
     expect(mockCreateDocument).not.toHaveBeenCalled();
     expect(mockListDocuments).not.toHaveBeenCalled();
     expect(mockGetViewUrl).not.toHaveBeenCalled();
+    for (const mock of Object.values(STATE_CHANGE_MOCKS)) {
+      expect(mock).not.toHaveBeenCalled();
+    }
   });
 
   it("logs an unexpected failure and answers only the generic message", async () => {

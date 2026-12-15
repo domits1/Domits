@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { validateCreateDocument } from "../validation/documentValidator.js";
-import { validateListDocumentsQuery, validateViewUrlQuery } from "../validation/documentQueryValidator.js";
+import {
+  validateDocumentChangeQuery,
+  validateListDocumentsQuery,
+  validateViewUrlQuery,
+} from "../validation/documentQueryValidator.js";
 import { confirmUploadedFile } from "./uploadConfirmation.js";
 import { StorageRepository } from "../../data/storageRepository.js";
 import { DocumentRepository } from "../../data/documentRepository.js";
@@ -8,7 +12,13 @@ import { BadRequestException } from "../../util/exception/badRequestException.js
 import { NotFoundException } from "../../util/exception/notFoundException.js";
 import { toListedDocuments } from "../../util/mapping/listedDocument.js";
 import {
+  ACTIVE_DOCUMENT_STATUS,
+  ARCHIVED_DOCUMENT_STATUS,
+  DELETED_DOCUMENT_STATUS,
+  DOCUMENT_ARCHIVED_ACTION,
   DOCUMENT_CREATED_ACTION,
+  DOCUMENT_DELETED_ACTION,
+  DOCUMENT_UNARCHIVED_ACTION,
   OWNER_ENTITY_TYPE,
   PROPERTY_ENTITY_TYPE,
 } from "../../util/constant/documentConstants.js";
@@ -30,6 +40,46 @@ const assertEveryLinkFound =
     }
   };
 
+const isArchived = (document) => document.archived_at !== null;
+
+const ARCHIVE = Object.freeze({
+  routeAction: "archive",
+  activityAction: DOCUMENT_ARCHIVED_ACTION,
+  changesOf: (document, now) =>
+    isArchived(document) ? null : { status: ARCHIVED_DOCUMENT_STATUS, archived_at: now, updated_at: now },
+});
+
+const UNARCHIVE = Object.freeze({
+  routeAction: "unarchive",
+  activityAction: DOCUMENT_UNARCHIVED_ACTION,
+  changesOf: (document, now) =>
+    isArchived(document) ? { status: ACTIVE_DOCUMENT_STATUS, archived_at: null, updated_at: now } : null,
+});
+
+const DELETE = Object.freeze({
+  routeAction: "delete",
+  activityAction: DOCUMENT_DELETED_ACTION,
+  changesOf: (_document, now) => ({ status: DELETED_DOCUMENT_STATUS, deleted_at: now, updated_at: now }),
+});
+
+const transitionFor = (stateChange, hostId, now) => (document) => {
+  const changes = stateChange.changesOf(document, now);
+  if (changes === null) {
+    return null;
+  }
+  return {
+    changes,
+    activity: {
+      document_id: document.id,
+      host_id: hostId,
+      actor_id: hostId,
+      action: stateChange.activityAction,
+      details: null,
+      created_at: now,
+    },
+  };
+};
+
 export class DocumentService {
   constructor({
     storageRepository = new StorageRepository(),
@@ -47,6 +97,33 @@ export class DocumentService {
     const { category, entity, archived } = validateListDocumentsQuery(query);
     const found = await this.documentRepository.findDocuments({ hostId, category, entity, archived });
     return { documents: toListedDocuments(found) };
+  }
+
+  async archiveDocument(hostId, query) {
+    return await this.applyStateChange(hostId, query, ARCHIVE);
+  }
+
+  async unarchiveDocument(hostId, query) {
+    return await this.applyStateChange(hostId, query, UNARCHIVE);
+  }
+
+  async deleteDocument(hostId, query) {
+    return await this.applyStateChange(hostId, query, DELETE);
+  }
+
+  async applyStateChange(hostId, query, stateChange) {
+    const { documentId } = validateDocumentChangeQuery(stateChange.routeAction, query);
+    const now = this.clock();
+    const changed = await this.documentRepository.changeDocumentState({
+      hostId,
+      documentId,
+      transition: transitionFor(stateChange, hostId, now),
+    });
+    if (changed === null) {
+      throw new NotFoundException(DOCUMENT_NOT_FOUND_MESSAGE);
+    }
+    const [document] = toListedDocuments(changed);
+    return { document };
   }
 
   async getViewUrl(hostId, query) {

@@ -486,3 +486,194 @@ describe("DocumentService.getViewUrl", () => {
     expect(storageRepository.createViewUrl).not.toHaveBeenCalled();
   });
 });
+
+describe("DocumentService state changes", () => {
+  const EARLIER = NOW - 86400000;
+  const ACTIVE_ROW = Object.freeze({
+    id: DOCUMENT_ID,
+    host_id: HOST,
+    title: "Lease",
+    description: null,
+    category: "agreements_contracts",
+    status: "active",
+    visibility: "internal",
+    review_status: null,
+    current_version_id: VERSION_ID,
+    issue_date: null,
+    expiration_date: 1800000000000,
+    created_by: HOST,
+    created_at: EARLIER,
+    updated_at: EARLIER,
+    archived_at: null,
+    deleted_at: null,
+  });
+  const ARCHIVED_ROW = Object.freeze({ ...ACTIVE_ROW, status: "archived", archived_at: EARLIER });
+  const VERSION_ROW = Object.freeze({
+    id: VERSION_ID,
+    document_id: DOCUMENT_ID,
+    host_id: HOST,
+    version_number: 1,
+    storage_key: KEY,
+    file_name: "Lease 2026.pdf",
+    mime_type: "application/pdf",
+    file_size: 4096,
+    uploaded_by: HOST,
+    created_at: EARLIER,
+  });
+  const LINK_ROW = Object.freeze({
+    document_id: DOCUMENT_ID,
+    host_id: HOST,
+    entity_type: "owner",
+    entity_id: OWNER_ID,
+  });
+
+  const activityOf = (action) => ({
+    document_id: DOCUMENT_ID,
+    host_id: HOST,
+    actor_id: HOST,
+    action,
+    details: null,
+    created_at: NOW,
+  });
+
+  const changingServiceFor = ({
+    changed = { documents: [ACTIVE_ROW], versions: [VERSION_ROW], links: [LINK_ROW] },
+  } = {}) => {
+    const documentRepository = { changeDocumentState: jest.fn().mockResolvedValue(changed) };
+    const clock = jest.fn(() => NOW);
+    const service = new DocumentService({ storageRepository: {}, documentRepository, clock, newId: jest.fn() });
+    return { service, documentRepository, clock };
+  };
+
+  const transitionHandedOver = (documentRepository) =>
+    documentRepository.changeDocumentState.mock.calls[0][0].transition;
+
+  const CHANGES = [
+    ["archive", "archiveDocument"],
+    ["unarchive", "unarchiveDocument"],
+    ["delete", "deleteDocument"],
+  ];
+
+  describe.each(CHANGES)("%s", (action, method) => {
+    it("hands the caller's host, the document id and a transition to the repository", async () => {
+      const { service, documentRepository } = changingServiceFor();
+
+      await service[method](HOST, { action, id: DOCUMENT_ID });
+
+      expect(documentRepository.changeDocumentState).toHaveBeenCalledTimes(1);
+      expect(documentRepository.changeDocumentState).toHaveBeenCalledWith({
+        hostId: HOST,
+        documentId: DOCUMENT_ID,
+        transition: expect.any(Function),
+      });
+    });
+
+    it("reads the clock once per request", async () => {
+      const { service, documentRepository, clock } = changingServiceFor();
+
+      await service[method](HOST, { action, id: DOCUMENT_ID });
+      const transition = transitionHandedOver(documentRepository);
+      transition(ACTIVE_ROW);
+      transition(ARCHIVED_ROW);
+
+      expect(clock).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers the document in the list shape, with its current version and links", async () => {
+      const { service } = changingServiceFor();
+
+      const { document } = await service[method](HOST, { action, id: DOCUMENT_ID });
+
+      expect(document).toMatchObject({ id: DOCUMENT_ID, status: "active", archived_at: null });
+      expect(document.current_version).toMatchObject({ id: VERSION_ID, file_name: "Lease 2026.pdf" });
+      expect(document.links).toEqual([{ entity_type: "owner", entity_id: OWNER_ID }]);
+      expect(document).not.toHaveProperty("host_id");
+      expect(document).not.toHaveProperty("deleted_at");
+      expect(document.current_version).not.toHaveProperty("storage_key");
+    });
+
+    it("answers 404 when the caller has no such document that is not deleted", async () => {
+      const { service } = changingServiceFor({ changed: null });
+
+      await expect(service[method](HOST, { action, id: DOCUMENT_ID })).rejects.toMatchObject({
+        statusCode: 404,
+        message: "The document was not found.",
+      });
+    });
+
+    it("refuses a bad query before reading the clock or the database", async () => {
+      const { service, documentRepository, clock } = changingServiceFor();
+
+      await expect(service[method](HOST, { action, id: "DOCUMENT" })).rejects.toBeInstanceOf(BadRequestException);
+      expect(documentRepository.changeDocumentState).not.toHaveBeenCalled();
+      expect(clock).not.toHaveBeenCalled();
+    });
+
+    it("refuses the query of another action", async () => {
+      const { service, documentRepository } = changingServiceFor();
+
+      await expect(service[method](HOST, { action: "list", id: DOCUMENT_ID })).rejects.toMatchObject({
+        statusCode: 400,
+      });
+      expect(documentRepository.changeDocumentState).not.toHaveBeenCalled();
+    });
+  });
+
+  const transitionOf = async (method, action) => {
+    const { service, documentRepository } = changingServiceFor();
+    await service[method](HOST, { action, id: DOCUMENT_ID });
+    return transitionHandedOver(documentRepository);
+  };
+
+  it("archives an active document, with one DOCUMENT_ARCHIVED activity", async () => {
+    const transition = await transitionOf("archiveDocument", "archive");
+
+    expect(transition(ACTIVE_ROW)).toEqual({
+      changes: { status: "archived", archived_at: NOW, updated_at: NOW },
+      activity: activityOf("DOCUMENT_ARCHIVED"),
+    });
+  });
+
+  it("writes nothing to archive a document that is already archived", async () => {
+    const transition = await transitionOf("archiveDocument", "archive");
+
+    expect(transition(ARCHIVED_ROW)).toBeNull();
+  });
+
+  it("unarchives an archived document, with one DOCUMENT_UNARCHIVED activity", async () => {
+    const transition = await transitionOf("unarchiveDocument", "unarchive");
+
+    expect(transition(ARCHIVED_ROW)).toEqual({
+      changes: { status: "active", archived_at: null, updated_at: NOW },
+      activity: activityOf("DOCUMENT_UNARCHIVED"),
+    });
+  });
+
+  it("writes nothing to unarchive a document that is not archived", async () => {
+    const transition = await transitionOf("unarchiveDocument", "unarchive");
+
+    expect(transition(ACTIVE_ROW)).toBeNull();
+  });
+
+  it.each([
+    ["an active", ACTIVE_ROW],
+    ["an archived", ARCHIVED_ROW],
+  ])("deletes %s document, keeps archived_at, with one DOCUMENT_DELETED activity", async (_label, row) => {
+    const transition = await transitionOf("deleteDocument", "delete");
+
+    expect(transition(row)).toEqual({
+      changes: { status: "deleted", deleted_at: NOW, updated_at: NOW },
+      activity: activityOf("DOCUMENT_DELETED"),
+    });
+  });
+
+  it("answers an archived document as the repository returns it after the change", async () => {
+    const { service } = changingServiceFor({
+      changed: { documents: [{ ...ARCHIVED_ROW, archived_at: NOW, updated_at: NOW }], versions: [], links: [] },
+    });
+
+    const { document } = await service.archiveDocument(HOST, { action: "archive", id: DOCUMENT_ID });
+
+    expect(document).toMatchObject({ status: "archived", archived_at: NOW, updated_at: NOW, current_version: null });
+  });
+});

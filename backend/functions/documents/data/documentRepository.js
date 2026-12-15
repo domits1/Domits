@@ -96,6 +96,26 @@ const findVersionOf = async (dataSource, hostId, document) =>
     where: { id: document.current_version_id, document_id: document.id, host_id: hostId },
   });
 
+const changeState = async (manager, { hostId, documentId, transition }) => {
+  const documents = manager.getRepository(Document);
+  const document = await documents.findOne({
+    where: { id: documentId, host_id: hostId, deleted_at: IsNull() },
+    lock: PESSIMISTIC_WRITE,
+  });
+  if (!document) {
+    return null;
+  }
+  const change = transition(document);
+  if (change !== null) {
+    await documents.update({ id: documentId, host_id: hostId }, change.changes);
+    await insertRows(manager, Document_Activity, [change.activity]);
+  }
+  const current = change === null ? document : { ...document, ...change.changes };
+  const versions = await findCurrentVersions(manager, hostId, [current]);
+  const links = await findDocumentLinks(manager, hostId, [current]);
+  return { documents: [current], versions, links };
+};
+
 export class DocumentRepository {
   async findDocumentWithCurrentVersion({ hostId, documentId }) {
     const dataSource = await Database.getInstance();
@@ -134,6 +154,18 @@ export class DocumentRepository {
       if (isUniqueViolation(error)) {
         throw new ConflictException(ALREADY_SAVED_MESSAGE);
       }
+      if (isDsqlConflict(error)) {
+        throw new ConflictException(CONCURRENT_CHANGE_MESSAGE);
+      }
+      throw error;
+    }
+  }
+
+  async changeDocumentState(request) {
+    const dataSource = await Database.getInstance();
+    try {
+      return await withDsqlRetry(() => dataSource.transaction((manager) => changeState(manager, request)));
+    } catch (error) {
       if (isDsqlConflict(error)) {
         throw new ConflictException(CONCURRENT_CHANGE_MESSAGE);
       }

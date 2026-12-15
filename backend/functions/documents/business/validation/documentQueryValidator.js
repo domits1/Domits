@@ -7,9 +7,11 @@ const LIST_FIELDS = Object.freeze(["action", "category", "entity_type", "entity_
 const ARCHIVED_ONLY = "true";
 const VIEW_URL_ACTION = "view-url";
 const VIEW_URL_FIELDS = Object.freeze(["action", "id", "disposition"]);
+const CHANGE_FIELDS = Object.freeze(["action", "id"]);
 
 const LIST_QUERY_MESSAGE = "Document list query parameters are invalid.";
 const VIEW_URL_QUERY_MESSAGE = "Document view query parameters are invalid.";
+const CHANGE_QUERY_MESSAGE = "Document change query parameters are invalid.";
 const ARCHIVED_MESSAGE = `archived must be ${ARCHIVED_ONLY}.`;
 const ENTITY_PAIR_MESSAGE = "entity_type and entity_id must be given together.";
 const DOCUMENT_ID_MESSAGE = "id must be the id of a document, in lower case.";
@@ -76,6 +78,11 @@ export const validateListDocumentsQuery = (query = {}) => {
     entity: readEntity(query),
     archived: readArchived(query.archived),
   };
+};
+
+export const validateDocumentChangeQuery = (action, query = {}) => {
+  assertQueryOf(query, { action, allowedFields: CHANGE_FIELDS, invalidMessage: CHANGE_QUERY_MESSAGE });
+  return { documentId: readDocumentId(query.id) };
 };
 
 export const validateViewUrlQuery = (query = {}) => {
