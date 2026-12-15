@@ -4,6 +4,13 @@ const SIGNATURE_LENGTH = 24;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const REPLY_ADDRESS = /^([0-9a-f]{32})-([0-9a-f]{24})@([^@]+)$/;
 
+export const isEmailChannelOn = () => process.env.EMAIL_CHANNEL_ENABLED === "true";
+
+export const readReplyConfig = () => ({
+  secret: process.env.EMAIL_REPLY_SECRET,
+  domain: process.env.EMAIL_REPLY_DOMAIN,
+});
+
 const failure = (text) => Object.assign(new Error(`EMAIL_REPLY_ADDRESS: ${text}`), { code: "EMAIL_REPLY_ADDRESS" });
 
 const sign = (compactId, secret) =>

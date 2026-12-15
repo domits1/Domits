@@ -2,7 +2,8 @@ import BookingRepository from "../data/bookingRepository.js";
 import GuestEmailRepository from "../data/guestEmailRepository.js";
 import HostEmailRepository from "../data/hostEmailRepository.js";
 import MessageRepository from "../data/messageRepository.js";
-import { createReplyAddress } from "../util/emailReplyAddress.js";
+import { createReplyAddress, isEmailChannelOn, readReplyConfig } from "../util/emailReplyAddress.js";
+import { ANSWER_ABOVE_LINE } from "../util/emailReplyText.js";
 import { hasProfile } from "../util/guestProfile.js";
 import { toSingleLine } from "../util/singleLine.js";
 import { parseStoredAttachments } from "../util/storedAttachments.js";
@@ -11,14 +12,6 @@ import { withinTimeLimit } from "../util/timeLimit.js";
 const NOTIFICATION_TIMEOUT_MS = 3000;
 const ONE_EMAIL_PER_MS = 60 * 60 * 1000;
 const GUEST_INBOX_URL = "https://www.domits.com/guestdashboard/messages";
-
-export const ANSWER_ABOVE_LINE = "--- Write your answer above this line ---";
-
-const isSwitchedOn = () => process.env.EMAIL_CHANNEL_ENABLED === "true";
-const readReplyConfig = () => ({
-  secret: process.env.EMAIL_REPLY_SECRET,
-  domain: process.env.EMAIL_REPLY_DOMAIN,
-});
 
 const failure = (code, text) => Object.assign(new Error(text), { code });
 
@@ -42,7 +35,7 @@ const buildEmail = ({ propertyTitle, content, attachments, hasAccount }) => {
 
 export default class HostMessageNotifier {
   constructor({
-    isEnabled = isSwitchedOn,
+    isEnabled = isEmailChannelOn,
     replyConfig = readReplyConfig,
     messages = new MessageRepository(),
     bookings = new BookingRepository(),
