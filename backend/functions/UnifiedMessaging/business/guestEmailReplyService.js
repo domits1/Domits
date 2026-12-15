@@ -8,6 +8,9 @@ import IngestionService from "./ingestionService.js";
 import publishRealtimeMessage from "./publishRealtimeMessage.js";
 
 const FAILED = "FAIL";
+const PASSED = "PASS";
+const NOT_EVALUATED = "GRAY";
+const MAX_ATTACHMENT_NAMES = 10;
 const MAX_TEXT_LENGTH = 10_000;
 
 const normalizeAddress = (address) =>
@@ -15,17 +18,27 @@ const normalizeAddress = (address) =>
     .trim()
     .toLowerCase();
 
-const findRefusal = ({ isAutomatic, verdicts }) => {
-  if (isAutomatic) return "AUTOMATIC";
-  if (verdicts?.spam === FAILED) return "SPAM";
-  if (verdicts?.virus === FAILED) return "VIRUS";
-  return verdicts?.dmarc === FAILED ? "FORGED_SENDER" : null;
+const domainOf = (address) => normalizeAddress(address).split("@")[1];
+
+const isSenderVerified = ({ from, returnPath, verdicts }) => {
+  if (verdicts?.dmarc === PASSED) return true;
+  if (verdicts?.dmarc !== NOT_EVALUATED) return false;
+  if (verdicts.dkim === PASSED) return true;
+  return verdicts.spf === PASSED && Boolean(domainOf(from)) && domainOf(from) === domainOf(returnPath);
+};
+
+const findRefusal = (email) => {
+  if (email.isAutomatic) return "AUTOMATIC";
+  if (email.verdicts?.spam === FAILED) return "SPAM";
+  if (email.verdicts?.virus === FAILED) return "VIRUS";
+  return isSenderVerified(email) ? null : "SENDER_NOT_VERIFIED";
 };
 
 const shorten = (text) => (text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH)}...` : text);
 
 const buildContent = ({ text, attachmentNames = [] }) => {
   const names = attachmentNames
+    .slice(0, MAX_ATTACHMENT_NAMES)
     .map((name) => toSingleLine(name))
     .filter(Boolean)
     .join(", ");
