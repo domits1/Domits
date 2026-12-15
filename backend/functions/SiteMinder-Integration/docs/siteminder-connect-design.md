@@ -75,6 +75,14 @@ Each pull request is small and works on its own. 1 and 2 can be merged while `SI
 
 A link made while `SITEMINDER_AVAILABILITY_ENABLED` is off is saved with `fullSyncQueued: false`, because the outbox writer writes nothing. Linking the same room type again does not queue it later, because the room type is already linked. Those villas get their full sync when availability is turned on: in `siteminder-availability-schedule.md`, step 5 of Enablement Steps (the first time) and step 2 of "To turn it back on" under Rollback / Disable both run `full-sync` with `all`.
 
+## From the second review, for PR 1 and PR 2
+
+- PR 1: two tabs can also link two different villas to the same room type. The worker does not see that, because each villa then has one room type, so `#checkRoomIsFree` (siteMinderMappingService.js:149) needs the same care as L1. The test covers it.
+- PR 1: `assign-hotel` checks that the host exists, and allows a new owner while the hotel has no linked villa, so a wrong `userId` can be corrected. L3 only refuses a move once villas are linked.
+- PR 1: the Full Sync section of `siteminder-availability-schedule.md` still describes moving a villa to another room type, which L2 refuses. It is updated with L2.
+- PR 1: a unique key on the hotel code is considered, so two `assign-hotel` runs at once cannot make two rows.
+- PR 2: the host routes can never start `assign-hotel` or another task. The Lambda picks the task from the event, and the routes only call `syncRoomType` and the hotels read.
+
 ## What has to happen outside the code
 
 - API Gateway: a resource for the two routes with the Cognito authorizer, CORS and a deployment (DevOps or a senior).

@@ -26,6 +26,14 @@ Result: no blocking findings; three fixed in the note before the commit
 | P3 (7/10) | the note, connect screen | Two fast clicks on Link can both pass the room check. | Fixed: the button is disabled while its request runs. The leftover race is written down under Not in scope. |
 | P4 (9/10) | the note, diagram | The diagram had the villas coming from GET hotels, the text from the web app. | Fixed: both now say the web app loads the villas. |
 
+## Second round (Karim, elcoleta, Nishchal approved on e5b301cf0)
+
+| Severity | Where | Finding | Decision |
+|---|---|---|---|
+| P2 (9/10) | siteminder-availability-schedule.md, Enablement Steps 6 | After `full-sync all` in step 5, the next run sends every linked villa, at most 25 per run (`VILLAS_PER_RUN`, siteMinderAvailabilityWorker.js:7), so `sent: 1` was wrong. Raised by elcoleta (fix before merge) and Karim. | Fixed: a new step 6 runs the test event until the outbox query returns no rows, and the calendar test is step 7. |
+| P3 (8/10) | same, step 5 | A villa linked after step 3 already got its full sync, and SiteMinder forbids two in 24 hours. | Fixed: step 5 says to run `full-sync` per villa in that case, not `all`. |
+| P3 (7/10) | the note | Two villas on one room type, correcting a wrong `userId`, the Full Sync section and L2, a unique key on the hotel code, and the host routes never starting a task. | Written down in the note under "From the second review", for PR 1 and PR 2. |
+
 ## Failure modes
 
 | Code path | Realistic failure | Test | Handling | Visible |
