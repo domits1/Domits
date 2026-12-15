@@ -40,6 +40,44 @@ describe('createTask', () => {
     });
 });
 
+describe('createTask guest and booking links', () => {
+    afterEach(() => {
+        delete globalThis.fetch;
+    });
+
+    const send = async (taskData) => {
+        globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue({ id: 'task-1' }) });
+        await createTask(taskData);
+        return JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    };
+
+    test('sends the guest, the booking and the source once, when the task is created', async () => {
+        const body = await send({ title: 'Cot', guest_id: 'guest-9', booking_id: 'booking-7', source: 'guest_request' });
+
+        expect(body).toEqual(expect.objectContaining({ guest_id: 'guest-9', booking_id: 'booking-7', source: 'guest_request' }));
+    });
+
+    test('leaves them out of a task made by hand', async () => {
+        const body = await send({ title: 'Clean', guest_id: '', booking_id: '' });
+
+        expect(body).not.toHaveProperty('guest_id');
+        expect(body).not.toHaveProperty('booking_id');
+        expect(body).not.toHaveProperty('source');
+    });
+});
+
+describe('updateTask guest and booking links', () => {
+    test('does not send the guest, the booking or the source of a loaded task, which the server refuses to change', async () => {
+        globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue({}) });
+
+        await updateTask('task-1', { title: 'Renamed', guest_id: 'guest-9', booking_id: 'booking-7', source: 'guest_request' });
+
+        const body = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+        expect(body).toEqual({ title: 'Renamed' });
+        delete globalThis.fetch;
+    });
+});
+
 describe('updateTask', () => {
     afterEach(() => {
         delete globalThis.fetch;
