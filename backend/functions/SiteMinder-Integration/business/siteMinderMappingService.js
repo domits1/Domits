@@ -45,6 +45,7 @@ export class SiteMinderMappingService {
     }
     const deactivated = await this.#deactivateRemoved(base, [room]);
     const fullSyncQueued = await this.#linkRoomType(base, room);
+    await this.#checkRoomStillFree(base, room.roomTypeCode);
 
     return {
       hotelCode: hotel,
@@ -102,6 +103,23 @@ export class SiteMinderMappingService {
       return false;
     }
     return this.fullSync.linkVilla(link);
+  }
+
+  async #checkRoomStillFree(base, roomCode) {
+    const rivals = (await this.roomTypes.listByAccountId(base.integrationAccountId)).filter(
+      (row) =>
+        row.externalPropertyId === base.externalPropertyId &&
+        row.externalRoomTypeId === roomCode &&
+        row.domitsPropertyId !== base.domitsPropertyId &&
+        isActive(row)
+    );
+    if (rivals.length === 0) return;
+
+    await this.roomTypes.upsert({ ...base, externalRoomTypeId: roomCode, status: INACTIVE });
+    throw new SiteMinderMappingError(
+      "SITEMINDER_ROOM_TYPE_ALREADY_MAPPED",
+      `SiteMinder room type ${roomCode} of hotel ${base.externalPropertyId} was linked to another Domits property at the same moment`
+    );
   }
 
   async #checkVillaHasNoOtherHotel(domitsPropertyId, accountId) {
