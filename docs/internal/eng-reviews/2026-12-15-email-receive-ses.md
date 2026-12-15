@@ -29,6 +29,7 @@ reads the email from S3 ──▶ postal-mime ──▶ GuestEmailReplyService (
 | P2 (8/10) | index.js | A request to the public API could look like an email event. | Fixed: an event with an HTTP method is never an email. Test added. |
 | P3 (7/10) | receivedEmailRepository.js | An email can be 40 MB, and the memory of the Lambda is not known from the code. | Accepted: check the memory in the logs during the test in the runbook. |
 | P1 (9/10) | receivedEmail.js | From the review of #4293: the sender has to be verified, so the service also needs the SPF and DKIM results and the return path. | Fixed: they are passed on. Tests changed. |
+| P2 (9/10) | receivedEmail.js | An iPhone sends a photo as `inline`, and we left out every inline image. An answer with only a photo was ignored, so the host saw nothing. | Fixed: only images that belong to the HTML (`multipart/related`) are left out. Test added. |
 
 ## New package: postal-mime 4.2.1
 
