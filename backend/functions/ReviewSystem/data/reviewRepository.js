@@ -729,6 +729,7 @@ export class ReviewRepository {
         status: to,
         verification_status: "VERIFIED_STAY",
         publication_status: to === "PUBLISHED" ? "PUBLISHED" : "UNPUBLISHED",
+        ...(to === "PUBLISHED" ? { publishedAt: review.publishedAt ?? timestamp } : {}),
         updated_at: timestamp,
       };
 

@@ -912,6 +912,7 @@ CREATE TABLE IF NOT EXISTS test.review (
           domits_private_feedback TEXT NULL,
           verification_status VARCHAR(50) NOT NULL DEFAULT 'UNVERIFIED',
           publication_status VARCHAR(50) NOT NULL DEFAULT 'UNPUBLISHED',
+          published_at BIGINT NULL,
           status VARCHAR(50) NOT NULL DEFAULT 'DRAFT',
           created_at BIGINT NOT NULL,
           updated_at BIGINT NOT NULL
@@ -977,6 +978,7 @@ CREATE TABLE IF NOT EXISTS main.review (
           domits_private_feedback TEXT NULL,
           verification_status VARCHAR(50) NOT NULL DEFAULT 'UNVERIFIED',
           publication_status VARCHAR(50) NOT NULL DEFAULT 'UNPUBLISHED',
+          published_at BIGINT NULL,
           status VARCHAR(50) NOT NULL DEFAULT 'DRAFT',
           created_at BIGINT NOT NULL,
           updated_at BIGINT NOT NULL
