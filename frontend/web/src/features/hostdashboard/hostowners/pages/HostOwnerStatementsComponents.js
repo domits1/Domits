@@ -355,14 +355,38 @@ export const BookingCandidatesTable = ({
   </section>
 );
 
-export const InvoiceSnapshotsTable = ({ invoices, readinessByInvoiceId, t }) => (
-  <section className="host-owner-statements-section">
-    <h3>{t.invoiceSnapshotsTitle}</h3>
+export const InvoiceSnapshotsTable = ({
+  invoices,
+  readinessByInvoiceId,
+  onlyInvoicesToReview,
+  onOnlyInvoicesToReviewChange,
+  t,
+}) => {
+  const visibleInvoices = onlyInvoicesToReview
+    ? invoices.filter((invoice) => {
+        const check = readinessByInvoiceId.get(invoice.invoiceId);
+        return !check || check.missingFields?.length > 0;
+      })
+    : invoices;
+
+  return (
+  <section className="host-owner-statements-section" aria-label={t.invoiceSnapshotsTitle}>
+    <div className="host-owner-statements-invoice-controls">
+      <h3>{t.invoiceSnapshotsTitle}</h3>
+      <label className="host-owner-statements-invoice-filter">
+        <input
+          type="checkbox"
+          checked={onlyInvoicesToReview}
+          onChange={(event) => onOnlyInvoicesToReviewChange(event.target.checked)}
+        />
+        <span>{t.onlyInvoicesToReview}</span>
+      </label>
+    </div>
     <p className="host-owner-statements-section-note">
       {t.invoicesSupplementalNote}
     </p>
-    {invoices.length === 0 ? (
-      <p>{t.noInvoiceSnapshots}</p>
+    {visibleInvoices.length === 0 ? (
+      <p>{onlyInvoicesToReview ? t.noInvoicesNeedReview : t.noInvoiceSnapshots}</p>
     ) : (
       <div className="host-owner-statements-table-wrap">
         <table className="host-owner-statements-table">
@@ -376,7 +400,7 @@ export const InvoiceSnapshotsTable = ({ invoices, readinessByInvoiceId, t }) => 
             </tr>
           </thead>
           <tbody>
-            {invoices.map((invoice) => {
+            {visibleInvoices.map((invoice) => {
               const check = readinessByInvoiceId.get(invoice.invoiceId);
 
               return (
@@ -417,4 +441,5 @@ export const InvoiceSnapshotsTable = ({ invoices, readinessByInvoiceId, t }) => 
       </div>
     )}
   </section>
-);
+  );
+};

@@ -2327,6 +2327,8 @@
     "loadingMore": "Laden…",
     "readinessUnavailable": "Gegevenscontrole niet beschikbaar",
     "invoicesToReview": "Facturen om te controleren",
+    "onlyInvoicesToReview": "Toon alleen facturen die gecontroleerd moeten worden",
+    "noInvoicesNeedReview": "Er zijn geen facturen die gecontroleerd moeten worden.",
     "invoiceReadinessLabel": "Volledigheid van factuurgegevens",
     "invoiceSnapshotFieldsPresent": "Alle vereiste momentopnamevelden zijn aanwezig",
     "invoiceMissingCurrency": "Valuta ontbreekt of is ongeldig",
