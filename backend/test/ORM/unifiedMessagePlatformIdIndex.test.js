@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import { UnifiedMessage } from "../../ORM/models/unified/messaging/UnifiedMessage.js";
 import { UnifiedMessagePlatformIdIndex20261215 } from "../../ORM/migrations/20261215_unified_message_platform_id_index.js";
-import { loadMetadata, loadMigrationSql } from "./schemaSql.js";
+import { loadMetadata, loadMigrationSql } from "./support/migrationSqlTestHelpers.js";
 
 const NAME = "20261215_unified_message_platform_id_index";
 const normalise = (sql) => sql.replace(/\s+/g, " ").trim();
