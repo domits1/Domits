@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Auth } from 'aws-amplify';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import useEffectiveHostId from '../../../../hooks/useEffectiveHostId';
 import {
@@ -21,6 +22,7 @@ import { DEFAULT_FILTERS, getTodayString, isTaskOverdue, matchesTaskFilters } fr
 import { sortTasks } from '../utils/taskSort';
 import { getIntervalKey, getSortTimestamp } from '../utils/reportTimeBuckets';
 import { buildTasksCsvReport } from '../utils/taskCsvExport';
+import { buildGuestRequestDraft } from '../utils/guestRequestTask';
 import ConfirmDialog from '../components/ConfirmDialog';
 import CreateTaskModal from '../components/CreateTaskModal';
 import TaskDetailsModal from '../components/TaskDetailsModal';
@@ -125,6 +127,26 @@ const HostTasks = () => {
 
     const [propertyOptions, setPropertyOptions] = useState([]);
     const [timeView, setTimeView] = useState('Weekly');
+
+    // A host who chose "Create task" on a guest message arrives here with that message in the route state.
+    // The state is cleared at once, so a refresh or the back button does not open the form again.
+    const location = useLocation();
+    const navigate = useNavigate();
+    const guestRequest = location.state?.guestRequest;
+    useEffect(() => {
+        if (!guestRequest) return;
+        setNewTask({ ...DEFAULT_NEW_TASK, ...buildGuestRequestDraft(guestRequest) });
+        setIsModalOpen(true);
+        navigate(location.pathname, { replace: true, state: null });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [guestRequest]);
+
+    // The form shows the property by id, but the task also stores its name, which comes from the loaded options.
+    useEffect(() => {
+        if (!newTask.property_id || newTask.property) return;
+        const match = propertyOptions.find(o => o.id === newTask.property_id);
+        if (match) setNewTask(prev => ({ ...prev, property: match.label }));
+    }, [newTask.property_id, newTask.property, propertyOptions]);
 
     const reportData = useMemo(() => {
         const filtered = tasks.filter((task) => matchesTaskFilters(task, filters, {

@@ -13,7 +13,11 @@ Who the caller is, and for which host they act, comes from the signed-in user. N
 
 There is no separate assignee role. An assignee who signs in is a team member of the host and may change the same fields as any other team member. The two lists are kept apart in `business/model/editableTaskFields.js`, so one can be narrowed without touching the other.
 
-Every other column is set by the server: `id`, `host_id`, `completed_date`, `escalated_at`, `approved_at`, `overdue_last_notified_at`, `overdue_notify_count`, `due_soon_notified_for`, `is_legacy`, `source`, `created_at` and `updated_at`. `DELETE` is the only way to set `is_legacy`, `POST ?action=escalate` the only way to set `escalated_at`, and `POST ?action=approve` the only way to set `approved_at`.
+Every other column is set by the server: `id`, `host_id`, `completed_date`, `escalated_at`, `approved_at`, `overdue_last_notified_at`, `overdue_notify_count`, `due_soon_notified_for`, `is_legacy`, `created_at` and `updated_at`. `DELETE` is the only way to set `is_legacy`, `POST ?action=escalate` the only way to set `escalated_at`, and `POST ?action=approve` the only way to set `approved_at`.
+
+`guest_id` and `booking_id` link a task to the guest and the booking it is about, for example a task made from a guest request. They are sent once, in the body of the `POST` that creates the task (text of 1 to 255 characters; an empty text is refused with a 400, so leave a link out when there is none), and a `PATCH` that sends them is refused like any other locked field. They must be sent together. The server looks the booking up under the signed-in host and refuses the request with a 400 when the booking is not that host's, when `guest_id` is not the guest of the booking, or when the task's `property_id` is not the property of the booking. A task made by an automation or by hand has neither.
+
+`source` says where a task came from: the booking automation sends `automation`, and a task made from a guest message sends `guest_request`. It is sent in the same `POST`, and a `PATCH` that sends it is refused. The server does not check that a task with the source `guest_request` has the two links, so code that needs the guest or the booking must go by `guest_id` and `booking_id`, not by `source`.
 
 `DELETE`, `POST ?action=escalate`, `POST ?action=approve` and `POST ?action=reject` are not updates. Each writes only its own columns, so the field check below does not apply to them. Approving and rejecting are described in [tasks.md](tasks.md).
 

@@ -54,3 +54,41 @@ describe("validateTaskPayload", () => {
         expect(() => validateTaskPayload(task)).toThrow(/parent_task_id must be a valid UUID/);
     });
 });
+
+describe("validateTaskPayload guest and booking links", () => {
+    const baseValidTask = {
+        title: "Extra towels",
+        property_id: "prop-123",
+        property_snapshot_label: "Villa Sunshine",
+        type: "Guest Experience"
+    };
+
+    it("passes with a guest and a booking", () => {
+        expect(validateTaskPayload({ ...baseValidTask, guest_id: "guest-1", booking_id: "booking-1" })).toBe(true);
+    });
+
+    it("passes without links, and with empty links", () => {
+        expect(validateTaskPayload(baseValidTask)).toBe(true);
+        expect(validateTaskPayload({ ...baseValidTask, guest_id: null, booking_id: null })).toBe(true);
+    });
+
+    it("throws when guest_id is not a text", () => {
+        expect(() => validateTaskPayload({ ...baseValidTask, guest_id: 42 })).toThrow(/guest_id must be a text/);
+    });
+
+    it("throws when booking_id is an empty or blank text", () => {
+        expect(() => validateTaskPayload({ ...baseValidTask, booking_id: "" })).toThrow(/booking_id must be a text/);
+        expect(() => validateTaskPayload({ ...baseValidTask, booking_id: "   " })).toThrow(/booking_id must be a text/);
+    });
+
+    it("throws when a link is longer than 255 characters, and accepts exactly 255", () => {
+        expect(validateTaskPayload({ ...baseValidTask, guest_id: "g".repeat(255) })).toBe(true);
+        expect(() => validateTaskPayload({ ...baseValidTask, guest_id: "g".repeat(256) })).toThrow(/guest_id must be a text/);
+    });
+
+    it("reports both links when both are wrong", () => {
+        expect(() => validateTaskPayload({ ...baseValidTask, guest_id: 1, booking_id: 2 })).toThrow(
+            /guest_id must be a text.*booking_id must be a text/
+        );
+    });
+});

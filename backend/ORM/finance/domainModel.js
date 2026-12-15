@@ -19,21 +19,25 @@ export const ACCOUNTING_BOOK_TYPES = Object.freeze({
   OPERATING: "OPERATING",
 });
 
-const requireObject = (value, fieldName) => {
+export const requireObject = (value, fieldName) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new TypeError(fieldName + " must be an object.");
   }
   return value;
 };
 
-const requireIdentifier = (value, fieldName) => {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new TypeError(fieldName + " must be a non-empty string.");
-  }
-  if (value !== value.trim()) {
-    throw new TypeError(fieldName + " must not contain surrounding whitespace.");
+export const requireIdentifier = (value, fieldName, requirement = "a non-empty string") => {
+  if (typeof value !== "string" || value.trim() === "" || value !== value.trim()) {
+    throw new TypeError(fieldName + " must be " + requirement + ".");
   }
   return value;
+};
+
+export const rejectUnknownFields = (value, allowedFields, fieldName) => {
+  const unknownField = Object.keys(value).find((field) => !allowedFields.includes(field));
+  if (unknownField) {
+    throw new TypeError("Unsupported " + fieldName + " field: " + unknownField + ".");
+  }
 };
 
 const requireName = (value, fieldName) => {
@@ -69,7 +73,7 @@ const parseMinorUnits = (value) => {
   return amount.toString();
 };
 
-const optionalIdentifier = (value, fieldName) =>
+export const optionalIdentifier = (value, fieldName) =>
   value === null || value === undefined ? null : requireIdentifier(value, fieldName);
 
 const optionalTimestamp = (value) => {

@@ -75,8 +75,8 @@ export class ReviewRepository {
     return this.#hostReviews.findResponseEligibleReviews(username);
   }
 
-  async saveHostResponse(user, reviewId, message, action, now) {
-    return this.#hostReviews.saveHostResponse(user, reviewId, message, action, now);
+  async saveHostResponse(user, reviewId, message, action, now, expectedUpdatedAt) {
+    return this.#hostReviews.saveHostResponse(user, reviewId, message, action, now, expectedUpdatedAt);
   }
 
   async deleteHostResponse(user, reviewId, deletedAt) {

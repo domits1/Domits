@@ -626,6 +626,16 @@
   border-radius: 8px;
 }
 
+.messages-v2 .message-create-task-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .messages-v2 .message-retry-button {
   border: 0;
   padding: 0;
@@ -650,6 +660,17 @@
   font-size: 12px;
   color: rgba(15, 23, 42, 0.55);
   font-weight: 800;
+}
+
+.messages-v2 .message-channel {
+  padding: 3px 6px;
+  border: 1px solid #b7e3c2;
+  border-radius: 999px;
+  background: #e8f7ec;
+  color: #15803d;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .messages-v2 .message-status {

@@ -4,21 +4,27 @@ import { getIdToken } from "../../../services/getAccessToken";
 export const API_REVIEW_BASE =
   "https://vk70rgm6z0.execute-api.eu-north-1.amazonaws.com/default";
 
-export const saveHostResponse = async (reviewId, message, action = "publish") => {
+const requestReviewPath = async (method, path, body) => fetch(`${API_REVIEW_BASE}${path}`, {
+  method,
+  headers: {
+    Authorization: await getIdToken(),
+    ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+  },
+  ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+});
+
+export const saveHostResponse = async (reviewId, message, action = "publish", expectedUpdatedAt) => {
   const suffix = action === "publish" ? "/publish" : "";
-  const response = await fetch(`${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}/response${suffix}`, {
-    method: action === "edit" ? "PATCH" : "POST", headers: { Authorization: await getIdToken(), "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
-  });
+  const response = await requestReviewPath(action === "edit" ? "PATCH" : "POST",
+    `/reviews/${encodeURIComponent(reviewId)}/response${suffix}`,
+    { message, ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}) });
   const payload = await parseResponse(response);
   if (!response.ok) throw new Error(payload?.message || "Could not save your response. Please try again.");
   return payload.response;
 };
 
 export const deleteHostResponse = async (reviewId) => {
-  const response = await fetch(`${API_REVIEW_BASE}/reviews/${encodeURIComponent(reviewId)}/response`, {
-    method: "DELETE", headers: { Authorization: await getIdToken() },
-  });
+  const response = await requestReviewPath("DELETE", `/reviews/${encodeURIComponent(reviewId)}/response`);
   if (!response.ok) {
     const payload = await parseResponse(response);
     throw new Error(payload?.message || "Could not delete your response. Please try again.");
@@ -260,8 +266,6 @@ export const updateReview = async ({
 
 // Fetch written or received reviews
 export const requestReview = async (method = "GET", query = {}, body) => {
-  const token = await getIdToken();
-
   const { reviewId, ...parameters } = query;
 
   const path =
@@ -275,17 +279,7 @@ export const requestReview = async (method = "GET", query = {}, body) => {
   }).toString();
 
   const queryString = search ? "?" + search : "";
-  return fetch(
-    `${API_REVIEW_BASE}${path}${queryString}`,
-    {
-      method,
-      headers: {
-        Authorization: token,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    }
-  );
+  return requestReviewPath(method, `${path}${queryString}`, body);
 };
 
 export const submitReviewForApproval = async (reviewId) => {
