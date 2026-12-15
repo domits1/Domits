@@ -1,3 +1,5 @@
+import { REVIEW_APPROVER_ROLES, isReviewAdministrator } from "../../auth/reviewAdministrator.js";
+import { ReviewAlertProcessingService } from "./reviewAlertProcessingService.js";
 import { MAX_REVIEW_REQUEST_ATTEMPTS } from "../../util/constant/reviewRequest.js";
 import { ReviewRequestNotifier } from "./reviewRequestNotifier.js";
 import { reviewEmailUrl } from "./reviewInvitationEmail.js";
@@ -17,12 +19,7 @@ import { completedStayError } from "../../util/verifiedStay.js";
 const REVIEW_MIN_LENGTH = 1;
 const REVIEW_MAX_LENGTH = 500;
 const GUEST_REVIEW_TYPE = "GUEST_TO_PROPERTY";
-const REVIEW_APPROVER_ROLES = [
-  "Guest Experience Manager",
-  "Property Operations Manager",
-  "Reservation Manager",
-  "General Manager",
-];
+
 const EDITABLE_FIELDS = new Set(["overall_rating", "title", "public_review", "private_feedback", "category_ratings"]);
 const toReviewView = (review) => ({
   id: review.id, booking_id: review.booking_id, property_id: review.property_id,
@@ -115,9 +112,10 @@ export class ReviewService {
     canReadPrivateFeedback = async ({ userId, review }) =>
       review.reviewer_user_id === userId || review.host_id === userId,
     canPublishReview = async ({ userId, review }) => review.reviewer_user_id === userId,
-    notifier, editWindowMs = Number(process.env.REVIEW_EDIT_WINDOW_MS) } = {}) {
+    notifier, alerts = new ReviewAlertProcessingService(), editWindowMs = Number(process.env.REVIEW_EDIT_WINDOW_MS) } = {}) {
     this.repository = repository;
     this.notifier = notifier;
+    this.alerts = alerts;
     this.now = now;
     this.canReadPrivateFeedback = canReadPrivateFeedback;
     this.canPublishReview = canPublishReview;
@@ -203,7 +201,7 @@ export class ReviewService {
         || !["http:", "https:"].includes(url.protocol)) throw new Error();
       return url;
     } catch {
-      throw new Error("FRONTEND_URL must be an absolute HTTPS URL (HTTP localhost requires development mode and ALLOW_LOCAL_REVIEW_EMAIL_URLS=true).");
+      throw Object.assign(new Error("FRONTEND_URL must be an absolute HTTPS URL (HTTP localhost requires development mode and ALLOW_LOCAL_REVIEW_EMAIL_URLS=true)."), { code: "INVALID_FRONTEND_URL" });
     }
   }
 
@@ -275,7 +273,7 @@ export class ReviewService {
       } else {
         console.error(JSON.stringify({ event: "REVIEW_REQUEST_PREPARATION_FAILED", status, attempts: request.sendCount,
           terminal: error.terminal === true || exhausted, bookingId: candidate.id,
-          requestId: request.id, errorCode: error?.code || "UNKNOWN", requiresReconciliation: false }));
+          requestId: request.id, errorCode: error?.code || "UNKNOWN", dependency: error?.dependency, requiresReconciliation: false }));
       }
     }
     await this.repository.finishReviewRequest(request.id, status, this.now());
@@ -456,8 +454,7 @@ export class ReviewService {
 
   assertAdministrator(userId, username) {
     this.assertCaller(userId);
-    const admins = String(process.env.PROPERTY_REVIEW_ADMIN_USER_IDS || "").split(/[,\s;]+/).filter(Boolean);
-    if (typeof username !== "string" || !admins.includes(username.trim())) {
+    if (!isReviewAdministrator(username)) {
       throw new ForbiddenException("Administrator access is required.");
     }
   }
@@ -496,10 +493,12 @@ export class ReviewService {
       throw new BadRequestException("Flag notes must be plain text of at most 2000 characters.");
     }
     const now = this.now();
-    return this.repository.createReviewFlag({
+    const flag = await this.repository.createReviewFlag({
       id: randomUUID(), review_id: reviewId.trim(), flagged_by: userId, reason,
       notes: this.normalizeOptionalText(notes), status: "PENDING", created_at: now, updated_at: now, resolved_by: null,
     });
+    await this.notifyAdministrators("REVIEW_FLAGGED", flag.review_id, flag.id);
+    return flag;
   }
 
   async getModerationQueue(userId, username, query) {
@@ -535,6 +534,11 @@ export class ReviewService {
     }, version);
   }
 
+  async notifyAdministrators(type, reviewId, flagId) {
+    try { await this.alerts.afterAdminEvent(type, reviewId, flagId); }
+    catch { console.error(JSON.stringify({ event: "REVIEW_ADMIN_ALERT_PROCESSING_FAILED", alertType: type, requiresReconciliation: true })); }
+  }
+
   async changePublicationState(review, from, to, authorize, version = review.updated_at) {
     if (review.status !== from || review.publication_status !== "UNPUBLISHED") {
       throw new ConflictException("Review cannot transition in its current state.");
@@ -553,6 +557,12 @@ export class ReviewService {
     const result = await this.repository.publishDraft({ reviewId: review.id,
       expectedUpdatedAt: version, updatedAt: this.now(), from, to, validate, authorize });
     if (!result) throw new ConflictException("Review changed. Reload before continuing.");
+    if (to !== "PUBLISHED") await this.notifyAdministrators(
+      to === "PENDING_APPROVAL" ? "REVIEW_PENDING_APPROVAL" : "REVIEW_PENDING_PUBLICATION", result.id);
+    if (to === "PUBLISHED") {
+      try { await this.alerts.afterPublication(result); }
+      catch { console.error(JSON.stringify({ event: "REVIEW_ALERT_PROCESSING_FAILED" })); }
+    }
     return toReviewView(result);
   }
 

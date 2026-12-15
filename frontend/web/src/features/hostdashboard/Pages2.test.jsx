@@ -93,6 +93,7 @@ describe("Pages2 menu order", () => {
     await screen.findByRole("link", { name: "Owner Management" });
     const labels = visibleLabels();
     expect(labels.indexOf("Owner Management")).toBe(labels.indexOf("Reviews") + 1);
+    expect(screen.queryByRole("link", { name: /review notifications/i })).not.toBeInTheDocument();
     expect(labels.indexOf("Settings")).toBe(labels.indexOf("Marketplace") + 1);
   });
 

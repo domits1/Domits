@@ -1,5 +1,7 @@
 import { CreateReviewCategories20261005 } from "../../ORM/migrations/20261005_create_review_categories.js";
 import { ReviewService } from "../../functions/ReviewSystem/business/service/reviewService.js";
+jest.mock("../../functions/ReviewSystem/business/service/reviewAlertProcessingService.js", () => ({ ReviewAlertProcessingService: jest.fn(() => ({ afterPublication: jest.fn() })) }));
+import { Review_Alert_Work } from "../../ORM/models/Review_Alert_Work.js";
 import { Property } from "../../ORM/models/Property.js";
 // Mock database access; metadata and SQL generation below use TypeORM without a live connection.
 jest.mock("database", () => ({ __esModule: true, default: { getInstance: jest.fn() } }));
@@ -317,6 +319,7 @@ describe('Review transactional writes', () => {
         status: "OPEN", nextSendAt: now + 100, claimedAt: now - 100 }]],
       [Review_Response, []],
       [Review_Flag, []],
+      [Review_Alert_Work, []],
     ]);
     active = committed;
     repositories = new Map([...committed.keys()].map((entity) => [entity, {
@@ -337,6 +340,12 @@ describe('Review transactional writes', () => {
         return records;
       }),
     }]));
+    repositories.get(Review_Alert_Work).createQueryBuilder = () => {
+      let record;
+      const query = { insert: () => query, values: value => { record = value; return query; }, onConflict: () => query,
+        execute: async () => { if (!active.get(Review_Alert_Work).some(row => row.id === record.id)) active.get(Review_Alert_Work).push(record); } };
+      return query;
+    };
     repositories.get(Review_Flag).insert = jest.fn(async (flag) => {
       const flags = active.get(Review_Flag);
       if (flags.some((row) => row.review_id === flag.review_id && row.status === "PENDING")) {
@@ -546,6 +555,9 @@ describe('Review transactional writes', () => {
     await repository.resolveReviewFlag("f2", "moderator", now + 4);
     await expect(publish()).resolves.toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED" });
     expect(committed.get(Review_Flag)).toHaveLength(2);
+    expect(committed.get(Review_Alert_Work).map(job => JSON.parse(job.payload)).filter(event => event.type === "REVIEW_FLAGGED"))
+      .toEqual([expect.objectContaining({ flagId: "f1", eventTimestamp: now }),
+        expect.objectContaining({ flagId: "f2", eventTimestamp: now + 3 })]);
   });
 
   it.each(["missing", "DELETED"])("refuses to flag a %s review", async (status) => {
@@ -580,6 +592,12 @@ describe('Review transactional writes', () => {
       expect(await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: version,
         updatedAt: now, from, to, authorize: async () => true })).toBeNull();
       expect(committed.get(Review_Request)[0].status).toBe(to === "PUBLISHED" ? "COMPLETED" : "OPEN");
+      expect(committed.get(Review_Alert_Work)).toHaveLength(["PENDING_APPROVAL", "APPROVED", "PUBLISHED"].indexOf(to) + 1);
+      const payloads = committed.get(Review_Alert_Work).map(job => JSON.parse(job.payload));
+      expect(payloads.at(-1)).toMatchObject(to === "PUBLISHED"
+        ? { phase: "publication", publishedAt: result.updated_at }
+        : { phase: "admin", type: to === "PENDING_APPROVAL" ? "REVIEW_PENDING_APPROVAL" : "REVIEW_PENDING_PUBLICATION",
+          reviewId: "r1", eventTimestamp: result.updated_at });
       current = committed.get(Review)[0];
     }
   });
@@ -636,6 +654,7 @@ describe('Review transactional writes', () => {
     await expect(repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
       updatedAt: now, authorize: async () => true })).rejects.toThrow("Request failure");
     expect(committed.get(Review)[0].status).toBe("APPROVED");
+    expect(committed.get(Review_Alert_Work)).toEqual([]);
   });
 
   it("loads ratings and visible responses through a public allowlist", async () => {
