@@ -26,6 +26,7 @@ const OWN_BOOKING_PAYMENT_READ_COLUMNS = [
 ];
 
 const AWAITING_PAYMENT_STATUS = "Awaiting Payment";
+const REFUNDED_STATUS = "refunded";
 const EXPIRED_STATUS = "Expired";
 const NON_BLOCKING_BOOKING_STATUSES = ["Failed", "Declined", "Inquiry", "Cancelled", "Canceled", EXPIRED_STATUS];
 const CANCELLED_STATUS = "Cancelled";
@@ -884,7 +885,13 @@ class ReservationRepository {
       updateData.refund_status = refundInfo.refundStatus;
     }
     if (Object.keys(updateData).length) {
-      await client.createQueryBuilder().update(Booking).set(updateData).where("id = :id", { id }).execute();
+      await client
+        .createQueryBuilder()
+        .update(Booking)
+        .set(updateData)
+        .where("id = :id", { id })
+        .andWhere("(refund_status IS NULL OR refund_status <> :refunded)", { refunded: REFUNDED_STATUS })
+        .execute();
     }
 
     return { response: await this.#readBooking(client, id), statusCode: 200 };
