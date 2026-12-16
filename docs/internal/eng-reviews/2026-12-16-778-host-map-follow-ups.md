@@ -1,6 +1,6 @@
 # fix(hostproperty): host map follow-ups from the review of #4275 (#778)
 
-Pull request: not opened yet
+Pull request: #4323
 Issue: #778 (related only)
 Branch: fix/778-host-map-follow-ups, from acceptance after #4275 was merged
 Result: no blocking findings. Five reviews, one per code commit, each on the staged diff.
