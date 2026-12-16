@@ -28,7 +28,7 @@ const encodedWords = (name) => {
 };
 
 const displayName = (name) =>
-    /^[\x20-\x7e]*$/.test(name) ? `"${name.replace(/["\\]/g, "\\$&")}"` : encodedWords(name);
+    /^[\x20-\x7e]*$/.test(name) ? `"${name.replace(/["\\]/g, String.raw`\$&`)}"` : encodedWords(name);
 
 const sourceFor = (senderName) => {
     const name = cleanSenderName(senderName);
