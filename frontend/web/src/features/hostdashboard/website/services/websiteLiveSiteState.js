@@ -3,10 +3,6 @@ import { fetchWebsitePropertyDetails } from "./websitePropertyService";
 import { resolveLiveSiteStaleness } from "./websiteListingChange";
 
 export const resolveWebsiteDraftLiveSiteState = async (draft, propertyDetails) => {
-  if (!propertyDetails) {
-    return null;
-  }
-
   try {
     const siteSummary = await fetchWebsiteSiteByPropertyId(draft.propertyId);
     return resolveLiveSiteStaleness(siteSummary, propertyDetails);

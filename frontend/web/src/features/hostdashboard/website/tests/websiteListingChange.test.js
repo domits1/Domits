@@ -193,6 +193,7 @@ describe("resolveLiveSiteStaleness", () => {
 
     expect(resolveLiveSiteStaleness(publishedSummary(LISTING), current)).toEqual({
       isStale: true,
+      isPublished: true,
       publishedAt: 1757600000000,
     });
   });
@@ -200,6 +201,7 @@ describe("resolveLiveSiteStaleness", () => {
   it("is quiet for an unchanged listing", () => {
     expect(resolveLiveSiteStaleness(publishedSummary(LISTING), LISTING)).toEqual({
       isStale: false,
+      isPublished: true,
       publishedAt: 1757600000000,
     });
   });
@@ -207,8 +209,9 @@ describe("resolveLiveSiteStaleness", () => {
   it("is quiet for sites that are not published", () => {
     expect(resolveLiveSiteStaleness(publishedSummary(LISTING, { status: "PREVIEW" }), withChanges({}))).toEqual({
       isStale: false,
+      isPublished: false,
       publishedAt: null,
     });
-    expect(resolveLiveSiteStaleness(null, LISTING)).toEqual({ isStale: false, publishedAt: null });
+    expect(resolveLiveSiteStaleness(null, LISTING)).toEqual({ isStale: false, isPublished: false, publishedAt: null });
   });
 });
