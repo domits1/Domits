@@ -4,6 +4,7 @@ import BookingRepository from "../data/bookingRepository.js";
 import InboxChannelPreferenceRepository from "../data/inboxChannelPreferenceRepository.js";
 import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
 import GuestMessageNotifier from "./guestMessageNotifier.js";
+import HostMessageNotifier from "./hostMessageNotifier.js";
 import { findOrCreateBookingThread } from "./bookingThread.js";
 import IntegrationAccountRepository from "../.shared/integrations/repositories/integrationAccountRepository.js";
 import { createDefaultProviderAdapters, resolveProviderAdapter } from "./providerAdapterRegistry.js";
@@ -107,7 +108,10 @@ const readWhatsAppTarget = (metadata) => {
   return { whatsappNumber: metadata.whatsappNumber, integrationAccountId: metadata.integrationAccountId };
 };
 
-const cameInFromWhatsApp = (message) => message?.direction === "INBOUND" && message.externalSenderType === "GUEST";
+const cameInFromWhatsApp = (message) =>
+  message?.direction === "INBOUND" &&
+  message.externalSenderType === "GUEST" &&
+  readWhatsAppTarget(parseStoredMetadata(message.metadata)) !== null;
 
 const isReplyWindowClosed = (message, now) =>
   now - Number(message.externalCreatedAt ?? message.createdAt) > WHATSAPP_REPLY_WINDOW_MS;
@@ -158,6 +162,7 @@ class MessageService {
     attachmentSigner = { signMessage, signMessages },
     inboxChannelPreferences = new InboxChannelPreferenceRepository(),
     guestMessageNotifier = new GuestMessageNotifier(),
+    hostMessageNotifier = new HostMessageNotifier(),
   } = {}) {
     this.messageRepository = new MessageRepository();
     this.threadRepository = new ThreadRepository();
@@ -168,6 +173,7 @@ class MessageService {
     this.attachmentSigner = attachmentSigner;
     this.inboxChannelPreferences = inboxChannelPreferences;
     this.guestMessageNotifier = guestMessageNotifier;
+    this.hostMessageNotifier = hostMessageNotifier;
   }
 
   async resolveDomitsBookingThread(payload, senderId, recipientId) {
@@ -578,6 +584,15 @@ class MessageService {
         threadId: resolvedThreadId,
         hostId: recipientId,
         propertyId: resolvedPayload.propertyId ?? null,
+        createdAt: message.createdAt,
+      });
+    } else if (!isExternalDelivery) {
+      await this.hostMessageNotifier.notify({
+        messageId: message.id,
+        threadId: resolvedThreadId,
+        recipientId,
+        content: messageContent,
+        attachments: resolvedPayload.attachments,
         createdAt: message.createdAt,
       });
     }

@@ -6,6 +6,7 @@ import ChannexWebhookController from "./controller/channexWebhookController.js";
 import AutomatedMessageController from "./controller/automatedMessageController.js";
 import InboxChannelPreferenceController from "./controller/inboxChannelPreferenceController.js";
 import DailyMessageReminderController from "./controller/dailyMessageReminderController.js";
+import ReceivedEmailController, { isReceivedEmailEvent } from "./controller/receivedEmailController.js";
 
 const messageController = new MessageController();
 const integrationController = new IntegrationController();
@@ -14,6 +15,7 @@ const channexWebhookController = new ChannexWebhookController();
 const automatedMessageController = new AutomatedMessageController();
 const inboxChannelPreferenceController = new InboxChannelPreferenceController();
 const dailyMessageReminderController = new DailyMessageReminderController();
+const receivedEmailController = new ReceivedEmailController();
 const notFound = { statusCode: 404, response: "Not Found" };
 const internalError = { statusCode: 500, response: "Internal Server Error" };
 const corsHeaders = {
@@ -235,6 +237,8 @@ const deliverInternalMessage = async (send) => {
 };
 
 export const handler = async (event, context) => {
+  if (isReceivedEmailEvent(event)) return receivedEmailController.receive(event);
+
   if (isDailyMessageReminderEvent(event)) {
     return createLambdaResponse(await dailyMessageReminderController.run(context));
   }

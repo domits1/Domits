@@ -14,12 +14,12 @@ export default class HostEmailRepository {
     return findAttribute(await readUserAttributes(this.client, hostId, lookupFailed), "email");
   }
 
-  async send({ toEmail, subject, body }) {
+  async send({ toEmail, subject, body, replyTo }) {
     await this.client.send(
       new InvokeCommand({
         FunctionName: "EmailNotificationService",
         InvocationType: "Event",
-        Payload: JSON.stringify({ body: { toEmail, subject, body } }),
+        Payload: JSON.stringify({ body: { toEmail, subject, body, replyTo } }),
       })
     );
   }
