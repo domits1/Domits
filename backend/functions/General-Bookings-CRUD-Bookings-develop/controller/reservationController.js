@@ -723,6 +723,11 @@ class ReservationController {
       );
     }
 
+    if (isWebsiteBooking(booking)) {
+      const earlierRefunds = await stripeInstance.refunds.list({ payment_intent: paymentIntentId, limit: 1 });
+      if (earlierRefunds?.data?.[0]) return earlierRefunds.data[0];
+    }
+
     return await stripeInstance.refunds.create(
       {
         payment_intent: paymentIntentId,
