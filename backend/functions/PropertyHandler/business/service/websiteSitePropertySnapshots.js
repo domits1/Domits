@@ -51,22 +51,25 @@ export class WebsiteSitePropertySnapshots {
   }
 
   async serveForRender({ site, overrides }) {
+    try {
+      return await this.serveOrFail({ site, overrides });
+    } catch (error) {
+      console.error(`[WebsiteSiteProperties] site ${site.id} shows its main property only: its other properties could not be read.`, error);
+      return [];
+    }
+  }
+
+  async serveOrFail({ site, overrides }) {
     const list = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
     if (!Array.isArray(list) || list.length < 2) {
       return [];
     }
 
-    let published;
-    try {
-      published = await withinTimeLimit(
-        this.readPublishedSiteProperties(site, listOtherSitePropertyIds(overrides, site.propertyId)),
-        this.readTimeoutMs,
-        () => new Error("The properties of the website did not load in time.")
-      );
-    } catch (error) {
-      console.error(`[WebsiteSiteProperties] site ${site.id} shows its main property only: its other properties could not be read.`, error);
-      return [];
-    }
+    const published = await withinTimeLimit(
+      this.readPublishedSiteProperties(site, listOtherSitePropertyIds(overrides, site.propertyId)),
+      this.readTimeoutMs,
+      () => new Error("The properties of the website did not load in time.")
+    );
 
     const served = list.flatMap(({ propertyId, slug }) => {
       if (propertyId === site.propertyId) {
