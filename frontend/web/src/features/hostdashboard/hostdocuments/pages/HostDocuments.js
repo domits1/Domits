@@ -3,7 +3,7 @@ import PulseBarsLoader from "../../../../components/loaders/PulseBarsLoader";
 import { LanguageContext } from "../../../../context/LanguageContext";
 import { fetchHostPropertySelectOptions } from "../../services/hostTaskPropertyService";
 import { listOwners } from "../../hostowners/services/ownerService";
-import { canRetryLoad, loadErrorText } from "../../hostowners/utils/ownerText";
+import { accessErrorText, canRetryLoad, loadErrorText } from "../../hostowners/utils/ownerText";
 import { utcDateFormatter } from "../../hostowners/components/SetSharesModal";
 import { listDocuments } from "../services/documentService";
 import DocumentCard from "../components/DocumentCard";
@@ -12,7 +12,7 @@ import DocumentFilters, { DOCUMENT_TAB_PANEL_ID, documentTabId } from "../compon
 import { resolveDocumentContent } from "../utils/documentContent";
 import { buildNameLookups, countDocumentsByTab, filterDocuments } from "../utils/documentFilters";
 import { reloadFailureText } from "../utils/documentUploadText";
-import { ALL_DOCUMENTS_TAB } from "../utils/documentConstants";
+import { ALL_DOCUMENTS_TAB, DOCUMENT_VIEWS } from "../utils/documentConstants";
 import "../styles/HostDocuments.scss";
 
 const TITLE_ID = "host-documents-title";
@@ -25,6 +25,9 @@ const INITIAL_FILTERS = Object.freeze({
   tab: ALL_DOCUMENTS_TAB,
 });
 
+const listDocumentsOf = (view) =>
+  view === DOCUMENT_VIEWS.ARCHIVED ? listDocuments({ archived: true }) : listDocuments();
+
 const settledList = (result) => (result.status === "fulfilled" && Array.isArray(result.value) ? result.value : null);
 
 const HostDocuments = () => {
@@ -35,8 +38,12 @@ const HostDocuments = () => {
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [reloadFailure, setReloadFailure] = useState(null);
+  const [view, setView] = useState(DOCUMENT_VIEWS.ACTIVE);
+  const [announcement, setAnnouncement] = useState(null);
   const reloadRequestRef = useRef(0);
   const uploadButtonRef = useRef(null);
+  const headingRef = useRef(null);
+  const loadStateRef = useRef(loadState);
   const formatDate = useMemo(() => utcDateFormatter(activeLanguage), [activeLanguage]);
 
   const loadDocuments = useCallback(async () => {
@@ -55,6 +62,8 @@ const HostDocuments = () => {
     setLoadState({
       status: "ready",
       documents: documentsResult.value,
+      listView: DOCUMENT_VIEWS.ACTIVE,
+      listError: null,
       owners: owners ?? [],
       propertyOptions: propertyOptions ?? [],
       hasMissingNames: owners === null || propertyOptions === null,
@@ -65,21 +74,49 @@ const HostDocuments = () => {
     void loadDocuments();
   }, [loadDocuments]);
 
-  const reloadDocumentList = useCallback(async () => {
-    reloadRequestRef.current += 1;
-    const requestId = reloadRequestRef.current;
-    try {
-      const documents = await listDocuments();
-      if (requestId === reloadRequestRef.current) {
-        setLoadState((previous) => (previous.status === "ready" ? { ...previous, documents } : previous));
-        setReloadFailure(null);
+  useEffect(() => {
+    loadStateRef.current = loadState;
+  }, [loadState]);
+
+  const updateReadyState = useCallback(
+    (changes) => setLoadState((previous) => (previous.status === "ready" ? { ...previous, ...changes } : previous)),
+    []
+  );
+
+  const fetchList = useCallback(
+    async (listView, onFailure) => {
+      reloadRequestRef.current += 1;
+      const requestId = reloadRequestRef.current;
+      try {
+        const documents = await listDocumentsOf(listView);
+        if (requestId === reloadRequestRef.current) {
+          updateReadyState({ documents, listView, listError: null });
+          setReloadFailure(null);
+        }
+      } catch (error) {
+        if (requestId === reloadRequestRef.current) {
+          onFailure(error);
+        }
       }
-    } catch (error) {
-      if (requestId === reloadRequestRef.current) {
-        setReloadFailure({ error });
-      }
-    }
-  }, []);
+    },
+    [updateReadyState]
+  );
+
+  const showView = useCallback(
+    (nextView) => {
+      setView(nextView);
+      setAnnouncement(null);
+      setReloadFailure(null);
+      updateReadyState({ listView: null, listError: null });
+      void fetchList(nextView, (error) => updateReadyState({ listError: error }));
+    },
+    [fetchList, updateReadyState]
+  );
+
+  const reloadDocumentList = useCallback(() => {
+    setAnnouncement(null);
+    void fetchList(DOCUMENT_VIEWS.ACTIVE, (error) => setReloadFailure({ error }));
+  }, [fetchList]);
 
   const closeUpload = useCallback(() => {
     setIsUploadOpen(false);
@@ -88,8 +125,39 @@ const HostDocuments = () => {
 
   const handleSaved = useCallback(() => {
     closeUpload();
-    void reloadDocumentList();
-  }, [closeUpload, reloadDocumentList]);
+    if (view === DOCUMENT_VIEWS.ACTIVE) {
+      reloadDocumentList();
+    } else {
+      showView(DOCUMENT_VIEWS.ACTIVE);
+    }
+  }, [closeUpload, reloadDocumentList, showView, view]);
+
+  const changeView = (nextView) => {
+    if (nextView !== view) {
+      showView(nextView);
+    }
+  };
+
+  const removeDocument = useCallback(
+    (documentId, message) => {
+      const shown = loadStateRef.current;
+      const isShownInView =
+        shown.status === "ready" &&
+        shown.listView === view &&
+        shown.documents.some((document) => document.id === documentId);
+      if (isShownInView) {
+        setLoadState((previous) =>
+          previous.status === "ready"
+            ? { ...previous, documents: previous.documents.filter((document) => document.id !== documentId) }
+            : previous
+        );
+        headingRef.current?.focus();
+      }
+      setReloadFailure(null);
+      setAnnouncement(message);
+    },
+    [view]
+  );
 
   const lookups = useMemo(
     () =>
@@ -128,7 +196,15 @@ const HostDocuments = () => {
             <ul className="host-documents-grid" aria-labelledby={TITLE_ID}>
               {visibleDocuments.map((document) => (
                 <li key={document.id}>
-                  <DocumentCard document={document} lookups={lookups} t={t} formatDate={formatDate} now={now} />
+                  <DocumentCard
+                    document={document}
+                    lookups={lookups}
+                    t={t}
+                    formatDate={formatDate}
+                    now={now}
+                    view={view}
+                    onRemoved={removeDocument}
+                  />
                 </li>
               ))}
             </ul>
@@ -136,6 +212,49 @@ const HostDocuments = () => {
         </div>
       </>
     );
+  };
+
+  const renderViewSwitch = () => (
+    <fieldset className="host-documents-view-switch" aria-label={t.manage.views.label}>
+      {Object.values(DOCUMENT_VIEWS).map((option) => (
+        <button
+          key={option}
+          type="button"
+          className="host-documents-view-button"
+          aria-pressed={option === view}
+          onClick={() => changeView(option)}>
+          {t.manage.views[option]}
+        </button>
+      ))}
+    </fieldset>
+  );
+
+  const renderListFailure = (error) => (
+    <div className="host-documents-message" role="alert">
+      <p>{accessErrorText(error, t) ?? t.manage.loadError}</p>
+      {canRetryLoad(error) ? (
+        <button type="button" className="host-documents-button" onClick={() => showView(view)}>
+          {t.retry}
+        </button>
+      ) : null}
+    </div>
+  );
+
+  const renderList = () => {
+    if (loadState.listError) {
+      return renderListFailure(loadState.listError);
+    }
+    if (loadState.listView !== view) {
+      return <PulseBarsLoader message={t.loading} />;
+    }
+    if (loadState.documents.length === 0) {
+      return (
+        <div className="host-documents-message">
+          <p>{view === DOCUMENT_VIEWS.ARCHIVED ? t.manage.archivedEmpty : t.empty}</p>
+        </div>
+      );
+    }
+    return renderDocuments(loadState.documents);
   };
 
   const renderContent = () => {
@@ -158,17 +277,13 @@ const HostDocuments = () => {
 
     return (
       <>
+        {renderViewSwitch()}
+        {announcement ? <output className="host-documents-announcement">{announcement}</output> : null}
         {reloadFailure ? (
           <output className="host-documents-warning">{reloadFailureText(reloadFailure.error, t)}</output>
         ) : null}
         {loadState.hasMissingNames ? <output className="host-documents-warning">{t.lookupWarning}</output> : null}
-        {loadState.documents.length === 0 ? (
-          <div className="host-documents-message">
-            <p>{t.empty}</p>
-          </div>
-        ) : (
-          renderDocuments(loadState.documents)
-        )}
+        {renderList()}
       </>
     );
   };
@@ -178,7 +293,7 @@ const HostDocuments = () => {
   return (
     <div className="page-body host-documents">
       <div className="host-documents-header">
-        <h2 id={TITLE_ID} className="host-documents-title">
+        <h2 ref={headingRef} id={TITLE_ID} className="host-documents-title" tabIndex={-1}>
           {t.title}
         </h2>
         {isReady ? (

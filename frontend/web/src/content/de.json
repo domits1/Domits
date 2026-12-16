@@ -2445,6 +2445,50 @@
         "alreadySaved": "Diese Datei ist vielleicht schon gespeichert. Schließe das Fenster und lade die Liste neu; wenn sie dort nicht steht, lade sie erneut hoch.",
         "saveFailed": "Wir konnten dein Dokument nicht speichern. Bitte versuche es erneut."
       }
+    },
+    "manage": {
+      "views": {
+        "label": "Dokumente anzeigen",
+        "active": "Dokumente",
+        "archived": "Archiviert"
+      },
+      "actions": {
+        "archive": "Archivieren",
+        "restore": "Wiederherstellen",
+        "delete": "Löschen"
+      },
+      "busy": {
+        "archive": "Wird archiviert…",
+        "restore": "Wird wiederhergestellt…",
+        "delete": "Wird gelöscht…"
+      },
+      "labels": {
+        "archive": "{title} archivieren",
+        "restore": "{title} wiederherstellen",
+        "delete": "{title} löschen"
+      },
+      "done": {
+        "archive": "„{title}“ wurde archiviert. Du findest es unter Archiviert.",
+        "restore": "„{title}“ wurde wiederhergestellt.",
+        "delete": "„{title}“ wurde gelöscht."
+      },
+      "dialog": {
+        "title": "Dieses Dokument löschen?",
+        "message": "„{title}“ wird gelöscht. Du kannst es danach nicht mehr öffnen oder wiederherstellen.",
+        "confirm": "Löschen",
+        "deleting": "Wird gelöscht…",
+        "cancel": "Abbrechen",
+        "close": "Schließen"
+      },
+      "archivedEmpty": "Du hast keine archivierten Dokumente.",
+      "loadError": "Wir konnten diese Dokumente nicht laden. Bitte versuche es erneut.",
+      "errors": {
+        "notFound": "Dieses Dokument existiert nicht mehr oder wurde bereits gelöscht. Es wurde aus der Liste entfernt.",
+        "conflict": "Jemand hat dieses Dokument gleichzeitig geändert. Lade die Seite neu und versuche es erneut.",
+        "archive": "Wir konnten dieses Dokument nicht archivieren. Bitte versuche es erneut.",
+        "restore": "Wir konnten dieses Dokument nicht wiederherstellen. Bitte versuche es erneut.",
+        "delete": "Wir konnten dieses Dokument nicht löschen. Bitte versuche es erneut."
+      }
     }
   },
   "guestScreening": {

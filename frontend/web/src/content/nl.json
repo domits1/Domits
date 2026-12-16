@@ -2445,6 +2445,50 @@
         "alreadySaved": "Dit bestand is misschien al opgeslagen. Sluit dit venster en laad de lijst opnieuw; staat het er niet in, upload het dan opnieuw.",
         "saveFailed": "We konden je document niet opslaan. Probeer het opnieuw."
       }
+    },
+    "manage": {
+      "views": {
+        "label": "Documenten tonen",
+        "active": "Documenten",
+        "archived": "Gearchiveerd"
+      },
+      "actions": {
+        "archive": "Archiveren",
+        "restore": "Terugzetten",
+        "delete": "Verwijderen"
+      },
+      "busy": {
+        "archive": "Archiveren…",
+        "restore": "Terugzetten…",
+        "delete": "Verwijderen…"
+      },
+      "labels": {
+        "archive": "{title} archiveren",
+        "restore": "{title} terugzetten",
+        "delete": "{title} verwijderen"
+      },
+      "done": {
+        "archive": "“{title}” is gearchiveerd. Je vindt het onder Gearchiveerd.",
+        "restore": "“{title}” is teruggezet.",
+        "delete": "“{title}” is verwijderd."
+      },
+      "dialog": {
+        "title": "Dit document verwijderen?",
+        "message": "“{title}” wordt verwijderd. Je kunt het daarna niet meer openen of terugzetten.",
+        "confirm": "Verwijderen",
+        "deleting": "Verwijderen…",
+        "cancel": "Annuleren",
+        "close": "Sluiten"
+      },
+      "archivedEmpty": "Je hebt geen gearchiveerde documenten.",
+      "loadError": "We konden deze documenten niet laden. Probeer het opnieuw.",
+      "errors": {
+        "notFound": "Dit document bestaat niet meer of is al verwijderd. Het is uit de lijst gehaald.",
+        "conflict": "Iemand heeft dit document tegelijk gewijzigd. Laad de pagina opnieuw en probeer het nog eens.",
+        "archive": "We konden dit document niet archiveren. Probeer het opnieuw.",
+        "restore": "We konden dit document niet terugzetten. Probeer het opnieuw.",
+        "delete": "We konden dit document niet verwijderen. Probeer het opnieuw."
+      }
     }
   },
   "guestScreening": {
