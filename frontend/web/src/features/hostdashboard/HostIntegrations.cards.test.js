@@ -43,6 +43,19 @@ describe("HostIntegrations marketplace cards", () => {
     loadChannexAccess.mockReset().mockResolvedValue(true);
   });
 
+  test("sends the SiteMinder card to its own page once SiteMinder is on", () => {
+    process.env.REACT_APP_SITEMINDER_API_URL = "https://siteminder.example.test";
+    try {
+      renderPage();
+      expect(within(cardOf("SiteMinder")).getByRole("link", { name: "Connect" })).toHaveAttribute(
+        "href",
+        "/hostdashboard/integrations-marketplace/siteminder"
+      );
+    } finally {
+      delete process.env.REACT_APP_SITEMINDER_API_URL;
+    }
+  });
+
   test("shows one card per integration with its category, status and description", async () => {
     renderPage();
 

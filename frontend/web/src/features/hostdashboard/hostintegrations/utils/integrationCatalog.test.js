@@ -9,6 +9,8 @@ import {
   INTEGRATION_STATUS,
   TALK_TO_SALES_PATH,
   withDistributionAccess,
+  withSiteMinderSetup,
+  SITEMINDER_PATH,
 } from "./integrationCatalog";
 
 const LANGUAGES = { en, nl, de, es };
@@ -73,6 +75,18 @@ describe("integration catalog", () => {
     INTEGRATION_CATALOG.filter((integration) => !["airbnb", "bookingcom", "vrbo"].includes(integration.id)).forEach(
       (integration) => expect(integration.link).toBe(TALK_TO_SALES_PATH)
     );
+  });
+
+  test("keeps the SiteMinder card on Sales while SiteMinder is off", () => {
+    expect(withSiteMinderSetup(INTEGRATION_CATALOG, false)).toBe(INTEGRATION_CATALOG);
+  });
+
+  test("sends the SiteMinder card to its own page when SiteMinder is on, and changes no other card", () => {
+    const catalog = withSiteMinderSetup(INTEGRATION_CATALOG, true);
+    const changed = catalog.filter((entry, index) => entry !== INTEGRATION_CATALOG[index]);
+
+    expect(changed).toEqual([expect.objectContaining({ id: "siteminder", link: SITEMINDER_PATH })]);
+    expect(changed[0].status).toBe(INTEGRATION_STATUS.IN_DEVELOPMENT);
   });
 
   test("keeps the booking channels as they are for a host with Distribution access", () => {

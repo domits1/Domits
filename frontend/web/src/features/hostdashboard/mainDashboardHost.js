@@ -33,6 +33,7 @@ import HostOnboardingEnterprise from "./onboardinghub/pages/HostOnboardingEnterp
 import HostOnboardingGoLive from "./onboardinghub/pages/HostOnboardingGoLive";
 import HostProperty from "./HostProperty";
 import HostIntegrations from "./HostIntegrations";
+import SiteMinderConnectPage from "./hostintegrations/siteminder/SiteMinderConnectPage";
 import WhatsAppConnectCallback from "./WhatsAppConnectCallback";
 import HostPriceLabs from "./hostpricelabs/views/HostPriceLabs";
 import HostChannelDistribution from "./hostchanneldistribution/views/HostChannelDistribution";
@@ -149,6 +150,7 @@ function MainDashboardHost() {
           <Route path="reservations" element={<HostReservations />} />
           <Route path="messages/*" element={<HostMessagingPage />} />
           <Route path="integrations-marketplace" element={<HostIntegrations />} />
+          <Route path="integrations-marketplace/siteminder" element={<SiteMinderConnectPage />} />
           <Route path="integrations-marketplace/whatsapp/callback" element={<WhatsAppConnectCallback />} />
           <Route path={CHANNEX_CERTIFICATION_ADMIN_ROUTE} element={<ChannexCertificationAdminPage />} />
           <Route
