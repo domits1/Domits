@@ -4,7 +4,7 @@
 
 import React from "react";
 import "@testing-library/jest-dom";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitForElementToBeRemoved, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import SiteMinderConnectPage from "./SiteMinderConnectPage";
 import { getSiteMinderHotels, isSiteMinderEnabled, linkSiteMinderVilla } from "./siteMinderApi";
@@ -153,6 +153,70 @@ test.each([
   expect(getSiteMinderHotels).toHaveBeenCalledTimes(2);
 });
 
+const STALE_LIST = "The list could not be refreshed, so it may be out of date.";
+
+test("keeps the confirmation and the new link when the list cannot be refreshed afterwards", async () => {
+  renderPage();
+  const row = await roomRow("Deluxe");
+  getSiteMinderHotels.mockRejectedValueOnce(new Error("down"));
+
+  chooseAndLink(row, "villa-2");
+
+  expect(await screen.findByText(STALE_LIST)).toBeInTheDocument();
+  expect(within(row).getByText("Linked to City Loft")).toBeInTheDocument();
+  expect(within(row).getByRole("status")).toHaveTextContent("Linked. Domits is sending");
+  expect(optionsOf(await roomRow("Standard"))).toEqual(["Choose a property", "Canal House"]);
+  expect(screen.queryByText("Your SiteMinder hotels could not be loaded.")).not.toBeInTheDocument();
+
+  getSiteMinderHotels.mockResolvedValue([hotel([room("DLX", "Deluxe", ["villa-2"]), room("STD", "Standard")])]);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  await waitForElementToBeRemoved(() => screen.queryByText(STALE_LIST));
+  expect(within(await roomRow("Deluxe")).getByRole("status")).toHaveTextContent("Linked. Domits is sending");
+});
+
+test("keeps the reason of a refusal when the list cannot be refreshed afterwards", async () => {
+  linkSiteMinderVilla.mockRejectedValue(Object.assign(new Error("no"), { code: "SITEMINDER_PROPERTY_ALREADY_MAPPED" }));
+  renderPage();
+  const row = await roomRow("Deluxe");
+  getSiteMinderHotels.mockRejectedValueOnce(new Error("down"));
+
+  chooseAndLink(row, "villa-1");
+
+  expect(await screen.findByText(STALE_LIST)).toBeInTheDocument();
+  expect(within(row).getByRole("alert")).toHaveTextContent("already linked in another SiteMinder hotel");
+  expect(within(row).getByRole("combobox")).toBeInTheDocument();
+});
+
+test.each([
+  ["the room", [hotel([room("STD", "Standard")])]],
+  ["the hotel", []],
+])("still shows why a link was refused when %s is gone from the new list", async (_, refreshed) => {
+  linkSiteMinderVilla.mockRejectedValue(Object.assign(new Error("no"), { code: "SITEMINDER_ROOM_TYPE_NOT_FOUND" }));
+  renderPage();
+  const row = await roomRow("Deluxe");
+  getSiteMinderHotels.mockResolvedValue(refreshed);
+
+  chooseAndLink(row, "villa-1");
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Deluxe: SiteMinder no longer has this room.");
+  expect(screen.queryByText("DLX")).not.toBeInTheDocument();
+});
+
+test("does not let the host link while the list is being refreshed", async () => {
+  renderPage();
+  const row = await roomRow("Deluxe");
+  getSiteMinderHotels.mockRejectedValueOnce(new Error("down"));
+  chooseAndLink(row, "villa-2");
+  await screen.findByText(STALE_LIST);
+
+  getSiteMinderHotels.mockReturnValue(new Promise(() => {}));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  expect(within(await roomRow("Standard")).getByRole("combobox")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+});
+
 test("warns about a room that SiteMinder no longer returns and a room with two properties", async () => {
   getSiteMinderHotels.mockResolvedValue([
     hotel([room("OLD", "Old room", ["villa-1"], false), room("DLX", "Deluxe", ["villa-1", "villa-2"])]),
@@ -182,6 +246,17 @@ test("keeps an unanswered hotel apart from a hotel without rooms, and can try ag
   getSiteMinderHotels.mockResolvedValue([hotel([room("DLX", "Deluxe")])]);
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("Deluxe")).toBeInTheDocument();
+});
+
+test("does not offer a property that is linked in a hotel that does not answer", async () => {
+  getSiteMinderHotels.mockResolvedValue([
+    hotel([room("DLX", "Deluxe", ["villa-1"])], "SITEMINDER_UNAVAILABLE"),
+    hotel([room("SUI", "Suite")], null, "PMSXTEST2"),
+  ]);
+  renderPage();
+
+  expect(within(await roomRow("Deluxe")).getByText("Linked to Canal House")).toBeInTheDocument();
+  expect(optionsOf(await roomRow("Suite"))).toEqual(["Choose a property", "City Loft"]);
 });
 
 test("says what to do when no hotel is assigned yet", async () => {

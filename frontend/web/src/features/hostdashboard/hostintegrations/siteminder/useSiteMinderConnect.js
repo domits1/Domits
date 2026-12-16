@@ -21,60 +21,92 @@ const loadProperties = async () => {
   return listings.map(toProperty).filter(Boolean);
 };
 
+const withLink = (hotels, { hotelCode, roomTypeCode, domitsPropertyId }) =>
+  hotels.map((hotel) =>
+    hotel.hotelCode === hotelCode
+      ? {
+          ...hotel,
+          rooms: hotel.rooms.map((room) =>
+            room.roomTypeCode === roomTypeCode ? { ...room, domitsPropertyIds: [domitsPropertyId] } : room
+          ),
+        }
+      : hotel
+  );
+
 export function useSiteMinderConnect({ enabled }) {
   const [data, setData] = useState({ loadState: LOAD_STATE.LOADING, hotels: [], properties: [] });
+  const [isStale, setIsStale] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
   const [linkingKey, setLinkingKey] = useState(null);
   const [outcome, setOutcome] = useState(null);
-  const isLinking = useRef(false);
-
-  const fail = useCallback((error) => {
-    console.error("Failed to load the SiteMinder screen:", error);
-    setData({ loadState: LOAD_STATE.ERROR, hotels: [], properties: [] });
-  }, []);
+  const isWorking = useRef(false);
 
   const load = useCallback(async () => {
     setOutcome(null);
+    setIsStale(false);
     setData({ loadState: LOAD_STATE.LOADING, hotels: [], properties: [] });
     try {
       const [hotels, properties] = await Promise.all([getSiteMinderHotels(), loadProperties()]);
       setData({ loadState: LOAD_STATE.READY, hotels, properties });
     } catch (error) {
-      fail(error);
+      console.error("Failed to load the SiteMinder screen:", error);
+      setData({ loadState: LOAD_STATE.ERROR, hotels: [], properties: [] });
     }
-  }, [fail]);
+  }, []);
+
+  const oneAtATime = async (work) => {
+    if (isWorking.current) return;
+    isWorking.current = true;
+    setIsBusy(true);
+    try {
+      await work();
+    } finally {
+      setIsBusy(false);
+      isWorking.current = false;
+    }
+  };
 
   const refreshHotels = async () => {
     try {
       const hotels = await getSiteMinderHotels();
       setData((current) => ({ ...current, hotels }));
+      setIsStale(false);
     } catch (error) {
-      fail(error);
+      console.error("Failed to refresh the SiteMinder hotels:", error);
+      setIsStale(true);
     }
   };
 
-  const link = async ({ hotelCode, roomTypeCode, domitsPropertyId }) => {
-    if (isLinking.current) return;
-    isLinking.current = true;
-    const key = roomKey(hotelCode, roomTypeCode);
-    setLinkingKey(key);
-    setOutcome(null);
-    let result;
+  const sendLink = async ({ hotelCode, roomTypeCode, domitsPropertyId }) => {
     try {
       const { fullSyncQueued } = await linkSiteMinderVilla({ hotelCode, roomTypeCode, domitsPropertyId });
-      result = { key, fullSyncQueued: Boolean(fullSyncQueued), errorCode: null };
+      setData((current) => ({
+        ...current,
+        hotels: withLink(current.hotels, { hotelCode, roomTypeCode, domitsPropertyId }),
+      }));
+      return { fullSyncQueued, errorCode: null };
     } catch (error) {
       console.error("Failed to link a property to SiteMinder:", error);
-      result = { key, errorCode: error?.code || SITEMINDER_GENERAL_ERROR };
+      return { errorCode: error?.code || SITEMINDER_GENERAL_ERROR };
     }
-    await refreshHotels();
-    setOutcome(result);
-    setLinkingKey(null);
-    isLinking.current = false;
   };
+
+  const link = ({ roomName, ...choice }) =>
+    oneAtATime(async () => {
+      const key = roomKey(choice.hotelCode, choice.roomTypeCode);
+      setLinkingKey(key);
+      setOutcome(null);
+      const result = await sendLink(choice);
+      await refreshHotels();
+      setOutcome({ key, roomName, ...result });
+      setLinkingKey(null);
+    });
+
+  const refresh = () => oneAtATime(refreshHotels);
 
   useEffect(() => {
     if (enabled) load();
   }, [enabled, load]);
 
-  return { ...data, linkingKey, outcome, link, reload: load };
+  return { ...data, isStale, isBusy, linkingKey, outcome, link, refresh, reload: load };
 }

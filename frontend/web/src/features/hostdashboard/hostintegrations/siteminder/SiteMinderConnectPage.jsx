@@ -5,11 +5,12 @@ import { LanguageContext } from "../../../../context/LanguageContext";
 import { resolveIntegrationContent } from "../utils/integrationContent";
 import { INTEGRATIONS_PATH, TALK_TO_SALES_PATH } from "../utils/integrationCatalog";
 import { isSiteMinderEnabled } from "./siteMinderApi";
+import SiteMinderLinkOutcome from "./SiteMinderLinkOutcome";
 import SiteMinderRoomRow from "./SiteMinderRoomRow";
 import { LOAD_STATE, roomKey, useSiteMinderConnect } from "./useSiteMinderConnect";
 import "../HostIntegrations.scss";
 
-function HotelCard({ hotel, texts, propertyTitles, freeProperties, linkingKey, outcome, onLink, onRetry }) {
+function HotelCard({ hotel, texts, propertyTitles, freeProperties, isBusy, linkingKey, outcome, onLink, onRetry }) {
   const hasRooms = hotel.rooms.length > 0;
 
   return (
@@ -22,7 +23,7 @@ function HotelCard({ hotel, texts, propertyTitles, freeProperties, linkingKey, o
           <button
             type="button"
             className="host-integrations-primary-btn"
-            disabled={linkingKey !== null}
+            disabled={isBusy}
             onClick={onRetry}>
             {texts.retry}
           </button>
@@ -42,10 +43,15 @@ function HotelCard({ hotel, texts, propertyTitles, freeProperties, linkingKey, o
                 propertyTitles={propertyTitles}
                 freeProperties={freeProperties}
                 outcome={outcome?.key === key ? outcome : null}
-                isBusy={linkingKey !== null}
+                isBusy={isBusy}
                 isLinking={linkingKey === key}
                 onLink={(domitsPropertyId) =>
-                  onLink({ hotelCode: hotel.hotelCode, roomTypeCode: room.roomTypeCode, domitsPropertyId })
+                  onLink({
+                    hotelCode: hotel.hotelCode,
+                    roomTypeCode: room.roomTypeCode,
+                    roomName: room.roomTypeName || room.roomTypeCode,
+                    domitsPropertyId,
+                  })
                 }
               />
             );
@@ -65,29 +71,44 @@ HotelCard.propTypes = {
   texts: PropTypes.object.isRequired,
   propertyTitles: PropTypes.instanceOf(Map).isRequired,
   freeProperties: PropTypes.array.isRequired,
+  isBusy: PropTypes.bool.isRequired,
   linkingKey: PropTypes.string,
   outcome: PropTypes.shape({ key: PropTypes.string }),
   onLink: PropTypes.func.isRequired,
   onRetry: PropTypes.func.isRequired,
 };
 
-function SiteMinderContent({ texts, screen }) {
-  const { loadState, hotels, properties, linkingKey, outcome, link, reload } = screen;
+function ScreenNotices({ texts, isStale, isBusy, outcome, onRefresh }) {
+  return (
+    <>
+      {outcome && <SiteMinderLinkOutcome outcome={outcome} texts={texts} showRoom />}
+      {isStale && (
+        <div className="siteminder-hotel-notice">
+          <p className="host-integrations-error" role="alert">
+            {texts.refreshFailed}
+          </p>
+          <button type="button" className="host-integrations-primary-btn" disabled={isBusy} onClick={onRefresh}>
+            {texts.retry}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
 
-  if (loadState === LOAD_STATE.LOADING) return <p role="status">{texts.loading}</p>;
+ScreenNotices.propTypes = {
+  texts: PropTypes.object.isRequired,
+  isStale: PropTypes.bool.isRequired,
+  isBusy: PropTypes.bool.isRequired,
+  outcome: PropTypes.object,
+  onRefresh: PropTypes.func.isRequired,
+};
 
-  if (loadState === LOAD_STATE.ERROR) {
-    return (
-      <div className="host-integrations-card siteminder-hotel">
-        <p className="host-integrations-error" role="alert">
-          {texts.loadError}
-        </p>
-        <button type="button" className="host-integrations-primary-btn" onClick={reload}>
-          {texts.retry}
-        </button>
-      </div>
-    );
-  }
+const hasRoom = (hotels, key) =>
+  hotels.some(({ hotelCode, rooms }) => rooms.some(({ roomTypeCode }) => roomKey(hotelCode, roomTypeCode) === key));
+
+function HotelList({ texts, screen }) {
+  const { hotels, properties, isBusy, linkingKey, outcome, link, reload } = screen;
 
   if (hotels.length === 0) {
     return (
@@ -112,6 +133,7 @@ function SiteMinderContent({ texts, screen }) {
       texts={texts}
       propertyTitles={propertyTitles}
       freeProperties={freeProperties}
+      isBusy={isBusy}
       linkingKey={linkingKey}
       outcome={outcome}
       onLink={link}
@@ -120,17 +142,61 @@ function SiteMinderContent({ texts, screen }) {
   ));
 }
 
+const screenShape = PropTypes.shape({
+  loadState: PropTypes.string.isRequired,
+  hotels: PropTypes.array.isRequired,
+  properties: PropTypes.array.isRequired,
+  isStale: PropTypes.bool.isRequired,
+  isBusy: PropTypes.bool.isRequired,
+  linkingKey: PropTypes.string,
+  outcome: PropTypes.object,
+  link: PropTypes.func.isRequired,
+  refresh: PropTypes.func.isRequired,
+  reload: PropTypes.func.isRequired,
+});
+
+HotelList.propTypes = {
+  texts: PropTypes.object.isRequired,
+  screen: screenShape.isRequired,
+};
+
+function SiteMinderContent({ texts, screen }) {
+  const { loadState, hotels, isStale, isBusy, outcome, refresh, reload } = screen;
+
+  if (loadState === LOAD_STATE.LOADING) return <p role="status">{texts.loading}</p>;
+
+  if (loadState === LOAD_STATE.ERROR) {
+    return (
+      <div className="host-integrations-card siteminder-hotel">
+        <p className="host-integrations-error" role="alert">
+          {texts.loadError}
+        </p>
+        <button type="button" className="host-integrations-primary-btn" onClick={reload}>
+          {texts.retry}
+        </button>
+      </div>
+    );
+  }
+
+  const outcomeWithoutRoom = outcome && !hasRoom(hotels, outcome.key) ? outcome : null;
+
+  return (
+    <>
+      <ScreenNotices
+        texts={texts}
+        isStale={isStale}
+        isBusy={isBusy}
+        outcome={outcomeWithoutRoom}
+        onRefresh={refresh}
+      />
+      <HotelList texts={texts} screen={screen} />
+    </>
+  );
+}
+
 SiteMinderContent.propTypes = {
   texts: PropTypes.object.isRequired,
-  screen: PropTypes.shape({
-    loadState: PropTypes.string.isRequired,
-    hotels: PropTypes.array.isRequired,
-    properties: PropTypes.array.isRequired,
-    linkingKey: PropTypes.string,
-    outcome: PropTypes.object,
-    link: PropTypes.func.isRequired,
-    reload: PropTypes.func.isRequired,
-  }).isRequired,
+  screen: screenShape.isRequired,
 };
 
 export default function SiteMinderConnectPage() {

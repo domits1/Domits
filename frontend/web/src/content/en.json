@@ -2242,6 +2242,7 @@
       "loading": "Loading your SiteMinder hotels...",
       "loadError": "Your SiteMinder hotels could not be loaded.",
       "retry": "Try again",
+      "refreshFailed": "The list could not be refreshed, so it may be out of date.",
       "noHotelsTitle": "No SiteMinder hotel yet",
       "noHotelsText": "Domits has to add your SiteMinder hotel to your account first. Contact us with your SiteMinder hotel code.",
       "contact": "Contact Domits",

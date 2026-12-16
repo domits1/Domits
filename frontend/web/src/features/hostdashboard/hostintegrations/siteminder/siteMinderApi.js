@@ -41,14 +41,19 @@ const requestSiteMinder = async (path, { method, body }) => {
   return data;
 };
 
+const isHotel = (hotel) => Boolean(hotel?.hotelCode) && Array.isArray(hotel.rooms);
+
 export const getSiteMinderHotels = async () => {
   const { hotels } = await requestSiteMinder("/integrations/siteminder/hotels", { method: "GET" });
-  if (!Array.isArray(hotels)) throw siteMinderError();
+  if (!Array.isArray(hotels) || !hotels.every(isHotel)) throw siteMinderError();
   return hotels;
 };
 
-export const linkSiteMinderVilla = ({ hotelCode, roomTypeCode, domitsPropertyId }) =>
-  requestSiteMinder("/integrations/siteminder/links", {
+export const linkSiteMinderVilla = async ({ hotelCode, roomTypeCode, domitsPropertyId }) => {
+  const result = await requestSiteMinder("/integrations/siteminder/links", {
     method: "POST",
     body: { hotelCode, roomTypeCode, domitsPropertyId },
   });
+  if (typeof result.fullSyncQueued !== "boolean") throw siteMinderError();
+  return result;
+};

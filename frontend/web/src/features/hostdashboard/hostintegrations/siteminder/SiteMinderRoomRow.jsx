@@ -1,10 +1,6 @@
 import React, { useId, useState } from "react";
 import PropTypes from "prop-types";
-
-const outcomeText = (outcome, texts) => {
-  if (outcome.errorCode) return texts.errors[outcome.errorCode] || texts.errors.general;
-  return outcome.fullSyncQueued ? texts.linkedQueued : texts.linkedLater;
-};
+import SiteMinderLinkOutcome from "./SiteMinderLinkOutcome";
 
 function LinkForm({ freeProperties, texts, isBusy, isLinking, onLink, describedBy }) {
   const [propertyId, setPropertyId] = useState("");
@@ -80,13 +76,7 @@ export default function SiteMinderRoomRow({ room, propertyTitles, freeProperties
         />
       )}
 
-      {outcome && (
-        <p
-          className={outcome.errorCode ? "host-integrations-error" : "siteminder-success"}
-          role={outcome.errorCode ? "alert" : "status"}>
-          {outcomeText(outcome, texts)}
-        </p>
-      )}
+      {outcome && <SiteMinderLinkOutcome outcome={outcome} texts={texts} />}
     </li>
   );
 }
@@ -101,7 +91,7 @@ SiteMinderRoomRow.propTypes = {
   propertyTitles: PropTypes.instanceOf(Map).isRequired,
   freeProperties: PropTypes.array.isRequired,
   texts: PropTypes.object.isRequired,
-  outcome: PropTypes.shape({ errorCode: PropTypes.string, fullSyncQueued: PropTypes.bool }),
+  outcome: PropTypes.object,
   isBusy: PropTypes.bool.isRequired,
   isLinking: PropTypes.bool.isRequired,
   onLink: PropTypes.func.isRequired,

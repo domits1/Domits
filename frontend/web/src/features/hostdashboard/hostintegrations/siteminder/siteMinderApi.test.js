@@ -45,7 +45,13 @@ describe("getSiteMinderHotels", () => {
     });
   });
 
-  test.each([{}, { hotels: "none" }])("treats the answer %p as a failure, not as a host without hotels", async (body) => {
+  test.each([
+    {},
+    { hotels: "none" },
+    { hotels: [null] },
+    { hotels: [{ hotelCode: "PMSXTEST1", roomsError: null }] },
+    { hotels: [{ rooms: [], roomsError: null }] },
+  ])("treats the answer %p as a failure, not as a host without hotels", async (body) => {
     globalThis.fetch.mockResolvedValue(answerJson(200, body));
     await expect(getSiteMinderHotels()).rejects.toMatchObject({ code: "SITEMINDER_REQUEST_FAILED" });
   });
@@ -71,6 +77,14 @@ describe("linkSiteMinderVilla", () => {
     expect(options.headers).toEqual({ Authorization: "Bearer id-token-1", "Content-Type": "application/json" });
     expect(JSON.parse(options.body)).toEqual(link);
   });
+
+  test.each([{}, { fullSyncQueued: null }, { fullSyncQueued: "yes" }])(
+    "does not call the answer %p a link, because it does not say what happens with the availability",
+    async (body) => {
+      globalThis.fetch.mockResolvedValue(answerJson(200, body));
+      await expect(linkSiteMinderVilla(link)).rejects.toMatchObject({ code: "SITEMINDER_REQUEST_FAILED" });
+    }
+  );
 
   test("throws the code and status of a refusal", async () => {
     globalThis.fetch.mockResolvedValue(answerJson(409, { code: "SITEMINDER_VILLA_ALREADY_LINKED", message: "no" }));

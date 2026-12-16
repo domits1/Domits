@@ -2243,6 +2243,7 @@
       "loading": "Je SiteMinder-hotels worden geladen...",
       "loadError": "Je SiteMinder-hotels konden niet worden geladen.",
       "retry": "Opnieuw proberen",
+      "refreshFailed": "De lijst kon niet worden vernieuwd en kan dus verouderd zijn.",
       "noHotelsTitle": "Nog geen SiteMinder-hotel",
       "noHotelsText": "Domits moet eerst je SiteMinder-hotel aan je account toevoegen. Neem contact met ons op met je SiteMinder-hotelcode.",
       "contact": "Contact opnemen met Domits",
