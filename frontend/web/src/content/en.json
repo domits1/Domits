@@ -2353,7 +2353,11 @@
     "unknownSourceLimitation": "An additional source-data limitation needs review.",
     "onlyBookingsToReview": "Show only bookings needing review",
     "noBookingsNeedReview": "No bookings need review.",
-    "noLoadedBookingsNeedReview": "No loaded bookings need review. More bookings may need review after you load the remaining pages."
+    "noLoadedBookingsNeedReview": "No loaded bookings need review. More bookings may need review after you load the remaining pages.",
+    "exportSourceData": "Export complete source data (CSV)",
+    "exportSourceDataNote": "The export loads all remaining booking pages first. It contains source data only, not a final owner statement.",
+    "exportingSourceData": "Loading remaining pages…",
+    "exportSourceDataError": "We could not load all source records for the export. Please try again."
   },
   "hostDocuments": {
     "title": "Documents",
