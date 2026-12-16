@@ -1,4 +1,5 @@
 import { getAccessToken } from "../../../../services/getAccessToken";
+import { getStoredPoint } from "../utils/hostLocationMap";
 import { getHouseNumberError } from "../../../../utils/houseNumber";
 import {
   MAX_PROPERTY_IMAGES,
@@ -123,6 +124,18 @@ const fetchPropertySnapshot = async (propertyId) => {
   }
 
   return response.json();
+};
+
+// A complete address sends the location and the backend geocodes it again, so the stored point can change on a save.
+// A failure gives null: the old point next to a changed address would be wrong, and the note says to save again.
+export const fetchStoredLocationPoint = async (propertyId) => {
+  try {
+    const data = await fetchPropertySnapshot(propertyId);
+    return getStoredPoint(data?.location);
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
 };
 
 const buildRulesValueMap = (rules) =>
@@ -303,7 +316,7 @@ export const savePropertyChanges = async ({
     throw new Error("Title and description cannot be empty.");
   }
 
-  // Every save sends the location, so a house number that cannot be stored stops the save from any tab.
+  // A complete address sends the location, so a house number that cannot be stored stops the save from any tab.
   // Without this the location would be left out of the request and the rest would save as if all was well.
   const houseNumberError = getHouseNumberError(address.houseNumber);
   if (houseNumberError) {

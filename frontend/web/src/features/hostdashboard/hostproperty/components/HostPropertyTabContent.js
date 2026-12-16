@@ -52,6 +52,7 @@ import {
   getLateCheckInOutTimeValidationErrors,
   normalizePricingForm,
 } from "../utils/hostPropertyUtils";
+import { getHostMap } from "../utils/hostLocationMap";
 
 const CAPACITY_COUNTER_FIELDS = [
   { key: "guests", label: "Guests" },
@@ -339,10 +340,13 @@ export function HostPropertyOverviewTab(props) {
     adjustCapacityField,
     updateCapacityField,
     address,
+    locationPoint = null,
+    addressChanged = false,
     updateAddressField,
     bookingType,
     onBookingTypeChange,
   } = props;
+  const hostMap = getHostMap(locationPoint, address, { addressChanged });
   const renderCapacityCounter = ({ key, label }) => (
     <div key={key} className={styles.counterItem}>
       <span className={styles.counterLabel}>{label}</span>
@@ -473,11 +477,11 @@ export function HostPropertyOverviewTab(props) {
       </div>
 
       <div className={styles.mapPreview}>
-        {address.city || address.country ? (
+        {hostMap.url ? (
           <iframe
             className={styles.mapPreviewIframe}
-            title="Guest map preview"
-            src={`https://maps.google.com/maps?q=${encodeURIComponent([address.city, address.country].filter(Boolean).join(", "))}&z=14&output=embed`}
+            title={hostMap.title}
+            src={hostMap.url}
             loading="lazy"
             referrerPolicy="no-referrer-when-downgrade"
           />
@@ -485,10 +489,9 @@ export function HostPropertyOverviewTab(props) {
           <div className={styles.mapPreviewEmpty} />
         )}
         <div className={styles.mapPreviewFooter}>
-          <p className={styles.mapPreviewLabel}>Map preview — guest view</p>
-          <p className={styles.mapPreviewAddress}>
-            Guests see the approximate area only. Exact address is hidden until booking is confirmed.
-          </p>
+          <p className={styles.mapPreviewLabel}>{hostMap.label}</p>
+          <p className={styles.mapPreviewAddress}>{hostMap.note}</p>
+          {hostMap.hint ? <p className={styles.mapPreviewAddress}>{hostMap.hint}</p> : null}
         </div>
       </div>
     </section>
@@ -2064,6 +2067,8 @@ const overviewTabPropTypes = {
   adjustCapacityField: PropTypes.func.isRequired,
   updateCapacityField: PropTypes.func.isRequired,
   address: propertyAddressShape.isRequired,
+  locationPoint: PropTypes.shape({ latitude: PropTypes.number, longitude: PropTypes.number }),
+  addressChanged: PropTypes.bool,
   updateAddressField: PropTypes.func.isRequired,
   bookingType: PropTypes.string,
   onBookingTypeChange: PropTypes.func,
