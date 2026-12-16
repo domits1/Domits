@@ -154,6 +154,7 @@ export default function Toolbar({
             onChange={(event) => onViewChange(event.target.value)}
           >
             <option value="month">Month</option>
+            <option value="week">Week</option>
             <option value="year">Year</option>
           </select>
           <span className="hc-select-wrap-icon" aria-hidden="true">

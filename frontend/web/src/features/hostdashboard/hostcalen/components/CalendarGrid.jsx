@@ -1,6 +1,14 @@
 import React from "react";
 import PropTypes from "prop-types";
-import { dayNames, formatYearMonth, getMonthMatrix, isSameMonthUTC, monthNames } from "../utils/date";
+import {
+  dayNames,
+  formatWeekRange,
+  formatYearMonth,
+  getMonthMatrix,
+  getWeekRow,
+  isSameMonthUTC,
+  monthNames,
+} from "../utils/date";
 import { cx } from "../utils/classNames";
 import PulseBarsLoader from "../../../../components/loaders/PulseBarsLoader";
 import checkPng from "../../../../images/icons/checkPng.png";
@@ -321,7 +329,10 @@ export default function CalendarGrid({
   loadingMessage = "",
 }) {
   const isMonthView = view === "month";
+  const isWeekView = view === "week";
   const safeGrid = Array.isArray(monthGrid) ? monthGrid : [];
+  const weekRow = isWeekView ? getWeekRow(safeGrid, cursor) : EMPTY_ARRAY;
+  const gridDates = isWeekView ? weekRow : safeGrid.flat();
   const blockedDates = externalBlockedDates instanceof Set ? externalBlockedDates : new Set();
   const selectedSet = new Set(Array.isArray(selectedDateKeys) ? selectedDateKeys : []);
   const bookedSet = bookedDateKeys instanceof Set ? bookedDateKeys : new Set();
@@ -363,10 +374,16 @@ export default function CalendarGrid({
     ]
   );
 
-  const headerTitle = isMonthView ? formatYearMonth(cursor) : String(currentYear);
-  const previousPeriodLabel = isMonthView ? "Previous month" : "Previous year";
-  const nextPeriodLabel = isMonthView ? "Next month" : "Next year";
-  const navigationGroupLabel = isMonthView ? "Month navigation" : "Year navigation";
+  const period = isMonthView || isWeekView ? view : "year";
+  let headerTitle = String(currentYear);
+  if (isMonthView) {
+    headerTitle = formatYearMonth(cursor);
+  } else if (isWeekView) {
+    headerTitle = formatWeekRange(weekRow);
+  }
+  const previousPeriodLabel = `Previous ${period}`;
+  const nextPeriodLabel = `Next ${period}`;
+  const navigationGroupLabel = `${period.charAt(0).toUpperCase()}${period.slice(1)} navigation`;
 
   return (
     <section className="hc-calendar-panel" aria-label="Calendar and nightly prices">
@@ -382,7 +399,7 @@ export default function CalendarGrid({
         </nav>
       </header>
 
-      {isMonthView ? (
+      {isMonthView || isWeekView ? (
         <>
           <div className="hc-week-header">
             {dayNames.map((dayName) => (
@@ -393,8 +410,9 @@ export default function CalendarGrid({
           </div>
 
           <div className="hc-calendar-grid">
-            {safeGrid.flat().map((date) => {
-              const dayPresentation = getDayPresentation(date, cursor);
+            {gridDates.map((date) => {
+              // A week can hold days of two months; none of them is shown as outside the month.
+              const dayPresentation = getDayPresentation(date, isWeekView ? date : cursor);
               const restrictionIndicators = Array.isArray(dayPresentation.restrictionIndicators)
                 ? dayPresentation.restrictionIndicators
                 : EMPTY_ARRAY;
