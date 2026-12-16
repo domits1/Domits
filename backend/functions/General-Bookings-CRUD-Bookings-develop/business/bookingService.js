@@ -66,11 +66,14 @@ const WEBSITE_DATES_LOCKED_MESSAGES = Object.freeze({
   [normalizeStatus(BOOKING_STATUS_AWAITING_PAYMENT)]:
     "This booking from your website is waiting for the guest's payment, so its dates cannot change here: the payment link is for the old dates. The link expires within a day; then ask the guest to send a new request for the new dates.",
 });
+const WEBSITE_REQUEST_DATES_LOCKED_MESSAGE =
+  "This request came from your website, so its dates cannot change here: its price is for the dates the guest asked for. Decline the request and let the guest send a new one for the new dates.";
 
-const assertWebsiteDatesOpen = (booking) => {
+const assertNotWebsiteBooking = (booking) => {
   if (booking.booking_source !== STANDALONE_SITE_BOOKING_SOURCE) return;
-  const message = WEBSITE_DATES_LOCKED_MESSAGES[normalizeStatus(booking.status)];
-  if (message) throw new BadRequestException(message);
+  throw new BadRequestException(
+    WEBSITE_DATES_LOCKED_MESSAGES[normalizeStatus(booking.status)] ?? WEBSITE_REQUEST_DATES_LOCKED_MESSAGE
+  );
 };
 
 class BookingService {
@@ -525,7 +528,7 @@ class BookingService {
       throw new Forbidden("Only the host may modify this booking.");
     }
     assertBookingNotClosed(bookingBefore);
-    assertWebsiteDatesOpen(bookingBefore);
+    assertNotWebsiteBooking(bookingBefore);
 
     const arrivalDateMs = this.parseBookingDateToMs(arrivalDate, "arrivalDate");
     const departureDateMs = this.parseBookingDateToMs(departureDate, "departureDate");

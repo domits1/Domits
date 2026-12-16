@@ -18,6 +18,8 @@ const PAID_MESSAGE =
   "This booking was paid on your website, so its dates cannot change here: the payment is for the old dates. Ask Domits support to cancel and refund it, then let the guest book the new dates on your website.";
 const AWAITING_MESSAGE =
   "This booking from your website is waiting for the guest's payment, so its dates cannot change here: the payment link is for the old dates. The link expires within a day; then ask the guest to send a new request for the new dates.";
+const REQUEST_MESSAGE =
+  "This request came from your website, so its dates cannot change here: its price is for the dates the guest asked for. Decline the request and let the guest send a new one for the new dates.";
 
 const buildService = ({ userId = HOST_ID, ...booking } = {}) => {
   const stored = {
@@ -55,11 +57,13 @@ afterAll(() => {
   }
 });
 
-describe("the dates of a website booking after its checkout", () => {
+describe("the dates of a website booking", () => {
   test.each([
     ["Paid", PAID_MESSAGE],
     ["Awaiting Payment", AWAITING_MESSAGE],
-  ])("cannot change once it is %s, and the host is told what to do", async (status, message) => {
+    ["Inquiry", REQUEST_MESSAGE],
+    ["Declined", REQUEST_MESSAGE],
+  ])("cannot change while it is %s, and the host is told what to do", async (status, message) => {
     const { service, reservationRepository } = buildService({ status });
 
     await expect(changeDates(service)).rejects.toMatchObject({ statusCode: 400, message });
@@ -67,11 +71,8 @@ describe("the dates of a website booking after its checkout", () => {
     expect(reservationRepository.updateBookingDates).not.toHaveBeenCalled();
   });
 
-  test.each([
-    ["a website request that is not accepted yet", { status: "Inquiry" }],
-    ["a paid marketplace booking", { booking_source: null }],
-  ])("can still change for %s", async (_case, booking) => {
-    const { service, reservationRepository } = buildService(booking);
+  test.each(["Paid", "Inquiry"])("can still change for a marketplace booking that is %s", async (status) => {
+    const { service, reservationRepository } = buildService({ booking_source: null, status });
 
     await changeDates(service);
 
