@@ -2,8 +2,9 @@ import ReservationController from "../../functions/General-Bookings-CRUD-Booking
 
 const DAY = 24 * 60 * 60 * 1000;
 
-const stripeWith = (paymentIntent, { failWith = null } = {}) => {
+const stripeWith = (paymentIntent, { failWith = null, existing = [] } = {}) => {
   const created = [];
+  const ledger = [...existing];
   const byKey = new Map();
   const create = jest.fn(async (params, { idempotencyKey }) => {
     const earlier = byKey.get(idempotencyKey);
@@ -16,15 +17,28 @@ const stripeWith = (paymentIntent, { failWith = null } = {}) => {
       return earlier.refund;
     }
     if (failWith) throw failWith;
-    const refund = { id: `re_${created.length + 1}`, amount: params.amount, currency: "eur", status: "succeeded" };
+    const refund = {
+      id: `re_${created.length + 1}`,
+      amount: params.amount,
+      currency: "eur",
+      status: "succeeded",
+      payment_intent: params.payment_intent,
+    };
     created.push({ params, idempotencyKey });
+    ledger.push(refund);
     byKey.set(idempotencyKey, { params, refund });
     return refund;
   });
   return {
     created,
     paymentIntents: { retrieve: jest.fn(async () => paymentIntent) },
-    refunds: { create, retrieve: jest.fn() },
+    refunds: {
+      create,
+      retrieve: jest.fn(),
+      list: jest.fn(async ({ payment_intent }) => ({
+        data: ledger.filter((refund) => refund.payment_intent === payment_intent).reverse(),
+      })),
+    },
   };
 };
 
@@ -152,5 +166,22 @@ describe("the refund of a website booking", () => {
 
     expect(stripe.created).toHaveLength(1);
     expect(refunds.map(({ refundStatus }) => refundStatus).sort()).toEqual(["refunded", "unknown"]);
+  });
+
+  test("uses the refund Stripe already has for the payment, also after the key expired, and creates none", async () => {
+    const earlier = {
+      id: "re_earlier",
+      amount: 100000,
+      currency: "eur",
+      status: "succeeded",
+      payment_intent: "pi_site_1",
+    };
+    const stripe = stripeWith(destinationCharge(), { existing: [earlier] });
+    const { controller } = controllerWith(stripe);
+
+    const refund = await controller.processCancellationRefund(websiteBooking());
+
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(refund).toMatchObject({ refundStatus: "refunded", refundedAmount: 100000, stripeRefundId: "re_earlier" });
   });
 });
