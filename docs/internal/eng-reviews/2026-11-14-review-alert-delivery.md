@@ -57,3 +57,16 @@ Retain the asynchronous-index tests for missing, local and DSQL host metadata. S
 publication-column migration before deployment and cursor-pagination endpoint follow-up.
 The [storage review](2026-12-15-90-review-alert-persistence.md) covers persistence separately.
 No live migration was run or claimed.
+
+## Email wording follow-up: 2026-12-16
+
+PR #3907 already uses `feat(reviews): deliver role-aware review alerts (#90)`.
+The service now sends an alert-specific subject and readable plain text instead of
+a JSON dump and enum subject. It includes valid guest or trend ratings and the fixed
+review-dashboard link; missing scores are omitted. Review text and private fields
+remain excluded. Tests cover each type, missing/invalid scores, real rule candidates
+and the existing field allowlist. The publication-column migration remains required
+before deployment; no live migration or email send was performed.
+
+Validation: notification service, rules, repository and Lambda import boundary all passed:
+4 suites, 172 tests. `git diff --check` passed. External I/O remained stubbed.

@@ -30,11 +30,11 @@ Do not drop `published_at` during rollback while any deployed code still selects
 
 ## Required before enabling email delivery
 
-The delivery service currently sends a JSON body and technical alert-type subject.
-Before connecting a publication hook or scheduled consumer, replace these with readable,
-alert-specific email subjects and text. Preserve the content allowlist and fixed dashboard
-link; do not include review text or private feedback. Verify all four alert types and
-missing-score handling before activation.
+The delivery service sends readable subjects and plain text for all four alert types,
+with validated ratings when available and a fixed dashboard link. Missing or invalid
+ratings are omitted. Review text, private feedback and internal event keys are excluded.
+External delivery remains mocked in tests; no publication hook or scheduled consumer
+has been enabled by this change.
 
 ## Endpoint follow-up
 

@@ -28,19 +28,36 @@ beforeEach(() => {
   service = new ReviewAlertNotificationService({ repository, recipients, preferences, notifier, logger });
 });
 
-test.each(["NEW_REVIEW", "LOW_RATING", "DECLINING_RATING", "RESPONSE_OVERDUE"])("delivers %s with structured safe content", async type => {
+test.each([
+  ["NEW_REVIEW", "New guest review for your property", "Your property has received a new guest review.", "Guest rating: 2/5"],
+  ["LOW_RATING", "Low guest rating for your property", "Your property has received a low-rated guest review.", "Guest rating: 2/5"],
+  ["DECLINING_RATING", "Your property's review rating is declining", "Your property's average guest review rating has declined.", "Previous average rating: 4/5\nCurrent average rating: 2/5"],
+  ["RESPONSE_OVERDUE", "A guest review is waiting for your response", "A guest review has passed the response deadline and is still waiting for a host response.", "Guest rating: 2/5"],
+])("delivers readable %s email", async (type, subject, summary, scores) => {
   const input = { ...event, type, previousRating: 4, currentRating: 2,
     ...(type === "DECLINING_RATING" ? { reviewId: undefined } : {}) };
   expect((await service.deliver(input)).map(result => result.status)).toEqual(["SENT", "SENT"]);
   expect(repository.createAlertIfMissing).toHaveBeenCalledWith(expect.objectContaining({
     recipient_user_id: "host", property_id: "p1", alert_type: type,
   }));
-  const content = JSON.parse(notifier.invoke.mock.calls[1][1].body.body);
-  expect(content).toEqual(expect.objectContaining({ alertType: type, propertyId: "p1", overallRating: 2,
-    previousRating: 4, currentRating: 2, destination: "https://domits.com/hostdashboard/reviews",
-    eventTimestamp: new Date(event.eventTimestamp).toISOString() }));
+  const emails = notifier.invoke.mock.calls.filter(([name]) => name === "EmailNotificationService");
+  expect(emails).toHaveLength(2);
+  for (const [, payload] of emails) {
+    expect(payload.body).toEqual({ toEmail: "host@example.com", subject,
+      body: `${summary}\n\n${scores}\n\nView your reviews:\nhttps://domits.com/hostdashboard/reviews` });
+  }
   expect(notifier.invoke).toHaveBeenCalledWith("GetUserInfo", { UserId: "manager" });
 });
+
+test.each(["NEW_REVIEW", "LOW_RATING", "DECLINING_RATING", "RESPONSE_OVERDUE"])(
+  "omits missing or invalid ratings from %s email", async type => {
+    await service.deliver({ ...event, type, overallRating: undefined, previousRating: NaN, currentRating: 6 });
+    const email = notifier.invoke.mock.calls.find(([name]) => name === "EmailNotificationService")[1].body;
+    expect(email.body).toContain("View your reviews:\nhttps://domits.com/hostdashboard/reviews");
+    for (const invalid of ["undefined", "NaN", "/5", "Guest rating:", "average rating:"]) {
+      expect(email.body).not.toContain(invalid);
+    }
+  });
 
 test("concurrent duplicate events attempt email once per recipient", async () => {
   await Promise.all([service.deliver(event), service.deliver(event)]);
@@ -194,7 +211,7 @@ test("real rule candidates carry rating into email", async () => {
     status: "PUBLISHED", publication_status: "PUBLISHED", review_type: "GUEST_TO_PROPERTY", overall_rating: 2 },
     publishedAt: event.eventTimestamp });
   await service.deliver(candidate);
-  expect(JSON.parse(notifier.invoke.mock.calls[1][1].body.body).overallRating).toBe(2);
+  expect(notifier.invoke.mock.calls[1][1].body.body).toContain("Guest rating: 2/5");
 });
 
 
@@ -205,7 +222,6 @@ test("trusted trend averages reach declining-rating email", async () => {
     currentStart: event.eventTimestamp - 1000, endExclusive: event.eventTimestamp,
   });
   await service.deliver(candidate);
-  expect(JSON.parse(notifier.invoke.mock.calls[1][1].body.body)).toEqual(expect.objectContaining({
-    previousRating: 4, currentRating: 2,
-  }));
+  expect(notifier.invoke.mock.calls[1][1].body.body).toContain(
+    "Previous average rating: 4/5\nCurrent average rating: 2/5");
 });
