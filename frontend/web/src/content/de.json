@@ -2351,7 +2351,10 @@
     "limitationHistoricalBookings": "Bei einigen älteren Buchungen fehlen genaue Beträge in kleinsten Währungseinheiten.",
     "limitationHistoricalRefunds": "Ältere Rückerstattungsbeträge können angeforderte Rückerstattungen enthalten und müssen geprüft werden, bevor sie als bestätigt gelten.",
     "limitationFinancialPolicies": "Steuerbehandlung, Gebührenverantwortung, Eigentümerwechsel während eines Aufenthalts und Rundungsregeln benötigen noch die Genehmigung von Finance/Product.",
-    "unknownSourceLimitation": "Eine weitere Einschränkung der Quelldaten muss geprüft werden."
+    "unknownSourceLimitation": "Eine weitere Einschränkung der Quelldaten muss geprüft werden.",
+    "onlyBookingsToReview": "Nur Buchungen anzeigen, die geprüft werden müssen",
+    "noBookingsNeedReview": "Keine Buchungen müssen geprüft werden.",
+    "noLoadedBookingsNeedReview": "Keine der geladenen Buchungen muss geprüft werden. Nach dem Laden der übrigen Seiten können weitere prüfpflichtige Buchungen hinzukommen."
   },
   "hostDocuments": {
     "title": "Dokumente",

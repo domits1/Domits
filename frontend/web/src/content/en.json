@@ -2350,7 +2350,10 @@
     "limitationHistoricalBookings": "Some historical bookings are missing exact minor-unit amount snapshots.",
     "limitationHistoricalRefunds": "Historical refunded amounts may include requested refunds and must be reconciled before being treated as confirmed refunds.",
     "limitationFinancialPolicies": "Tax treatment, fee responsibility, ownership changes during stays and rounding rules still need Finance/Product approval.",
-    "unknownSourceLimitation": "An additional source-data limitation needs review."
+    "unknownSourceLimitation": "An additional source-data limitation needs review.",
+    "onlyBookingsToReview": "Show only bookings needing review",
+    "noBookingsNeedReview": "No bookings need review.",
+    "noLoadedBookingsNeedReview": "No loaded bookings need review. More bookings may need review after you load the remaining pages."
   },
   "hostDocuments": {
     "title": "Documents",
