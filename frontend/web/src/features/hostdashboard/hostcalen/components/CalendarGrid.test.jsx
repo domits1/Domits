@@ -60,6 +60,19 @@ describe("CalendarGrid views", () => {
     expect(screen.getByRole("navigation", { name: "Year navigation" })).toBeInTheDocument();
   });
 
+  test("a week over the end of a month shows no day of it as outside the month", () => {
+    renderGrid("week", new Date(Date.UTC(2026, 11, 28)));
+
+    expect(screen.getByRole("heading", { name: "Dec 28 - Jan 3, 2027" })).toBeInTheDocument();
+    dayButtons().forEach((day) => expect(day).not.toHaveClass("hc-cell--outside"));
+  });
+
+  test("the month view still shows the days of the next and previous month as outside", () => {
+    renderGrid("month", new Date(Date.UTC(2026, 11, 1)));
+
+    expect(dayButtons()[0]).toHaveClass("hc-cell--outside");
+  });
+
   test("a selected day in the week view reaches onDateSelect", () => {
     const onDateSelect = jest.fn();
     renderGrid("week", dayInDecember, { onDateSelect });

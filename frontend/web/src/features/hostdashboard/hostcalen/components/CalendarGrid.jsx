@@ -411,7 +411,8 @@ export default function CalendarGrid({
 
           <div className="hc-calendar-grid">
             {gridDates.map((date) => {
-              const dayPresentation = getDayPresentation(date, cursor);
+              // A week can hold days of two months; none of them is shown as outside the month.
+              const dayPresentation = getDayPresentation(date, isWeekView ? date : cursor);
               const restrictionIndicators = Array.isArray(dayPresentation.restrictionIndicators)
                 ? dayPresentation.restrictionIndicators
                 : EMPTY_ARRAY;
