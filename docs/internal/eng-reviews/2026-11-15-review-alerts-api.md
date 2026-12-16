@@ -97,3 +97,16 @@ The earlier 671-test result predates the infrastructure deletions and is not evi
 
 - [ ] Engineering review findings fixed or explicitly accepted; two decisions remain pending.
 - [x] Findings and decisions recorded in this file.
+
+## Runtime import check follow-up: 2026-12-16
+
+The API now loads `ReviewAlertRepository` when importing the handler. Its shared-helper
+import targets the deployed Lambda root `.shared`, which does not exist in the source
+ReviewSystem directory. The old fresh-Node test imported the source tree directly.
+
+The runtime preflight now stages ReviewSystem and the shared folder together, matching
+`packageForUpload.js`, and imports the staged handler in a fresh Node process. It still
+uses real module resolution, checks ORM registration and verifies the unauthenticated
+401 response. Dependencies resolve from the installed backend node_modules; no AWS
+or database mocks are injected into the child process. The fixture is removed in finally.
+The existing Lambda package boundary test remains unchanged.

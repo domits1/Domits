@@ -17,26 +17,39 @@ import { Review_Flag } from "../../ORM/models/Review_Flag.js";
 import { CreateReviewResponse20261014 } from "../../ORM/migrations/20261014_create_review_response.js";
 import { assertReviewResponseSchema } from "../../functions/ReviewSystem/util/assertReviewResponseSchema.js";
 import { execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 describe("ReviewSystem runtime and deployment preflight", () => {
-  it("loads the real handler and shared ORM in a fresh Node process without database mocks", () => {
-    const handlerUrl = pathToFileURL(require.resolve("../../functions/ReviewSystem/index.js")).href;
-    const tablesUrl = pathToFileURL(require.resolve("../../ORM/util/database/Tables.js")).href;
-    const script = `
-      const { handler } = await import(${JSON.stringify(handlerUrl)});
-      const { Tables } = await import(${JSON.stringify(tablesUrl)});
-      const names = Tables.map((table) => table.options.name);
-      for (const name of ["Review_Response", "Review_Flag", "DirectBookingWebsiteRatePlan"]) {
-        if (!names.includes(name)) throw new Error("Missing entity: " + name);
-      }
-      const response = await handler({ httpMethod: "GET", resource: "/reviews" });
-      if (response.statusCode !== 401) throw new Error("Unexpected unauthenticated response");
-      console.log("Runtime import passed");
-    `;
-    expect(execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
-      encoding: "utf8", timeout: 20000,
-    })).toContain("Runtime import passed");
+  it("loads the packaged handler and shared ORM in a fresh Node process without database mocks", () => {
+    // Deployment copies shared helpers into the Lambda root. Stage that layout
+    // under backend so Node can resolve the installed dependencies from its parent.
+    const backendDirectory = resolve(__dirname, "../..");
+    const packageDirectory = mkdtempSync(join(backendDirectory, ".review-runtime-"));
+    try {
+      cpSync(join(backendDirectory, "functions/ReviewSystem"), packageDirectory, { recursive: true });
+      cpSync(join(backendDirectory, "functions/.shared"), join(packageDirectory, ".shared"), { recursive: true });
+      const handlerUrl = pathToFileURL(join(packageDirectory, "index.js")).href;
+      const tablesUrl = pathToFileURL(require.resolve("../../ORM/util/database/Tables.js")).href;
+      const script = `
+        const { handler } = await import(${JSON.stringify(handlerUrl)});
+        const { Tables } = await import(${JSON.stringify(tablesUrl)});
+        const names = Tables.map((table) => table.options.name);
+        for (const name of ["Review_Response", "Review_Flag", "DirectBookingWebsiteRatePlan"]) {
+          if (!names.includes(name)) throw new Error("Missing entity: " + name);
+        }
+        const response = await handler({ httpMethod: "GET", resource: "/reviews" });
+        if (response.statusCode !== 401) throw new Error("Unexpected unauthenticated response");
+        console.log("Runtime import passed");
+      `;
+      expect(execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
+        encoding: "utf8", timeout: 20000,
+      })).toContain("Runtime import passed");
+    } finally {
+      if (dirname(resolve(packageDirectory)) !== backendDirectory) throw new Error("Unsafe runtime fixture path");
+      rmSync(packageDirectory, { recursive: true, force: true });
+    }
   });
 
   const columns = [
