@@ -608,6 +608,73 @@ describe("HostDocuments", () => {
       expect(pageHeading()).not.toHaveFocus();
     });
 
+    test("does not bring an archived card back when a reload that started before the archive answers late", async () => {
+      const staleReload = deferred();
+      const freshReload = deferred();
+      await renderLoaded();
+      listDocuments.mockReturnValueOnce(staleReload.promise).mockReturnValueOnce(freshReload.promise);
+      uploadThroughModal();
+      await waitFor(() => expect(listDocuments).toHaveBeenCalledTimes(2));
+
+      fireEvent.click(manageButton("archive", "Lease 2026"));
+
+      await waitFor(() => expect(cardTitles()).toEqual(["Fire insurance", "House notes"]));
+      expect(listDocuments).toHaveBeenCalledTimes(3);
+      expect(listDocuments).toHaveBeenLastCalledWith();
+
+      await act(async () => {
+        staleReload.resolve([DEED, ...DOCUMENTS]);
+        await staleReload.promise;
+      });
+
+      expect(cardTitles()).toEqual(["Fire insurance", "House notes"]);
+
+      freshReload.resolve([DEED, POLICY, NOTES]);
+
+      await waitFor(() => expect(cardTitles()).toEqual(["Deed", "Fire insurance", "House notes"]));
+      expect(pageHeading()).toHaveFocus();
+    });
+
+    test("starts no extra read after a removal when no read is in flight", async () => {
+      await renderLoaded();
+      listDocuments.mockResolvedValueOnce([DEED, ...DOCUMENTS]);
+      uploadThroughModal();
+      await waitFor(() => expect(cardTitles()).toEqual(["Deed", "Lease 2026", "Fire insurance", "House notes"]));
+
+      fireEvent.click(manageButton("archive", "Lease 2026"));
+
+      await waitFor(() => expect(cardTitles()).toEqual(["Deed", "Fire insurance", "House notes"]));
+      expect(listDocuments).toHaveBeenCalledTimes(2);
+    });
+
+    test("still ignores the late answers of the view it left after a removal started a fresh read", async () => {
+      const staleReload = deferred();
+      const freshReload = deferred();
+      const archivedAnswer = deferred();
+      await renderLoaded();
+      listDocuments
+        .mockReturnValueOnce(staleReload.promise)
+        .mockReturnValueOnce(freshReload.promise)
+        .mockReturnValueOnce(archivedAnswer.promise);
+      uploadThroughModal();
+      await waitFor(() => expect(listDocuments).toHaveBeenCalledTimes(2));
+      fireEvent.click(manageButton("archive", "Lease 2026"));
+      await waitFor(() => expect(listDocuments).toHaveBeenCalledTimes(3));
+
+      fireEvent.click(viewButton("archived"));
+      archivedAnswer.resolve(ARCHIVED);
+      await waitFor(() => expect(cardTitles()).toEqual(["Old lease", "Old fire insurance"]));
+
+      await act(async () => {
+        freshReload.resolve(DOCUMENTS);
+        staleReload.resolve(DOCUMENTS);
+        await Promise.all([freshReload.promise, staleReload.promise]);
+      });
+
+      expect(cardTitles()).toEqual(["Old lease", "Old fire insurance"]);
+      expect(viewButton("archived")).toHaveAttribute("aria-pressed", "true");
+    });
+
     test("clears the announcement when the view changes", async () => {
       await renderLoaded();
       fireEvent.click(manageButton("archive", "Lease 2026"));

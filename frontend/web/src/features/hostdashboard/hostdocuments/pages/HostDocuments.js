@@ -41,6 +41,7 @@ const HostDocuments = () => {
   const [view, setView] = useState(DOCUMENT_VIEWS.ACTIVE);
   const [announcement, setAnnouncement] = useState(null);
   const reloadRequestRef = useRef(0);
+  const pendingReadRef = useRef(null);
   const uploadButtonRef = useRef(null);
   const headingRef = useRef(null);
   const loadStateRef = useRef(loadState);
@@ -87,15 +88,21 @@ const HostDocuments = () => {
     async (listView, onFailure) => {
       reloadRequestRef.current += 1;
       const requestId = reloadRequestRef.current;
+      const isCurrent = () => requestId === reloadRequestRef.current;
+      pendingReadRef.current = { onFailure };
       try {
         const documents = await listDocumentsOf(listView);
-        if (requestId === reloadRequestRef.current) {
+        if (isCurrent()) {
           updateReadyState({ documents, listView, listError: null });
           setReloadFailure(null);
         }
       } catch (error) {
-        if (requestId === reloadRequestRef.current) {
+        if (isCurrent()) {
           onFailure(error);
+        }
+      } finally {
+        if (isCurrent()) {
+          pendingReadRef.current = null;
         }
       }
     },
@@ -138,6 +145,13 @@ const HostDocuments = () => {
     }
   };
 
+  const restartPendingRead = useCallback(() => {
+    const pendingRead = pendingReadRef.current;
+    if (pendingRead) {
+      void fetchList(view, pendingRead.onFailure);
+    }
+  }, [fetchList, view]);
+
   const removeDocument = useCallback(
     (documentId, message) => {
       const shown = loadStateRef.current;
@@ -152,11 +166,12 @@ const HostDocuments = () => {
             : previous
         );
         headingRef.current?.focus();
+        restartPendingRead();
       }
       setReloadFailure(null);
       setAnnouncement(message);
     },
-    [view]
+    [restartPendingRead, view]
   );
 
   const lookups = useMemo(
