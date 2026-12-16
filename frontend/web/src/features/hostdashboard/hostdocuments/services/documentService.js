@@ -5,6 +5,9 @@ const LIST_ACTION = "list";
 const VIEW_URL_ACTION = "view-url";
 const UPLOAD_URL_ACTION = "upload-url";
 const CREATE_ACTION = "create";
+const ARCHIVE_ACTION = "archive";
+const UNARCHIVE_ACTION = "unarchive";
+const DELETE_ACTION = "delete";
 const UNREADABLE_MESSAGE = "The documents service returned an unreadable response.";
 
 export class DocumentApiError extends LambdaApiError {
@@ -34,6 +37,7 @@ const listQuery = (filters) =>
       category: filters.category,
       entity_type: filters.entity_type,
       entity_id: filters.entity_id,
+      archived: filters.archived === true ? "true" : undefined,
     }).filter(([, value]) => isGiven(value))
   );
 
@@ -87,3 +91,12 @@ const readDocument = (payload) => {
 
 export const createDocument = async (payload) =>
   readDocument(await request({ method: "POST", query: { action: CREATE_ACTION }, body: payload }));
+
+const changeDocumentState = async (action, id) =>
+  readDocument(await request({ method: "POST", query: { action, id } }));
+
+export const archiveDocument = (id) => changeDocumentState(ARCHIVE_ACTION, id);
+
+export const unarchiveDocument = (id) => changeDocumentState(UNARCHIVE_ACTION, id);
+
+export const deleteDocument = (id) => changeDocumentState(DELETE_ACTION, id);
