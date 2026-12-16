@@ -28,6 +28,9 @@ const REFUND_STATUS = Object.freeze({
   NOT_REFUNDED: "not_refunded",
   UNKNOWN: "unknown",
 });
+const isWebsiteBooking = (booking) => booking.booking_source === STANDALONE_SITE_BOOKING_SOURCE;
+const isHostTransferOf = (paymentIntent, booking) =>
+  Boolean(paymentIntent?.transfer_data?.destination) && paymentIntent?.metadata?.bookingId === booking.id;
 const resolveRefundedAmount = (status, amount) => {
   if (status === REFUND_STATUS.REFUNDED) return amount;
   if (status === REFUND_STATUS.NOT_REFUNDED) return 0;
@@ -714,12 +717,18 @@ class ReservationController {
       );
     }
 
+    if (isWebsiteBooking(booking) && !isHostTransferOf(paymentIntent, booking)) {
+      throw new Error(
+        `Payment ${paymentIntentId} is not the transfer to the host of website booking ${booking.id}; refund it in Stripe.`
+      );
+    }
+
     return await stripeInstance.refunds.create(
       {
         payment_intent: paymentIntentId,
         amount: amountCents,
         reason: STRIPE_REFUND_REASON,
-        ...(booking.booking_source === STANDALONE_SITE_BOOKING_SOURCE ? HOST_TRANSFER_REVERSAL : {}),
+        ...(isWebsiteBooking(booking) ? HOST_TRANSFER_REVERSAL : {}),
       },
       {
         idempotencyKey: `refund-${paymentIntentId}-${amountCents}`,

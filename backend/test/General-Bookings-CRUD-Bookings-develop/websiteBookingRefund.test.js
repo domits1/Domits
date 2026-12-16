@@ -109,4 +109,35 @@ describe("the refund of a website booking", () => {
       },
     ]);
   });
+
+  test.each([
+    ["has no transfer to the host", { transfer_data: null }],
+    ["belongs to another booking", { metadata: { bookingId: "booking-other" } }],
+  ])("refunds nothing and records why when the payment %s", async (_case, paymentOverrides) => {
+    const stripe = stripeWith(destinationCharge(paymentOverrides));
+    const { controller } = controllerWith(stripe);
+
+    const refund = await controller.processCancellationRefund(websiteBooking());
+
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(refund).toMatchObject({
+      refundStatus: "unknown",
+      stripeRefundId: null,
+      refundError:
+        "Payment pi_site_1 is not the transfer to the host of website booking booking-site-1; refund it in Stripe.",
+    });
+  });
+
+  test("records Stripe's refusal to reverse the transfer, without a retry or a refund notice", async () => {
+    const refusal = new Error("Insufficient funds in the connected account to reverse this transfer.");
+    const stripe = stripeWith(destinationCharge(), { failWith: refusal });
+    const { controller, financeNotificationSender } = controllerWith(stripe);
+
+    const refund = await controller.processCancellationRefund(websiteBooking());
+
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.created).toEqual([]);
+    expect(financeNotificationSender).not.toHaveBeenCalled();
+    expect(refund).toMatchObject({ refundStatus: "unknown", stripeRefundId: null, refundError: refusal.message });
+  });
 });
