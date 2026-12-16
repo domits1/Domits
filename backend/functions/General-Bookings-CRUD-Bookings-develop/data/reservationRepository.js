@@ -27,6 +27,8 @@ const OWN_BOOKING_PAYMENT_READ_COLUMNS = [
 
 const AWAITING_PAYMENT_STATUS = "Awaiting Payment";
 const REFUNDED_STATUS = "refunded";
+const REFUND_UNKNOWN_STATUS = "unknown";
+const STANDALONE_SITE_SOURCE = "STANDALONE_SITE";
 const EXPIRED_STATUS = "Expired";
 const NON_BLOCKING_BOOKING_STATUSES = ["Failed", "Declined", "Inquiry", "Cancelled", "Canceled", EXPIRED_STATUS];
 const CANCELLED_STATUS = "Cancelled";
@@ -716,6 +718,48 @@ class ReservationRepository {
         return true;
       })
     );
+  }
+
+  async cancelSiteBookingByHost({ booking, channexChange, refundOwedCents = null }) {
+    const client = await Database.getInstance();
+    const owedRefund =
+      refundOwedCents === null
+        ? {}
+        : { refund_requested_amount: refundOwedCents, refund_status: REFUND_UNKNOWN_STATUS };
+    return withDsqlRetry(() =>
+      client.transaction(async (manager) => {
+        const result = await manager
+          .createQueryBuilder()
+          .update(Booking)
+          .set({ ...cancelledBookingValues(), ...owedRefund })
+          .where("id = :id", { id: booking.id })
+          .andWhere("hostid = :hostId", { hostId: booking.hostid })
+          .andWhere("booking_source = :source", { source: STANDALONE_SITE_SOURCE })
+          .andWhere("status = :status", { status: booking.status })
+          .andWhere("paymentid = :paymentId", { paymentId: booking.paymentid })
+          .execute();
+        if (Number(result?.affected || 0) !== 1) return false;
+        if (channexChange) await this.ariChangeFanout.enqueueAriChange(manager, channexChange);
+        return true;
+      })
+    );
+  }
+
+  async flagLateSitePayment({ bookingId, sessionId, paymentIntentId }) {
+    const client = await Database.getInstance();
+    const result = await client
+      .createQueryBuilder()
+      .update(Booking)
+      .set({
+        refund_status: REFUND_UNKNOWN_STATUS,
+        refund_error: `Payment ${paymentIntentId} came in after this booking stopped waiting for it; refund it in Stripe.`,
+      })
+      .where("id = :id", { id: bookingId })
+      .andWhere("paymentid = :sessionId", { sessionId })
+      .andWhere("status <> :awaiting", { awaiting: AWAITING_PAYMENT_STATUS })
+      .andWhere("refund_error IS NULL")
+      .execute();
+    return Number(result?.affected || 0) === 1;
   }
 
   // Aurora DSQL uses optimistic concurrency: nothing blocks. FOR UPDATE puts the target and its
