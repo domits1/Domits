@@ -8,15 +8,12 @@ const DATES = { start: "2026-12-01", end: "2026-12-03" };
 const build = async ({ mapped = true } = {}) => {
   const tables = fakeTables();
   if (mapped) {
+    await tables.accounts.create({ id: "account-1", userId: "host-1", channel: "SITEMINDER", externalAccountId: "PMSXTEST1", status: "CONNECTED" });
     const mapping = new SiteMinderMappingService({
       ...tables,
       fullSync: { linkVilla: async (roomType) => (await tables.roomTypes.upsert(roomType), true) },
       restClient: { getRoomRates: async () => PMSXTEST1_ROOM_RATES },
       propertyLookup: { getDomitsPropertyContext: async (id) => ({ propertyId: id, hostId: "host-1" }) },
-      pmsCode: "PMSXTEST",
-      credentialsRef: "secret",
-      now: () => 1,
-      newId: () => "account-1",
     });
     await mapping.syncRoomType({ userId: "host-1", domitsPropertyId: "property-1", hotelCode: "PMSXTEST1", roomTypeCode: "DORM" });
     await mapping.syncRoomType({ userId: "host-1", domitsPropertyId: "property-2", hotelCode: "PMSXTEST1", roomTypeCode: "FAM" });

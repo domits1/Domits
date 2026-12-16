@@ -1,6 +1,6 @@
 # Design: the SiteMinder connect screen (#603)
 
-Status: proposal, for review before any code is written.
+Status: PR 1 (assign a hotel, L1 to L3) is built. PR 2 and PR 3 are still to do.
 
 ## Problem
 

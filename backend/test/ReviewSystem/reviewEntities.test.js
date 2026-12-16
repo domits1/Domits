@@ -88,7 +88,7 @@ describe('Review entities and creation persistence', () => {
     expect(metadata.columns.map((column) => column.databaseName)).toEqual([
       "id", "booking_id", "property_id", "host_id", "reviewer_user_id", "reviewee_user_id", "review_type",
       "overall_rating", "title", "public_review", "private_feedback", "domits_private_feedback", "verification_status", "publication_status",
-      "status", "created_at", "updated_at",
+      "status", "created_at", "published_at", "updated_at",
     ]);
     expect(metadata.findColumnWithPropertyName("id")).toMatchObject({ type: "varchar", isGenerated: false });
     expect(metadata.findColumnWithPropertyName("overall_rating")).toMatchObject({ type: "numeric", precision: 2, scale: 1 });
@@ -545,7 +545,11 @@ describe('Review transactional writes', () => {
     await expect(publish()).rejects.toThrow("Resolve the pending review flag before publishing");
     await repository.resolveReviewFlag("f2", "moderator", now + 4);
     await expect(publish()).resolves.toMatchObject({ status: "PUBLISHED", publication_status: "PUBLISHED" });
-    expect(committed.get(Review_Flag)).toHaveLength(2);
+    const originalPublishedAt = committed.get(Review)[0].publishedAt;
+    expect(originalPublishedAt).toBe(now + 5);
+    await repository.createReviewFlag({ ...flag, id: "f3", created_at: now + 10, updated_at: now + 10 });
+    expect(committed.get(Review)[0]).toMatchObject({ publishedAt: originalPublishedAt, updated_at: now + 10 });
+    expect(committed.get(Review_Flag)).toHaveLength(3);
   });
 
   it.each(["missing", "DELETED"])("refuses to flag a %s review", async (status) => {
@@ -576,6 +580,8 @@ describe('Review transactional writes', () => {
       const result = await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: version,
         updatedAt: now, from, to, authorize: async () => true });
       expect(result.status).toBe(to);
+      if (to === "PUBLISHED") expect(result.publishedAt).toBe(result.updated_at);
+      else expect(result.publishedAt == null).toBe(true);
       expect(result.publication_status).toBe(to === "PUBLISHED" ? "PUBLISHED" : "UNPUBLISHED");
       expect(await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: version,
         updatedAt: now, from, to, authorize: async () => true })).toBeNull();

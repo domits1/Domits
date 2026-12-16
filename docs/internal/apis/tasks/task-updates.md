@@ -19,6 +19,8 @@ Every other column is set by the server: `id`, `host_id`, `completed_date`, `esc
 
 `source` says where a task came from: the booking automation sends `automation`, and a task made from a guest message sends `guest_request`. It is sent in the same `POST`, and a `PATCH` that sends it is refused. The server does not check that a task with the source `guest_request` has the two links, so code that needs the guest or the booking must go by `guest_id` and `booking_id`, not by `source`.
 
+When a task with both `guest_id` and `booking_id` is completed, the guest gets a message in the chat of the booking (see `tasks.md`). Only the first completion sends it.
+
 `DELETE`, `POST ?action=escalate`, `POST ?action=approve` and `POST ?action=reject` are not updates. Each writes only its own columns, so the field check below does not apply to them. Approving and rejecting are described in [tasks.md](tasks.md).
 
 ## What is checked before anything is saved

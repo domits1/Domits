@@ -1,7 +1,7 @@
 # Documents API
 
 ## Description
-Lets a host store the documents of their business, such as contracts, permits and certificates, in the Owner Portal. This is the first part of the shared Document Lifecycle Management service. Today the API hands out a link to upload one file into the host's own folder, saves that file as a document with its first version, its links and its activity log, lists the host's documents, and hands out a short-lived link to open or download the current file of one document. Reading one document, versioning and archiving follow in later pull requests (see [Planned](#planned)).
+Lets a host store the documents of their business, such as contracts, permits and certificates, in the Owner Portal. This is the first part of the shared Document Lifecycle Management service. Today the API hands out a link to upload one file into the host's own folder, saves that file as a document with its first version, its links and its activity log, lists the host's documents, archived or not, hands out a short-lived link to open or download the current file of one document, and archives, unarchives and soft-deletes a document. Reading one document and versioning follow in later pull requests (see [Planned](#planned)).
 
 ## Metadata
 Lambda Function: `documents` (`backend/functions/documents/`, `metadata.json`)
@@ -10,7 +10,7 @@ Related Issue: #3870
 
 Status: **In Development**
 
-Database: tables `document`, `document_version`, `document_relationship` and `document_activity` in Aurora DSQL, created by hand, see the [document runbook](../../tools/dsql_document_runbook.md) and the [relationship and activity runbook](../../tools/dsql_document_relationship_activity_runbook.md). Saving a document writes all four in one transaction; listing reads `document`, `document_version` and `document_relationship`; the upload link does not use them.
+Database: tables `document`, `document_version`, `document_relationship` and `document_activity` in Aurora DSQL, created by hand, see the [document runbook](../../tools/dsql_document_runbook.md) and the [relationship and activity runbook](../../tools/dsql_document_relationship_activity_runbook.md). Saving a document writes all four in one transaction; listing reads `document`, `document_version` and `document_relationship`; archive, unarchive and delete update `document` and insert into `document_activity` in one transaction, then read the current version and the links; the upload link does not use them. No schema change was needed for archive and delete: `status`, `archived_at`, `deleted_at` and `updated_at` were created with the table.
 
 Storage: an S3 bucket whose name the Lambda reads from the environment variable `DOCUMENTS_BUCKET`. Files are named `documents/<host id>/<new id>.<extension>`.
 
@@ -40,8 +40,11 @@ These are created by hand, once per environment:
 | ------ | ----------- | ------------- | -------- | ------ |
 | GET | Get a five-minute link to upload one file into the caller's folder | Yes (Host or Admin) | `{baseUrl}?action=upload-url&fileType={mime}&fileSize={bytes}` | [GET upload-url](./documents_upload_url_format.md) |
 | POST | Save an uploaded file as a document, with its first version and its links | Yes (Host or Admin) | `{baseUrl}?action=create` | [POST create](./documents_create_format.md) |
-| GET | List the caller's documents, newest first, with their current version and links | Yes (Host or Admin) | `{baseUrl}?action=list` | [GET list](./documents_list_format.md) |
-| GET | Get a five-minute link to open or download the current file of one of the caller's documents | Yes (Host or Admin) | `{baseUrl}?action=view-url&id={document id}&disposition={inline\|attachment}` | [GET view-url](./documents_view_url_format.md) |
+| GET | List the caller's documents, newest first, with their current version and links; with `archived=true` the archived ones | Yes (Host or Admin) | `{baseUrl}?action=list` | [GET list](./documents_list_format.md) |
+| GET | Get a five-minute link to open or download the current file of one of the caller's documents, archived or not | Yes (Host or Admin) | `{baseUrl}?action=view-url&id={document id}&disposition={inline\|attachment}` | [GET view-url](./documents_view_url_format.md) |
+| POST | Archive one of the caller's documents | Yes (Host or Admin) | `{baseUrl}?action=archive&id={document id}` | [POST archive, unarchive and delete](./documents_archive_delete_format.md) |
+| POST | Unarchive one of the caller's documents | Yes (Host or Admin) | `{baseUrl}?action=unarchive&id={document id}` | [POST archive, unarchive and delete](./documents_archive_delete_format.md) |
+| POST | Soft-delete one of the caller's documents | Yes (Host or Admin) | `{baseUrl}?action=delete&id={document id}` | [POST archive, unarchive and delete](./documents_archive_delete_format.md) |
 | OPTIONS | CORS preflight | No | `{baseUrl}` | [below](#options) |
 
 ## Planned
@@ -51,7 +54,8 @@ The next pull requests add the other routes that use the tables. Their names and
 | ---------- | ------ |
 | Read one document | Planned |
 | Add a new version of a document | Planned |
-| Archive a document | Planned |
+| Archive, unarchive and soft-delete a document | Done, see [Working Endpoints](#working-endpoints) |
+| Undo a delete | Not planned for the first version (decided 2026-12-15) |
 | Link a document to a property, an owner or another entity, and remove that link | Planned |
 | Read the activity log of a document | Planned |
 
@@ -100,9 +104,12 @@ The router picks a route from the method and the `action` query parameter. It ru
 | GET | `list` | list documents |
 | GET | `view-url` | link to one document's file |
 | POST | `create` | save a document |
+| POST | `archive` | archive a document |
+| POST | `unarchive` | unarchive a document |
+| POST | `delete` | soft-delete a document |
 | OPTIONS | any | CORS preflight |
 
-Every other combination answers `405` `Method not allowed.` without calling Cognito: any other method, `GET` or `POST` without an `action`, an action under another method (`GET create`, `POST upload-url`, `POST list`, `POST view-url`), and an unknown `action` or one in another case (`UPLOAD-URL`, `CREATE`, `LIST`, `VIEW-URL`). The router ignores other query parameters; the list and view-url routes check them themselves.
+Every other combination answers `405` `Method not allowed.` without calling Cognito: any other method, `GET` or `POST` without an `action`, an action under another method (`GET create`, `POST upload-url`, `POST list`, `POST view-url`, `GET archive`, `PATCH archive`, `PUT unarchive`, `DELETE delete`), and an unknown `action` or one in another case (`UPLOAD-URL`, `CREATE`, `LIST`, `VIEW-URL`, `ARCHIVE`, `restore`). The router ignores other query parameters; the list, view-url, archive, unarchive and delete routes check them themselves, so `POST archive` without an `id` answers `400`, not `405`.
 
 ### OPTIONS
 Answers `200` with the CORS headers and no body, for any query.
@@ -122,14 +129,23 @@ The code holds no comments; these are the reasons behind its less obvious choice
 - **One transaction for the save.** `DocumentRepository.saveDocument` follows `property-owners`: `withDsqlRetry` around `dataSource.transaction`. Inside it, the linked properties (`Property`, `hostid`) and owners (`Property_Owner`, `host_id`) of the caller's host are read with `pessimistic_write`, so a concurrent change to them is a conflict; the status is not read, so archived owners and inactive properties can be linked. Then the document, the version, the links and one `DOCUMENT_CREATED` activity are inserted. The check that every link was found is the business rule `assertLinksFound`, handed in by `DocumentService`.
 - **Two kinds of 409.** A unique violation (`23505`, on `error.code` or `error.driverError.code`) can only be the version id, because the document id is new and duplicate links are refused before: it answers `This file is already saved as a document.` A DSQL conflict (`40001`, `OC001`) is retried; two saves of one key at the same time end the same way, because the retry of the losing save finds the key saved. A conflict that remains after the retries answers the generic concurrent-change `409`.
 - **Defaults and ids from the database.** The service does not write `status`, `visibility` or the ids of the links and the activity. `insert` returns them (`RETURNING` of the columns with a default or a generated value), and the response merges them into the rows, so the schema defaults live only in the schema.
-- **The upload is checked before the transaction.** `confirmUploadedFile` asks S3 before the transaction starts, not inside it. A file deleted between the check and the insert would leave a version without a file; nothing in the API deletes files yet, so this is accepted until a delete route exists.
+- **The upload is checked before the transaction.** `confirmUploadedFile` asks S3 before the transaction starts, not inside it. A file deleted between the check and the insert would leave a version without a file; nothing in the API deletes files, since the delete route is soft and keeps them, so this is accepted.
 - **The list reads in at most four queries.** `DocumentRepository.findDocuments` runs a fixed number of queries, whatever the number of documents: (0) with an entity filter, the caller's `document_relationship` rows for that entity, which give the document ids; (1) the documents; then (2) the current versions and (3) the links of all listed documents at once, the two in parallel with `Promise.all`. When query 0 finds nothing, or query 1 finds no document, it answers an empty list without the later queries, so it never runs an `IN ()` with no ids. There is no query per document.
 - **Every list query is scoped to the host.** Each of the four queries has `host_id` of the caller in its `where`, not only the document query. A version or link row of another host can then never be returned, even if a row were to carry a document id of the caller.
-- **Archived and deleted documents by their timestamps, not by status.** The list reads documents with `archived_at` and `deleted_at` both `NULL`. It writes no `status` value in code, so the meaning of `status` stays with the routes that will archive and delete; `status` is returned as stored.
+- **Archived and deleted documents by their timestamps, not by status.** The list reads documents with `deleted_at` `NULL`, and `archived_at` `NULL`, or not `NULL` with `archived=true`. Every rule that asks "is it archived" reads `archived_at`; `status` is written alongside but never read to decide. `status` is returned as stored.
+- **`archived` is a separate parameter, not a `status` filter.** The web client already shows active, expiring soon and expired, which come from `expiration_date`. A `status` parameter would mix the two meanings, so `status` stays refused and the archived view has its own parameter. Only `true` is accepted; `false` is refused rather than read as the default.
 - **No pagination yet.** The list returns every matching document in one answer, which is safe for a few hundred documents per host. The answer is the object `{ "documents": [...] }`, not a bare array, so `limit` and `offset` can be added later without breaking clients. Until then they are refused as unknown parameters. See [GET list](./documents_list_format.md#no-pagination).
 - **No transaction for the list.** The queries are plain reads. A document saved or archived between two queries can at worst miss its links or its version in that one answer, never show another host's data; the next request is consistent again.
 - **The list shape is mapped in one place.** `util/mapping/listedDocument.js` picks the fields of the answer, so `host_id` and `storage_key` cannot leak by adding a column to the model. The rules for `category` and links are the create rules: `documentQueryValidator.js` calls `readCategory` and `readLink` from `documentValidator.js`.
-- **The view link reads in two queries, both scoped to the host.** `DocumentRepository.findDocumentWithCurrentVersion` reads the document by `id`, `host_id`, `archived_at IS NULL` and `deleted_at IS NULL`, then its current version by `id`, `document_id` and `host_id`. Another host's document answers the same `404` as a missing one, so the answer does not reveal that an id exists.
+- **The view link reads in two queries, both scoped to the host.** `DocumentRepository.findDocumentWithCurrentVersion` reads the document by `id`, `host_id` and `deleted_at IS NULL`, then its current version by `id`, `document_id` and `host_id`. Another host's document answers the same `404` as a missing one, so the answer does not reveal that an id exists.
+- **Archived documents open.** Since 2026-12-15 the view link does not check `archived_at`: archiving puts a document aside, it does not take the file away. This waits for product confirmation; reverting it is one condition in `findUndeletedDocument` and one repository test.
+- **POST actions for the state changes.** Archive, unarchive and delete are `POST ?action=…&id=…` on the one resource, like create. The CORS header already allows `GET,POST,OPTIONS` and the resource already has a `POST` method, so the routes need no new API Gateway method and no CORS change. `PATCH` (as `property-owners` archives) or `DELETE` would need both. The router stays a map of method and action.
+- **One transaction per state change.** `DocumentRepository.changeDocumentState` follows `property-owners` `archiveWhenFree`: `withDsqlRetry` around `dataSource.transaction`. Inside it, the document is read by `id`, `host_id` and `deleted_at IS NULL` with `pessimistic_write`; then the transition decides, the document is updated by `id` and `host_id`, and one activity row is inserted. A deleted document, another host's and a missing one all read as no row, which the service answers with `404`. A DSQL conflict is retried; one that remains answers the concurrent-change `409` of create.
+- **The rule lives in the service.** `DocumentService` hands a `transition` to the repository, as it hands `assertLinksFound` to the save. The transition gets the locked row and returns the changes and the activity row, or `null` when there is nothing to change. The repository writes whatever it returns and decides nothing. The time is read once per request, before the transaction, so a retry writes the same time.
+- **A repeat answers 200 and writes nothing.** Archiving an archived document and unarchiving one that is not archived are not conflicts: the second click of a double click, or a second tab, ends where the user wanted. No activity row is written for them, so the log only holds changes that happened. Delete has no repeat: a deleted document is not found.
+- **`status` is written alongside the timestamps.** Archive writes `archived`, unarchive `active` and delete `deleted`, from `ACTIVE_DOCUMENT_STATUS`, `ARCHIVED_DOCUMENT_STATUS` and `DELETED_DOCUMENT_STATUS` in `util/constant/documentConstants.js`. `ACTIVE_DOCUMENT_STATUS` must equal the column default; `test/ORM/documentEntity.test.js` checks it against the migration, `schema.psql` and the entity. Delete keeps `archived_at`, so the row still records that it was archived before.
+- **Soft delete keeps everything.** Delete sets `deleted_at` and nothing else: the versions, the links, the activity and the S3 object stay. There is no route to undo it in the first version.
+- **The answer is one list item.** A state change answers `{ document }` in the shape of the list, mapped by `util/mapping/listedDocument.js`, so a client can replace the card it shows. That costs two reads after the change, for the current version and the links, in the same transaction.
 - **The key is never taken from the request.** The link is signed for the `storage_key` of the version row, so a caller can only open files of their own documents.
 - **The file name comes from the version.** `util/http/contentDisposition.js` builds `inline` or `attachment` with a quoted ASCII name, in which `"`, `\` and non-ASCII characters become `_`, and the exact name as `filename*=UTF-8''…`. S3 answers with that header because it is signed into the link as `response-content-disposition`.
 - **No activity row for opening a document.** Issuing a link is not proof that the file was read. `DOCUMENT_VIEWED` is deferred to the route that reads the activity log.
@@ -152,12 +168,12 @@ Error responses have the body `{ "message": "String" }`. Map on the status code,
 | 401 | `No authorization token provided.` | no `Authorization` header |
 | 401 | `Invalid or expired authorization token.` | Cognito refuses the token |
 | 403 | `You must be a Host or Admin to manage documents.` | the caller's group is not `Host` or `Admin` |
-| 404 | see [GET view-url](./documents_view_url_format.md#errors) | the document is not the caller's open document, or it has no file |
-| 409 | see [POST create](./documents_create_format.md#errors) | the file is already saved, or something changed at the same time |
+| 404 | `The document was not found.` and see [GET view-url](./documents_view_url_format.md#errors) | the document is not the caller's, is deleted, or (view-url) has no file |
+| 409 | see [POST create](./documents_create_format.md#errors) and [POST archive, unarchive and delete](./documents_archive_delete_format.md#errors) | the file is already saved, or something changed at the same time |
 | 405 | `Method not allowed.` | see [Routing and 405](#routing-and-405) |
 | 500 | `Something went wrong, please contact support.` | any unexpected error, including a missing `DOCUMENTS_BUCKET`. Details are logged, never returned |
 
-The [upload-url format](./documents_upload_url_format.md), the [create format](./documents_create_format.md), the [list format](./documents_list_format.md) and the [view-url format](./documents_view_url_format.md) list the `400` answers.
+The [upload-url format](./documents_upload_url_format.md), the [create format](./documents_create_format.md), the [list format](./documents_list_format.md), the [view-url format](./documents_view_url_format.md) and the [archive, unarchive and delete format](./documents_archive_delete_format.md) list the `400` answers.
 
 ## Class Diagram
 
@@ -172,6 +188,10 @@ classDiagram
         +createDocument(event)
         +listDocuments(event)
         +getViewUrl(event)
+        +archiveDocument(event)
+        +unarchiveDocument(event)
+        +deleteDocument(event)
+        +changeState(event, serviceMethod)
     }
     class AuthManager {
         +getUser(accessToken) userId, role
@@ -183,11 +203,16 @@ classDiagram
         +createDocument(hostId, body) document, version, links
         +listDocuments(hostId, query) documents
         +getViewUrl(hostId, query) url
+        +archiveDocument(hostId, query) document
+        +unarchiveDocument(hostId, query) document
+        +deleteDocument(hostId, query) document
+        +applyStateChange(hostId, query, stateChange) document
     }
     class DocumentRepository {
         +saveDocument(request) document, version, links
         +findDocuments(request) documents, versions, links
         +findDocumentWithCurrentVersion(request) document, version
+        +changeDocumentState(request) documents, versions, links
     }
     class uploadValidator {
         +ALLOWED_DOCUMENT_TYPES
@@ -208,8 +233,9 @@ classDiagram
         +confirmUploadedFile(key, storageRepository) mimeType, fileSize
     }
     class documentQueryValidator {
-        +validateListDocumentsQuery(query) category, entity
+        +validateListDocumentsQuery(query) category, entity, archived
         +validateViewUrlQuery(query) documentId, disposition
+        +validateDocumentChangeQuery(action, query) documentId
     }
     class contentDisposition {
         +contentDispositionOf(disposition, fileName)
@@ -246,9 +272,13 @@ classDiagram
 | Business | `business/service/uploadService.js`, `business/service/documentService.js`, `business/service/uploadConfirmation.js`, `business/validation/uploadValidator.js`, `business/validation/documentValidator.js`, `business/validation/documentQueryValidator.js` |
 | Data | `data/storageRepository.js`, `data/documentRepository.js` |
 | Util | `util/http/response.js`, `util/http/contentDisposition.js`, `util/constant/responseHeader.json`, `util/constant/documentConstants.js`, `util/mapping/listedDocument.js`, `util/exception/*` |
-| Tests | `backend/test/documents/index.test.js`, `controller.test.js`, `authManager.test.js`, `uploadValidator.test.js`, `storageRepository.signing.test.js`, `documentValidator.test.js`, `storageRepository.uploadedFile.test.js`, `uploadConfirmation.test.js`, `documentService.test.js`, `documentRepository.test.js`, `documentQueryValidator.test.js`, `contentDisposition.test.js` |
+| Tests | `backend/test/documents/index.test.js`, `controller.test.js`, `authManager.test.js`, `uploadValidator.test.js`, `storageRepository.signing.test.js`, `documentValidator.test.js`, `storageRepository.uploadedFile.test.js`, `uploadConfirmation.test.js`, `documentService.test.js`, `documentRepository.test.js`, `documentQueryValidator.test.js`, `contentDisposition.test.js`; the active status against the column default in `backend/test/ORM/documentEntity.test.js` |
 
 ## Todo & Improvements
 - A file that is uploaded but never saved as a document stays in storage.
+- The file and the versions of a deleted document stay in storage and in the database. A retention rule that removes them is not decided.
+- Archived documents open and download; this waits for product confirmation (see [Design notes](#design-notes)).
 - The list is not paginated; add `limit` and `offset` when hosts reach several hundred documents.
-- The web client is the Documents tab under Owner Management (#4190 and its follow-up PR).
+- The activity log has no read route yet; `DOCUMENT_ARCHIVED`, `DOCUMENT_UNARCHIVED` and `DOCUMENT_DELETED` are written but not shown.
+- An Admin acts as their own host: `actor_id` and `host_id` are both the caller, so an Admin cannot change another host's document.
+- The web client is the Documents tab under Owner Management (#4190 and its follow-up PR); archive, unarchive and delete have no buttons there yet.

@@ -68,7 +68,13 @@ export const normalizeServedSiteProperties = (value) => {
     entries.push(
       isMainProperty
         ? { propertyId: entry.propertyId, slug: entry.slug, isMainProperty }
-        : { propertyId: entry.propertyId, slug: entry.slug, isMainProperty, propertySnapshot: entry.propertySnapshot }
+        : {
+            propertyId: entry.propertyId,
+            slug: entry.slug,
+            isMainProperty,
+            propertySnapshot: entry.propertySnapshot,
+            ...(entry.isCard === true ? { isCard: true } : {}),
+          }
     );
   });
 
@@ -150,7 +156,11 @@ export const buildSitePropertyModel = ({ siteModel, property, contentOverrides, 
   );
   const propertyModel = applyWebsiteDraftContentOverrides(
     applyWebsiteDraftThemeOverrides(
-      buildWebsiteTemplateModel({ propertyDetails: property.propertySnapshot, summaryProperty: null }),
+      buildWebsiteTemplateModel({
+        propertyDetails: property.propertySnapshot,
+        summaryProperty: null,
+        locale: siteModel.source?.locale,
+      }),
       isPlainObject(themeOverrides) ? themeOverrides : {}
     ),
     { ...siteContentOverrides, siteTitle: siteModel.site.title },

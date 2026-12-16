@@ -35,6 +35,7 @@ const toListedDocument = (document, versionsById, linksByDocument) => {
     created_by: document.created_by,
     created_at: document.created_at,
     updated_at: document.updated_at,
+    archived_at: document.archived_at,
     current_version: currentVersion ? toListedVersion(currentVersion) : null,
     links: linksByDocument.get(document.id) ?? [],
   };

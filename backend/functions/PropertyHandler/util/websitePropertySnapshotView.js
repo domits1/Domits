@@ -62,3 +62,33 @@ export const toPublicWebsitePropertySnapshotView = (snapshot) => {
 
   return view;
 };
+
+export const SITE_PROPERTY_CARDS_VIEW = "cards";
+
+const CARD_PROPERTY_FIELDS = ["id", "title"];
+const CARD_DETAIL_NAMES = new Set(["guests", "bedrooms"]);
+
+const readDetailName = (detail) =>
+  String(detail?.detail ?? "")
+    .replaceAll(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+export const toWebsitePropertyCardSnapshot = (snapshot) => {
+  const view = toPublicWebsitePropertySnapshotView(snapshot);
+  return {
+    ...(isObject(view.property) ? { property: pickFields(view.property, CARD_PROPERTY_FIELDS) } : {}),
+    ...(Array.isArray(view.images) ? { images: view.images.slice(0, 1) } : {}),
+    ...("location" in view ? { location: view.location } : {}),
+    ...(Array.isArray(view.generalDetails)
+      ? { generalDetails: view.generalDetails.filter((detail) => CARD_DETAIL_NAMES.has(readDetailName(detail))) }
+      : {}),
+  };
+};
+
+export const toSitePropertyCards = (siteProperties) =>
+  siteProperties.map((entry) =>
+    entry.isMainProperty
+      ? entry
+      : { ...entry, isCard: true, propertySnapshot: toWebsitePropertyCardSnapshot(entry.propertySnapshot) }
+  );
