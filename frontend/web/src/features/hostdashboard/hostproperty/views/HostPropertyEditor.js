@@ -46,6 +46,7 @@ import {
   extractFetchedPropertyData,
   getCheckInOutTimeValidationError,
   getLateCheckInOutTimeValidationErrors,
+  getLocationPayload,
   normalizeAmenityIds,
   normalizeCapacityValue,
   resolveDeletePhotoErrorMessage,
@@ -520,7 +521,10 @@ export default function HostProperty() {
     normalizedPolicyAvailabilitySettings
   ) => {
     savedOverviewSnapshotRef.current = buildOverviewSnapshot(normalizedForm, capacity, address);
-    savedAddressRef.current = address;
+    // An incomplete address is saved without a location, so the stored pin still belongs to the earlier address.
+    if (getLocationPayload(address) !== undefined) {
+      savedAddressRef.current = address;
+    }
     if (selectedTab === "Amenities") {
       savedAmenityIdsRef.current = normalizeAmenityIds(selectedAmenityIds);
     }
@@ -611,7 +615,8 @@ export default function HostProperty() {
         normalizedPolicyAvailabilitySettings
       );
       toast.success(successMessage);
-      // The backend geocodes the saved address again, so the pin is read again. Any save can change it.
+      // A complete address is sent with the save and geocoded again, so the pin is read again. An incomplete
+      // address sends no location and keeps the old pin. The Photos tab returns above and never gets here.
       setLocationPoint(await fetchStoredLocationPoint(propertyId));
     } catch (err) {
       console.error(err);

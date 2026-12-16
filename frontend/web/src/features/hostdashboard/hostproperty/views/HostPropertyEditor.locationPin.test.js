@@ -101,4 +101,17 @@ describe("the stored pin in the listing editor", () => {
     expect(await screen.findByText(MISSING_NOTE)).toBeInTheDocument();
     expect(screen.queryByTitle(PIN_MAP_TITLE)).not.toBeInTheDocument();
   });
+
+  // An incomplete address is saved without a location, so the backend keeps the old pin. The hint must stay true.
+  it("keeps the hint and the old pin when the address was saved incomplete", async () => {
+    await renderEditor();
+    fetchStoredLocationPoint.mockResolvedValue({ latitude: 52.3740312, longitude: 4.8896901 });
+
+    fireEvent.change(screen.getByLabelText("Street"), { target: { value: "" } });
+    fireEvent.click(await screen.findByRole("button", { name: /save/i }));
+
+    await waitFor(() => expect(fetchStoredLocationPoint).toHaveBeenCalled());
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    expect(pinQuery()).toBe("52.3740312,4.8896901");
+  });
 });
