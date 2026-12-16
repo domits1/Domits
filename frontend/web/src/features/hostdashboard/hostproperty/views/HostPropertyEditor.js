@@ -150,6 +150,7 @@ export default function HostProperty() {
   const [selectedDeletePropertyReasonIds, setSelectedDeletePropertyReasonIds] = useState([]);
   const savedOverviewSnapshotRef = useRef(null);
   const savedAddressRef = useRef(null);
+  const openPropertyIdRef = useRef(propertyId);
   const savedAmenityIdsRef = useRef([]);
   const savedPolicyRulesRef = useRef(
     buildPolicyEditorSnapshot(
@@ -316,6 +317,10 @@ export default function HostProperty() {
       isMounted = false;
     };
   }, [propertyId, managedHostId]);
+
+  useEffect(() => {
+    openPropertyIdRef.current = propertyId;
+  }, [propertyId]);
 
   const updateField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -620,6 +625,10 @@ export default function HostProperty() {
       // A complete address is sent with the save and geocoded again, so the pin is read again. An incomplete
       // address sends no location and keeps the old pin. The Photos tab returns above and never gets here.
       const storedPoint = await fetchStoredLocationPoint(propertyId);
+      // The host may have opened another listing while this was read. The answer is for the one they left.
+      if (openPropertyIdRef.current !== propertyId) {
+        return;
+      }
       setLocationLoadFailed(Boolean(storedPoint?.failed));
       setLocationPoint(storedPoint?.failed ? null : storedPoint);
     } catch (err) {
