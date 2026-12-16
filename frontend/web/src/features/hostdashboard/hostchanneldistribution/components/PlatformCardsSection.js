@@ -10,13 +10,13 @@ import {
 } from "../utils/distributionStates";
 import { useConnectFlow } from "../hooks/useConnectFlow";
 import { DISCONNECT_STEP, useDisconnectFlow } from "../hooks/useDisconnectFlow";
-import { DISCONNECT_AVAILABLE } from "../services/hostDistributionApi";
 import PlatformCard from "./PlatformCard";
 import ConnectFlowLayer from "./ConnectFlowLayer";
 import DisconnectFlowLayer from "./DisconnectFlowLayer";
 import { describeListingTitle } from "../utils/listingTitle";
 import { NotReadyNotice, SettingUpNotice } from "./DistributionNotices";
 import RefreshIcon from "./RefreshIcon";
+import SyncStatusCard from "./SyncStatusCard";
 
 const LOADING_MESSAGE = "Loading your listings…";
 const NO_LISTINGS_MESSAGE = "You have no listings yet.";
@@ -162,17 +162,11 @@ function PlatformCardsSection() {
                 platform={platform}
                 state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
                 onToggle={canToggle ? handleToggle : undefined}
-                turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channexChannelId)}
+                turnOffEnabled={Boolean(channelOf(platform.otaCode)?.channexChannelId)}
               />
             ))}
           </div>
-          <div className="chdist-card">
-            <div className="chdist-card__row">
-              <h3 className="chdist-card__name">Sync status</h3>
-              <span className="chdist-badge chdist-badge--pending">Coming soon</span>
-            </div>
-            <p className="chdist-card__description">See when your calendar was last updated on each platform.</p>
-          </div>
+          <SyncStatusCard listing={selected} />
         </>
       )}
 

@@ -2351,7 +2351,10 @@
     "limitationHistoricalBookings": "Algunas reservas antiguas no contienen el importe exacto en unidades menores.",
     "limitationHistoricalRefunds": "Los importes reembolsados antiguos pueden incluir reembolsos solicitados y deben conciliarse antes de considerarse confirmados.",
     "limitationFinancialPolicies": "El tratamiento fiscal, la responsabilidad de las comisiones, los cambios de titularidad durante la estancia y las reglas de redondeo aún requieren aprobación de Finance/Product.",
-    "unknownSourceLimitation": "Hay otra limitación de los datos de origen que debe revisarse."
+    "unknownSourceLimitation": "Hay otra limitación de los datos de origen que debe revisarse.",
+    "onlyBookingsToReview": "Mostrar solo las reservas que requieren revisión",
+    "noBookingsNeedReview": "No hay reservas que requieran revisión.",
+    "noLoadedBookingsNeedReview": "Ninguna de las reservas cargadas requiere revisión. Al cargar las páginas restantes, podrían aparecer más reservas que necesiten revisión."
   },
   "hostDocuments": {
     "title": "Documentos",

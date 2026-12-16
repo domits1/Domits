@@ -77,16 +77,29 @@ describe("PlatformCardsSection", () => {
     expect(grid.querySelectorAll(".chdist-card")).toHaveLength(3);
   });
 
-  test("under the tiles, says that the sync status is coming soon", async () => {
+  // #4294: the Sync status card of the listing in the picker, under the tiles.
+  test("under the tiles, shows the sync status of the selected listing", async () => {
+    const syncStatus = {
+      state: "IN_SYNC",
+      lastSentAt: null,
+      waitingCount: 0,
+      upcomingBookingCount: 0,
+      platforms: [],
+      problems: [],
+      problemCount: 0,
+      postConnect: [],
+    };
+    getHostListings.mockResolvedValue({ listings: [{ ...LIVE_LISTING, syncStatus }] });
     render(<PlatformCardsSection />);
-    await screen.findByText("Booking.com");
 
-    const soon = screen.getByRole("heading", { name: "Sync status" }).closest(".chdist-card");
-    expect(within(soon).getByText("See when your calendar was last updated on each platform.")).toBeInTheDocument();
-    expect(within(soon).getByText("Coming soon")).toBeInTheDocument();
+    const card = (await screen.findByRole("heading", { name: "Sync status" })).closest(".chdist-card");
+    expect(within(card).getByText("All in sync")).toBeInTheDocument();
+    expect(screen.getByText("Booking.com", { selector: ".chdist-card__name" }).compareDocumentPosition(card) &
+      Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
   });
 
-  test("a listing that is not ready shows no coming-soon card", async () => {
+  test("a listing that is not ready shows no sync status card", async () => {
     getHostListings.mockResolvedValue({
       listings: [listing("p2", "Draft", { distribution: { status: "NOT_ENABLED", missing: ["MISSING_PRICE"] } })],
     });
@@ -741,8 +754,9 @@ describe("PlatformCardsSection", () => {
       await renderListings([listing("p1", "Canal House", { channels: [noId, channel("Airbnb", "SYNCING")] })]);
 
       expect(switchOf("Booking.com")).toBeDisabled();
-      expect(screen.getByText("We couldn't identify this connection. Click Refresh to try again.")).toBeInTheDocument();
-      expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
+      expect(
+        within(cardFor("Booking.com")).getByText("We couldn't identify this connection. Click Refresh to try again.")
+      ).toBeInTheDocument();
       await user.click(switchOf("Booking.com"));
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

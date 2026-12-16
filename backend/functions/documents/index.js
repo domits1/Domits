@@ -6,7 +6,12 @@ const METHOD_NOT_ALLOWED_MESSAGE = "Method not allowed.";
 
 const ROUTES = Object.freeze({
   GET: Object.freeze({ "upload-url": "getUploadUrl", list: "listDocuments", "view-url": "getViewUrl" }),
-  POST: Object.freeze({ create: "createDocument" }),
+  POST: Object.freeze({
+    create: "createDocument",
+    archive: "archiveDocument",
+    unarchive: "unarchiveDocument",
+    delete: "deleteDocument",
+  }),
 });
 
 let controller = null;

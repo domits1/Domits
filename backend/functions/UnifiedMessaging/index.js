@@ -216,6 +216,24 @@ const findRouteHandler = (httpMethod, path) =>
   routeDefinitions.find((route) => route.matches(httpMethod, path))
     ?.handle || null;
 
+const deliverInternalMessage = async (send) => {
+  try {
+    return createLambdaResponse(await send());
+  } catch (error) {
+    console.error("Internal automated message delivery failed", {
+      code: error?.code || error?.name || "INTERNAL_ERROR",
+      statusCode: error?.statusCode || 500,
+    });
+    return createLambdaResponse({
+      statusCode: error?.statusCode || 500,
+      response: {
+        error: error?.code || "INTERNAL_ERROR",
+        message: error?.statusCode ? error.message : "Internal Server Error",
+      },
+    });
+  }
+};
+
 export const handler = async (event, context) => {
   if (isDailyMessageReminderEvent(event)) {
     return createLambdaResponse(await dailyMessageReminderController.run(context));
@@ -225,21 +243,14 @@ export const handler = async (event, context) => {
     event?.source === "domits.automated-messaging" &&
     event?.action === "SEND_AUTOMATED_DOMITS_MESSAGE"
   ) {
-    try {
-      return createLambdaResponse(await automatedMessageController.send(event));
-    } catch (error) {
-      console.error("Internal automated message delivery failed", {
-        code: error?.code || error?.name || "INTERNAL_ERROR",
-        statusCode: error?.statusCode || 500,
-      });
-      return createLambdaResponse({
-        statusCode: error?.statusCode || 500,
-        response: {
-          error: error?.code || "INTERNAL_ERROR",
-          message: error?.statusCode ? error.message : "Internal Server Error",
-        },
-      });
-    }
+    return deliverInternalMessage(() => automatedMessageController.send(event));
+  }
+
+  if (
+    event?.source === "domits.property-tasks" &&
+    event?.action === "SEND_TASK_COMPLETION_MESSAGE"
+  ) {
+    return deliverInternalMessage(() => automatedMessageController.sendTaskCompletion(event));
   }
 
   const channelResponse = await handleChannelManagementEvent(event);

@@ -2351,7 +2351,10 @@
     "limitationHistoricalBookings": "Bij sommige oudere boekingen ontbreekt het exacte bedrag in de kleinste geldeenheid.",
     "limitationHistoricalRefunds": "Oudere terugbetalingsbedragen kunnen aangevraagde terugbetalingen bevatten. Controle is nodig voordat ze als bevestigde terugbetalingen tellen.",
     "limitationFinancialPolicies": "De behandeling van belastingen, kosten, wijzigingen in eigendom tijdens een verblijf en afronding moet nog door Finance/Product worden goedgekeurd.",
-    "unknownSourceLimitation": "Er is een aanvullende beperking in de brongegevens die gecontroleerd moet worden."
+    "unknownSourceLimitation": "Er is een aanvullende beperking in de brongegevens die gecontroleerd moet worden.",
+    "onlyBookingsToReview": "Toon alleen boekingen die gecontroleerd moeten worden",
+    "noBookingsNeedReview": "Er zijn geen boekingen die gecontroleerd moeten worden.",
+    "noLoadedBookingsNeedReview": "Er zijn geen geladen boekingen die gecontroleerd moeten worden. Na het laden van de resterende pagina's kunnen er nog boekingen bijkomen die gecontroleerd moeten worden."
   },
   "hostDocuments": {
     "title": "Documenten",

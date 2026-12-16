@@ -81,4 +81,25 @@ export class Controller {
       return errorResponse(error);
     }
   }
+
+  async changeState(event, serviceMethod) {
+    try {
+      const hostId = await this.authorize(event);
+      return respond(200, await this.documentService[serviceMethod](hostId, event.queryStringParameters ?? {}));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  async archiveDocument(event) {
+    return await this.changeState(event, "archiveDocument");
+  }
+
+  async unarchiveDocument(event) {
+    return await this.changeState(event, "unarchiveDocument");
+  }
+
+  async deleteDocument(event) {
+    return await this.changeState(event, "deleteDocument");
+  }
 }

@@ -5,7 +5,7 @@ import { Document_Relationship } from "database/models/Document_Relationship";
 import { Document_Version } from "database/models/Document_Version";
 import { Property } from "database/models/Property";
 import { Property_Owner } from "database/models/Property_Owner";
-import { In, IsNull } from "typeorm";
+import { In, IsNull, Not } from "typeorm";
 import { isDsqlConflict, withDsqlRetry } from "../.shared/dsqlRetry.js";
 import { ConflictException } from "../util/exception/conflictException.js";
 
@@ -61,8 +61,8 @@ const findLinkedDocumentIds = async (dataSource, hostId, entity) => {
   return [...new Set(links.map((link) => link.document_id))];
 };
 
-const findListedDocuments = async (dataSource, hostId, category, documentIds) => {
-  const where = { host_id: hostId, archived_at: IsNull(), deleted_at: IsNull() };
+const findListedDocuments = async (dataSource, { hostId, category, archived }, documentIds) => {
+  const where = { host_id: hostId, archived_at: archived ? Not(IsNull()) : IsNull(), deleted_at: IsNull() };
   if (category !== null) {
     where.category = category;
   }
@@ -86,9 +86,9 @@ const findDocumentLinks = async (dataSource, hostId, documents) =>
     order: LINK_ORDER,
   });
 
-const findOpenDocument = async (dataSource, hostId, documentId) =>
+const findUndeletedDocument = async (dataSource, hostId, documentId) =>
   await dataSource.getRepository(Document).findOne({
-    where: { id: documentId, host_id: hostId, archived_at: IsNull(), deleted_at: IsNull() },
+    where: { id: documentId, host_id: hostId, deleted_at: IsNull() },
   });
 
 const findVersionOf = async (dataSource, hostId, document) =>
@@ -96,10 +96,30 @@ const findVersionOf = async (dataSource, hostId, document) =>
     where: { id: document.current_version_id, document_id: document.id, host_id: hostId },
   });
 
+const changeState = async (manager, { hostId, documentId, transition }) => {
+  const documents = manager.getRepository(Document);
+  const document = await documents.findOne({
+    where: { id: documentId, host_id: hostId, deleted_at: IsNull() },
+    lock: PESSIMISTIC_WRITE,
+  });
+  if (!document) {
+    return null;
+  }
+  const change = transition(document);
+  if (change !== null) {
+    await documents.update({ id: documentId, host_id: hostId }, change.changes);
+    await insertRows(manager, Document_Activity, [change.activity]);
+  }
+  const current = change === null ? document : { ...document, ...change.changes };
+  const versions = await findCurrentVersions(manager, hostId, [current]);
+  const links = await findDocumentLinks(manager, hostId, [current]);
+  return { documents: [current], versions, links };
+};
+
 export class DocumentRepository {
   async findDocumentWithCurrentVersion({ hostId, documentId }) {
     const dataSource = await Database.getInstance();
-    const document = await findOpenDocument(dataSource, hostId, documentId);
+    const document = await findUndeletedDocument(dataSource, hostId, documentId);
     if (!document) {
       return { document: null, version: null };
     }
@@ -109,13 +129,13 @@ export class DocumentRepository {
     return { document, version: await findVersionOf(dataSource, hostId, document) };
   }
 
-  async findDocuments({ hostId, category, entity }) {
+  async findDocuments({ hostId, category, entity, archived }) {
     const dataSource = await Database.getInstance();
     const documentIds = entity === null ? null : await findLinkedDocumentIds(dataSource, hostId, entity);
     if (documentIds?.length === 0) {
       return noDocuments();
     }
-    const documents = await findListedDocuments(dataSource, hostId, category, documentIds);
+    const documents = await findListedDocuments(dataSource, { hostId, category, archived }, documentIds);
     if (documents.length === 0) {
       return noDocuments();
     }
@@ -134,6 +154,18 @@ export class DocumentRepository {
       if (isUniqueViolation(error)) {
         throw new ConflictException(ALREADY_SAVED_MESSAGE);
       }
+      if (isDsqlConflict(error)) {
+        throw new ConflictException(CONCURRENT_CHANGE_MESSAGE);
+      }
+      throw error;
+    }
+  }
+
+  async changeDocumentState(request) {
+    const dataSource = await Database.getInstance();
+    try {
+      return await withDsqlRetry(() => dataSource.transaction((manager) => changeState(manager, request)));
+    } catch (error) {
       if (isDsqlConflict(error)) {
         throw new ConflictException(CONCURRENT_CHANGE_MESSAGE);
       }

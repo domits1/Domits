@@ -8,6 +8,7 @@ import { SiteMinderFullSync } from "../../functions/SiteMinder-Integration/busin
 import { SiteMinderOutboxQueueRepository } from "../../functions/SiteMinder-Integration/data/siteMinderOutboxQueueRepository.js";
 import { VillaAvailabilityRepository } from "../../functions/SiteMinder-Integration/data/villaAvailabilityRepository.js";
 import { SiteMinderHotelAssignment } from "../../functions/SiteMinder-Integration/business/siteMinderHotelAssignment.js";
+import { SiteMinderHotelOverview } from "../../functions/SiteMinder-Integration/business/siteMinderHotelOverview.js";
 import { SiteMinderHostRepository } from "../../functions/SiteMinder-Integration/data/siteMinderHostRepository.js";
 import { readSiteMinderConfig } from "../../functions/SiteMinder-Integration/util/siteMinderConfig.js";
 
@@ -51,6 +52,17 @@ describe("createSiteMinderServices", () => {
     expect(fullSync).toBeInstanceOf(SiteMinderFullSync);
     expect(mapping.fullSync).toBe(fullSync);
     expect(fullSync.queue.writer.isEnabled()).toBe(enabled);
+  });
+
+  test("gives a hotel overview that reads the same tables and SiteMinder login as the mapping", async () => {
+    const secretRepository = { getCredentials: jest.fn(async () => ({ username: "user", password: "pass" })) };
+
+    const { hotelOverview, mapping } = await createSiteMinderServices({ env: { SITEMINDER_PMS_CODE: "PMSXTEST" }, secretRepository });
+
+    expect(hotelOverview).toBeInstanceOf(SiteMinderHotelOverview);
+    expect(hotelOverview.accounts).toBe(mapping.accounts);
+    expect(hotelOverview.roomTypes).toBe(mapping.roomTypes);
+    expect(hotelOverview.restClient).toBe(mapping.restClient);
   });
 
   test("gives an availability worker with everything it calls", async () => {

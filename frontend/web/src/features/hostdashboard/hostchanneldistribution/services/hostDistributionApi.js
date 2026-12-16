@@ -19,8 +19,6 @@ export const USE_REAL_HOST_DISTRIBUTION_API = process.env.REACT_APP_REAL_DISTRIB
 // While false, the Distribution tab shows none of this, so a real host never sees invented data.
 export const MOCK_HOST_DISTRIBUTION_ENABLED = USE_REAL_HOST_DISTRIBUTION_API;
 
-export const DISCONNECT_AVAILABLE = true;
-
 // What enableDistribution answers, to preview each error without a backend:
 // "success" | "in-progress" | "timezone-required" | "not-ready" | "try-again". Each error outcome
 // also stores the state a real backend would leave behind, so reading the listings again shows it.
@@ -99,7 +97,52 @@ const NO_TIMEZONE_CHOICE = { required: false, options: [] };
 // Indonesia has several timezones, so it is one of the countries where the host picks (D4).
 const INDONESIA_TIMEZONE_CHOICE = { required: true, options: ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"] };
 
-const createFixtures = () => [
+// Sync status card examples (#4294): one listing that needs attention with a platform connected this week, one
+// that is still sending.
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const needsAttentionSyncStatus = (now) => ({
+  state: "NEEDS_ATTENTION",
+  lastSentAt: now - 2 * HOUR_MS,
+  waitingCount: 0,
+  upcomingBookingCount: 3,
+  platforms: [
+    { otaCode: "BookingCom", upcomingBookingCount: 2, lastReceivedAt: now - 3 * DAY_MS },
+    { otaCode: "Airbnb", upcomingBookingCount: 1, lastReceivedAt: now - 6 * DAY_MS },
+  ],
+  problems: [
+    {
+      changeTypes: ["rates"],
+      dateFrom: 20270103,
+      dateTo: 20270105,
+      kind: "NOT_ACCEPTED",
+      at: now - 5 * HOUR_MS,
+      otaCode: "BookingCom",
+    },
+  ],
+  problemCount: 1,
+  postConnect: [
+    {
+      otaCode: "Airbnb",
+      connectedAt: now - 2 * DAY_MS,
+      pricesSent: "DONE",
+      availabilitySent: "DONE",
+      bookingsImported: "DONE",
+    },
+  ],
+});
+const sendingSyncStatus = (now) => ({
+  state: "SENDING",
+  lastSentAt: now - DAY_MS,
+  waitingCount: 4,
+  upcomingBookingCount: 0,
+  platforms: [],
+  problems: [],
+  problemCount: 0,
+  postConnect: [],
+});
+
+const createFixtures = (now = Date.now()) => [
   {
     propertyId: "mock-listing-live",
     title: "Canal House",
@@ -108,6 +151,7 @@ const createFixtures = () => [
       channel("BookingCom", "LIVE", { upcomingBookingCount: 2 }),
       channel("Airbnb", "SYNCING", { upcomingBookingCount: 1 }),
     ],
+    syncStatus: needsAttentionSyncStatus(now),
   },
   {
     propertyId: "mock-listing-not-turned-on",
@@ -128,6 +172,7 @@ const createFixtures = () => [
         attentionReason: "DISCONNECTED_OUTSIDE_DOMITS",
       }),
     ],
+    syncStatus: sendingSyncStatus(now),
   },
   {
     propertyId: "mock-listing-not-ready",
@@ -329,10 +374,6 @@ const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
   return { channel: { channexChannelId, otaCode: target.otaCode, label: target.label } };
 };
 
-const disconnectUnavailable = async () => {
-  throw new Error("Turning off isn't available yet.");
-};
-
 const MOCK_CONNECT_SESSION_URL = "https://staging.channex.io/mock-connect?token=mock";
 const MOCK_CONNECT_SESSION_LIFETIME_SECONDS = 900;
 
@@ -366,12 +407,4 @@ export const createConnectSession = USE_REAL_HOST_DISTRIBUTION_API
   ? realApi.createConnectSession
   : mockCreateConnectSession;
 
-export const chooseDisconnectChannel = ({ available, useReal }) => {
-  if (!available) return disconnectUnavailable;
-  return useReal ? realApi.disconnectChannel : mockDisconnectChannel;
-};
-
-export const disconnectChannel = chooseDisconnectChannel({
-  available: DISCONNECT_AVAILABLE,
-  useReal: USE_REAL_HOST_DISTRIBUTION_API,
-});
+export const disconnectChannel = USE_REAL_HOST_DISTRIBUTION_API ? realApi.disconnectChannel : mockDisconnectChannel;

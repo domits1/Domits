@@ -12,12 +12,18 @@ const OTA_CODE_BY_SOURCE = Object.freeze({
 const otaCodeOfBookingSource = (bookingSource) =>
   OTA_CODE_BY_SOURCE[String(bookingSource ?? "").trim().toLowerCase()] ?? null;
 
-// The upcoming bookings per OTA code, for the "You have N upcoming bookings" line of the switch-off (D5).
-export const upcomingBookingCountsByOta = (rows) => {
-  const counts = {};
-  for (const { bookingSource, count } of rows) {
+// Per OTA code: the upcoming bookings, for the switch-off dialog (D5), and the newest booking date, for the Sync status
+// card (#4294). Several sources of one platform add their counts and keep the newest date.
+export const bookingActivityByOta = (rows) => {
+  const activity = {};
+  for (const { bookingSource, upcomingCount, lastReceivedAt } of rows) {
     const otaCode = otaCodeOfBookingSource(bookingSource);
-    if (otaCode) counts[otaCode] = (counts[otaCode] ?? 0) + Number(count);
+    if (!otaCode) continue;
+    const seen = activity[otaCode] ?? { upcomingCount: 0, lastReceivedAt: null };
+    activity[otaCode] = {
+      upcomingCount: seen.upcomingCount + Number(upcomingCount),
+      lastReceivedAt: Math.max(seen.lastReceivedAt ?? 0, lastReceivedAt ?? 0) || null,
+    };
   }
-  return counts;
+  return activity;
 };

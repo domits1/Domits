@@ -10,6 +10,7 @@ import {
 } from "../model/taskAttachments.js";
 import { getHostEmailById, getAssigneeEmailById, sendTaskEscalationEmail } from "./taskEscalationService.js";
 import { notifyTaskAssigned, notifyTaskCompleted } from "./taskNotificationService.js";
+import { notifyGuestRequestCompleted } from "./taskGuestMessageService.js";
 import { notifyTaskApproved, notifyTaskRejected } from "./taskReviewNotificationService.js";
 import Database from "database";
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectsCommand } from "@aws-sdk/client-s3";
@@ -192,6 +193,11 @@ const applyTaskUpdate = async (hostId, taskId, updateData, { actorIsTeamMember =
     // A host who completes their own task already knows, so only a team member's completion is worth an email.
     if (isNewlyCompleted && actorIsTeamMember) {
         await notifyTaskCompleted(hostId, { ...oldTask, ...fieldsToUpdate });
+    }
+
+    // A task made from a guest message tells the guest in their chat, whoever completes it.
+    if (isNewlyCompleted) {
+        await notifyGuestRequestCompleted(hostId, { ...oldTask, ...fieldsToUpdate });
     }
 
     return { message: "Task updated successfully" };

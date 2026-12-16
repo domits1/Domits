@@ -381,3 +381,34 @@ select.chdist-modal__input {
 /* "How do I do this?" and "How to connect in this screen": a plain green link, on its own line. */
 .chdist-modal__guide-link { display: inline-block; margin: 0 0 1rem; font-size: .9rem; font-weight: 600; color: var(--chdist-primary-hover); }
 .chdist-modal__guide-link:hover { text-decoration: underline; }
+
+/* Sync status card (#4294). Every text is at least 4.5:1 on its background (WCAG 2.2 AA); #555 is 7.5:1 on white. */
+.chdist-sync { display: flex; flex-direction: column; gap: 1rem; }
+.chdist-sync .chdist-card__description { margin: 0; }
+.chdist-sync__unavailable { margin: 0; font-size: .9rem; color: var(--chdist-error-text); }
+.chdist-sync__figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem; margin: 0; }
+.chdist-sync__figure { padding: .85rem 1rem; border-radius: 8px; background: #f5f5f2; }
+.chdist-sync__figure-label { font-size: .8rem; color: #555; }
+.chdist-sync__figure-value { margin: .25rem 0 0; font-size: 1.15rem; font-weight: 700; color: var(--chdist-dark); }
+.chdist-sync__table { width: 100%; border-collapse: collapse; border: 1px solid var(--chdist-border); border-radius: 8px; font-size: .9rem; }
+.chdist-sync__caption { margin-bottom: .5rem; text-align: left; font-size: .85rem; color: #555; }
+.chdist-sync__table th { padding: .6rem 1rem; text-align: left; font-size: .8rem; font-weight: 500; color: #555; border-bottom: 1px solid var(--chdist-border); }
+.chdist-sync__table td { padding: .6rem 1rem; color: var(--chdist-dark); border-bottom: 1px solid var(--chdist-border); }
+.chdist-sync__table tr:last-child td { border-bottom: 0; }
+.chdist-sync__row--off td { color: #555; }
+.chdist-sync__section { display: flex; flex-direction: column; gap: .5rem; }
+.chdist-sync__subtitle { margin: 0; font-size: .85rem; font-weight: 500; color: #555; }
+.chdist-sync__problems { display: flex; flex-direction: column; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.chdist-sync__problem { display: flex; gap: .75rem; align-items: flex-start; padding: .85rem 1rem; border: 1px solid var(--chdist-error-border); border-radius: 8px; background: var(--chdist-error-bg); font-size: .9rem; line-height: 1.5; color: var(--chdist-dark); }
+.chdist-sync__problem-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--chdist-error-text); color: #fff; font-size: .75rem; font-weight: 700; }
+.chdist-sync__link { font-weight: 600; color: var(--chdist-success-text); text-decoration: underline; }
+.chdist-sync__link:focus-visible { outline: 2px solid var(--chdist-dark); outline-offset: 2px; border-radius: 2px; }
+.chdist-sync__note { margin: 0; font-size: .8rem; color: #555; }
+.chdist-sync__connected { display: flex; flex-direction: column; gap: .4rem; }
+.chdist-sync__checks { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: 0; padding: 0; list-style: none; font-size: .9rem; color: var(--chdist-dark); }
+.chdist-sync__check { display: inline-flex; align-items: center; gap: .4rem; }
+.chdist-sync__check::before { display: inline-flex; align-items: center; justify-content: center; width: 1.15rem; height: 1.15rem; border-radius: 50%; font-size: .7rem; font-weight: 700; }
+.chdist-sync__check--done::before { content: "✓"; content: "✓" / ""; background: var(--chdist-success-bg); color: var(--chdist-success-text); border: 1px solid var(--chdist-success-border); }
+.chdist-sync__check--pending::before { content: "…"; content: "…" / ""; background: var(--chdist-pending-bg); color: var(--chdist-pending-text); border: 1px solid var(--chdist-pending-border); }
+.chdist-sync__check--failed::before { content: "!"; content: "!" / ""; background: var(--chdist-error-bg); color: var(--chdist-error-text); border: 1px solid var(--chdist-error-border); }
+.chdist-sync__check--info::before { content: "i"; content: "i" / ""; background: #f3f4f6; color: #4b5563; border: 1px solid var(--chdist-border); }
