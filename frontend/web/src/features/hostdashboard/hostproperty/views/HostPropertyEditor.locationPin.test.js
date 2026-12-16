@@ -22,6 +22,8 @@ jest.mock("react-toastify", () => ({ toast: { success: jest.fn(), error: jest.fn
 const PIN_MAP_TITLE = "Stored location of this property";
 const HINT = "You changed the address. The pin still shows the saved address. Save your changes to update it.";
 const MISSING_NOTE = "We couldn't place this address on the map yet. Save the address to try again.";
+const LOAD_FAILED_NOTE = "We couldn't load the stored location. Reload the page to see it.";
+const CITY_MAP_TITLE = "City map preview";
 const FORM = { title: "Canal house", subtitle: "", description: "Two floors by the water." };
 
 const loadedProperty = {
@@ -100,6 +102,31 @@ describe("the stored pin in the listing editor", () => {
 
     expect(await screen.findByText(MISSING_NOTE)).toBeInTheDocument();
     expect(screen.queryByTitle(PIN_MAP_TITLE)).not.toBeInTheDocument();
+  });
+
+  it("says the stored location could not be loaded, not that the address could not be placed, when the read fails", async () => {
+    await renderEditor();
+    fetchStoredLocationPoint.mockResolvedValue({ failed: true });
+
+    await changeCityAndSave();
+
+    expect(await screen.findByText(LOAD_FAILED_NOTE)).toBeInTheDocument();
+    expect(screen.queryByText(MISSING_NOTE)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(PIN_MAP_TITLE)).not.toBeInTheDocument();
+    expect(screen.getByTitle(CITY_MAP_TITLE)).toBeInTheDocument();
+  });
+
+  it("shows the pin again when a later save can read the point", async () => {
+    await renderEditor();
+    fetchStoredLocationPoint.mockResolvedValueOnce({ failed: true });
+    await changeCityAndSave();
+    await screen.findByText(LOAD_FAILED_NOTE);
+    fetchStoredLocationPoint.mockResolvedValue({ latitude: 52.09, longitude: 5.12 });
+
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+
+    await waitFor(() => expect(pinQuery()).toBe("52.0900000,5.1200000"));
+    expect(screen.queryByText(LOAD_FAILED_NOTE)).not.toBeInTheDocument();
   });
 
   // An incomplete address is saved without a location, so the backend keeps the old pin. The hint must stay true.

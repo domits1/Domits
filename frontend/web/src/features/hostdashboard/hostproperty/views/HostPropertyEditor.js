@@ -133,6 +133,7 @@ export default function HostProperty() {
     country: "",
   });
   const [locationPoint, setLocationPoint] = useState(null);
+  const [locationLoadFailed, setLocationLoadFailed] = useState(false);
   const [existingPhotos, setExistingPhotos] = useState([]);
   const [pendingPhotos, setPendingPhotos] = useState([]);
   const [isPhotoDragOver, setIsPhotoDragOver] = useState(false);
@@ -269,6 +270,7 @@ export default function HostProperty() {
         setCapacity(fetchedPropertyData.capacity);
         setAddress(fetchedPropertyData.address);
         setLocationPoint(fetchedPropertyData.locationPoint);
+        setLocationLoadFailed(false);
         savedAddressRef.current = fetchedPropertyData.address;
         setSelectedAmenityIds(fetchedPropertyData.selectedAmenityIds);
         setPolicyRules(fetchedPropertyData.policyRules);
@@ -617,7 +619,9 @@ export default function HostProperty() {
       toast.success(successMessage);
       // A complete address is sent with the save and geocoded again, so the pin is read again. An incomplete
       // address sends no location and keeps the old pin. The Photos tab returns above and never gets here.
-      setLocationPoint(await fetchStoredLocationPoint(propertyId));
+      const storedPoint = await fetchStoredLocationPoint(propertyId);
+      setLocationLoadFailed(Boolean(storedPoint?.failed));
+      setLocationPoint(storedPoint?.failed ? null : storedPoint);
     } catch (err) {
       console.error(err);
       const resolvedErrorMessage = resolveSaveErrorMessage(err, isDevelopment);
@@ -937,6 +941,7 @@ export default function HostProperty() {
             updateCapacityField={updateCapacityField}
             address={address}
             locationPoint={locationPoint}
+            locationLoadFailed={locationLoadFailed}
             addressChanged={!isSameAddress(savedAddressRef.current, address)}
             updateAddressField={updateAddressField}
             displayedPhotos={displayedPhotos}

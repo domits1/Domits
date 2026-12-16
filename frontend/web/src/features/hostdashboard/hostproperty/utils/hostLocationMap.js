@@ -10,6 +10,7 @@ export const STORED_POINT_NOTE =
 export const ADDRESS_CHANGED_HINT =
   "You changed the address. The pin still shows the saved address. Save your changes to update it.";
 export const MISSING_POINT_NOTE = "We couldn't place this address on the map yet. Save the address to try again.";
+export const LOAD_FAILED_NOTE = "We couldn't load the stored location. Reload the page to see it.";
 
 const isCoordinate = (value, limit) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit;
 
@@ -40,7 +41,7 @@ export const isSameAddress = (savedAddress, currentAddress) =>
     (field) => normalizeAddressPart(savedAddress[field]) === normalizeAddressPart(currentAddress[field])
   );
 
-export const getHostMap = (locationPoint, address, { addressChanged = false } = {}) => {
+export const getHostMap = (locationPoint, address, { addressChanged = false, loadFailed = false } = {}) => {
   const point = getStoredPoint(locationPoint);
   if (point) {
     return {
@@ -58,7 +59,8 @@ export const getHostMap = (locationPoint, address, { addressChanged = false } = 
     url: hasCity ? buildCityMapUrl(address) : null,
     title: "City map preview",
     label: "Map preview — city only",
-    note: MISSING_POINT_NOTE,
+    // A failed read says nothing about the address, so it must not claim the address could not be placed.
+    note: loadFailed ? LOAD_FAILED_NOTE : MISSING_POINT_NOTE,
     hint: null,
   };
 };

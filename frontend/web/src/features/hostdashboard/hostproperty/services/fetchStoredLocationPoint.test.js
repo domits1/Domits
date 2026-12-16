@@ -39,14 +39,15 @@ describe("fetchStoredLocationPoint", () => {
     await expect(fetchStoredLocationPoint("property-1")).resolves.toBeNull();
   });
 
-  // Showing the old pin next to a changed address would put the stale point back, so a failure shows the note.
+  // null means "no point is stored". A failed read is not that, and the editor must not tell the host the
+  // address could not be placed when the read itself failed.
   it.each([
     ["the answer is an error", () => jest.fn().mockResolvedValue(answer({}, false))],
     ["the network fails", () => jest.fn().mockRejectedValue(new TypeError("Failed to fetch"))],
-  ])("gives null, and logs it, when %s", async (_label, buildFetch) => {
+  ])("says it failed, and logs it, when %s", async (_label, buildFetch) => {
     global.fetch = buildFetch();
 
-    await expect(fetchStoredLocationPoint("property-1")).resolves.toBeNull();
+    await expect(fetchStoredLocationPoint("property-1")).resolves.toEqual({ failed: true });
     expect(console.error).toHaveBeenCalled();
   });
 });
