@@ -2,8 +2,8 @@
 
 Pull request: not opened yet
 Issue: #603
-Reviewed commit: c10fc9dd8
-Result: no blocking findings. Six small findings, all fixed before the commit.
+Reviewed commit: a4d2cf1fb
+Result: no blocking findings. Seven small findings, all fixed.
 
 ## How it works
 
@@ -35,6 +35,7 @@ The routes come from #4303. This pull request only changes the web app.
 | P3 (8/10) | useSiteMinderConnect.js | After "Try again" the message of an earlier link attempt stayed on the screen. | Fixed: loading again clears it. Test added. |
 | P3 (8/10) | SiteMinderRoomRow.jsx | Every list is called "Property", so a screen reader could not tell which room it belongs to. | Fixed: the list and the button are described by the room name. Test added. |
 | P3 (7/10) | HostIntegrations.js | No test that the card on the Integrations page really goes to the new page. | Fixed: test added. |
+| P3 (9/10) | HostIntegrations.scss | The "Try again" button of a hotel touched the message above it. | Fixed: space added. |
 | P3 (7/10) | SiteMinderConnectPage.jsx | "Try again" on one hotel stayed active while a link in another hotel was running. The reload could show the room as not linked next to the "Linked" message. | Fixed: it is disabled while a link runs. Test added. |
 
 ## Failure modes
@@ -64,6 +65,6 @@ The routes come from #4303. This pull request only changes the web app.
 
 ## Tests
 
-The web and backend test suites ran before the commit. The 8 failing web tests (HostPayments and the Elite website pages) do not import any file of this change. The backend has the same 27 failing tests as before, and no backend file changed.
+The web and backend test suites ran before the commit. The 8 failing web tests (HostPayments and the Elite website pages) do not import any file of this change. The backend has the same 27 failing tests as before, and no backend file changed. websiteEditorPageSiteProperties sometimes fails in the full run and passes on its own (17 of 17).
 
-Checked in the browser with fake data: the list of rooms, a link that works, a refused link, Dutch, and a phone width. The phone check found that a long property name made the page too wide; fixed in the styles.
+Checked in the browser with fake data: the list of rooms, a link that works, a refused link, Dutch, and phone, tablet and desktop widths. The preview had no dashboard menu. The phone check found that a long property name made the page too wide; fixed in the styles.
