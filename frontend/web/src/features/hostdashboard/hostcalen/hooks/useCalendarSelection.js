@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAccessToken } from "../../../../services/getAccessToken";
 import { PROPERTY_API_BASE } from "../../hostproperty/constants";
+import { getWeekdayDateKeys } from "../utils/date";
 
 import {
   getKeyRangeInclusive,
@@ -767,12 +768,7 @@ export const useCalendarSelection = ({
     setPendingSelectionStartKey(key);
   };
 
-  const handleToggleAvailability = (nextAvailability) => {
-    const keys = Array.isArray(selectedDateKeys) ? selectedDateKeys : [];
-    if (!keys.length) {
-      return;
-    }
-
+  const setAvailabilityForKeys = (keys, nextAvailability) => {
     const nextAvailabilityOverrides = { ...availabilityOverrides };
     keys.forEach((key) => {
       if (!externalBlockedDates.has(key) && !bookedDateKeys.has(key)) {
@@ -790,6 +786,27 @@ export const useCalendarSelection = ({
       selectedPropertyPriceOverrides,
       restrictionOverrides
     ).catch(handleSaveFailure);
+  };
+
+  const handleToggleAvailability = (nextAvailability) => {
+    const keys = Array.isArray(selectedDateKeys) ? selectedDateKeys : [];
+    if (!keys.length) {
+      return;
+    }
+    setAvailabilityForKeys(keys, nextAvailability);
+  };
+
+  // Blocks every chosen weekday between two dates, for example every Monday for routine maintenance.
+  // Booked days and days blocked by another calendar stay as they are. Returns how many days it blocked.
+  const handleBlockWeekdays = ({ weekdays, fromKey, untilKey }) => {
+    const keys = getWeekdayDateKeys({ weekdays, fromKey, untilKey }).filter(
+      (key) => !externalBlockedDates.has(key) && !bookedDateKeys.has(key)
+    );
+    if (!keys.length) {
+      return 0;
+    }
+    setAvailabilityForKeys(keys, false);
+    return keys.length;
   };
 
   const handleSelectionPriceChange = (nextValue) => {
@@ -1070,6 +1087,7 @@ export const useCalendarSelection = ({
     canSaveSelectionRestrictions,
     handleDateSelect,
     handleToggleAvailability,
+    handleBlockWeekdays,
     handleSelectionPriceChange,
     handleSaveSelectionPrice,
     handleApplyPriceLabsSuggestion,
