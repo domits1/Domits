@@ -471,7 +471,7 @@ export const InvoiceSnapshotsTable = ({
   return (
     <SourceDataTable
       title={t.invoiceSnapshotsTitle}
-      headingClassName="host-owner-statements-invoice-controls"
+      headingClassName="host-owner-statements-table-controls"
       controls={
         <>
           <label className="host-owner-statements-invoice-search">
