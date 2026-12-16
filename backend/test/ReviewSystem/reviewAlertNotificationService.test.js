@@ -15,10 +15,15 @@ const event = { type: "NEW_REVIEW", propertyId: "p1", reviewId: "r1", eventKey: 
 let repository, recipients, preferences, notifier, logger, service;
 beforeEach(() => {
   const claimed = new Set();
+  const emailClaims = new Set();
   repository = { createAlertIfMissing: jest.fn(async row => {
     const key = JSON.stringify([row.recipient_user_id, row.event_key]);
     if (claimed.has(key)) return false;
     claimed.add(key); return true;
+  }), claimEmailForAlert: jest.fn(async (recipient, eventKey) => {
+    const key = JSON.stringify([recipient, eventKey]);
+    if (emailClaims.has(key)) return false;
+    emailClaims.add(key); return true;
   }) };
   recipients = { resolve: jest.fn().mockResolvedValue([{ userId: "host", role: "owner" }, { userId: "manager", role: "manager" }]) };
   preferences = { findByUserId: jest.fn().mockResolvedValue(null) };
@@ -31,7 +36,7 @@ beforeEach(() => {
 test.each([
   ["NEW_REVIEW", "New guest review for your property", "Your property has received a new guest review.", "Guest rating: 2/5"],
   ["LOW_RATING", "Low guest rating for your property", "Your property has received a low-rated guest review.", "Guest rating: 2/5"],
-  ["DECLINING_RATING", "Your property's review rating is declining", "Your property's average guest review rating has declined.", "Previous average rating: 4/5\nCurrent average rating: 2/5"],
+  ["DECLINING_RATING", "Your property's review rating is declining", "Your property's average guest review rating has declined.", "Previous average rating: 4.0/5\nCurrent average rating: 2.0/5"],
   ["RESPONSE_OVERDUE", "A guest review is waiting for your response", "A guest review has passed the response deadline and is still waiting for a host response.", "Guest rating: 2/5"],
 ])("delivers readable %s email", async (type, subject, summary, scores) => {
   const input = { ...event, type, previousRating: 4, currentRating: 2,
@@ -77,7 +82,7 @@ test("missing recipients or email never invokes email delivery", async () => {
 test("persistence failures are contained and prevent email", async () => {
   repository.createAlertIfMissing.mockRejectedValue(new Error("database"));
   expect((await service.deliver(event)).every(result => result.status === "FAILED")).toBe(true);
-  expect(notifier.invoke.mock.calls.every(([name]) => name === "GetUserInfo")).toBe(true);
+  expect(notifier.invoke).not.toHaveBeenCalled();
   expect(logger.error).toHaveBeenCalledWith("Review alert notification failed", {
     alertType: "NEW_REVIEW", code: "DELIVERY_FAILED",
   });
@@ -164,7 +169,9 @@ test("default notifier invokes Lambda for lookup and delivery", async () => {
   try {
     const query = { insert: jest.fn().mockReturnThis(), values: jest.fn().mockReturnThis(),
       onConflict: jest.fn().mockReturnThis(), returning: jest.fn().mockReturnThis(),
-      execute: jest.fn().mockResolvedValue({ raw: [{ id: "a1" }] }) };
+      update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ raw: [{ id: "a1" }], affected: 1 }) };
     Database.getInstance.mockResolvedValue({ getRepository: model => {
       if (model === Property) return { findOne: async () => ({ id: "p1", hostid: "host" }) };
       if (model === Review) return { findOne: async () => ({ id: "r1", overall_rating: 2 }) };
@@ -185,7 +192,7 @@ test.each(["preferences", "user"])("retries %s lookup failures before claiming",
   if (dependency === "preferences") preferences.findByUserId.mockRejectedValueOnce(new Error("unavailable"));
   else notifier.invoke.mockRejectedValueOnce(new Error("unavailable"));
   expect((await service.deliver(event))[0].status).toBe("FAILED");
-  expect(repository.createAlertIfMissing.mock.calls.some(([row]) => row.recipient_user_id === "host")).toBe(false);
+  expect(repository.createAlertIfMissing.mock.calls.some(([row]) => row.recipient_user_id === "host")).toBe(dependency === "user");
   expect((await service.deliver(event))[0].status).toBe("SENT");
 });
 
@@ -223,5 +230,54 @@ test("trusted trend averages reach declining-rating email", async () => {
   });
   await service.deliver(candidate);
   expect(notifier.invoke.mock.calls[1][1].body.body).toContain(
-    "Previous average rating: 4/5\nCurrent average rating: 2/5");
+    "Previous average rating: 4.0/5\nCurrent average rating: 2.0/5");
+});
+
+test("rounds trend averages only for email display", async () => {
+  const candidate = ReviewAlertRules.decliningRating({
+    trend: { property_id: "p1", trend_status: "DECLINING",
+      previous_average_rating: 4.666666666666667, current_average_rating: 3.123456789 },
+    recipientUserId: "host", previousStart: event.eventTimestamp - 2000,
+    currentStart: event.eventTimestamp - 1000, endExclusive: event.eventTimestamp,
+  });
+  await service.deliver(candidate);
+  const email = notifier.invoke.mock.calls.find(([name]) => name === "EmailNotificationService")[1].body.body;
+  expect(email).toContain("Previous average rating: 4.7/5\nCurrent average rating: 3.1/5");
+  expect(email).not.toContain("4.666666666666667");
+  expect(candidate.previousRating).toBe(4.666666666666667);
+  expect(candidate.currentRating).toBe(3.123456789);
+});
+
+test("missing email still persists an in-app alert and can send on a later retry", async () => {
+  notifier.invoke.mockResolvedValueOnce([]);
+  expect((await service.deliver(event))[0]).toEqual({ recipient: "host", status: "EMAIL_UNAVAILABLE" });
+  expect(repository.createAlertIfMissing).toHaveBeenCalledWith(expect.objectContaining({ recipient_user_id: "host", status: "UNREAD" }));
+  expect(repository.claimEmailForAlert.mock.calls.some(([recipient]) => recipient === "host")).toBe(false);
+  expect((await service.deliver(event))[0]).toEqual({ recipient: "host", status: "SENT" });
+});
+
+test("email claim failure preserves the in-app alert and prevents email sending", async () => {
+  repository.claimEmailForAlert.mockRejectedValue(new Error("unavailable"));
+  expect((await service.deliver(event)).every(row => row.status === "FAILED")).toBe(true);
+  expect(repository.createAlertIfMissing).toHaveBeenCalledTimes(2);
+  expect(notifier.invoke.mock.calls.some(([name]) => name === "EmailNotificationService")).toBe(false);
+});
+
+test.each([false, { email: false }])("email opt-out %p cancels an event across later opt-in", async setting => {
+  preferences.findByUserId.mockResolvedValue({ preferences: JSON.stringify({ manager_review_received: setting }) });
+  expect((await service.deliver(event)).find(row => row.recipient === "manager").status).toBe("EMAIL_DISABLED");
+  expect(repository.createAlertIfMissing).toHaveBeenCalledWith(expect.objectContaining({ recipient_user_id: "manager", email_pending: false }));
+  preferences.findByUserId.mockResolvedValue(null);
+  expect((await service.deliver(event)).find(row => row.recipient === "manager").status).toBe("DUPLICATE");
+  expect(notifier.invoke.mock.calls.filter(([name]) => name === "EmailNotificationService")).toHaveLength(1);
+});
+
+test("opting out also cancels a previous pending email lookup", async () => {
+  const lowEvent = { ...event, type: "LOW_RATING" };
+  notifier.invoke.mockResolvedValueOnce([]);
+  expect((await service.deliver(lowEvent))[0].status).toBe("EMAIL_UNAVAILABLE");
+  preferences.findByUserId.mockResolvedValue({ preferences: JSON.stringify({ owner_negative_review: false }) });
+  expect((await service.deliver(lowEvent))[0].status).toBe("EMAIL_DISABLED");
+  preferences.findByUserId.mockResolvedValue(null);
+  expect((await service.deliver(lowEvent))[0].status).toBe("DUPLICATE");
 });
