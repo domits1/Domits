@@ -4,6 +4,7 @@ const sesClient = new SESClient({ region: "eu-north-1" });
 const SENDER_ADDRESS = "teamdomits@gmail.com";
 const MAX_SENDER_NAME_LENGTH = 64;
 const MAX_ENCODED_WORD_BYTES = 45;
+const ESCAPED_MATCH = String.raw`\$&`;
 const EMAIL_ADDRESS = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
 const cleanSenderName = (value) =>
@@ -28,7 +29,7 @@ const encodedWords = (name) => {
 };
 
 const displayName = (name) =>
-    /^[\x20-\x7e]*$/.test(name) ? `"${name.replace(/["\\]/g, String.raw`\$&`)}"` : encodedWords(name);
+    /^[\x20-\x7e]*$/.test(name) ? `"${name.replace(/["\\]/g, ESCAPED_MATCH)}"` : encodedWords(name);
 
 const sourceFor = (senderName) => {
     const name = cleanSenderName(senderName);
