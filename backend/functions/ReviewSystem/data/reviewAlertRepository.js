@@ -23,13 +23,14 @@ export class ReviewAlertRepository {
     return withDsqlRetry(() => operation(database.getRepository(Review_Alert)));
   }
 
-  async createAlertIfMissing({ recipient_user_id, property_id, review_id = null, alert_type, event_key }) {
+  async createAlertIfMissing({ recipient_user_id, property_id, review_id = null, alert_type, event_key, status = "UNREAD" }) {
     text(recipient_user_id, "recipient"); text(property_id, "property"); text(event_key, "event key");
     if (review_id !== null) text(review_id, "review");
     if (!Object.values(ALERT_TYPES).includes(alert_type)) throw new TypeError("Invalid alert type.");
+    if (!["UNREAD", "DISMISSED"].includes(status)) throw new TypeError("Invalid initial alert status.");
     const now = this.now();
     const row = { id: randomUUID(), recipient_user_id, property_id, review_id, alert_type, event_key,
-      status: "UNREAD", created_at: now, updated_at: now };
+      status, created_at: now, updated_at: now };
     return this.execute(async (repository) => {
       const result = await repository.createQueryBuilder().insert().values(row)
         .onConflict('("recipient_user_id", "event_key") DO NOTHING').returning("id").execute();

@@ -28,6 +28,14 @@ ORDER BY table_schema;
 No live migration or database verification was performed as part of this code change.
 Do not drop `published_at` during rollback while any deployed code still selects it.
 
+## Required before enabling email delivery
+
+The delivery service sends readable subjects and plain text for all four alert types,
+with validated ratings when available and a fixed dashboard link. Missing or invalid
+ratings are omitted. Review text, private feedback and internal event keys are excluded.
+External delivery remains mocked in tests; no publication hook or scheduled consumer
+has been enabled by this change.
+
 ## Endpoint follow-up
 
 There is no alert-list endpoint in this branch. Before adding one, replace filtered
