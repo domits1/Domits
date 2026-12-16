@@ -31,7 +31,7 @@ beforeEach(() => {
 test.each([
   ["NEW_REVIEW", "New guest review for your property", "Your property has received a new guest review.", "Guest rating: 2/5"],
   ["LOW_RATING", "Low guest rating for your property", "Your property has received a low-rated guest review.", "Guest rating: 2/5"],
-  ["DECLINING_RATING", "Your property's review rating is declining", "Your property's average guest review rating has declined.", "Previous average rating: 4/5\nCurrent average rating: 2/5"],
+  ["DECLINING_RATING", "Your property's review rating is declining", "Your property's average guest review rating has declined.", "Previous average rating: 4.0/5\nCurrent average rating: 2.0/5"],
   ["RESPONSE_OVERDUE", "A guest review is waiting for your response", "A guest review has passed the response deadline and is still waiting for a host response.", "Guest rating: 2/5"],
 ])("delivers readable %s email", async (type, subject, summary, scores) => {
   const input = { ...event, type, previousRating: 4, currentRating: 2,
@@ -223,5 +223,20 @@ test("trusted trend averages reach declining-rating email", async () => {
   });
   await service.deliver(candidate);
   expect(notifier.invoke.mock.calls[1][1].body.body).toContain(
-    "Previous average rating: 4/5\nCurrent average rating: 2/5");
+    "Previous average rating: 4.0/5\nCurrent average rating: 2.0/5");
+});
+
+test("rounds trend averages only for email display", async () => {
+  const candidate = ReviewAlertRules.decliningRating({
+    trend: { property_id: "p1", trend_status: "DECLINING",
+      previous_average_rating: 4.666666666666667, current_average_rating: 3.123456789 },
+    recipientUserId: "host", previousStart: event.eventTimestamp - 2000,
+    currentStart: event.eventTimestamp - 1000, endExclusive: event.eventTimestamp,
+  });
+  await service.deliver(candidate);
+  const email = notifier.invoke.mock.calls.find(([name]) => name === "EmailNotificationService")[1].body.body;
+  expect(email).toContain("Previous average rating: 4.7/5\nCurrent average rating: 3.1/5");
+  expect(email).not.toContain("4.666666666666667");
+  expect(candidate.previousRating).toBe(4.666666666666667);
+  expect(candidate.currentRating).toBe(3.123456789);
 });

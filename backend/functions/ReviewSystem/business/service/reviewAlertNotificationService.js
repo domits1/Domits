@@ -23,7 +23,7 @@ function alertEmail(content) {
     ? [["Previous average rating", content.previousRating], ["Current average rating", content.currentRating]]
     : [["Guest rating", content.overallRating]];
   const details = scores.filter(([, value]) => rating(value))
-    .map(([label, value]) => `${label}: ${value}/5`).join("\n");
+    .map(([label, value]) => `${label}: ${content.alertType === ALERT_TYPES.DECLINING_RATING ? value.toFixed(1) : value}/5`).join("\n");
   return { subject, body: [summary, details, `View your reviews:\n${content.destination}`]
     .filter(Boolean).join("\n\n") };
 }

@@ -110,3 +110,16 @@ uses real module resolution, checks ORM registration and verifies the unauthenti
 401 response. Dependencies resolve from the installed backend node_modules; no AWS
 or database mocks are injected into the child process. The fixture is removed in finally.
 The existing Lambda package boundary test remains unchanged.
+
+## Feedback from merged delivery PR: 2026-12-16
+
+Declining-rating email averages now use one decimal for display (`4.666666666666667`
+becomes `4.7/5`), retaining full precision in rule candidates. The notification suite
+passes all 34 tests, including a real trend-candidate regression and unchanged guest ratings.
+
+Read-only migration verification was attempted with both configured AWS profiles.
+`domits` failed because its SSO token expired and could not refresh;
+`115462458880_Domits-Developer` failed with InvalidClientTokenId. Neither attempt
+reached the database. Publication-column migration status remains unverified; no
+migration was executed. Renew AWS authentication, then run the read-only column
+verification in the [rollout README](../../../backend/infrastructure/review-alerts/README.md).
