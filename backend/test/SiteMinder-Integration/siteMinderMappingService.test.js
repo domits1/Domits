@@ -261,3 +261,37 @@ describe("SiteMinderMappingService.syncRoomType", () => {
     await expect(sync(service, overrides)).rejects.toThrow(`${label} is required`);
   });
 });
+
+describe("SiteMinderMappingService.syncRoomType, two links at the same moment", () => {
+  const racingFullSync = (tables, rivalPropertyId) => ({
+    linkVilla: jest.fn(async (roomType) => {
+      await tables.roomTypes.upsert({ ...roomType, domitsPropertyId: rivalPropertyId });
+      await tables.roomTypes.upsert(roomType);
+      return true;
+    }),
+  });
+
+  test("switches the later link off and refuses it when another villa took the same room after the check", async () => {
+    const tables = fakeTables();
+    const { service } = build({ tables, fullSync: racingFullSync(tables, "property-2") });
+
+    await expect(sync(service)).rejects.toMatchObject({ code: "SITEMINDER_ROOM_TYPE_ALREADY_MAPPED" });
+
+    expect(codes(tables.rows.roomTypes)).toEqual(["property-2:DORM:ACTIVE", "property-1:DORM:INACTIVE"]);
+  });
+
+  test("leaves a rival that is not active alone and keeps the link", async () => {
+    const tables = fakeTables();
+    const { service } = build({ tables, fullSync: racingFullSync(tables, "property-2") });
+    const link = service.fullSync.linkVilla;
+    service.fullSync.linkVilla = jest.fn(async (roomType) => {
+      const queued = await link(roomType);
+      tables.rows.roomTypes.find((row) => row.domitsPropertyId === "property-2").status = "INACTIVE";
+      return queued;
+    });
+
+    await sync(service);
+
+    expect(codes(tables.rows.roomTypes)).toEqual(["property-2:DORM:INACTIVE", "property-1:DORM:ACTIVE"]);
+  });
+});
