@@ -21,6 +21,7 @@ import {
   addDaysUTC,
   addMonthsUTC,
   getMonthMatrix,
+  getWeekRow,
   resolveWeekFocus,
   startOfDayUTC,
   startOfMonthUTC,
@@ -729,7 +730,8 @@ export default function HostCalendar() {
     calendarSaveError,
   } = useCalendarSelection({
     cursor,
-    monthGrid,
+    monthGrid: view === "week" ? [getWeekRow(monthGrid, cursor)] : monthGrid,
+    selectWholeGrid: view === "week",
     selectedPropertyId,
     pricingSnapshot,
     availabilityRanges,
