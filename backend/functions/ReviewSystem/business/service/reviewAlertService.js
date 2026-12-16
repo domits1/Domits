@@ -51,8 +51,8 @@ export class ReviewAlertService {
     assertCaller(recipient);
     if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,255}$/.test(id)) invalid("Invalid alert ID.");
     if (!["read", "dismiss"].includes(action)) invalid("Invalid alert action.");
-    if (action === "read") await this.repository.markAlertAsRead(recipient, id);
-    else await this.repository.dismissAlert(recipient, id);
+    const changed = await this.repository.updateStatusForRecipient(recipient, id, action);
+    if (changed) return { alert: display(changed) };
     // An unchanged row is an idempotent success; dismissed alerts are never reopened.
     const alert = await this.repository.findAlertForRecipient(recipient, id);
     if (!alert) throw new NotFoundException("Review alert not found.");

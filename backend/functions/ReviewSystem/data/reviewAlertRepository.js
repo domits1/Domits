@@ -24,14 +24,15 @@ export class ReviewAlertRepository {
     return withDsqlRetry(() => operation(database.getRepository(Review_Alert)));
   }
 
-  async createAlertIfMissing({ recipient_user_id, property_id, review_id = null, alert_type, event_key, status = "UNREAD" }) {
+  async createAlertIfMissing({ recipient_user_id, property_id, review_id = null, alert_type, event_key, status = "UNREAD", email_pending = true }) {
     text(recipient_user_id, "recipient"); text(property_id, "property"); text(event_key, "event key");
     if (review_id !== null) text(review_id, "review");
     if (!Object.values(ALERT_TYPES).includes(alert_type)) throw new TypeError("Invalid alert type.");
     if (!["UNREAD", "DISMISSED"].includes(status)) throw new TypeError("Invalid initial alert status.");
+    if (typeof email_pending !== "boolean") throw new TypeError("Invalid pending email flag.");
     const now = this.now();
     const row = { id: randomUUID(), recipient_user_id, property_id, review_id, alert_type, event_key,
-      status, email_pending: true, created_at: now, updated_at: now };
+      status, email_pending, created_at: now, updated_at: now };
     return this.execute(async (repository) => {
       const result = await repository.createQueryBuilder().insert().values(row)
         .onConflict('("recipient_user_id", "event_key") DO NOTHING').returning("id").execute();
@@ -70,16 +71,26 @@ export class ReviewAlertRepository {
     });
   }
 
-  async changeStatus(recipientUserId, alertId, status, from) {
+  async changeStatus(recipientUserId, alertId, status, from, returnAlert = false) {
     text(recipientUserId, "recipient"); text(alertId, "alert ID");
     const now = this.now();
     return this.execute(async (repository) => {
-      const result = await repository.createQueryBuilder().update()
+      const query = repository.createQueryBuilder().update()
         .set({ status, updated_at: () => 'GREATEST("updated_at" + 1, :now)' }).setParameter("now", now)
         .where("id = :alertId AND recipient_user_id = :recipientUserId", { alertId, recipientUserId })
-        .andWhere("status IN (:...from)", { from }).execute();
-      return result.affected > 0;
+        .andWhere("status IN (:...from)", { from });
+      if (returnAlert) query.returning(["id", "alert_type", "property_id", "review_id", "status", "created_at", "updated_at"]);
+      const result = await query.execute();
+      if (!returnAlert) return result.affected > 0;
+      const row = result.raw[0];
+      return row ? { ...row, created_at: Number(row.created_at), updated_at: Number(row.updated_at) } : null;
     });
+  }
+
+  updateStatusForRecipient(recipientUserId, alertId, action) {
+    if (action === "read") return this.changeStatus(recipientUserId, alertId, "READ", ["UNREAD"], true);
+    if (action === "dismiss") return this.changeStatus(recipientUserId, alertId, "DISMISSED", ["UNREAD", "READ"], true);
+    throw new TypeError("Invalid alert action.");
   }
 
   countUnreadForRecipient(recipientUserId) {

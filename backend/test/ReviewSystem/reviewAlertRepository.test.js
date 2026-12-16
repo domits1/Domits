@@ -121,7 +121,51 @@ describe("ReviewAlertRepository storage", () => {
     await new ReviewAlertEmailClaim20261216().up({ query: async sql => {
       if (sql.includes("main.")) run(sql.replace("ADD COLUMN IF NOT EXISTS", "ADD COLUMN"), [], "ddl");
     } });
+    expect(run("SELECT email_pending FROM review_alert WHERE id = $1", ["legacy"])[0].email_pending).toBeNull();
     expect(await rules.claimEmailForAlert("host", "legacy-key")).toBe(false);
+  });
+
+  test("email migration uses only DSQL-supported ADD COLUMN syntax and nullable metadata", async () => {
+    const statements = [];
+    const migration = new ReviewAlertEmailClaim20261216();
+    const runner = { query: async sql => statements.push(sql) };
+    await migration.up(runner);
+    expect(statements).toEqual([
+      "ALTER TABLE test.review_alert ADD COLUMN IF NOT EXISTS email_pending BOOLEAN;",
+      "ALTER TABLE main.review_alert ADD COLUMN IF NOT EXISTS email_pending BOOLEAN;",
+    ]);
+    expect(migration.transaction).toBe(false);
+    expect(Review_Alert.options.columns.email_pending).toEqual({ type: "boolean", nullable: true, select: false });
+    statements.length = 0;
+    await migration.down(runner);
+    expect(statements).toEqual([
+      "ALTER TABLE main.review_alert DROP COLUMN IF EXISTS email_pending;",
+      "ALTER TABLE test.review_alert DROP COLUMN IF EXISTS email_pending;",
+    ]);
+    for (const direction of ["up", "down"]) {
+      const query = jest.fn();
+      await expect(migration[direction]({ isTransactionActive: true, query })).rejects.toThrow("autocommit");
+      expect(query).not.toHaveBeenCalled();
+    }
+  });
+
+  test("email opt-outs are inserted without a pending attempt", async () => {
+    await rules.createAlertIfMissing({ ...alert, email_pending: false });
+    expect(await rules.claimEmailForAlert("host", alert.event_key)).toBe(false);
+    expect(await rules.getAlertsForRecipient("host")).toMatchObject([{ status: "UNREAD" }]);
+    await expect(rules.createAlertIfMissing({ ...alert, email_pending: null })).rejects.toThrow();
+  });
+
+  test("status UPDATE RETURNING supplies scoped results and preserves idempotent state", async () => {
+    await rules.createAlertIfMissing(alert);
+    const [stored] = await rules.getAlertsForRecipient("host");
+    expect(await rules.updateStatusForRecipient("other", stored.id, "read")).toBeNull();
+    expect(await rules.updateStatusForRecipient("host", stored.id, "read")).toMatchObject({ id: stored.id, status: "READ", updated_at: 1001 });
+    expect(await rules.updateStatusForRecipient("host", stored.id, "read")).toBeNull();
+    expect(await rules.updateStatusForRecipient("host", stored.id, "dismiss")).toMatchObject({ id: stored.id, status: "DISMISSED", updated_at: 1002 });
+    expect(await rules.updateStatusForRecipient("host", stored.id, "read")).toBeNull();
+    expect(await rules.getAlertsForRecipient("host", { status: "DISMISSED" })).toMatchObject([{ updated_at: 1002 }]);
+    expect(queries.filter(([sql]) => sql.startsWith("UPDATE") && sql.includes("RETURNING"))).toHaveLength(5);
   });
 
   test("email claims are independent, recipient scoped and atomic on replay", async () => {

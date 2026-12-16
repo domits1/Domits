@@ -72,8 +72,13 @@ export class ReviewAlertNotificationService {
           await this.repository.createAlertIfMissing({ recipient_user_id: recipient,
             property_id: event.propertyId, review_id: event.reviewId ?? null,
             alert_type: event.type, event_key: eventKey,
-            status: setting === false || setting?.inApp === false ? "DISMISSED" : "UNREAD" });
-          if (emailDisabled) { results.push({ recipient, status: "EMAIL_DISABLED" }); continue; }
+            status: setting === false || setting?.inApp === false ? "DISMISSED" : "UNREAD",
+            email_pending: !emailDisabled });
+          if (emailDisabled) {
+            // Cancel older pending lookups too: opting back in must not send this old event.
+            await this.repository.claimEmailForAlert(recipient, eventKey);
+            results.push({ recipient, status: "EMAIL_DISABLED" }); continue;
+          }
           // In-app persistence is independent of email address availability.
           const body = await this.notifier.invoke("GetUserInfo", { UserId: recipient });
           const users = typeof body === "string" ? JSON.parse(body) : body;

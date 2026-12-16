@@ -262,3 +262,22 @@ test("email claim failure preserves the in-app alert and prevents email sending"
   expect(repository.createAlertIfMissing).toHaveBeenCalledTimes(2);
   expect(notifier.invoke.mock.calls.some(([name]) => name === "EmailNotificationService")).toBe(false);
 });
+
+test.each([false, { email: false }])("email opt-out %p cancels an event across later opt-in", async setting => {
+  preferences.findByUserId.mockResolvedValue({ preferences: JSON.stringify({ manager_review_received: setting }) });
+  expect((await service.deliver(event)).find(row => row.recipient === "manager").status).toBe("EMAIL_DISABLED");
+  expect(repository.createAlertIfMissing).toHaveBeenCalledWith(expect.objectContaining({ recipient_user_id: "manager", email_pending: false }));
+  preferences.findByUserId.mockResolvedValue(null);
+  expect((await service.deliver(event)).find(row => row.recipient === "manager").status).toBe("DUPLICATE");
+  expect(notifier.invoke.mock.calls.filter(([name]) => name === "EmailNotificationService")).toHaveLength(1);
+});
+
+test("opting out also cancels a previous pending email lookup", async () => {
+  const lowEvent = { ...event, type: "LOW_RATING" };
+  notifier.invoke.mockResolvedValueOnce([]);
+  expect((await service.deliver(lowEvent))[0].status).toBe("EMAIL_UNAVAILABLE");
+  preferences.findByUserId.mockResolvedValue({ preferences: JSON.stringify({ owner_negative_review: false }) });
+  expect((await service.deliver(lowEvent))[0].status).toBe("EMAIL_DISABLED");
+  preferences.findByUserId.mockResolvedValue(null);
+  expect((await service.deliver(lowEvent))[0].status).toBe("DUPLICATE");
+});

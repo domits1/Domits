@@ -13,7 +13,7 @@ const patch = (changes = {}) => request({ httpMethod: "PATCH", resource: "/revie
 let repository, controller;
 beforeEach(() => {
   repository = { getAlertsForRecipient: jest.fn().mockResolvedValue([row]), countUnreadForRecipient: jest.fn().mockResolvedValue(7),
-    markAlertAsRead: jest.fn().mockResolvedValue(false), dismissAlert: jest.fn().mockResolvedValue(false),
+    updateStatusForRecipient: jest.fn().mockResolvedValue(null),
     findAlertForRecipient: jest.fn().mockResolvedValue(row) };
   controller = new Controller({ alertService: new ReviewAlertService({ repository }) });
 });
@@ -35,7 +35,7 @@ test.each(["GET", "PATCH"])("%s requires verified claims even with an authorizat
   const response = await controller.manageReviewAlerts(request({ httpMethod, requestContext: {}, headers: { Authorization: "unverified" } }));
   expect(response.statusCode).toBe(401);
   expect(repository.getAlertsForRecipient).not.toHaveBeenCalled();
-  expect(repository.markAlertAsRead).not.toHaveBeenCalled();
+  expect(repository.updateStatusForRecipient).not.toHaveBeenCalled();
 });
 
 test.each([{ status: "read" }, { status: "" }, { limit: "0" }, { limit: "101" }, { limit: "1.5" },
@@ -54,11 +54,11 @@ test("defaults and empty pages retain the total unread count", async () => {
 test.each(["read", "dismiss"])("%s updates only the token recipient and repeats safely", async action => {
   const status = action === "read" ? "READ" : "DISMISSED";
   let stored = { ...row };
-  const write = repository[action === "read" ? "markAlertAsRead" : "dismissAlert"];
+  const write = repository.updateStatusForRecipient;
   write.mockImplementation(async () => {
-    if (stored.status === status) return false;
+    if (stored.status === status) return null;
     stored = { ...stored, status, updated_at: stored.updated_at + 1 };
-    return true;
+    return { ...stored };
   });
   repository.findAlertForRecipient.mockImplementation(async () => ({ ...stored }));
   const event = patch({ resource: `/reviews/alerts/{id}/${action}`, body: "{}" });
@@ -66,10 +66,21 @@ test.each(["read", "dismiss"])("%s updates only the token recipient and repeats 
   expect(first.statusCode).toBe(200);
   expect(JSON.parse(first.body).alert).toMatchObject({ status, updated_at: 11 });
   expect(await controller.manageReviewAlerts(event)).toEqual(first);
-  expect(repository[action === "read" ? "markAlertAsRead" : "dismissAlert"]).toHaveBeenCalledWith("host", "a1");
+  expect(repository.updateStatusForRecipient).toHaveBeenCalledWith("host", "a1", action);
   expect(repository.findAlertForRecipient).toHaveBeenCalledWith("host", "a1");
-  expect(await write.mock.results[0].value).toBe(true);
-  expect(await write.mock.results[1].value).toBe(false);
+  expect(await write.mock.results[0].value).toMatchObject({ status, updated_at: 11 });
+  expect(await write.mock.results[1].value).toBeNull();
+  expect(repository.findAlertForRecipient).toHaveBeenCalledTimes(1);
+});
+
+test.each(["read", "dismiss"])("successful %s does not perform a failure-prone follow-up lookup", async action => {
+  const status = action === "read" ? "READ" : "DISMISSED";
+  repository.updateStatusForRecipient.mockResolvedValue({ ...row, status, updated_at: 11 });
+  repository.findAlertForRecipient.mockRejectedValue(new Error("lookup unavailable"));
+  const response = await controller.manageReviewAlerts(patch({ resource: `/reviews/alerts/{id}/${action}` }));
+  expect(response.statusCode).toBe(200);
+  expect(JSON.parse(response.body).alert).toMatchObject({ id: "a1", status, updated_at: 11 });
+  expect(repository.findAlertForRecipient).not.toHaveBeenCalled();
 });
 
 test("read does not reopen dismissed alerts; missing and foreign IDs both yield 404", async () => {
@@ -82,10 +93,10 @@ test.each([{ pathParameters: {} }, { pathParameters: { id: "../other" } }, { pat
   { body: '{"recipient_user_id":"other"}' }, { body: "broken" }, { queryStringParameters: { userId: "other" } },
   { multiValueQueryStringParameters: { limit: ["1", "2"] } }])("rejects malformed updates %j", async changes => {
     expect((await controller.manageReviewAlerts(patch(changes))).statusCode).toBe(400);
-    expect(repository.markAlertAsRead).not.toHaveBeenCalled();
+    expect(repository.updateStatusForRecipient).not.toHaveBeenCalled();
   });
 
-test.each(["getAlertsForRecipient", "countUnreadForRecipient", "markAlertAsRead", "dismissAlert", "findAlertForRecipient"])("contains %s failures", async method => {
+test.each(["getAlertsForRecipient", "countUnreadForRecipient", "updateStatusForRecipient", "findAlertForRecipient"])("contains %s failures", async method => {
   jest.spyOn(console, "error").mockImplementation(() => {});
   repository[method].mockRejectedValue(new Error("database credentials"));
   const event = ["getAlertsForRecipient", "countUnreadForRecipient"].includes(method) ? request() :

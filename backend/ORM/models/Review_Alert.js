@@ -16,7 +16,7 @@ export const Review_Alert = new EntitySchema({
     alert_type: { type: "varchar", length: 50, nullable: false },
     event_key: { type: "varchar", length: 255, nullable: false },
     status: { type: "varchar", length: 50, nullable: false, default: "UNREAD" },
-    email_pending: { type: "boolean", nullable: false, default: false, select: false },
+    email_pending: { type: "boolean", nullable: true, select: false },
     created_at: { type: "bigint", nullable: false, transformer: bigintTransformer },
     updated_at: { type: "bigint", nullable: false, transformer: bigintTransformer },
   },

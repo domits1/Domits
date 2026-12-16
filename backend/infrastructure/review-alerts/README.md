@@ -67,9 +67,19 @@ stage. No live stack deployment, stage deployment or Gateway verification was pe
 
 Before deploying this version, apply
 [20261216_review_alert_email_claim.js](../../ORM/migrations/20261216_review_alert_email_claim.js).
-It adds `email_pending BOOLEAN NOT NULL DEFAULT FALSE` in both schemas. Existing alerts
-stay false because they may already have sent email. Only new application inserts set
-true. Keep delivery consumers paused during migration/application rollout to avoid old
+It adds nullable `email_pending BOOLEAN` without a default in both schemas. Existing
+alerts remain NULL because they may already have sent email. Only an explicit true is
+eligible for an email claim; NULL and false are not. New application inserts set true
+for enabled email and false for email opt-outs. The ORM column is nullable with no default.
+This matches the [Aurora DSQL ADD COLUMN syntax](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/alter-table-syntax-support.html).
+
+Run the migration in autocommit mode (`migrationsTransactionMode: each` or `none`):
+its `transaction=false` flag and active-transaction guard keep each schema's DDL in
+its own transaction. Verify `information_schema.columns` reports `boolean`,
+`is_nullable=YES` and no column default before deployment. `IF NOT EXISTS` does not
+repair a column previously installed with different constraints; inspect/reconcile
+that environment separately if the earlier version was already applied.
+ Keep delivery consumers paused during migration/application rollout to avoid old
 code creating legacy claims while new code is active. Do not roll back this column while
 new code is deployed. Migration/application deployment was not performed here.
 
@@ -78,12 +88,20 @@ after the in-app alert is saved. Missing email or lookup failure leaves its emai
 and safely retryable. Once an email address is available, a recipient/event-scoped
 conditional update clears email_pending atomically before sending; concurrent/repeated
 evaluations cannot send twice. An ambiguous send failure retains the claim and requires
-manual reconciliation. Email opt-outs do not remove in-app alerts; in-app opt-outs are
+manual reconciliation. Observing an email opt-out also cancels an older pending
+attempt; opting back in cannot send that same old event. Email opt-outs do not remove
+in-app alerts; in-app opt-outs are
 hidden in the default list. A preference lookup failure still prevents saving because
 we cannot safely infer whether the user allows in-app alerts.
 
-## Historical pagination note (resolved)
+## Status update responses
 
+Changed rows are returned by the recipient-scoped `UPDATE ... RETURNING` statement,
+so a successful write is not followed by a separate lookup that could turn success
+into a 500. Only an unchanged/idempotent attempt uses a lookup to distinguish an
+existing final-state row from a missing/foreign ID; failure there has not saved a change.
+
+## Historical pagination note (resolved)
 
 Offset paging has been replaced with cursor paging. Storage tests cover reading a
 row between pages, tied creation times and a newly inserted alert.

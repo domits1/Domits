@@ -9,7 +9,7 @@ Result: review findings addressed in code, tests and tracked infrastructure; liv
 | Severity | Evidence | Finding and resolution |
 |---|---|---|
 | P1 (10/10) | `reviewAlertRepository.getAlertsForRecipient`, two recipient-scoped WHERE branches | Offset pagination skipped unread alerts after status changes. Replaced with `(created_at, id)` cursor pagination. An encoded cursor is validated and tied to the status filter; no client-supplied recipient is accepted. A storage-backed API test reads a row between pages and inserts a newer row, with tied timestamps. |
-| P1 (10/10) | `ReviewAlertNotificationService.deliver`, persistence before `GetUserInfo` | Email lookup errors and missing email prevented in-app delivery. Persist the in-app row first; resolve email and claim its attempt independently. A new `email_pending` column supports retries of lookup failures and atomic at-most-once attempts. Existing rows default to false to prevent legacy-email replay. |
+| P1 (10/10) | `ReviewAlertNotificationService.deliver`, persistence before `GetUserInfo` | Email lookup errors and missing email prevented in-app delivery. Persist the in-app row first; resolve email and claim its attempt independently. A new `email_pending` column supports retries of lookup failures and atomic at-most-once attempts. Existing rows remain NULL; claims require true to prevent legacy-email replay. |
 | P1 (10/10) | `infrastructure/review-alerts/template.json`, authenticated GET/PATCH methods | Lambda routes alone were inaccessible through Gateway. Added CloudFormation resources, Cognito authorizer, AWS_PROXY integration, method/path-scoped Lambda permissions and unauthenticated OPTIONS. Template tests verify each route and authorizer; actual provisioning/stage deployment is still required. |
 | P2 (10/10) | Repository default `status: Not("DISMISSED")` | In-app opt-out rows leaked into default lists. Default lists hide them; explicit archived status remains supported. |
 | P2 (10/10) | `reviewAlertsApi.test.js`, stateful repeated PATCH test | Old repeat test preloaded the final status and accepted two no-op writes. New fixture starts UNREAD, changes state/time on the first write, returns false on repeat and verifies both results. READ-filter test now returns a READ row. |
@@ -41,13 +41,13 @@ preferences -> persist UNREAD/DISMISSED -> email lookup -> atomic email claim ->
 
 - Bad token/query/cursor/ID: 401 or 400 before storage; malformed/mismatched-filter tests.
 - Missing/foreign alert: same 404; recipient SQL scope and status-transition tests.
-- Read/dismiss replay: latest state without reopening or timestamp churn; stateful API and storage tests.
+- Read/dismiss: changed rows come from scoped UPDATE RETURNING, avoiding a post-commit lookup failure. Replays use scoped lookup only after no change; no reopening or timestamp churn.
 - Status change between pages: storage-backed cursor regression; no skipped older unread row.
 - In-app opt-out: DISMISSED stays hidden by default; explicit status query is supported.
 - Email unavailable or lookup error: saved in-app alert remains; pending attempt retries safely.
 - Duplicate workers/replays: unique alert insert and conditional email claim arbitrate; service and storage tests.
 - Email claim or transport error: contained failure; no send if claim fails; ambiguous send is never automatically retried.
-- Legacy alert: migration defaults pending=false; no replay of a possibly sent email.
+- Legacy alert: nullable migration leaves pending=NULL; claims require true, so a possibly sent email is not replayed.
 - Preference lookup error: no persistence because visibility preference is unknown; error is contained and retryable.
 - Database failures: generic 500 without dependency details; injected failure coverage remains.
 - Missing column or Gateway deployment: operational prerequisite, not certified by unit tests. Follow the rollout README.
@@ -82,3 +82,28 @@ changes, delivery/retry claims, ORM, real-Node packaging and Gateway configurati
 `git diff --check` passed. Tests stub external AWS/database I/O except the SQLite-backed
 generated-SQL checks and fresh-Node runtime import preflight. PR #3908 title was updated
 on GitHub; code, migration and infrastructure changes remain local until committed/pushed.
+
+## DSQL migration and response follow-up
+
+The prior inline NOT NULL/DEFAULT clause was incompatible with the documented
+[Aurora DSQL ADD COLUMN grammar](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/alter-table-syntax-support.html).
+The migration now adds only `email_pending BOOLEAN`. ORM metadata is nullable and
+has no default. A transaction=false flag and active-transaction guard enforce
+DSQL's one-DDL-statement-per-transaction limit. A strict SQL contract test checks
+both schemas, rejects active transactions and tests rollback separately; SQLite
+storage coverage also confirms legacy rows stay NULL and cannot claim email.
+No database migration has been run or certified on a live DSQL environment.
+
+Email-disabled inserts explicitly use pending=false, and delivery cancels any older
+pending attempt before returning EMAIL_DISABLED. Regression cases cover legacy
+boolean and per-channel opt-outs, later opt-in and a previously failed email lookup.
+
+PATCH now uses a recipient-scoped conditional UPDATE with RETURNING for the changed
+row. It returns 200 without a post-write read; tests make that lookup fail and verify
+it is never called on a changed row. On an idempotent no-change attempt only, scoped
+lookup distinguishes current state from missing/foreign IDs. Existing boolean
+repository status methods retain their contracts for internal callers.
+
+Follow-up validation: API, repository/migration and notification suites passed: 3 suites,
+99 tests. After simplifying the pending-lookup regression, the notification suite passed
+again (39 tests). `git diff --check` passed. Live DSQL execution remains unverified.
