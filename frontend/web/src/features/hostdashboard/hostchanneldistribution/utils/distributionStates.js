@@ -87,8 +87,8 @@ const ATTENTION_NOTES = new Map([
 const describeAttentionNote = (platformName, attentionReason) =>
   (ATTENTION_NOTES.get(attentionReason) ?? describeGenericAttentionNote)(platformName);
 
-// The sentence under the platform name on the tile. States with a note have none: the note already
-// says what is going on, and a second sentence would repeat it.
+// The sentence under the platform name on the tile. NEEDS_ATTENTION, DISCONNECTING and UNKNOWN are
+// left out on purpose: their note already says what is going on, and a second sentence would repeat it.
 const STATE_DESCRIPTIONS = new Map([
   [CHANNEL_STATES.LIVE, "Prices, availability and bookings are in sync."],
   [CHANNEL_STATES.SYNCING, "Sending your prices and availability. This can take a few minutes."],
@@ -118,7 +118,6 @@ export function describePlatformCard(listing, otaCode, { turningOff = false } = 
     return { ...state, note: describeAttentionNote(platformName, channel.attentionReason), description };
   if (state === CHANNEL_STATES.DISCONNECTING) return { ...state, note: DISCONNECTING_HINT, description };
   if (state === CHANNEL_STATES.UNKNOWN) return { ...state, note: UNKNOWN_NOTE, description };
-  // PlatformCardsSection keeps a switch that is on locked without an id, so say why instead of leaving it silent.
   const unidentified = state.switchOn && !channel.channexChannelId;
   return { ...state, note: unidentified ? UNIDENTIFIED_NOTE : null, description };
 }

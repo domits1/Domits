@@ -19,8 +19,6 @@ export const USE_REAL_HOST_DISTRIBUTION_API = process.env.REACT_APP_REAL_DISTRIB
 // While false, the Distribution tab shows none of this, so a real host never sees invented data.
 export const MOCK_HOST_DISTRIBUTION_ENABLED = USE_REAL_HOST_DISTRIBUTION_API;
 
-export const DISCONNECT_AVAILABLE = true;
-
 // What enableDistribution answers, to preview each error without a backend:
 // "success" | "in-progress" | "timezone-required" | "not-ready" | "try-again". Each error outcome
 // also stores the state a real backend would leave behind, so reading the listings again shows it.
@@ -376,10 +374,6 @@ const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
   return { channel: { channexChannelId, otaCode: target.otaCode, label: target.label } };
 };
 
-const disconnectUnavailable = async () => {
-  throw new Error("Turning off isn't available yet.");
-};
-
 const MOCK_CONNECT_SESSION_URL = "https://staging.channex.io/mock-connect?token=mock";
 const MOCK_CONNECT_SESSION_LIFETIME_SECONDS = 900;
 
@@ -413,12 +407,4 @@ export const createConnectSession = USE_REAL_HOST_DISTRIBUTION_API
   ? realApi.createConnectSession
   : mockCreateConnectSession;
 
-export const chooseDisconnectChannel = ({ available, useReal }) => {
-  if (!available) return disconnectUnavailable;
-  return useReal ? realApi.disconnectChannel : mockDisconnectChannel;
-};
-
-export const disconnectChannel = chooseDisconnectChannel({
-  available: DISCONNECT_AVAILABLE,
-  useReal: USE_REAL_HOST_DISTRIBUTION_API,
-});
+export const disconnectChannel = USE_REAL_HOST_DISTRIBUTION_API ? realApi.disconnectChannel : mockDisconnectChannel;
