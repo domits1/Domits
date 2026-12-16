@@ -189,7 +189,7 @@ The connect screen uses two routes of this Lambda. The host comes only from the 
 }
 ```
 
-`domitsPropertyIds` lists every villa that is linked to the room, and is empty for a room that is free. It has more than one villa only when two links raced, so the screen can show it. A room that is linked but that SiteMinder no longer returns is listed with `inSiteMinder: false` and the name that was saved, so the host sees why a villa is refused. When SiteMinder fails for a hotel, that hotel has `roomsError: "SITEMINDER_UNAVAILABLE"` and no rooms, and the other hotels still load. A hotel without room rates has no rooms and no error.
+`domitsPropertyIds` lists every villa that is linked to the room, and is empty for a room that is free. It has more than one villa only when two links raced, so the screen can show it. A room that is linked but that SiteMinder no longer returns is listed with `inSiteMinder: false` and the name that was saved, so the host sees why a villa is refused. When SiteMinder fails for a hotel, that hotel has `roomsError: "SITEMINDER_UNAVAILABLE"` and only its linked rooms, with the name that was saved, and the other hotels still load. Those rooms keep `inSiteMinder: true`: it is `false` only when SiteMinder answered without the room. Free rooms are missing then, so no new link can be made for that hotel until SiteMinder answers. A hotel without room rates has no error and no rooms, except the ones that are still linked, with `inSiteMinder: false`.
 
 `POST /integrations/siteminder/links` with `{ "hotelCode", "roomTypeCode", "domitsPropertyId" }` calls `syncRoomType` and answers what it answers. A refusal answers `{ "code", "message" }`:
 

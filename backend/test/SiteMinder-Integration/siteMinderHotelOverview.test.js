@@ -122,6 +122,26 @@ describe("SiteMinderHotelOverview.list", () => {
     });
   });
 
+  test("keeps showing the linked rooms of a hotel SiteMinder does not answer for, without calling them gone", async () => {
+    const { overview, tables } = build({
+      getRoomRates: async () => {
+        throw new SiteMinderApiError(503, "SiteMinder is down");
+      },
+    });
+    await linkRoom(tables, { externalRoomTypeName: "Dormitory Room" });
+    await linkRoom(tables, { externalRoomTypeId: "FAM", domitsPropertyId: "villa-2", status: "INACTIVE" });
+
+    expect(await overview.list({ userId: "host-1" })).toEqual({
+      hotels: [
+        {
+          hotelCode: "PMSXTEST1",
+          rooms: [{ roomTypeCode: "DORM", roomTypeName: "Dormitory Room", domitsPropertyIds: ["villa-1"], inSiteMinder: true }],
+          roomsError: "SITEMINDER_UNAVAILABLE",
+        },
+      ],
+    });
+  });
+
   test("gives a hotel without room rates an empty list and no error, so the screen can tell it apart", async () => {
     const { overview } = build({ getRoomRates: async () => [] });
 
