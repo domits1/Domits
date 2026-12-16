@@ -731,7 +731,9 @@ class ReservationController {
         ...(isWebsiteBooking(booking) ? HOST_TRANSFER_REVERSAL : {}),
       },
       {
-        idempotencyKey: `refund-${paymentIntentId}-${amountCents}`,
+        idempotencyKey: isWebsiteBooking(booking)
+          ? `refund-${paymentIntentId}`
+          : `refund-${paymentIntentId}-${amountCents}`,
       }
     );
   }

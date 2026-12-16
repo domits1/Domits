@@ -140,4 +140,17 @@ describe("the refund of a website booking", () => {
     expect(financeNotificationSender).not.toHaveBeenCalled();
     expect(refund).toMatchObject({ refundStatus: "unknown", stripeRefundId: null, refundError: refusal.message });
   });
+
+  test("two refunds of one website payment at the same time move the money once", async () => {
+    const stripe = stripeWith(destinationCharge());
+    const { controller } = controllerWith(stripe);
+
+    const refunds = await Promise.all([
+      controller.processCancellationRefund(websiteBooking({ refund_requested_amount: 50000 })),
+      controller.processCancellationRefund(websiteBooking({ refund_requested_amount: 100000 })),
+    ]);
+
+    expect(stripe.created).toHaveLength(1);
+    expect(refunds.map(({ refundStatus }) => refundStatus).sort()).toEqual(["refunded", "unknown"]);
+  });
 });
