@@ -1,3 +1,4 @@
+import { LessThan, Not } from "typeorm";
 import { randomUUID } from "node:crypto";
 import Database from "database";
 import { Review_Alert } from "database/models/Review_Alert";
@@ -30,7 +31,7 @@ export class ReviewAlertRepository {
     if (!["UNREAD", "DISMISSED"].includes(status)) throw new TypeError("Invalid initial alert status.");
     const now = this.now();
     const row = { id: randomUUID(), recipient_user_id, property_id, review_id, alert_type, event_key,
-      status, created_at: now, updated_at: now };
+      status, email_pending: true, created_at: now, updated_at: now };
     return this.execute(async (repository) => {
       const result = await repository.createQueryBuilder().insert().values(row)
         .onConflict('("recipient_user_id", "event_key") DO NOTHING').returning("id").execute();
@@ -38,17 +39,35 @@ export class ReviewAlertRepository {
     });
   }
 
-  // Before exposing a filtered list endpoint, use a (created_at, id) cursor:
-  // changing a prior row's status can shift offsets and skip an unread alert.
-  async getAlertsForRecipient(recipientUserId, { status, limit = 50, offset = 0 } = {}) {
+  async getAlertsForRecipient(recipientUserId, { status, limit = 50, cursor } = {}) {
     text(recipientUserId, "recipient");
     if (status !== undefined && !STATUSES.includes(status)) throw new TypeError("Invalid alert status.");
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100
-      || !Number.isSafeInteger(offset) || offset < 0) throw new TypeError("Invalid pagination.");
-    return this.execute((repository) => repository.find({
-      where: { recipient_user_id: recipientUserId, ...(status === undefined ? {} : { status }) },
-      order: { created_at: "DESC", id: "DESC" }, take: limit, skip: offset,
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new TypeError("Invalid pagination.");
+    if (cursor !== undefined) {
+      if (!Number.isSafeInteger(cursor?.created_at) || cursor.created_at < 0) throw new TypeError("Invalid cursor.");
+      text(cursor.id, "cursor ID");
+    }
+    const scope = { recipient_user_id: recipientUserId, status: status ?? Not("DISMISSED") };
+    return this.execute(repository => repository.find({
+      where: cursor ? [
+        { ...scope, created_at: LessThan(cursor.created_at) },
+        { ...scope, created_at: cursor.created_at, id: LessThan(cursor.id) },
+      ] : scope,
+      order: { created_at: "DESC", id: "DESC" }, take: limit,
     }));
+  }
+
+  // Claim email separately from the visible alert. Missing email/lookups leave it
+  // pending so another evaluation can retry; ambiguous sends retain the claim.
+  async claimEmailForAlert(recipientUserId, eventKey) {
+    text(recipientUserId, "recipient"); text(eventKey, "event key");
+    return this.execute(async repository => {
+      const result = await repository.createQueryBuilder().update()
+        .set({ email_pending: false })
+        .where("recipient_user_id = :recipientUserId AND event_key = :eventKey", { recipientUserId, eventKey })
+        .andWhere("email_pending = :pending", { pending: true }).execute();
+      return result.affected > 0;
+    });
   }
 
   async changeStatus(recipientUserId, alertId, status, from) {

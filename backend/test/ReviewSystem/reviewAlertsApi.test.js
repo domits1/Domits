@@ -20,14 +20,15 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 test("authenticated list scopes by token subject, paginates and excludes internal fields", async () => {
-  const response = await controller.manageReviewAlerts(request({ queryStringParameters: { status: "READ", limit: "2", offset: "4" } }));
+  repository.getAlertsForRecipient.mockResolvedValue([{ ...row, status: "READ" }]);
+  const response = await controller.manageReviewAlerts(request({ queryStringParameters: { status: "READ", limit: "2" } }));
   expect(response.statusCode).toBe(200);
   expect(response.headers["Cache-Control"]).toBe("no-store");
-  expect(repository.getAlertsForRecipient).toHaveBeenCalledWith("host", { status: "READ", limit: 2, offset: 4 });
+  expect(repository.getAlertsForRecipient).toHaveBeenCalledWith("host", { status: "READ", limit: 2, cursor: undefined });
   expect(repository.countUnreadForRecipient).toHaveBeenCalledWith("host");
   expect(JSON.parse(response.body)).toEqual({ alerts: [{ id: "a1", alert_type: "NEW_REVIEW", property_id: "p1",
-    review_id: "r1", status: "UNREAD", created_at: 10, updated_at: 10,
-    display: { destination: "/hostdashboard/reviews" } }], unread_count: 7, limit: 2, offset: 4 });
+    review_id: "r1", status: "READ", created_at: 10, updated_at: 10,
+    display: { destination: "/hostdashboard/reviews" } }], unread_count: 7, limit: 2, next_cursor: null });
 });
 
 test.each(["GET", "PATCH"])("%s requires verified claims even with an authorization header", async httpMethod => {
@@ -38,7 +39,7 @@ test.each(["GET", "PATCH"])("%s requires verified claims even with an authorizat
 });
 
 test.each([{ status: "read" }, { status: "" }, { limit: "0" }, { limit: "101" }, { limit: "1.5" },
-  { offset: "-1" }, { offset: "9007199254740992" }, { limit: "1e2" }, { recipient_user_id: "other" }, { userId: "other" }])(
+  { offset: "0" }, { cursor: "bad!" }, { cursor: "" }, { cursor: Buffer.from(JSON.stringify([10, "a1", "READ"])).toString("base64url") }, { limit: "1e2" }, { recipient_user_id: "other" }, { userId: "other" }])(
   "rejects invalid list parameters %j", async queryStringParameters => {
     expect((await controller.manageReviewAlerts(request({ queryStringParameters }))).statusCode).toBe(400);
     expect(repository.getAlertsForRecipient).not.toHaveBeenCalled();
@@ -47,18 +48,28 @@ test.each([{ status: "read" }, { status: "" }, { limit: "0" }, { limit: "101" },
 test("defaults and empty pages retain the total unread count", async () => {
   repository.getAlertsForRecipient.mockResolvedValue([]);
   const response = await controller.manageReviewAlerts(request());
-  expect(JSON.parse(response.body)).toEqual({ alerts: [], unread_count: 7, limit: 50, offset: 0 });
+  expect(JSON.parse(response.body)).toEqual({ alerts: [], unread_count: 7, limit: 50, next_cursor: null });
 });
 
 test.each(["read", "dismiss"])("%s updates only the token recipient and repeats safely", async action => {
   const status = action === "read" ? "READ" : "DISMISSED";
-  repository.findAlertForRecipient.mockResolvedValue({ ...row, status, updated_at: 11 });
+  let stored = { ...row };
+  const write = repository[action === "read" ? "markAlertAsRead" : "dismissAlert"];
+  write.mockImplementation(async () => {
+    if (stored.status === status) return false;
+    stored = { ...stored, status, updated_at: stored.updated_at + 1 };
+    return true;
+  });
+  repository.findAlertForRecipient.mockImplementation(async () => ({ ...stored }));
   const event = patch({ resource: `/reviews/alerts/{id}/${action}`, body: "{}" });
   const first = await controller.manageReviewAlerts(event);
   expect(first.statusCode).toBe(200);
+  expect(JSON.parse(first.body).alert).toMatchObject({ status, updated_at: 11 });
   expect(await controller.manageReviewAlerts(event)).toEqual(first);
   expect(repository[action === "read" ? "markAlertAsRead" : "dismissAlert"]).toHaveBeenCalledWith("host", "a1");
   expect(repository.findAlertForRecipient).toHaveBeenCalledWith("host", "a1");
+  expect(await write.mock.results[0].value).toBe(true);
+  expect(await write.mock.results[1].value).toBe(false);
 });
 
 test("read does not reopen dismissed alerts; missing and foreign IDs both yield 404", async () => {

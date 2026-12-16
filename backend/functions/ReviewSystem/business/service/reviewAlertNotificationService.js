@@ -61,7 +61,7 @@ export class ReviewAlertNotificationService {
       const unique = new Map(resolved.map(recipient => [recipient.userId, recipient]));
       for (const { userId: recipient, role } of unique.values()) {
         try {
-          // Resolve dependencies before claiming: lookup failures are safe to retry.
+          // Resolve preferences before persistence so in-app opt-outs remain hidden.
           const record = await this.preferences.findByUserId(recipient);
           const settings = JSON.parse(record?.preferences || "{}");
           const key = role === "owner"
@@ -69,19 +69,19 @@ export class ReviewAlertNotificationService {
             : PREFERENCE_KEYS[event.type];
           const setting = key ? settings[key] : undefined;
           const emailDisabled = setting === false || setting?.email === false;
-          let email;
-          if (!emailDisabled) {
-            const body = await this.notifier.invoke("GetUserInfo", { UserId: recipient });
-            const users = typeof body === "string" ? JSON.parse(body) : body;
-            email = users?.[0]?.Attributes?.find(attribute => attribute.Name === "email")?.Value;
-            if (!email) { results.push({ recipient, status: "EMAIL_UNAVAILABLE" }); continue; }
-          }
-          const created = await this.repository.createAlertIfMissing({ recipient_user_id: recipient,
+          await this.repository.createAlertIfMissing({ recipient_user_id: recipient,
             property_id: event.propertyId, review_id: event.reviewId ?? null,
             alert_type: event.type, event_key: eventKey,
             status: setting === false || setting?.inApp === false ? "DISMISSED" : "UNREAD" });
-          if (!created) { results.push({ recipient, status: "DUPLICATE" }); continue; }
           if (emailDisabled) { results.push({ recipient, status: "EMAIL_DISABLED" }); continue; }
+          // In-app persistence is independent of email address availability.
+          const body = await this.notifier.invoke("GetUserInfo", { UserId: recipient });
+          const users = typeof body === "string" ? JSON.parse(body) : body;
+          const email = users?.[0]?.Attributes?.find(attribute => attribute.Name === "email")?.Value;
+          if (!email) { results.push({ recipient, status: "EMAIL_UNAVAILABLE" }); continue; }
+          if (!await this.repository.claimEmailForAlert(recipient, eventKey)) {
+            results.push({ recipient, status: "DUPLICATE" }); continue;
+          }
           // Claim remains after ambiguous send failures to prevent duplicate email.
           await this.notifier.invoke("EmailNotificationService", { body: {
             toEmail: email, ...alertEmail(content),

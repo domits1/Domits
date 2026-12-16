@@ -20,16 +20,31 @@ export class ReviewAlertService {
 
   async list(recipient, query = {}) {
     assertCaller(recipient);
-    if (Object.keys(query).some(key => !["status", "limit", "offset"].includes(key))) invalid("Unsupported alert query parameter.");
+    if (Object.keys(query).some(key => !["status", "limit", "cursor"].includes(key))) invalid("Unsupported alert query parameter.");
     const { status } = query;
     if (status !== undefined && !["UNREAD", "READ", "DISMISSED"].includes(status)) invalid("Invalid alert status.");
     const limit = pageNumber(query.limit, 50, 1, 100);
-    const offset = pageNumber(query.offset, 0, 0, Number.MAX_SAFE_INTEGER);
+    let cursor;
+    if (query.cursor !== undefined) {
+      try {
+        if (typeof query.cursor !== "string" || query.cursor.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(query.cursor)) throw new Error();
+        const decoded = Buffer.from(query.cursor, "base64url");
+        if (decoded.toString("base64url") !== query.cursor) throw new Error();
+        const values = JSON.parse(decoded.toString("utf8"));
+        if (!Array.isArray(values) || values.length !== 3 || values[2] !== (status ?? null)
+          || !Number.isSafeInteger(values[0]) || values[0] < 0
+          || typeof values[1] !== "string" || !/^[A-Za-z0-9_-]{1,255}$/.test(values[1])) throw new Error();
+        cursor = { created_at: values[0], id: values[1] };
+      } catch { invalid("Invalid alert cursor."); }
+    }
     const [alerts, unreadCount] = await Promise.all([
-      this.repository.getAlertsForRecipient(recipient, { status, limit, offset }),
+      this.repository.getAlertsForRecipient(recipient, { status, limit, cursor }),
       this.repository.countUnreadForRecipient(recipient),
     ]);
-    return { alerts: alerts.map(display), unread_count: unreadCount, limit, offset };
+    const last = alerts.at(-1);
+    const next_cursor = alerts.length === limit && last
+      ? Buffer.from(JSON.stringify([last.created_at, last.id, status ?? null])).toString("base64url") : null;
+    return { alerts: alerts.map(display), unread_count: unreadCount, limit, next_cursor };
   }
 
   async update(recipient, id, action) {

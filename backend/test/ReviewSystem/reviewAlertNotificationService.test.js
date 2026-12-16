@@ -15,10 +15,15 @@ const event = { type: "NEW_REVIEW", propertyId: "p1", reviewId: "r1", eventKey: 
 let repository, recipients, preferences, notifier, logger, service;
 beforeEach(() => {
   const claimed = new Set();
+  const emailClaims = new Set();
   repository = { createAlertIfMissing: jest.fn(async row => {
     const key = JSON.stringify([row.recipient_user_id, row.event_key]);
     if (claimed.has(key)) return false;
     claimed.add(key); return true;
+  }), claimEmailForAlert: jest.fn(async (recipient, eventKey) => {
+    const key = JSON.stringify([recipient, eventKey]);
+    if (emailClaims.has(key)) return false;
+    emailClaims.add(key); return true;
   }) };
   recipients = { resolve: jest.fn().mockResolvedValue([{ userId: "host", role: "owner" }, { userId: "manager", role: "manager" }]) };
   preferences = { findByUserId: jest.fn().mockResolvedValue(null) };
@@ -77,7 +82,7 @@ test("missing recipients or email never invokes email delivery", async () => {
 test("persistence failures are contained and prevent email", async () => {
   repository.createAlertIfMissing.mockRejectedValue(new Error("database"));
   expect((await service.deliver(event)).every(result => result.status === "FAILED")).toBe(true);
-  expect(notifier.invoke.mock.calls.every(([name]) => name === "GetUserInfo")).toBe(true);
+  expect(notifier.invoke).not.toHaveBeenCalled();
   expect(logger.error).toHaveBeenCalledWith("Review alert notification failed", {
     alertType: "NEW_REVIEW", code: "DELIVERY_FAILED",
   });
@@ -164,7 +169,9 @@ test("default notifier invokes Lambda for lookup and delivery", async () => {
   try {
     const query = { insert: jest.fn().mockReturnThis(), values: jest.fn().mockReturnThis(),
       onConflict: jest.fn().mockReturnThis(), returning: jest.fn().mockReturnThis(),
-      execute: jest.fn().mockResolvedValue({ raw: [{ id: "a1" }] }) };
+      update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ raw: [{ id: "a1" }], affected: 1 }) };
     Database.getInstance.mockResolvedValue({ getRepository: model => {
       if (model === Property) return { findOne: async () => ({ id: "p1", hostid: "host" }) };
       if (model === Review) return { findOne: async () => ({ id: "r1", overall_rating: 2 }) };
@@ -185,7 +192,7 @@ test.each(["preferences", "user"])("retries %s lookup failures before claiming",
   if (dependency === "preferences") preferences.findByUserId.mockRejectedValueOnce(new Error("unavailable"));
   else notifier.invoke.mockRejectedValueOnce(new Error("unavailable"));
   expect((await service.deliver(event))[0].status).toBe("FAILED");
-  expect(repository.createAlertIfMissing.mock.calls.some(([row]) => row.recipient_user_id === "host")).toBe(false);
+  expect(repository.createAlertIfMissing.mock.calls.some(([row]) => row.recipient_user_id === "host")).toBe(dependency === "user");
   expect((await service.deliver(event))[0].status).toBe("SENT");
 });
 
@@ -239,4 +246,19 @@ test("rounds trend averages only for email display", async () => {
   expect(email).not.toContain("4.666666666666667");
   expect(candidate.previousRating).toBe(4.666666666666667);
   expect(candidate.currentRating).toBe(3.123456789);
+});
+
+test("missing email still persists an in-app alert and can send on a later retry", async () => {
+  notifier.invoke.mockResolvedValueOnce([]);
+  expect((await service.deliver(event))[0]).toEqual({ recipient: "host", status: "EMAIL_UNAVAILABLE" });
+  expect(repository.createAlertIfMissing).toHaveBeenCalledWith(expect.objectContaining({ recipient_user_id: "host", status: "UNREAD" }));
+  expect(repository.claimEmailForAlert.mock.calls.some(([recipient]) => recipient === "host")).toBe(false);
+  expect((await service.deliver(event))[0]).toEqual({ recipient: "host", status: "SENT" });
+});
+
+test("email claim failure preserves the in-app alert and prevents email sending", async () => {
+  repository.claimEmailForAlert.mockRejectedValue(new Error("unavailable"));
+  expect((await service.deliver(event)).every(row => row.status === "FAILED")).toBe(true);
+  expect(repository.createAlertIfMissing).toHaveBeenCalledTimes(2);
+  expect(notifier.invoke.mock.calls.some(([name]) => name === "EmailNotificationService")).toBe(false);
 });
