@@ -17,6 +17,7 @@ import DisconnectFlowLayer from "./DisconnectFlowLayer";
 import { describeListingTitle } from "../utils/listingTitle";
 import { NotReadyNotice, SettingUpNotice } from "./DistributionNotices";
 import RefreshIcon from "./RefreshIcon";
+import SyncStatusCard from "./SyncStatusCard";
 
 const LOADING_MESSAGE = "Loading your listings…";
 const NO_LISTINGS_MESSAGE = "You have no listings yet.";
@@ -166,13 +167,7 @@ function PlatformCardsSection() {
               />
             ))}
           </div>
-          <div className="chdist-card">
-            <div className="chdist-card__row">
-              <h3 className="chdist-card__name">Sync status</h3>
-              <span className="chdist-badge chdist-badge--pending">Coming soon</span>
-            </div>
-            <p className="chdist-card__description">See when your calendar was last updated on each platform.</p>
-          </div>
+          <SyncStatusCard listing={selected} />
         </>
       )}
 
