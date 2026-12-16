@@ -20,7 +20,8 @@ export const getStoredPoint = (location) =>
     ? { latitude: location.latitude, longitude: location.longitude }
     : null;
 
-// q=<point> makes the embed show a pin. That is what the host wants to check, and only the host gets this url.
+// q=<point> makes the embed show a pin. That is what the host wants to check. Only the host's editor builds this url,
+// but the map provider (Google) receives the exact point too, because it is in the iframe url.
 export const buildStoredPointMapUrl = ({ latitude, longitude }) =>
   `https://maps.google.com/maps?q=${latitude.toFixed(COORDINATE_DECIMALS)},${longitude.toFixed(COORDINATE_DECIMALS)}&z=${STORED_POINT_ZOOM}&output=embed`;
 
