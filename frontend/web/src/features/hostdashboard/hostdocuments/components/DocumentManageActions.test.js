@@ -73,7 +73,7 @@ describe("DocumentManageActions", () => {
     expect(screen.queryByRole("button", { name: fill(t.manage.labels.archive, LEASE.title) })).toBeNull();
   });
 
-  test("archives at once and hands the returned id and the success text to the page", async () => {
+  test("archives at once and hands the card's id and the success text to the page", async () => {
     const { onRemoved } = renderActions();
 
     fireEvent.click(button("archive"));
@@ -92,13 +92,14 @@ describe("DocumentManageActions", () => {
     expect(unarchiveDocument).toHaveBeenCalledWith(LEASE.id);
   });
 
-  test("uses the id the service returns", async () => {
-    archiveDocument.mockResolvedValueOnce({ id: "returned-id" });
+  test("hands the id it asked for to the page, not an id from the answer", async () => {
+    archiveDocument.mockResolvedValueOnce({ id: POLICY.id });
     const { onRemoved } = renderActions();
 
     fireEvent.click(button("archive"));
 
-    await waitFor(() => expect(onRemoved).toHaveBeenCalledWith("returned-id", expect.any(String)));
+    await waitFor(() => expect(onRemoved).toHaveBeenCalledWith(LEASE.id, expect.any(String)));
+    expect(onRemoved).toHaveBeenCalledTimes(1);
   });
 
   test("shows the busy label and disables only this card's buttons while it runs", async () => {
@@ -211,6 +212,7 @@ describe("DocumentManageActions", () => {
     ["403", apiError(403), t.errorForbidden],
     ["500", apiError(500), t.manage.errors.archive],
     ["a network failure", new TypeError("Failed to fetch"), t.manage.errors.archive],
+    ["an unreadable answer", apiError(null), t.manage.errors.archive],
   ])("keeps the card and shows why on %s", async (_label, error, text) => {
     archiveDocument.mockRejectedValueOnce(error);
     const { onRemoved } = renderActions();

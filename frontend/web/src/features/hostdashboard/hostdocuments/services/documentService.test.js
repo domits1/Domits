@@ -435,6 +435,7 @@ describe.each([
   ["deleteDocument", deleteDocument, "delete"],
 ])("%s", (_name, change, action) => {
   const DOCUMENT_ID = "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+  const OTHER_DOCUMENT_ID = "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
   const CHANGED = { id: DOCUMENT_ID, title: "Lease 2026", status: "archived", archived_at: 1821484800000, links: [] };
 
   beforeEach(() => {
@@ -451,6 +452,8 @@ describe.each([
   });
 
   test("encodes the id", async () => {
+    global.fetch.mockResolvedValueOnce(jsonResponse(200, { document: { ...CHANGED, id: "a b&c" } }));
+
     await change("a b&c");
 
     expect(requestedUrl()).toBe(`${BASE_URL}?action=${action}&id=a%20b%26c`);
@@ -476,6 +479,7 @@ describe.each([
     ["a document without an id", { document: { title: "Lease" } }],
     ["a document with an empty id", { document: { id: "" } }],
     ["a document that is a list", { document: [CHANGED] }],
+    ["a document with another id", { document: { ...CHANGED, id: OTHER_DOCUMENT_ID } }],
   ])("throws an unreadable response for %s", async (_label, payload) => {
     global.fetch.mockResolvedValueOnce(jsonResponse(200, payload));
 

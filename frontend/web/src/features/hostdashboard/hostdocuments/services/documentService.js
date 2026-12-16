@@ -92,8 +92,13 @@ const readDocument = (payload) => {
 export const createDocument = async (payload) =>
   readDocument(await request({ method: "POST", query: { action: CREATE_ACTION }, body: payload }));
 
-const changeDocumentState = async (action, id) =>
-  readDocument(await request({ method: "POST", query: { action, id } }));
+const changeDocumentState = async (action, id) => {
+  const changed = readDocument(await request({ method: "POST", query: { action, id } }));
+  if (changed.id !== id) {
+    throw new DocumentApiError(UNREADABLE_MESSAGE, { status: null, serverMessage: null });
+  }
+  return changed;
+};
 
 export const archiveDocument = (id) => changeDocumentState(ARCHIVE_ACTION, id);
 

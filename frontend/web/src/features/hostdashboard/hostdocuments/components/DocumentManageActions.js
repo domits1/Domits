@@ -36,9 +36,9 @@ const DocumentManageActions = ({ document, view, t, onRemoved }) => {
   const runAction = async (action, onFailure) => {
     setPendingAction(action);
     try {
-      const changed = await MANAGE_REQUESTS[action](document.id);
+      await MANAGE_REQUESTS[action](document.id);
       setIsDialogOpen(false);
-      onRemoved(changed.id, fillTemplate(t.manage.done[action], labelValues));
+      onRemoved(document.id, fillTemplate(t.manage.done[action], labelValues));
     } catch (error) {
       const failure = manageFailure(error, action, t);
       if (failure.isGone) {
