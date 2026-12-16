@@ -149,6 +149,21 @@ describe("a host cancels a paid website booking", () => {
     expect(notifier.cancelledByHost).toHaveBeenCalledWith(expect.anything(), { paid: true, refunded: false });
   });
 
+  test("does not call a partial refund that Stripe already had a full one", async () => {
+    const store = bookingStore(storedBooking());
+    const partial = jest.fn(async (booking, amountCents) => ({
+      ...refunded(booking, amountCents),
+      stripeRefundId: "re_manual",
+      refundedAmount: 50000,
+    }));
+    const { service, notifier } = serviceFor(store, { refund: partial });
+
+    const answer = await service.cancel("booking-1", "token");
+
+    expect(answer.refund).toEqual({ status: "unknown", amountCents: 245000 });
+    expect(notifier.cancelledByHost).toHaveBeenCalledWith(expect.anything(), { paid: true, refunded: false });
+  });
+
   test("answers with the refund and leaves the owed refund on the booking when saving it fails", async () => {
     const store = bookingStore(storedBooking());
     store.repository.recordGuestRefund.mockRejectedValue(new Error("write failed"));

@@ -71,8 +71,10 @@ export default class SiteBookingHostCancelService {
     await this.markCancelled(booking, amountCents);
     const refund = await this.refundInFull(booking, amountCents);
     await this.saveRefund(booking.id, refund);
-    await this.tellGuestAndChannels(booking, { paid: true, refunded: refund.refundStatus === REFUNDED });
-    return { bookingId: booking.id, status: "Cancelled", refund: { status: refund.refundStatus, amountCents } };
+    const refundedInFull = refund.refundStatus === REFUNDED && refund.refundedAmount === amountCents;
+    const refundStatus = refund.refundStatus === REFUNDED && !refundedInFull ? "unknown" : refund.refundStatus;
+    await this.tellGuestAndChannels(booking, { paid: true, refunded: refundedInFull });
+    return { bookingId: booking.id, status: "Cancelled", refund: { status: refundStatus, amountCents } };
   }
 
   async cancelUnpaid(booking) {
