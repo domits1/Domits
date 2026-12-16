@@ -1,6 +1,6 @@
 # refactor(propertyhandler): one coordinate range check (#778)
 
-Pull request: not opened yet
+Pull request: #4324
 Issue: #778 (related only)
 Branch: refactor/778-coordinate-range-check, from acceptance
 Result: no blocking findings. Two reviews, one per code commit, each on the staged diff.
