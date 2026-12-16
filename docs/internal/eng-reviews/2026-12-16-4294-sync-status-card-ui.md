@@ -1,6 +1,6 @@
 # feat(distribution): Sync status card on the Distribution tab (#4294)
 
-Pull request: #<fill in after opening>
+Pull request: #4309
 Issue: #4294 (under #2869)
 Design: `docs/partner/integrations/channel_manager/channex/channex_sync_status_card_design.md` (approved by Enes 15 Dec); backend in #4307
 Reviewed: before the commit (self-review: no second reviewer was run)
