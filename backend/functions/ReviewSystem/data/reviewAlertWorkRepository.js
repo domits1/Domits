@@ -8,7 +8,7 @@ import { HostReviewRepository } from "./hostReviewRepository.js";
 
 export const enqueueReviewAlertWork = (manager, id, payload, due_at) => manager.getRepository(Review_Alert_Work)
   .createQueryBuilder().insert().values({ id, payload: JSON.stringify(payload), due_at, version: 0 })
-  .onConflict('(\"id\") DO NOTHING').execute();
+  .onConflict('("id") DO NOTHING').execute();
 
 export class ReviewAlertWorkRepository {
   async store() { return (await Database.getInstance()).getRepository(Review_Alert_Work); }

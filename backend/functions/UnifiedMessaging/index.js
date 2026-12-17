@@ -4,12 +4,16 @@ import MessageController from "./controller/messageController.js";
 import WhatsAppWebhookController from "./controller/whatsappWebhookController.js";
 import ChannexWebhookController from "./controller/channexWebhookController.js";
 import AutomatedMessageController from "./controller/automatedMessageController.js";
+import InboxChannelPreferenceController from "./controller/inboxChannelPreferenceController.js";
+import DailyMessageReminderController from "./controller/dailyMessageReminderController.js";
 
 const messageController = new MessageController();
 const integrationController = new IntegrationController();
 const whatsAppWebhookController = new WhatsAppWebhookController();
 const channexWebhookController = new ChannexWebhookController();
 const automatedMessageController = new AutomatedMessageController();
+const inboxChannelPreferenceController = new InboxChannelPreferenceController();
+const dailyMessageReminderController = new DailyMessageReminderController();
 const notFound = { statusCode: 404, response: "Not Found" };
 const internalError = { statusCode: 500, response: "Internal Server Error" };
 const corsHeaders = {
@@ -54,6 +58,14 @@ const createLambdaResponse = (returnedResponse) => ({
 });
 
 const routeDefinitions = [
+  {
+    matches: (method, path) => method === "GET" && String(path || "").endsWith("/messaging-preferences"),
+    handle: (event) => inboxChannelPreferenceController.get(event),
+  },
+  {
+    matches: (method, path) => method === "PATCH" && String(path || "").endsWith("/messaging-preferences"),
+    handle: (event) => inboxChannelPreferenceController.update(event),
+  },
   {
     matches: (method, path) =>
       method === "GET" &&
@@ -197,30 +209,48 @@ const routeDefinitions = [
   },
 ];
 
+const isDailyMessageReminderEvent = (event) =>
+  event?.source === "domits.unified-messaging" && event?.action === "SEND_DAILY_MESSAGE_REMINDERS";
+
 const findRouteHandler = (httpMethod, path) =>
   routeDefinitions.find((route) => route.matches(httpMethod, path))
     ?.handle || null;
 
-export const handler = async (event) => {
+const deliverInternalMessage = async (send) => {
+  try {
+    return createLambdaResponse(await send());
+  } catch (error) {
+    console.error("Internal automated message delivery failed", {
+      code: error?.code || error?.name || "INTERNAL_ERROR",
+      statusCode: error?.statusCode || 500,
+    });
+    return createLambdaResponse({
+      statusCode: error?.statusCode || 500,
+      response: {
+        error: error?.code || "INTERNAL_ERROR",
+        message: error?.statusCode ? error.message : "Internal Server Error",
+      },
+    });
+  }
+};
+
+export const handler = async (event, context) => {
+  if (isDailyMessageReminderEvent(event)) {
+    return createLambdaResponse(await dailyMessageReminderController.run(context));
+  }
+
   if (
     event?.source === "domits.automated-messaging" &&
     event?.action === "SEND_AUTOMATED_DOMITS_MESSAGE"
   ) {
-    try {
-      return createLambdaResponse(await automatedMessageController.send(event));
-    } catch (error) {
-      console.error("Internal automated message delivery failed", {
-        code: error?.code || error?.name || "INTERNAL_ERROR",
-        statusCode: error?.statusCode || 500,
-      });
-      return createLambdaResponse({
-        statusCode: error?.statusCode || 500,
-        response: {
-          error: error?.code || "INTERNAL_ERROR",
-          message: error?.statusCode ? error.message : "Internal Server Error",
-        },
-      });
-    }
+    return deliverInternalMessage(() => automatedMessageController.send(event));
+  }
+
+  if (
+    event?.source === "domits.property-tasks" &&
+    event?.action === "SEND_TASK_COMPLETION_MESSAGE"
+  ) {
+    return deliverInternalMessage(() => automatedMessageController.sendTaskCompletion(event));
   }
 
   const channelResponse = await handleChannelManagementEvent(event);

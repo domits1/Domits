@@ -9,6 +9,7 @@ const BOOKING_INFO = {
   guests: 2,
   checkIn: "2026-10-01",
   checkOut: "2026-10-05",
+  total: 81000,
 };
 
 const sentPayloads = (lambdaClient) =>
@@ -21,20 +22,26 @@ describe("sendBookingRequestEmails", () => {
     const lambdaClient = buildLambdaClient();
 
     await sendBookingRequestEmails(
-      { hostEmail: "host@example.com", guestEmail: "guest@example.com", bookingInfo: BOOKING_INFO },
+      {
+        hostEmail: "host@example.com",
+        guestEmail: "guest@example.com",
+        bookingInfo: { ...BOOKING_INFO, siteName: "Kahani Paradise" },
+      },
       { lambdaClient }
     );
 
     const [guestEmail] = sentPayloads(lambdaClient);
     expect(guestEmail.toEmail).toBe("guest@example.com");
-    expect(guestEmail.subject).toBe("Booking Request Received");
-    expect(guestEmail.body).toContain("DBW-ABCDEFGHJK");
-    expect(guestEmail.body).toContain('"Sea View Loft"');
-    expect(guestEmail.body).toContain("Number of guests: 2");
-    expect(guestEmail.body).toContain("Arrival date: 2026-10-01");
-    expect(guestEmail.body).toContain("Departure date: 2026-10-05");
-    expect(guestEmail.body).toContain("not booked yet");
+    expect(guestEmail.subject).toBe("Your request for Sea View Loft has been sent");
+    expect(guestEmail.body).toContain("Booking reference: DBW-ABCDEFGHJK");
+    expect(guestEmail.body).toContain("Guests: 2 guests");
+    expect(guestEmail.body).toContain("Arrival: Thursday 1 October 2026");
+    expect(guestEmail.body).toContain("Departure: Monday 5 October 2026");
+    expect(guestEmail.body).toContain("You have not paid anything yet.");
+    expect(guestEmail.body).toContain("Guests: 2 guests\nTotal: €810.00");
     expect(guestEmail.body).not.toMatch(/confirmed!/);
+    expect(guestEmail.htmlBody).toContain("DBW-ABCDEFGHJK");
+    expect(guestEmail).toMatchObject({ senderName: "Kahani Paradise", replyTo: "host@example.com" });
   });
 
   it("tells the host who asked, for which dates, and where to accept or decline", async () => {
@@ -68,11 +75,17 @@ describe("sendBookingRequestEmails", () => {
       { lambdaClient }
     );
     await sendBookingRequestEmails(
+      { hostEmail: "host@example.com", guestEmail: "guest@example.com", bookingInfo: BOOKING_INFO },
+      { lambdaClient }
+    );
+    await sendBookingRequestEmails(
       { hostEmail: null, guestEmail: "guest@example.com", bookingInfo: BOOKING_INFO },
       { lambdaClient }
     );
 
-    const [guestWithNote, hostEmail, guestWithoutNote] = sentPayloads(lambdaClient);
+    const [guestWithNote, hostEmail, guestWithoutNote, , guestWithoutHost] = sentPayloads(lambdaClient);
+    expect(guestWithoutHost.body).toBe(guestWithNote.body);
+    expect(guestWithoutHost).not.toHaveProperty("replyTo");
     expect(hostEmail).toEqual({
       toEmail: "host@example.com",
       subject: "New Booking Request",
@@ -96,7 +109,8 @@ Message from the guest:
 
 You can accept or decline this request in your host dashboard.`,
     });
-    expect(guestWithNote).toEqual(guestWithoutNote);
+    expect(guestWithNote.body).toBe(guestWithoutNote.body);
+    expect(guestWithNote.htmlBody).toBe(guestWithoutNote.htmlBody);
   });
 
   it("carries no placeholder wording", async () => {

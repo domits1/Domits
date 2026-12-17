@@ -392,12 +392,12 @@ const fetchWebsiteCalendarOverrides = async (propertyId, accessToken) => {
 export const enrichWebsitePropertyDetails = async (
   propertyDetails,
   summaryProperty = null,
-  { host = null, hostSession = false } = {}
+  { host = null, hostSession = false, publicVisitor = false } = {}
 ) => {
   const normalizedPropertyDetails =
     propertyDetails && typeof propertyDetails === "object" ? propertyDetails : {};
   const normalizedPropertyId = resolveWebsitePropertyId(normalizedPropertyDetails, summaryProperty);
-  const accessToken = getAccessToken();
+  const accessToken = publicVisitor ? null : getAccessToken();
   const idToken = hostSession ? await readHostIdToken() : null;
   let nextPropertyDetails = normalizedPropertyDetails;
 

@@ -3,6 +3,7 @@ import { Booking } from "database/models/Booking";
 import { Property } from "database/models/Property";
 
 const GUEST_NAME_CHUNK_SIZE = 100;
+const CLOSED_BOOKING_STATUSES = ["Cancelled", "Canceled", "Declined", "Failed", "Expired"];
 
 const normalizeBooking = (booking) => {
   if (!booking) return null;
@@ -54,12 +55,51 @@ class BookingRepository {
     return bookings.map(normalizeBooking).filter(Boolean);
   }
 
+  async findStaysForHost({ hostId, departedAfter, limit }) {
+    if (!hostId) return [];
+
+    const client = await Database.getInstance();
+    const bookings = await client
+      .getRepository(Booking)
+      .createQueryBuilder("booking")
+      .select([
+        "booking.id",
+        "booking.guestid",
+        "booking.hostid",
+        "booking.property_id",
+        "booking.arrivaldate",
+        "booking.departuredate",
+        "booking.checked_out_at",
+      ])
+      .where("booking.hostid = :hostId", { hostId })
+      .andWhere("booking.departuredate >= :departedAfter", { departedAfter })
+      .andWhere("booking.status NOT IN (:...closedStatuses)", { closedStatuses: CLOSED_BOOKING_STATUSES })
+      .orderBy("booking.arrivaldate", "ASC")
+      .limit(limit)
+      .getMany();
+
+    return bookings.map(normalizeBooking).filter(Boolean);
+  }
+
   async hostOwnsProperty(hostId, propertyId) {
     if (!hostId || !propertyId) return false;
 
     const client = await Database.getInstance();
     const count = await client.getRepository(Property).count({ where: { id: propertyId, hostid: hostId } });
     return count === 1;
+  }
+
+  async getPropertyTitle(propertyId) {
+    if (!propertyId) return null;
+
+    const client = await Database.getInstance();
+    const property = await client
+      .getRepository(Property)
+      .createQueryBuilder("property")
+      .select(["property.id", "property.title"])
+      .where("property.id = :propertyId", { propertyId })
+      .getOne();
+    return property?.title || null;
   }
 
   async findBookingDetailsForHostBookings({ hostId, bookingIds }) {

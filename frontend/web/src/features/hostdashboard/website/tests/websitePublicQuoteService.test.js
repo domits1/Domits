@@ -1,8 +1,11 @@
 import { PROPERTY_API_BASE } from "../../hostproperty/constants";
 import {
   WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES,
+  WEBSITE_QUOTE_BATCH_SIZE,
+  WEBSITE_QUOTE_PARALLEL_REQUESTS,
   WebsitePublicQuoteError,
   requestPublicWebsiteQuote,
+  requestPublicWebsiteQuotes,
 } from "../services/websitePublicQuoteService";
 
 const QUOTE_REQUEST = {
@@ -68,6 +71,23 @@ describe("requestPublicWebsiteQuote", () => {
       currency: "EUR",
       session: { sessionId: "visitor-1", source: "standalone_site" },
     });
+  });
+
+  it("sends the property id of another property", async () => {
+    mockFetchResponse({ body: { ...QUOTE_RESPONSE, propertyId: "property-b" } });
+
+    await requestPublicWebsiteQuote({ ...QUOTE_REQUEST, propertyId: "property-b" });
+
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({ propertyId: "property-b" });
+  });
+
+  it("refuses a quote of another property than the one asked for", async () => {
+    mockFetchResponse({ body: QUOTE_RESPONSE });
+
+    await expectQuoteError(
+      requestPublicWebsiteQuote({ ...QUOTE_REQUEST, propertyId: "property-b" }),
+      WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.PROPERTY_NOT_FOUND
+    );
   });
 
   it("returns the normalized quote on success", async () => {
@@ -137,5 +157,141 @@ describe("requestPublicWebsiteQuote", () => {
     global.fetch = jest.fn().mockRejectedValue(abortError);
 
     await expect(requestPublicWebsiteQuote(QUOTE_REQUEST)).rejects.toBe(abortError);
+  });
+});
+
+describe("requestPublicWebsiteQuotes", () => {
+  const BATCH_REQUEST = { ...QUOTE_REQUEST, propertyIds: ["property-1", "property-2", "__proto__"] };
+  const quoteOf = (propertyId) => ({ ...QUOTE_RESPONSE, propertyId });
+  const answerWith = (quotes, siteId = "site-1") => mockFetchResponse({ body: { siteId, quotes } });
+
+  afterEach(() => {
+    delete global.fetch;
+  });
+
+  it("asks for every property in one request and reads each answer by its property id", async () => {
+    answerWith([
+      { propertyId: "property-2", error: { code: "unavailable_dates", message: "Not available." } },
+      { propertyId: "__proto__", quote: quoteOf("__proto__") },
+      { propertyId: "property-1", quote: quoteOf("property-1") },
+      { propertyId: "property-1", error: { code: "internal_error", message: "" } },
+      { quote: quoteOf("property-3") },
+      null,
+    ]);
+
+    const answers = await requestPublicWebsiteQuotes(BATCH_REQUEST);
+
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({
+      siteId: "site-1",
+      propertyIds: ["property-1", "property-2", "__proto__"],
+      guests: 2,
+    });
+    expect([...answers.keys()]).toEqual(["property-2", "__proto__", "property-1"]);
+    expect(answers.get("property-1").quote).toMatchObject({ propertyId: "property-1", nights: 4 });
+    expect(answers.get("__proto__").quote.propertyId).toBe("__proto__");
+    expect(answers.get("property-2")).toEqual({ error: { code: "unavailable_dates", message: "Not available." } });
+  });
+
+  it.each([
+    ["a quote of another property", { propertyId: "property-1", quote: quoteOf("property-2") }],
+    [
+      "a quote in another currency",
+      { propertyId: "property-1", quote: { ...QUOTE_RESPONSE, priceBreakdown: { total: 1, currency: "EURO" } } },
+    ],
+    ["an empty total", { propertyId: "property-1", quote: { ...QUOTE_RESPONSE, priceBreakdown: { total: "" } } }],
+    ["an error without a code", { propertyId: "property-1", error: { message: "Nope" } }],
+  ])("answers unexpected_response for %s", async (_, entry) => {
+    answerWith([entry]);
+
+    const answers = await requestPublicWebsiteQuotes(BATCH_REQUEST);
+
+    expect(answers.get("property-1").error.code).toBe(WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.UNEXPECTED_RESPONSE);
+  });
+
+  const propertyIdsUpTo = (count) => Array.from({ length: count }, (_, index) => `property-${index + 1}`);
+  const answerEveryRequest = (answerFor) => {
+    const state = { running: 0, mostAtOnce: 0 };
+    global.fetch = jest.fn(async (_url, { body }) => {
+      state.running += 1;
+      state.mostAtOnce = Math.max(state.mostAtOnce, state.running);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      state.running -= 1;
+      const { propertyIds } = JSON.parse(body);
+      const quotes = propertyIds.map((propertyId) => ({ propertyId, quote: quoteOf(propertyId) }));
+      return answerFor(propertyIds, {
+        ok: true,
+        status: 200,
+        text: () => Promise.resolve(JSON.stringify({ siteId: "site-1", quotes })),
+      });
+    });
+    return state;
+  };
+
+  it(`asks for at most ${WEBSITE_QUOTE_BATCH_SIZE} properties per request and ${WEBSITE_QUOTE_PARALLEL_REQUESTS} requests at a time`, async () => {
+    const state = answerEveryRequest((_propertyIds, response) => response);
+    const propertyIds = propertyIdsUpTo(100);
+
+    const answers = await requestPublicWebsiteQuotes({ ...QUOTE_REQUEST, propertyIds });
+
+    const askedIds = global.fetch.mock.calls.map(([, { body }]) => JSON.parse(body).propertyIds);
+    expect(askedIds.map((ids) => ids.length)).toEqual([12, 12, 12, 12, 12, 12, 12, 12, 4]);
+    expect(askedIds.flat()).toEqual(propertyIds);
+    expect(state.mostAtOnce).toBe(WEBSITE_QUOTE_PARALLEL_REQUESTS);
+    expect([...answers.keys()].sort()).toEqual([...propertyIds].sort());
+  });
+
+  it("answers the properties of a failed request with its error and keeps the answers of the others", async () => {
+    answerEveryRequest((propertyIds, response) =>
+      propertyIds.includes("property-13") ? Promise.reject(new TypeError("Failed to fetch")) : response
+    );
+
+    const answers = await requestPublicWebsiteQuotes({ ...QUOTE_REQUEST, propertyIds: propertyIdsUpTo(30) });
+
+    expect(answers.get("property-13")).toEqual({
+      error: {
+        code: WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.NETWORK_ERROR,
+        message: "The quote request could not reach the server.",
+      },
+    });
+    expect(answers.get("property-24").error.code).toBe(WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.NETWORK_ERROR);
+    expect(answers.get("property-12").quote.propertyId).toBe("property-12");
+    expect(answers.get("property-25").quote.propertyId).toBe("property-25");
+  });
+
+  it("keeps only the answers of the properties a request asked for", async () => {
+    const unasked = { propertyId: "property-99", error: { code: "unavailable_dates", message: "" } };
+    answerEveryRequest((propertyIds, response) => ({
+      ...response,
+      text: async () => {
+        const answer = JSON.parse(await response.text());
+        return JSON.stringify({ ...answer, quotes: [...answer.quotes, unasked] });
+      },
+    }));
+
+    const answers = await requestPublicWebsiteQuotes({ ...QUOTE_REQUEST, propertyIds: propertyIdsUpTo(20) });
+
+    expect(answers.has("property-99")).toBe(false);
+    expect(answers.size).toBe(20);
+  });
+
+  it("fails the search when every request fails", async () => {
+    answerEveryRequest(() => Promise.reject(new TypeError("Failed to fetch")));
+
+    await expectQuoteError(
+      requestPublicWebsiteQuotes({ ...QUOTE_REQUEST, propertyIds: propertyIdsUpTo(30) }),
+      WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.NETWORK_ERROR
+    );
+  });
+
+  it.each([
+    ["another site", { siteId: "site-2", quotes: [] }],
+    ["a single quote", QUOTE_RESPONSE],
+  ])("fails the whole request for an answer of %s", async (_, body) => {
+    mockFetchResponse({ body });
+
+    await expectQuoteError(
+      requestPublicWebsiteQuotes(BATCH_REQUEST),
+      WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.UNEXPECTED_RESPONSE
+    );
   });
 });

@@ -3,10 +3,12 @@
 
 const mockGetAllKpis = jest.fn();
 const mockGetKpiMetric = jest.fn();
+const mockGetMonthlyTrend = jest.fn();
 
 jest.mock("../../functions/Alessio-Revenue/business/service/service.js", () => {
   return {
     Service: jest.fn().mockImplementation(() => ({
+      getMonthlyTrend: mockGetMonthlyTrend,
       getAllKpis: mockGetAllKpis,
       getKpiMetric: mockGetKpiMetric,
     })),
@@ -43,6 +45,24 @@ describe("Controller – KPI Routing", () => {
     expect(mockGetAllKpis).toHaveBeenCalledTimes(1);
     expect(mockGetAllKpis).toHaveBeenCalledWith(event);
     expect(JSON.parse(response.body)).toEqual(fakeAllKpis);
+  });
+
+  test("returns 200 and calls getMonthlyTrend when metric=monthlyTrend", async () => {
+    const controller = new Controller();
+    const fakeTrend = { year: 2026, months: [{ month: 1 }] };
+    mockGetMonthlyTrend.mockResolvedValue(fakeTrend);
+
+    const event = {
+      queryStringParameters: { metric: "monthlyTrend", year: "2026" },
+      headers: { Authorization: "Bearer test" },
+    };
+
+    const response = await controller.getHostKpi(event);
+
+    expect(response.statusCode).toBe(200);
+    expect(mockGetMonthlyTrend).toHaveBeenCalledWith(event);
+    expect(mockGetAllKpis).not.toHaveBeenCalled();
+    expect(JSON.parse(response.body)).toEqual(fakeTrend);
   });
 
   // single metric > should call getKpiMetric

@@ -7,9 +7,11 @@ const mockGetTeamMemberById = jest.fn();
 const mockGetChecklistItemsForTask = jest.fn();
 const mockApproveCompletedTaskInDb = jest.fn();
 const mockRejectCompletedTaskInDb = jest.fn();
+const mockIsPropertyOfHost = jest.fn();
 
 const resetTaskRepositoryMocks = () => {
     jest.clearAllMocks();
+    mockIsPropertyOfHost.mockResolvedValue(true);
     mockSaveTaskToDb.mockImplementation(async (dataSource, record) => ({ id: "task-1", ...record }));
     mockUpdateTaskInDb.mockResolvedValue();
     mockUpdateTaskUnlessCompleted.mockResolvedValue(true);
@@ -34,6 +36,7 @@ const taskRepositoryMock = {
     getChecklistItemsForTask: (...args) => mockGetChecklistItemsForTask(...args),
     approveCompletedTaskInDb: (...args) => mockApproveCompletedTaskInDb(...args),
     rejectCompletedTaskInDb: (...args) => mockRejectCompletedTaskInDb(...args),
+    isPropertyOfHost: (...args) => mockIsPropertyOfHost(...args),
 };
 
 module.exports = {
