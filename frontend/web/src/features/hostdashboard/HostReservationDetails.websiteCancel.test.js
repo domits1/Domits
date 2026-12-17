@@ -4,8 +4,7 @@
 
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { toast } from "react-toastify";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import HostReservationDetails from "./HostReservationDetails";
 import getReservationsFromToken from "./services/getReservationsFromToken.js";
 import { updateInquiryStatus } from "./services/reservationService.js";
@@ -23,21 +22,36 @@ const PAID_WEBSITE_BOOKING = {
   departuredate: "2027-05-12",
   booking_source: "STANDALONE_SITE",
   total_price: 2450,
+  total_price_minor: 245000,
   paymentid: "pi_1",
   guestid: "dbw-guest",
   guestname: "Site Guest",
   createdat: Date.UTC(2026, 9, 13, 12),
 };
+const OTHER_BOOKING = { ...PAID_WEBSITE_BOOKING, id: "other-booking", guestname: "Other Guest" };
 
 const renderDetailsFor = async (booking) => {
   getReservationsFromToken.mockResolvedValue([
-    { id: "property-1", title: "Test Apartment", city: "Amsterdam", res: { response: [booking] } },
+    {
+      id: "property-1",
+      title: "Test Apartment",
+      city: "Amsterdam",
+      res: { response: [booking, OTHER_BOOKING] },
+    },
   ]);
   global.fetch = jest.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }));
   render(
     <MemoryRouter initialEntries={[`/reservations/${booking.id}`]}>
       <Routes>
-        <Route path="/reservations/:id" element={<HostReservationDetails />} />
+        <Route
+          path="/reservations/:id"
+          element={
+            <>
+              <HostReservationDetails />
+              <Link to="/reservations/other-booking">Open the other booking</Link>
+            </>
+          }
+        />
       </Routes>
     </MemoryRouter>
   );
@@ -45,42 +59,59 @@ const renderDetailsFor = async (booking) => {
 };
 
 const cancelFromThePage = async (result) => {
-  updateInquiryStatus.mockResolvedValue(result);
+  updateInquiryStatus.mockResolvedValue({ bookingId: "site-booking", status: "Cancelled", ...result });
   fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
   fireEvent.click(screen.getAllByRole("button", { name: "Cancel booking" }).at(-1));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull());
+  return screen.findByRole("status");
 };
+
+const today = () => new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 
 beforeEach(() => jest.clearAllMocks());
 
 describe("cancelling a website booking from the host's reservation page", () => {
-  test("cancels a paid booking with a full refund and then shows it as cancelled and refunded", async () => {
+  test("shows the booking as cancelled and refunded right away, with the refunded amount", async () => {
     await renderDetailsFor(PAID_WEBSITE_BOOKING);
 
-    await cancelFromThePage({ status: "Cancelled", refund: { status: "refunded", amountCents: 245000 } });
+    const outcome = await cancelFromThePage({ refund: { status: "refunded", amountCents: 245000 } });
 
     expect(updateInquiryStatus).toHaveBeenCalledWith("site-booking", "cancel-website-booking", "token");
-    expect(toast.success).toHaveBeenCalledWith("Booking cancelled. The guest gets a full refund of €2,450.00.");
+    expect(outcome).toHaveTextContent("Booking cancelled");
+    expect(outcome).toHaveTextContent("The guest gets a full refund of €2,450.00.");
     expect(screen.getAllByText("Refunded").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(today()).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull();
   });
 
-  test("warns the host when the refund did not go through", async () => {
+  test("tells the host that support arranges a refund Stripe did not confirm", async () => {
     await renderDetailsFor(PAID_WEBSITE_BOOKING);
 
-    await cancelFromThePage({ status: "Cancelled", refund: { status: "unknown", amountCents: 245000 } });
+    const outcome = await cancelFromThePage({ refund: { status: "unknown", amountCents: 245000 } });
 
-    expect(toast.warning).toHaveBeenCalledWith(
-      "Booking cancelled, but the refund did not go through. Domits support will refund the guest."
+    expect(outcome).toHaveTextContent(
+      "The refund of €2,450.00 is not confirmed yet, so Domits support arranges it with the guest."
     );
+    expect(screen.getAllByText("Unknown").length).toBeGreaterThan(0);
   });
 
-  test("shows no refund status after cancelling a booking that was never paid", async () => {
+  test("tells the host that nothing was charged for a booking that was never paid", async () => {
     await renderDetailsFor({ ...PAID_WEBSITE_BOOKING, status: "Awaiting Payment", paymentid: "cs_test_1" });
 
-    await cancelFromThePage({ status: "Cancelled", refund: null });
+    const outcome = await cancelFromThePage({ refund: null });
 
-    expect(toast.success).toHaveBeenCalledWith("Booking cancelled. The payment link no longer works.");
+    expect(outcome).toHaveTextContent("Nothing was charged, and the guest's payment link no longer works.");
     expect(screen.queryByText("Refund status")).toBeNull();
+  });
+
+  test("does not carry the outcome over to the next booking the host opens", async () => {
+    await renderDetailsFor(PAID_WEBSITE_BOOKING);
+    await cancelFromThePage({ refund: { status: "refunded", amountCents: 245000 } });
+
+    fireEvent.click(screen.getByRole("link", { name: "Open the other booking" }));
+
+    await screen.findAllByText("Other Guest");
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(screen.getByRole("button", { name: "Cancel booking" })).toBeInTheDocument();
   });
 
   test.each([

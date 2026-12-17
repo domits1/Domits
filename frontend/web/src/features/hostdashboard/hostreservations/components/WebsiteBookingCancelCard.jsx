@@ -6,11 +6,20 @@ import { getAccessToken } from "../../../../services/getAccessToken.js";
 import {
   CANCEL_WEBSITE_BOOKING,
   describeCancelFailure,
+  describeCancelOutcome,
   isConfirmedCancel,
   waitForCancelAnswer,
 } from "../utils/websiteBookingCancel.js";
 
-export default function WebsiteBookingCancelCard({ bookingId, isPaid, amountLabel, onCancelled, t }) {
+export default function WebsiteBookingCancelCard({
+  bookingId,
+  isPaid,
+  refundAmount = null,
+  formatAmount,
+  cancellation = null,
+  onCancelled,
+  t,
+}) {
   const [isConfirming, setIsConfirming] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [error, setError] = useState("");
@@ -47,6 +56,20 @@ export default function WebsiteBookingCancelCard({ bookingId, isPaid, amountLabe
     }
   };
 
+  if (cancellation) {
+    const outcome = describeCancelOutcome(cancellation, { formatAmount, fallbackAmount: refundAmount }, t);
+    return (
+      <div className={`${styles.card} ${styles.requestActionsCard}`} role="status">
+        <div className={styles.blockHeader}>
+          <span>{t.cancelledTitle}</span>
+        </div>
+        <p className={outcome.isWarning ? styles.cancelOutcomeWarning : styles.requestActionsSubtitle}>
+          {outcome.text}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className={`${styles.card} ${styles.requestActionsCard}`}>
@@ -69,7 +92,7 @@ export default function WebsiteBookingCancelCard({ bookingId, isPaid, amountLabe
           <div className={styles.modalBox}>
             <h3 className={styles.modalTitle}>{t.confirmTitle}</h3>
             <p className={styles.modalText}>
-              {isPaid ? t.confirmPaid.replace("{amount}", amountLabel) : t.confirmUnpaid}
+              {isPaid ? t.confirmPaid.replace("{amount}", formatAmount(refundAmount)) : t.confirmUnpaid}
             </p>
             {error ? (
               <p className={styles.modalError} role="alert">
@@ -102,7 +125,12 @@ export default function WebsiteBookingCancelCard({ bookingId, isPaid, amountLabe
 WebsiteBookingCancelCard.propTypes = {
   bookingId: PropTypes.string.isRequired,
   isPaid: PropTypes.bool.isRequired,
-  amountLabel: PropTypes.string.isRequired,
+  refundAmount: PropTypes.number,
+  formatAmount: PropTypes.func.isRequired,
+  cancellation: PropTypes.shape({
+    status: PropTypes.string,
+    refund: PropTypes.shape({ status: PropTypes.string, amountCents: PropTypes.number }),
+  }),
   onCancelled: PropTypes.func.isRequired,
   t: PropTypes.shape({
     title: PropTypes.string.isRequired,
@@ -117,5 +145,9 @@ WebsiteBookingCancelCard.propTypes = {
     failed: PropTypes.string.isRequired,
     unconfirmed: PropTypes.string.isRequired,
     signedOut: PropTypes.string.isRequired,
+    cancelledTitle: PropTypes.string.isRequired,
+    cancelledPaid: PropTypes.string.isRequired,
+    cancelledUnpaid: PropTypes.string.isRequired,
+    refundPending: PropTypes.string.isRequired,
   }).isRequired,
 };

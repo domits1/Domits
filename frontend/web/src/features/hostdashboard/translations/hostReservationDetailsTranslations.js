@@ -165,9 +165,11 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     unconfirmed:
       "We could not confirm the cancellation. Reload the page to see whether the booking is cancelled before you try again.",
     signedOut: "You are signed out. Sign in again, then cancel the booking.",
-    cancelledPaid: "Booking cancelled. The guest gets a full refund of {amount}.",
-    cancelledUnpaid: "Booking cancelled. The payment link no longer works.",
-    refundPending: "Booking cancelled, but the refund did not go through. Domits support will refund the guest.",
+    cancelledTitle: "Booking cancelled",
+    cancelledPaid: "The guest gets a full refund of {amount}.",
+    cancelledUnpaid: "Nothing was charged, and the guest's payment link no longer works.",
+    refundPending:
+      "The refund of {amount} is not confirmed yet, so Domits support arranges it with the guest. You do not need to do anything.",
   },
   states: {
     failedToLoad: "Failed to load reservation details.",

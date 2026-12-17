@@ -50,6 +50,7 @@ import {
 import { bookingCurrencyCode, formatBookingAmount } from "./utils/bookingCurrency.js";
 import GuestScreeningCard from "./hostreservations/components/GuestScreeningCard";
 import WebsiteBookingCancelCard from "./hostreservations/components/WebsiteBookingCancelCard";
+import { refundStatusAfterCancel } from "./hostreservations/utils/websiteBookingCancel.js";
 import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
 
 const STATUS_CLASS = {
@@ -1698,6 +1699,7 @@ const HostReservationDetails = () => {
   const [isUpdatingInquiry, setIsUpdatingInquiry] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
+  const [websiteCancellation, setWebsiteCancellation] = useState(null);
 
   if (error && !reservationData) {
     return <div className={styles.container}>{t.states.failedToLoad}</div>;
@@ -1720,26 +1722,28 @@ const HostReservationDetails = () => {
     reservation.status === "PAID" &&
     !reservation.checked_out_at &&
     Date.now() >= new Date(reservation.arrivaldate).getTime();
+  const reservationBookingId = getBookingId(reservation);
+  const websiteCancellationResult =
+    websiteCancellation?.bookingId === reservationBookingId ? websiteCancellation.result : null;
   const showWebsiteCancel =
-    isWebsiteBooking(reservation) &&
-    WEBSITE_CANCELLABLE_STATUSES.has(reservation.status) &&
-    !reservation.checked_out_at;
-  const websiteCancelAmount = formatBookingAmount(reservation, viewModel.total);
+    Boolean(websiteCancellationResult) ||
+    (isWebsiteBooking(reservation) &&
+      WEBSITE_CANCELLABLE_STATUSES.has(reservation.status) &&
+      !reservation.checked_out_at);
+  const formatReservationAmount = (amount) => formatBookingAmount(reservation, amount);
 
   const handleWebsiteBookingCancelled = (result) => {
-    const refundStatus = result?.refund?.status ?? null;
+    setWebsiteCancellation({ bookingId: reservationBookingId, result });
     setReservationData((currentReservation) =>
       currentReservation
-        ? { ...currentReservation, status: "CANCELLED", refund_status: refundStatus }
+        ? {
+            ...currentReservation,
+            status: "CANCELLED",
+            cancelledAt: Date.now(),
+            refund_status: refundStatusAfterCancel(result),
+          }
         : currentReservation
     );
-    if (!result?.refund) {
-      toast.success(t.websiteCancel.cancelledUnpaid);
-    } else if (refundStatus === "refunded") {
-      toast.success(t.websiteCancel.cancelledPaid.replace("{amount}", websiteCancelAmount));
-    } else {
-      toast.warning(t.websiteCancel.refundPending);
-    }
   };
 
   const handleViewInCalendar = () => {
@@ -2000,9 +2004,12 @@ const HostReservationDetails = () => {
           ) : null}
           {showWebsiteCancel ? (
             <WebsiteBookingCancelCard
-              bookingId={getBookingId(reservationData)}
+              key={reservationBookingId}
+              bookingId={reservationBookingId}
               isPaid={reservation.status === "PAID"}
-              amountLabel={websiteCancelAmount}
+              refundAmount={viewModel.total}
+              formatAmount={formatReservationAmount}
+              cancellation={websiteCancellationResult}
               onCancelled={handleWebsiteBookingCancelled}
               t={t.websiteCancel}
             />

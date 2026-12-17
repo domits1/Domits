@@ -19,7 +19,8 @@ const renderCard = ({ isPaid = true, onCancelled = jest.fn() } = {}) => {
     <WebsiteBookingCancelCard
       bookingId="booking-1"
       isPaid={isPaid}
-      amountLabel="€2,450.00"
+      refundAmount={2450}
+      formatAmount={(amount) => `€${amount.toLocaleString("en", { minimumFractionDigits: 2 })}`}
       onCancelled={onCancelled}
       t={t}
     />
