@@ -15,6 +15,7 @@ import DynamicPricingCard from "./components/Sidebar/DynamicPricingCard";
 import PricingSettingsCard from "./components/Sidebar/PricingSettingsCard";
 import AvailabilitySettingsCard from "./components/Sidebar/AvailabilitySettingsCard";
 import CalendarSyncCard from "./components/Sidebar/CalendarSyncCard";
+import OccupancyCard from "./components/Sidebar/OccupancyCard";
 import SelectionCard from "./components/Sidebar/SelectionCard";
 
 import {
@@ -251,6 +252,7 @@ function HostCalendarSidebar({
   isSavingAvailabilitySettings,
   availabilitySettingsSaveError,
   handleSaveAvailabilitySettings,
+  bookedDateKeys,
   hostCalendarExportUrl,
   calendarUrlInput,
   calendarNameInput,
@@ -512,6 +514,7 @@ function HostCalendarSidebar({
         advanceNoticeDays={pricingSnapshot.advanceNoticeDays}
         onOpenSettings={() => setSidebarMode("availability-settings")}
       />
+      <OccupancyCard bookedDateKeys={bookedDateKeys} />
       <CalendarLinkCard connectedCount={calendarSources.length} onOpenSettings={openCalendarSync} />
       <DynamicPricingCard
         isConnected={priceLabsConnected}
@@ -577,6 +580,7 @@ HostCalendarSidebar.propTypes = {
   isSavingAvailabilitySettings: PropTypes.bool.isRequired,
   availabilitySettingsSaveError: PropTypes.string.isRequired,
   handleSaveAvailabilitySettings: PropTypes.func.isRequired,
+  bookedDateKeys: PropTypes.arrayOf(PropTypes.string),
   hostCalendarExportUrl: PropTypes.string.isRequired,
   calendarUrlInput: PropTypes.string.isRequired,
   calendarNameInput: PropTypes.string.isRequired,
@@ -954,6 +958,7 @@ export default function HostCalendar() {
             isSavingAvailabilitySettings={isSavingAvailabilitySettings}
             availabilitySettingsSaveError={availabilitySettingsSaveError}
             handleSaveAvailabilitySettings={handleSaveAvailabilitySettings}
+            bookedDateKeys={bookedDateKeysByPropertyId[selectedPropertyId]}
             hostCalendarExportUrl={hostCalendarExportUrl}
             calendarUrlInput={calendarUrlInput}
             calendarNameInput={calendarNameInput}
