@@ -6,7 +6,7 @@ export const getCalendarConflicts = ({ bookedDateKeys, externalBlockedDates, tod
   const blocked = externalBlockedDates instanceof Set ? externalBlockedDates : new Set(externalBlockedDates || []);
   const keys = Array.from(new Set(Array.isArray(bookedDateKeys) ? bookedDateKeys : []))
     .filter((key) => blocked.has(key) && key >= todayKey)
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 
   const ranges = [];
   keys.forEach((key) => {
