@@ -161,7 +161,10 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     confirmPaid: "The guest gets a full refund of {amount}. This cannot be undone.",
     confirmUnpaid: "The guest's payment link stops working and nothing is charged. This cannot be undone.",
     keep: "Keep booking",
-    failed: "The booking could not be cancelled. Please try again.",
+    failed: "The booking was not cancelled. Please try again.",
+    unconfirmed:
+      "We could not confirm the cancellation. Reload the page to see whether the booking is cancelled before you try again.",
+    signedOut: "You are signed out. Sign in again, then cancel the booking.",
     cancelledPaid: "Booking cancelled. The guest gets a full refund of {amount}.",
     cancelledUnpaid: "Booking cancelled. The payment link no longer works.",
     refundPending: "Booking cancelled, but the refund did not go through. Domits support will refund the guest.",

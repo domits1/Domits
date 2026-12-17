@@ -3,8 +3,12 @@ import PropTypes from "prop-types";
 import styles from "../../HostReservationDetails.module.css";
 import { updateInquiryStatus } from "../../services/reservationService.js";
 import { getAccessToken } from "../../../../services/getAccessToken.js";
-
-const CANCEL_WEBSITE_BOOKING = "cancel-website-booking";
+import {
+  CANCEL_WEBSITE_BOOKING,
+  describeCancelFailure,
+  isConfirmedCancel,
+  waitForCancelAnswer,
+} from "../utils/websiteBookingCancel.js";
 
 export default function WebsiteBookingCancelCard({ bookingId, isPaid, amountLabel, onCancelled, t }) {
   const [isConfirming, setIsConfirming] = useState(false);
@@ -21,18 +25,22 @@ export default function WebsiteBookingCancelCard({ bookingId, isPaid, amountLabe
     if (isRequestInFlight.current) return;
     const token = getAccessToken();
     if (!token) {
-      setError(t.failed);
+      setError(t.signedOut);
       return;
     }
     isRequestInFlight.current = true;
     setIsCancelling(true);
     setError("");
     try {
-      const result = await updateInquiryStatus(bookingId, CANCEL_WEBSITE_BOOKING, token);
-      setIsConfirming(false);
-      onCancelled(result);
+      const result = await waitForCancelAnswer(updateInquiryStatus(bookingId, CANCEL_WEBSITE_BOOKING, token));
+      if (isConfirmedCancel(result)) {
+        setIsConfirming(false);
+        onCancelled(result);
+      } else {
+        setError(t.unconfirmed);
+      }
     } catch (cancelError) {
-      setError(cancelError?.response?.message || t.failed);
+      setError(describeCancelFailure(cancelError, t));
     } finally {
       isRequestInFlight.current = false;
       setIsCancelling(false);
@@ -107,5 +115,7 @@ WebsiteBookingCancelCard.propTypes = {
     confirmUnpaid: PropTypes.string.isRequired,
     keep: PropTypes.string.isRequired,
     failed: PropTypes.string.isRequired,
+    unconfirmed: PropTypes.string.isRequired,
+    signedOut: PropTypes.string.isRequired,
   }).isRequired,
 };
