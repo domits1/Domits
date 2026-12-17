@@ -2358,7 +2358,11 @@
     "exportSourceData": "Exportar todos los datos de origen (CSV)",
     "exportSourceDataNote": "La exportación carga primero todas las páginas de reservas restantes. El archivo contiene solo datos de origen, no una liquidación definitiva del propietario.",
     "exportingSourceData": "Cargando las páginas restantes…",
-    "exportSourceDataError": "No se pudieron cargar todos los datos de origen para la exportación. Inténtalo de nuevo."
+    "exportSourceDataError": "No se pudieron cargar todos los datos de origen para la exportación. Inténtalo de nuevo.",
+    "searchLoadedBookings": "Buscar reservas cargadas",
+    "searchLoadedBookingsPlaceholder": "Reserva, alojamiento, estado u origen",
+    "searchLoadedBookingsNote": "La búsqueda solo incluye las reservas cargadas en esta vista previa. Carga más para incluir otras reservas.",
+    "noBookingSearchResults": "Ninguna reserva cargada coincide con tu búsqueda."
   },
   "hostDocuments": {
     "title": "Documentos",
