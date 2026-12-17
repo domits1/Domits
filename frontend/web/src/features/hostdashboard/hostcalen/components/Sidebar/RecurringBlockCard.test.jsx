@@ -62,6 +62,22 @@ describe("RecurringBlockCard", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Blocked 3 days."));
   });
 
+  test("cannot be sent a second time while the save runs", async () => {
+    let finishSave;
+    const onBlockWeekdays = jest.fn(() => new Promise((resolve) => (finishSave = resolve)));
+    render(<RecurringBlockCard onBlockWeekdays={onBlockWeekdays} />);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Monday" }));
+    fireEvent.click(screen.getByRole("button", { name: "Block these days" }));
+
+    expect(screen.getByRole("button", { name: "Block these days" })).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText("Until"));
+    expect(onBlockWeekdays).toHaveBeenCalledTimes(1);
+
+    finishSave(3);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Block these days" })).toBeEnabled());
+  });
+
   test("does not show the count of a save when the host changed the weekdays meanwhile", async () => {
     let finishSave;
     const onBlockWeekdays = jest.fn(() => new Promise((resolve) => (finishSave = resolve)));
