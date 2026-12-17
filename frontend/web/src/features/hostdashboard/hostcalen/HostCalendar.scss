@@ -2425,8 +2425,12 @@ $accent: #2f6fed;
   gap: 4px;
 }
 
-.hc-conflicts-more {
+.hc-conflicts-toggle {
   margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
   font-size: 13px;
-  color: $muted;
+  color: $accent;
+  cursor: pointer;
 }
