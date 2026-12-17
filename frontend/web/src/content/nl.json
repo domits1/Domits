@@ -2259,7 +2259,14 @@
       "whatsapp": "Communiceer met gasten via WhatsApp als onderdeel van je accommodatiebeheer.",
       "airbnb": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Airbnb via je Domits-kanaalkoppeling.",
       "bookingcom": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Booking.com via je Domits-kanaalkoppeling.",
-      "vrbo": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Vrbo via je Domits-kanaalkoppeling."
+      "vrbo": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Vrbo via je Domits-kanaalkoppeling.",
+      "domits-ota": "Maak je accommodatie boekbaar op domits.com, de boekingssite van Domits.",
+      "domits-direct": "Laat gasten je accommodatie rechtstreeks boeken op je eigen Domits-boekingswebsite.",
+      "expedia": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Expedia via je Domits-kanaalkoppeling.",
+      "agoda": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Agoda via je Domits-kanaalkoppeling.",
+      "tripcom": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Trip.com via je Domits-kanaalkoppeling.",
+      "hopperhomes": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Hopper Homes via je Domits-kanaalkoppeling.",
+      "google-vacation-rentals": "Toon je accommodatie in de vakantieverhuurresultaten van Google Zoeken en Google Maps."
     }
   },
   "ownerManagementNavigation": {

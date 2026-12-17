@@ -2259,7 +2259,14 @@
       "whatsapp": "Kommuniziere mit Gästen über WhatsApp als Teil der Verwaltung deiner Unterkunft.",
       "airbnb": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Airbnb über deine Domits-Kanalverbindung.",
       "bookingcom": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Booking.com über deine Domits-Kanalverbindung.",
-      "vrbo": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Vrbo über deine Domits-Kanalverbindung."
+      "vrbo": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Vrbo über deine Domits-Kanalverbindung.",
+      "domits-ota": "Mache deine Unterkunft auf domits.com buchbar, der Buchungsseite von Domits.",
+      "domits-direct": "Lass Gäste deine Unterkunft direkt auf deiner eigenen Domits-Buchungswebsite buchen.",
+      "expedia": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Expedia über deine Domits-Kanalverbindung.",
+      "agoda": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Agoda über deine Domits-Kanalverbindung.",
+      "tripcom": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Trip.com über deine Domits-Kanalverbindung.",
+      "hopperhomes": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Hopper Homes über deine Domits-Kanalverbindung.",
+      "google-vacation-rentals": "Zeige deine Unterkunft in den Ferienunterkunft-Ergebnissen der Google Suche und von Google Maps."
     }
   },
   "ownerManagementNavigation": {

@@ -2258,7 +2258,14 @@
       "whatsapp": "Communicate with guests through WhatsApp as part of your property management workflow.",
       "airbnb": "Sync availability, rates and reservations with Airbnb through your Domits channel connection.",
       "bookingcom": "Sync availability, rates and reservations with Booking.com through your Domits channel connection.",
-      "vrbo": "Sync availability, rates and reservations with Vrbo through your Domits channel connection."
+      "vrbo": "Sync availability, rates and reservations with Vrbo through your Domits channel connection.",
+      "domits-ota": "Make your listing bookable on domits.com, the Domits booking site.",
+      "domits-direct": "Let guests book your listing directly on your own Domits booking website.",
+      "expedia": "Sync availability, rates and reservations with Expedia through your Domits channel connection.",
+      "agoda": "Sync availability, rates and reservations with Agoda through your Domits channel connection.",
+      "tripcom": "Sync availability, rates and reservations with Trip.com through your Domits channel connection.",
+      "hopperhomes": "Sync availability, rates and reservations with Hopper Homes through your Domits channel connection.",
+      "google-vacation-rentals": "Show your listing in the vacation rental results of Google Search and Google Maps."
     }
   },
   "ownerManagementNavigation": {

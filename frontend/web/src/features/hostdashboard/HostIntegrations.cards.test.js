@@ -48,7 +48,7 @@ describe("HostIntegrations marketplace cards", () => {
 
     expect(screen.getByRole("heading", { name: "Integration marketplace", level: 1 })).toBeInTheDocument();
     const list = screen.getByRole("list", { name: "Integrations" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(9);
+    expect(within(list).getAllByRole("listitem")).toHaveLength(16);
 
     const pricelabs = within(cardOf("PriceLabs"));
     expect(pricelabs.getByText("Revenue management")).toBeInTheDocument();
