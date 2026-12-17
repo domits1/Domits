@@ -52,6 +52,8 @@ const validateSnapshot = (snapshot) => {
   }
 };
 
+const comparePropertyIds = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
+
 const normalizePropertyIds = (propertyIds) => {
   if (!Array.isArray(propertyIds) || propertyIds.length === 0) {
     throw new TypeError("At least one property id must be included in the statement scope.");
@@ -59,7 +61,7 @@ const normalizePropertyIds = (propertyIds) => {
   if (propertyIds.some((id) => typeof id !== "string" || id.trim() === "" || id !== id.trim())) {
     throw new TypeError("Every property id must be a non-empty trimmed string.");
   }
-  const normalized = [...new Set(propertyIds)].sort();
+  const normalized = [...new Set(propertyIds)].sort(comparePropertyIds);
   if (normalized.length !== propertyIds.length) {
     throw new TypeError("Property ids must be unique.");
   }
