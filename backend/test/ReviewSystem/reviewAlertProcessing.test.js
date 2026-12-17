@@ -22,7 +22,7 @@ beforeEach(() => {
   process.env.REVIEW_DECLINE_THRESHOLD = "0.5"; process.env.REVIEW_TREND_MIN_REVIEWS = "3";
   sent = [];
   repository = { context: jest.fn().mockResolvedValue({ review, responses: [] }), advance: jest.fn(),
-    prune: jest.fn(), seed: jest.fn(), due: jest.fn().mockResolvedValue([]),
+    find: jest.fn().mockResolvedValue(job("publication")), seed: jest.fn(), due: jest.fn().mockResolvedValue([]),
     nextHost: jest.fn().mockResolvedValue("h1"), trend: jest.fn().mockResolvedValue([]) };
   delivery = { deliver: jest.fn(async (event, { isEligible }) => {
     if (await isEligible()) { sent.push(event); return [{ status: "SENT" }]; }
@@ -36,7 +36,7 @@ afterEach(() => { delete process.env.REVIEW_DECLINE_THRESHOLD; delete process.en
 
 test.each([1, 2, 3, 5])("publication creates appropriate alerts for rating %s", async overall_rating => {
   repository.context.mockResolvedValue({ review: { ...review, overall_rating }, responses: [] });
-  await service.process(job("publication"));
+  await service.afterPublication(review);
   expect(sent.map(event => event.type)).toEqual(overall_rating <= 2 ? ["NEW_REVIEW", "LOW_RATING"] : ["NEW_REVIEW"]);
   expect(sent[0]).toMatchObject({ eventTimestamp: publishedAt, overallRating: overall_rating });
 });
@@ -83,10 +83,12 @@ test("failures preserve durable work and publication success", async () => {
   delivery.deliver.mockRejectedValue(new Error("timeout")); await service.process(job("publication"));
   expect(repository.advance).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ phase: "publication" }), now + 60000);
   const published = { ...review, updated_at: now };
-  const reviews = new ReviewService({ repository: { findBookingById: async () => ({}) , publishDraft: async () => published } });
+  const alerts = { afterPublication: jest.fn().mockRejectedValue(new Error("delivery")) };
+  const reviews = new ReviewService({ repository: { findBookingById: async () => ({}) , publishDraft: async () => published }, alerts });
   jest.spyOn(reviews, "assertPublicationBooking").mockImplementation(() => {});
   jest.spyOn(reviews, "validateReviewPayload").mockImplementation(() => {});
   await expect(reviews.changePublicationState({ ...review, status: "APPROVED", publication_status: "UNPUBLISHED", verification_status: "VERIFIED" }, "APPROVED", "PUBLISHED", async () => true)).resolves.toMatchObject({ status: "PUBLISHED" });
+  expect(alerts.afterPublication).toHaveBeenCalledWith(published);
 });
 test.each(["publication", "overdue"])("persisted %s failures back off and exhaust the phase", async phase => {
   let work = job(phase);
@@ -190,9 +192,9 @@ test("scan persists a property cursor after a bounded page", async () => {
   repository.trend.mockImplementation(async (_, options) => options.propertyId ? rows.filter(row => row.property_id === options.propertyId) : rows);
   const work = { id: "trend", version: 2, payload: JSON.stringify({ end: now, afterHost: "" }) };
   await service.process(work); expect(sent).toHaveLength(25);
-  expect(repository.advance).toHaveBeenLastCalledWith(work, { end: now, afterHost: "", host: "h1", afterProperty: "p24" }, now + 1, []);
+  expect(repository.advance).toHaveBeenLastCalledWith(work, { end: now, afterHost: "", host: "h1", afterProperty: "p24" }, now + 1);
 });
-test("the scan queues property retries as it advances past a failed page boundary", async () => {
+test("the scan skips a failed property and still advances past a failed page boundary", async () => {
   const rows = Array.from({ length: 26 }, (_, i) => ({
     property_id: `p${String(i).padStart(2, "0")}`, trend_status: "DECLINING",
   }));
@@ -203,37 +205,16 @@ test("the scan queues property retries as it advances past a failed page boundar
   await service.process(work);
   expect(delivery.deliver).toHaveBeenCalledTimes(25);
   expect(delivery.deliver).toHaveBeenCalledWith(expect.objectContaining({ propertyId: "p01" }), expect.anything());
-  expect(repository.advance).toHaveBeenCalledWith(work,
-    { end: now, afterHost: "", host: "h1", afterProperty: "p24" }, now + 1,
-    ["p00", "p24"].map(propertyId => ({
-      payload: { end: now, host: "h1", propertyId, attempts: 1 }, dueAt: now + 60000,
-    })));
-});
-
-test("a trend retry processes only its property in the original window", async () => {
-  const trend = { property_id: "p2", trend_status: "DECLINING" };
-  repository.trend.mockResolvedValue([trend]);
-  const payload = { end: now - 86400000, host: "h1", propertyId: "p2", attempts: 1 };
-  const work = { id: "retry", version: 0, payload: JSON.stringify(payload) };
-  await service.process(work);
-  expect(repository.trend).toHaveBeenCalledWith("h1", expect.objectContaining({ propertyId: "p2", endExclusive: payload.end }));
-  expect(sent).toHaveLength(1);
-  expect(repository.advance).toHaveBeenCalledWith(work, payload, null);
-});
-
-test("one tick scans several hosts but stops after five pages", async () => {
-  repository.due.mockResolvedValue([{ id: "trend", version: 0, payload: JSON.stringify({ end: now, afterHost: "" }) }]);
-  repository.nextHost.mockImplementation(async after => `${after}h`);
-  await service.run();
-  expect(repository.trend.mock.calls.map(([host]) => host)).toEqual(["h", "hh", "hhh", "hhhh", "hhhhh"]);
-  expect(repository.advance.mock.calls.map(([work]) => work.version)).toEqual([0, 1, 2, 3, 4]);
+  expect(repository.advance).toHaveBeenCalledWith(work, { end: now, afterHost: "", host: "h1", afterProperty: "p24" }, now + 1);
+  expect(console.error.mock.calls.map(([line]) => JSON.parse(line))).toEqual(
+    ["p00", "p24"].map(propertyId => expect.objectContaining({ event: "REVIEW_ALERT_SCAN_PROPERTY_SKIPPED", propertyId })),
+  );
 });
 
 test("migration waits for DSQL index readiness in both schemas", async () => {
   const query = jest.fn(async sql => {
     if (sql.startsWith("CREATE INDEX ASYNC")) return [{ job_id: "job" }];
-    if (sql === "CALL sys.wait_for_job($1)") return [];
-    if (sql.includes("pg_catalog.pg_index")) return [{ indisvalid: true }];
+    if (sql === "CALL sys.wait_for_job($1)") return [{ succeeded: true }];
     if (!sql.startsWith("CREATE TABLE")) throw new Error(`Unexpected SQL: ${sql}`);
   });
   const migration = new CreateReviewAlertWork20261115();
@@ -250,18 +231,4 @@ test("migration waits for DSQL index readiness in both schemas", async () => {
   await expect(migration.up(activeRunner)).rejects.toThrow("requires autocommit");
   await expect(migration.down(activeRunner)).rejects.toThrow("requires autocommit");
   expect(query).not.toHaveBeenCalled();
-});
-
-test("the migration checks index validity when DSQL returns no procedure row", async () => {
-  const query = jest.fn(async sql => {
-    if (sql.startsWith("CREATE INDEX ASYNC")) return [{ job_id: "job" }];
-    if (sql.includes("pg_catalog.pg_index")) return [{ indisvalid: true }];
-    return [];
-  });
-  const runner = { connection: { options: { host: "db.dsql.example" } }, query };
-  const migration = new CreateReviewAlertWork20261115();
-  await migration.up(runner);
-  expect(query).toHaveBeenCalledWith(expect.stringContaining("i.indisvalid"), ["test.review_alert_work"]);
-  query.mockImplementation(async () => []);
-  await expect(migration.up(runner)).rejects.toThrow("index is not valid in main");
 });

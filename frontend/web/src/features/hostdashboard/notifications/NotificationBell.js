@@ -33,7 +33,7 @@ export function NotificationDropdown({ id, alerts, loading, error, panelRef, lan
                       <span className={alert.read ? styles.read : styles.unread}>{alert.read ? copy.read : copy.unread}</span>
                     </div>
                     <span>{alert.property}</span>
-                    <p>{alert.message}</p>
+                    {alert.message && <p>{alert.message}</p>}
                     {date && Number.isFinite(date.getTime()) && (
                       <time dateTime={alert.timestamp}>{date.toLocaleString(copy.locale)}</time>
                     )}
@@ -47,13 +47,13 @@ export function NotificationDropdown({ id, alerts, loading, error, panelRef, lan
   );
 }
 
-export default function NotificationBell({ alerts = [], loading = false, error = false, onOpen, language = "en" }) {
+export default function NotificationBell({ alerts = [], unreadCount, loading = false, error = false, onOpen, language = "en" }) {
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const bell = useRef(null);
   const panel = useRef(null);
   const id = useId();
-  const unread = alerts.filter((alert) => !alert.read).length;
+  const unread = unreadCount ?? alerts.filter((alert) => !alert.read).length;
   const copy = notificationCopy[language] ?? notificationCopy.en;
   const showCount = !loading && !error;
 

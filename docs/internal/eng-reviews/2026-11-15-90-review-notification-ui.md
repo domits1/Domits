@@ -8,10 +8,10 @@ Result: one responsive defect reproduced and fixed; no remaining blocking findin
 
 ## Follow-up after merging acceptance
 
-The Header hides the bell until it receives alert data or a request state. App.js
-does not supply alert data, so hosts no longer see a false empty state. A future
-API integration can pass loading, error, and loaded data through the Header.
-Header tests exercise these states. Bell text and date formatting follow the
+The host Header shows the bell and loads a preview through the authenticated
+review alerts API. It uses the API's total unread count and shows an empty
+state only after a successful response with no alerts. Header tests exercise
+loading, error, and successful responses. Bell text and date formatting follow the
 selected language, and invalid timestamps are omitted. The bell uses shared
 style tokens where they match the design.
 
@@ -41,8 +41,8 @@ Fix is in the working tree following reviewed commit e2aa319f9.
 
 ## Four passes
 
-- Architecture: props-only data boundary; no new API or backend coupling.
-  Shared Header imports the feature component and mounts it only on host routes.
+- Architecture: the shared Header mounts the feature component only on host
+  routes. The feature uses the existing alerts endpoint and passes its data to the bell.
 - Code quality: isolated CSS, explicit alert types, React text escaping,
   listener cleanup and route-key reset. No verified blocking defect found.
 - Tests: five focused tests cover previews/counts, mouse and keyboard dismissal,
@@ -71,7 +71,7 @@ Host routes remain unchanged; existing menus close when the notification opens.
 
 ## Data and state flow
 
-    Header notificationAlerts prop
+    Host Header → authenticated review alerts API
                   ▼
     NotificationBell (unread count, open state)
                   ▼
@@ -81,8 +81,7 @@ Host routes remain unchanged; existing menus close when the notification opens.
 
 ## Not in scope
 
-- API, persistence and mark-read actions: explicitly excluded from this PR.
-- Backend alert contracts: future adapter translates to the documented UI shape.
+- Backend API changes, persistence and mark-read actions.
 - Dashboard redesign: only header integration is authorized.
 - Full-feed virtualization: no evidence of a large list requirement.
 

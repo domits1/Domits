@@ -21,19 +21,16 @@ import { motion } from "framer-motion";
 import { fadeUp, staggerContainer } from "../../pages/landingpage/utils/animations.js";
 import { FiGlobe, FiZap, FiCompass, FiCheckSquare, FiHelpCircle, FiMail } from "react-icons/fi";
 import DestinationsMenu from "../../features/destinations/components/DestinationsMenu";
-import NotificationBell from "../../features/hostdashboard/notifications/NotificationBell";
+import HostNotificationBell from "../../features/hostdashboard/notifications/HostNotificationBell";
 import notificationStyles from "../../features/hostdashboard/notifications/Notifications.module.scss";
 import { useDestinationMenu } from "../../features/destinations/hooks/useDestinationMenu";
 
 const contentByLanguage = { en, nl, de, es };
 
-function Header({ setSearchResults, setLoading, notificationAlerts, notificationsLoading, notificationsError }) {
+function Header({ setSearchResults, setLoading }) {
   const navigate = useNavigate();
   const location = useLocation();
   const isHostDashboard = location.pathname === "/hostdashboard" || location.pathname.startsWith("/hostdashboard/");
-  const showNotifications = isHostDashboard && (
-    Array.isArray(notificationAlerts) || notificationsLoading || notificationsError
-  );
   const { setFlowState } = useContext(FlowContext);
 
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -373,7 +370,7 @@ function Header({ setSearchResults, setLoading, notificationAlerts, notification
   return (
     <>
       <header
-        className={`app-header ${showNotifications ? notificationStyles.hostHeader : ""}`}
+        className={`app-header ${isHostDashboard ? notificationStyles.hostHeader : ""}`}
         style={
           isMobileListingDetails
             ? {
@@ -471,9 +468,8 @@ function Header({ setSearchResults, setLoading, notificationAlerts, notification
               </motion.div>
             )}
 
-            {showNotifications && (
-              <NotificationBell key={location.pathname} alerts={notificationAlerts ?? undefined} language={language}
-                loading={notificationsLoading} error={notificationsError} onOpen={() => {
+            {isHostDashboard && (
+              <HostNotificationBell pathname={location.pathname} language={language} onOpen={() => {
                 setDropdownVisible(false);
                 setAppsMenuOpen(false);
               }} />
@@ -535,16 +531,6 @@ function Header({ setSearchResults, setLoading, notificationAlerts, notification
 }
 
 Header.propTypes = {
-  notificationAlerts: PropTypes.arrayOf(PropTypes.shape({
-    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-    type: PropTypes.oneOf(["review", "low", "declining", "overdue"]).isRequired,
-    property: PropTypes.string.isRequired,
-    message: PropTypes.string.isRequired,
-    timestamp: PropTypes.string,
-    read: PropTypes.bool.isRequired,
-  })),
-  notificationsLoading: PropTypes.bool,
-  notificationsError: PropTypes.bool,
   setSearchResults: PropTypes.func.isRequired,
   setLoading: PropTypes.func.isRequired,
 };

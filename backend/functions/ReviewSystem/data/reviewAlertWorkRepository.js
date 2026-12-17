@@ -1,6 +1,5 @@
 import Database from "database";
-import { createHash } from "node:crypto";
-import { In, IsNull, LessThanOrEqual } from "typeorm";
+import { IsNull, LessThanOrEqual } from "typeorm";
 import { Review_Alert_Work } from "database/models/Review_Alert_Work";
 import { Review } from "database/models/Review";
 import { Review_Response } from "database/models/Review_Response";
@@ -14,29 +13,10 @@ export const enqueueReviewAlertWork = (manager, id, payload, due_at) => manager.
 export class ReviewAlertWorkRepository {
   async store() { return (await Database.getInstance()).getRepository(Review_Alert_Work); }
   async seed(end) { return enqueueReviewAlertWork(await Database.getInstance(), `trend:${end}`, { end, afterHost: "" }, end); }
+  async find(id) { return (await this.store()).findOneBy({ id }); }
   async due(now) { return (await this.store()).find({ where: { due_at: LessThanOrEqual(now) }, order: { due_at: "ASC", id: "ASC" }, take: 25 }); }
-  async advance(job, payload, due_at, retries = []) {
-    const update = store => store.update({ id: job.id, version: job.version },
-      { payload: JSON.stringify(payload), due_at, version: job.version + 1 });
-    if (!retries.length) return update(await this.store());
-    const database = await Database.getInstance();
-    return database.transaction(async manager => {
-      const result = await update(manager.getRepository(Review_Alert_Work));
-      if (result.affected === 0) return result;
-      for (const { payload: retry, dueAt } of retries) {
-        const key = createHash("sha256").update(JSON.stringify([retry.end, retry.host, retry.propertyId])).digest("hex");
-        await enqueueReviewAlertWork(manager, `trend-retry:${key}`, retry, dueAt);
-      }
-      return result;
-    });
-  }
-  async prune(day) {
-    const store = await this.store();
-    const rows = await store.createQueryBuilder("work").select("work.id")
-      .where("work.due_at IS NULL")
-      .andWhere("(work.id NOT LIKE 'trend:%' OR work.id < :currentScan)", { currentScan: `trend:${day}` })
-      .orderBy("work.id", "ASC").take(100).getMany();
-    if (rows.length) await store.delete({ id: In(rows.map(row => row.id)), due_at: IsNull() });
+  async advance(job, payload, due_at) {
+    return (await this.store()).update({ id: job.id, version: job.version }, { payload: JSON.stringify(payload), due_at, version: job.version + 1 });
   }
   async context(id, now) {
     const database = await Database.getInstance();
