@@ -114,6 +114,14 @@ describe("cancelling a website booking from the host's reservation page", () => 
     expect(screen.getByRole("button", { name: "Cancel booking" })).toBeInTheDocument();
   });
 
+  test("names the amount the backend will refund in the confirm step", async () => {
+    await renderDetailsFor({ ...PAID_WEBSITE_BOOKING, total_price: 2450, total_price_minor: "240000" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+
+    expect(screen.getByText("The guest gets a full refund of €2,400.00. This cannot be undone.")).toBeInTheDocument();
+  });
+
   test("does not mark the next booking as cancelled when the host leaves before the answer arrives", async () => {
     let answer;
     updateInquiryStatus.mockReturnValue(

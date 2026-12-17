@@ -32,14 +32,16 @@ export const refundStatusAfterCancel = (result) => {
   return STORED_REFUND_STATUSES.has(status) ? status : UNKNOWN;
 };
 
-const refundedAmount = (refund, fallbackAmount) => {
-  const cents = Number(refund?.amountCents);
-  return Number.isSafeInteger(cents) && cents > 0 ? cents / 100 : fallbackAmount;
+const amountFromCents = (cents, fallbackAmount) => {
+  const value = Number(cents);
+  return Number.isSafeInteger(value) && value > 0 ? value / 100 : fallbackAmount;
 };
+
+export const websiteRefundAmount = (booking, pageTotal) => amountFromCents(booking?.total_price_minor, pageTotal);
 
 export const describeCancelOutcome = (result, { formatAmount, fallbackAmount }, t) => {
   if (result.refund === null) return { isWarning: false, text: t.cancelledUnpaid };
-  const amount = formatAmount(refundedAmount(result.refund, fallbackAmount));
+  const amount = formatAmount(amountFromCents(result.refund?.amountCents, fallbackAmount));
   if (result.refund?.status === REFUNDED) {
     return { isWarning: false, text: t.cancelledPaid.replace("{amount}", amount) };
   }

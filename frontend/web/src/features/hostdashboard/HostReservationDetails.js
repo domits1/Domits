@@ -50,7 +50,7 @@ import {
 import { bookingCurrencyCode, formatBookingAmount } from "./utils/bookingCurrency.js";
 import GuestScreeningCard from "./hostreservations/components/GuestScreeningCard";
 import WebsiteBookingCancelCard from "./hostreservations/components/WebsiteBookingCancelCard";
-import { refundStatusAfterCancel } from "./hostreservations/utils/websiteBookingCancel.js";
+import { refundStatusAfterCancel, websiteRefundAmount } from "./hostreservations/utils/websiteBookingCancel.js";
 import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
 
 const STATUS_CLASS = {
@@ -2007,7 +2007,7 @@ const HostReservationDetails = () => {
               key={reservationBookingId}
               bookingId={reservationBookingId}
               isPaid={reservation.status === "PAID"}
-              refundAmount={viewModel.total}
+              refundAmount={websiteRefundAmount(reservation, viewModel.total)}
               formatAmount={formatReservationAmount}
               cancellation={websiteCancellationResult}
               onCancelled={handleWebsiteBookingCancelled}
