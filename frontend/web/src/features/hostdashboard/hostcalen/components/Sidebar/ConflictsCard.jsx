@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import PropTypes from "prop-types";
 import { monthNames } from "../../utils/date";
 
@@ -15,12 +15,14 @@ const formatRange = ({ fromKey, toKey, nights }) => {
 };
 
 export default function ConflictsCard({ conflicts }) {
+  const [showAll, setShowAll] = useState(false);
+
   if (!Array.isArray(conflicts) || conflicts.length === 0) {
     return null;
   }
 
-  const shown = conflicts.slice(0, MAX_SHOWN_RANGES);
-  const hidden = conflicts.length - shown.length;
+  const shown = showAll ? conflicts : conflicts.slice(0, MAX_SHOWN_RANGES);
+  const hidden = conflicts.length - MAX_SHOWN_RANGES;
 
   return (
     <section className="hc-info-card hc-conflicts-card" aria-label="Calendar conflicts">
@@ -36,7 +38,11 @@ export default function ConflictsCard({ conflicts }) {
           <li key={range.fromKey}>{formatRange(range)}</li>
         ))}
       </ul>
-      {hidden > 0 ? <p className="hc-conflicts-more">and {hidden} more</p> : null}
+      {hidden > 0 ? (
+        <button type="button" className="hc-conflicts-toggle" onClick={() => setShowAll((current) => !current)}>
+          {showAll ? "Show fewer" : `Show ${hidden} more`}
+        </button>
+      ) : null}
     </section>
   );
 }
