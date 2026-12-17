@@ -30,6 +30,7 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
   const [weekdays, setWeekdays] = useState([]);
   const [untilKey, setUntilKey] = useState(lastKey);
   const [blockedCount, setBlockedCount] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
   const latestRequestRef = useRef(0);
 
   const canBlock = weekdays.length > 0 && untilKey >= todayKey && untilKey <= lastKey;
@@ -58,14 +59,19 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
         noValidate
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!canBlock) {
+          if (!canBlock || isSaving) {
             return;
           }
           latestRequestRef.current += 1;
           const requestId = latestRequestRef.current;
-          const count = (await onBlockWeekdays?.({ weekdays, fromKey: todayKey, untilKey })) ?? null;
-          if (requestId === latestRequestRef.current) {
-            setBlockedCount(count);
+          setIsSaving(true);
+          try {
+            const count = (await onBlockWeekdays?.({ weekdays, fromKey: todayKey, untilKey })) ?? null;
+            if (requestId === latestRequestRef.current) {
+              setBlockedCount(count);
+            }
+          } finally {
+            setIsSaving(false);
           }
         }}
       >
@@ -103,7 +109,7 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
           />
         </label>
 
-        <button type="submit" className="hc-availability-settings-save-btn" disabled={!canBlock}>
+        <button type="submit" className="hc-availability-settings-save-btn" disabled={!canBlock || isSaving}>
           Block these days
         </button>
         <output className="hc-recurring-block-status">
