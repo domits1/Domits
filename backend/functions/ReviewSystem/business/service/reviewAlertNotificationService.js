@@ -99,9 +99,10 @@ export class ReviewAlertNotificationService {
   async recipientPreference(type, recipient, role) {
     const record = await this.preferences.findByUserId(recipient);
     const settings = JSON.parse(record?.preferences || "{}");
-    const key = role === "owner"
-      ? (["LOW_RATING", "DECLINING_RATING"].includes(type) ? "owner_negative_review" : undefined)
-      : PREFERENCE_KEYS[type];
+    if (role === "owner") {
+      return ["LOW_RATING", "DECLINING_RATING"].includes(type) ? settings.owner_negative_review : undefined;
+    }
+    const key = PREFERENCE_KEYS[type];
     return key ? settings[key] : undefined;
   }
 

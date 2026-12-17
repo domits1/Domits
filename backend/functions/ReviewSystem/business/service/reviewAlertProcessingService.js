@@ -61,10 +61,9 @@ export class ReviewAlertProcessingService {
   }
   async recordFailure(job, payload) {
     const attempts = (payload?.attempts ?? 0) + 1;
-    const delay = RETRY_DELAYS_MS[attempts - 1];
-    const exhausted = !payload || delay === undefined;
+    const exhausted = !payload || !Number.isInteger(attempts) || attempts < 1 || attempts > RETRY_DELAYS_MS.length;
     let next = { ...payload, attempts };
-    let due = exhausted ? null : this.now() + delay;
+    let due = exhausted ? null : this.now() + RETRY_DELAYS_MS[attempts - 1];
     if (exhausted && payload?.reviewId && payload.phase === "publication") {
       const hours = responseOverdueHours(process.env.REVIEW_RESPONSE_OVERDUE_HOURS);
       next = { reviewId: payload.reviewId, publishedAt: payload.publishedAt, phase: "overdue" };
