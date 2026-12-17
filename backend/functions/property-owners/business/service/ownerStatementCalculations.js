@@ -56,7 +56,7 @@ const divideRounded = (numerator, denominator, roundingMode) => {
   return negative ? -rounded : rounded;
 };
 
-const parseIntegerMinorUnits = (value) => {
+export const parseIntegerMinorUnits = (value) => {
   if (typeof value === "bigint") {
     return value;
   }

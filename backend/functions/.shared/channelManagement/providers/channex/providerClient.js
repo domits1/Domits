@@ -215,25 +215,34 @@ const withPushRequestContext = (result, endpointPath) => ({
   method: "POST",
 });
 
-const postChannexPushRequest = async ({ apiKey, endpointPath, requestBody, requestTimeoutMs = null }) => {
-  const url = new URL(endpointPath, CHANNEX_BASE_URL);
-  const controller =
-    Number.isFinite(Number(requestTimeoutMs)) && Number(requestTimeoutMs) > 0
-      ? new AbortController()
-      : null;
-  const timeout = controller
-    ? setTimeout(() => controller.abort(), Math.trunc(Number(requestTimeoutMs)))
-    : null;
-
+// Runs work(signal) and aborts it after requestTimeoutMs; no limit when requestTimeoutMs is not a positive
+// number. Returns { timedOut: true } on the timeout and { timedOut: false, value } otherwise. Any other
+// error is rethrown, so every caller keeps its own error shape.
+const runWithTimeout = async (requestTimeoutMs, work) => {
+  const limitMs = Number(requestTimeoutMs);
+  const controller = Number.isFinite(limitMs) && limitMs > 0 ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), Math.trunc(limitMs)) : null;
   try {
+    return { timedOut: false, value: await work(controller?.signal) };
+  } catch (error) {
+    if (controller?.signal.aborted) return { timedOut: true };
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
+
+const postChannexPushRequest = async ({ apiKey, endpointPath, requestBody, requestTimeoutMs = null, method = "POST" }) => {
+  const url = new URL(endpointPath, CHANNEX_BASE_URL);
+  const { timedOut, value } = await runWithTimeout(requestTimeoutMs, async (signal) => {
     const response = await fetch(url, {
-      method: "POST",
+      method,
       headers: {
         "Content-Type": "application/json",
         "user-api-key": apiKey,
       },
       body: JSON.stringify(requestBody),
-      ...(controller ? { signal: controller.signal } : {}),
+      ...(signal ? { signal } : {}),
     });
     const rawText = await response.text();
     const parsed = parseJsonSafely(rawText);
@@ -243,18 +252,13 @@ const postChannexPushRequest = async ({ apiKey, endpointPath, requestBody, reque
       warnings: normalizeWarnings(parsed),
       taskIds: normalizeTaskIds(parsed),
     };
-  } catch (error) {
-    if (controller?.signal?.aborted) {
-      const timeoutError = new Error(
-        `Channex push request timed out after ${Math.trunc(Number(requestTimeoutMs))} ms.`
-      );
-      timeoutError.code = "CHANNEX_PUSH_REQUEST_TIMEOUT";
-      throw timeoutError;
-    }
-    throw error;
-  } finally {
-    if (timeout) clearTimeout(timeout);
+  });
+  if (timedOut) {
+    const timeoutError = new Error(`Channex push request timed out after ${Math.trunc(Number(requestTimeoutMs))} ms.`);
+    timeoutError.code = "CHANNEX_PUSH_REQUEST_TIMEOUT";
+    throw timeoutError;
   }
+  return value;
 };
 
 // Channex lists answer 10 records unless asked for more, and 100 is the most per page.
@@ -296,24 +300,22 @@ const fetchPages = async ({ url, apiKey, signal }) => {
 // Returns { rows }, { httpStatus, parsed } for an error answer, { invalidResponse: true } or { tooManyPages: true }.
 // Throws an error with code CHANNEX_LIST_TIMEOUT when the deadline passes.
 const readAllPages = async ({ url, apiKey, requestTimeoutMs = LIST_REQUEST_TIMEOUT_MS }) => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
-  try {
-    return await fetchPages({ url, apiKey, signal: controller.signal });
-  } catch (error) {
-    if (!controller.signal.aborted) throw error;
-    const timeoutError = new Error(`Channex list request timed out after ${requestTimeoutMs} ms.`);
-    timeoutError.code = "CHANNEX_LIST_TIMEOUT";
-    throw timeoutError;
-  } finally {
-    clearTimeout(timer);
-  }
+  // Always limited: a missing or zero value falls back to the default instead of meaning "no limit".
+  const limitMs = requestTimeoutMs || LIST_REQUEST_TIMEOUT_MS;
+  const { timedOut, value } = await runWithTimeout(limitMs, (signal) => fetchPages({ url, apiKey, signal }));
+  if (!timedOut) return value;
+  const timeoutError = new Error(`Channex list request timed out after ${limitMs} ms.`);
+  timeoutError.code = "CHANNEX_LIST_TIMEOUT";
+  throw timeoutError;
 };
 
 // A 4xx is a known refusal: nothing was created (design note D2).
 // A timeout, a 5xx, a network error or a success without an id may still have created it in Channex,
 // so those report outcomeUnknown and the caller must look before it creates again.
 const CREATE_REQUEST_TIMEOUT_MS = 8000;
+// The booking feed, fetching one revision and acknowledging it: the poll makes these calls listing
+// after listing, so one that never answers must not hold up the whole run.
+const BOOKING_REQUEST_TIMEOUT_MS = 8000;
 
 const createChannexObject = async ({ credentials, endpointPath, requestBody, requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS }) => {
   const apiKey = requireStr(credentials?.apiKey);
@@ -355,25 +357,56 @@ const createChannexObject = async ({ credentials, endpointPath, requestBody, req
 };
 
 // Channex adapter codes of the OTAs Domits supports (design note D6), translated to the otaCode of D7.
-const OTA_CODE_BY_CHANNEX_CODE = Object.freeze({ BDC: "BookingCom", ABB: "Airbnb", VRB: "Vrbo" });
+// The Channels API returns adapter codes ("BookingCom", "AirBNB", checked on Channex staging 7 Dec); the iframe uses
+// short codes (BDC, ABB, VRB). Vrbo is not offered on staging, so its likely adapter names are accepted too, and an
+// unknown code is logged where it is dropped.
+const OTA_CODE_BY_CHANNEX_CODE = Object.freeze({
+  BookingCom: "BookingCom",
+  AirBNB: "Airbnb",
+  VRBO: "Vrbo",
+  Vrbo: "Vrbo",
+  HomeAway: "Vrbo",
+  BDC: "BookingCom",
+  ABB: "Airbnb",
+  VRB: "Vrbo",
+});
 
 const getChannexWithTimeout = async ({ apiKey, url, requestTimeoutMs }) => {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
-  try {
+  // Always limited: a missing or zero value falls back to the default instead of meaning "no limit".
+  const { timedOut, value } = await runWithTimeout(requestTimeoutMs || CREATE_REQUEST_TIMEOUT_MS, async (signal) => {
     const response = await fetch(url, {
       method: "GET",
       headers: { "Content-Type": "application/json", "user-api-key": apiKey },
-      signal: controller.signal,
+      signal,
     });
-    return { response, parsed: parseJsonSafely(await response.text()), timedOut: false };
-  } catch (error) {
-    if (controller.signal.aborted) return { response: null, parsed: null, timedOut: true };
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-  }
+    return { response, parsed: parseJsonSafely(await response.text()) };
+  });
+  return timedOut ? { response: null, parsed: null, timedOut: true } : { ...value, timedOut: false };
 };
+
+// Channel calls of the disconnect worker (D5): only what can pass on a later try is retryable.
+const isRetryableStatus = (status) => status === 429 || status >= 500;
+
+const channelCallFailure = (response, parsed, codePrefix, label = "call") => ({
+  success: false,
+  retryable: isRetryableStatus(response.status),
+  errorCode: parsed?.errors?.code || `${codePrefix}_${response.status}`,
+  errorMessage: parsed?.errors?.title || `Channex ${label} failed with status ${response.status}.`,
+});
+
+// No answer at all (timeout or network): Channex may not have seen the call, so it can be tried again.
+const channelRequestFailure = (error, codePrefix, label) => ({
+  success: false,
+  retryable: true,
+  errorCode: error?.code === "CHANNEX_PUSH_REQUEST_TIMEOUT" ? `${codePrefix}_TIMEOUT` : `${codePrefix}_REQUEST_FAILED`,
+  errorMessage: error?.message || `Channex ${label} request failed.`,
+});
+
+const toRatePlanMapping = (row) => ({
+  id: requireStr(row?.id),
+  ratePlanId: requireStr(row?.rate_plan_id),
+  settings: row?.settings ?? null,
+});
 
 const pushGroupedPayloads = async ({
   apiKey,
@@ -908,13 +941,142 @@ export default class ChannexProviderClient {
       const channels = parsed.data
         .map((row) => ({
           channexChannelId: requireStr(row?.id),
+          channelCode: row?.attributes?.channel,
           otaCode: OTA_CODE_BY_CHANNEX_CODE[row?.attributes?.channel] ?? null,
           isActive: typeof row?.attributes?.is_active === "boolean" ? row.attributes.is_active : null,
         }))
-        .filter((row) => row.channexChannelId && row.otaCode);
+        .filter((row) => {
+          if (row.channexChannelId && !row.otaCode) {
+            const event = "CHANNEX_UNKNOWN_CHANNEL_CODE";
+            console.warn(JSON.stringify({ event, channexChannelId: row.channexChannelId, channelCode: row.channelCode }));
+          }
+          return row.channexChannelId && row.otaCode;
+        })
+        .map(({ channexChannelId, otaCode, isActive }) => ({ channexChannelId, otaCode, isActive }));
       return { success: true, channels };
     } catch (error) {
       return { success: false, channels: [], errorCode: error?.code || "CHANNEX_CHANNELS_REQUEST_FAILED" };
+    }
+  }
+
+  // Design note D5: the worker reads which properties and mappings a channel carries before taking one
+  // listing off it.
+  async getChannel(credentials, channexChannelId, { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    const url = new URL(`/api/v1/channels/${encodeURIComponent(channelId)}`, CHANNEX_BASE_URL);
+    try {
+      const { response, parsed, timedOut } = await getChannexWithTimeout({ apiKey, url, requestTimeoutMs });
+      if (timedOut) return { success: false, retryable: true, errorCode: "CHANNEX_CHANNEL_TIMEOUT" };
+      if (!response.ok) {
+        const retryable = isRetryableStatus(response.status);
+        return { success: false, retryable, errorCode: `CHANNEX_CHANNEL_${response.status}` };
+      }
+      const attributes = parsed?.data?.attributes;
+      if (!attributes) return { success: false, retryable: false, errorCode: "CHANNEX_CHANNEL_INVALID_RESPONSE" };
+      return {
+        success: true,
+        channel: {
+          channexChannelId: requireStr(parsed.data.id),
+          channelCode: requireStr(attributes.channel),
+          isActive: typeof attributes.is_active === "boolean" ? attributes.is_active : null,
+          propertyIds: (Array.isArray(attributes.properties) ? attributes.properties : [])
+            .map(requireStr)
+            .filter(Boolean),
+          ratePlanMappings: Array.isArray(attributes.rate_plans) ? attributes.rate_plans.map(toRatePlanMapping) : [],
+          actions: (Array.isArray(attributes.actions) ? attributes.actions : []).map(requireStr).filter(Boolean),
+        },
+      };
+    } catch {
+      return { success: false, retryable: true, errorCode: "CHANNEX_CHANNEL_REQUEST_FAILED" };
+    }
+  }
+
+  // Design note D5: takes one listing off a channel. Channex replaces the mapping set as a whole and removes a
+  // mapping sent with settings null; a part left out of the body is kept as it is.
+  async updateChannel(
+    credentials,
+    channexChannelId,
+    { channelCode, propertyIds, ratePlanMappings } = {},
+    { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}
+  ) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+    const code = requireStr(channelCode);
+    if (!code) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_CODE" };
+
+    const channel = { channel: code };
+    if (propertyIds) channel.properties = propertyIds;
+    if (ratePlanMappings) {
+      channel.rate_plans = ratePlanMappings.map(({ id, ratePlanId, settings }) => ({
+        id,
+        rate_plan_id: ratePlanId,
+        settings,
+      }));
+    }
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        method: "PUT",
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}`,
+        requestBody: { channel },
+        requestTimeoutMs,
+      });
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_CHANNEL_UPDATE");
+    } catch (error) {
+      return channelRequestFailure(error, "CHANNEX_CHANNEL_UPDATE", "channel update");
+    }
+  }
+
+  // Design note D5: switches an OTA off. Deactivating an inactive channel succeeds without changes (Channex
+  // docs), so a retry after a timeout is safe. A 4xx other than 429 fails the same way every time.
+  async deactivateChannel(credentials, channexChannelId, { requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}/deactivate`,
+        requestTimeoutMs,
+      });
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_DEACTIVATE", "deactivate");
+    } catch (error) {
+      return channelRequestFailure(error, "CHANNEX_DEACTIVATE", "deactivate");
+    }
+  }
+
+  // #3582: bookings made on the OTA before the channel was connected are not in the booking feed. This action
+  // pulls them into Channex without changing availability, and they reach Domits like new bookings. Airbnb
+  // takes one listing per call; without a listing id the whole channel is loaded.
+  async loadFutureReservations(
+    credentials,
+    channexChannelId,
+    { listingId = null, requestTimeoutMs = CREATE_REQUEST_TIMEOUT_MS } = {}
+  ) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey) return { success: false, retryable: false, errorCode: "MISSING_API_KEY" };
+    const channelId = requireStr(channexChannelId);
+    if (!channelId) return { success: false, retryable: false, errorCode: "MISSING_CHANNEL_ID" };
+
+    const listing = requireStr(listingId);
+    try {
+      const { response, parsed } = await postChannexPushRequest({
+        apiKey,
+        endpointPath: `/api/v1/channels/${encodeURIComponent(channelId)}/execute/load_future_reservations`,
+        requestBody: listing ? { listing_id: listing } : undefined,
+        requestTimeoutMs,
+      });
+      return response.ok ? { success: true } : channelCallFailure(response, parsed, "CHANNEX_LOAD_RESERVATIONS");
+    } catch (error) {
+      return channelRequestFailure(error, "CHANNEX_LOAD_RESERVATIONS", "load future reservations");
     }
   }
 
@@ -959,7 +1121,10 @@ export default class ChannexProviderClient {
     });
   }
 
-  async listBookingRevisionFeed(credentials, { externalPropertyId, page = null } = {}) {
+  async listBookingRevisionFeed(
+    credentials,
+    { externalPropertyId, page = null, requestTimeoutMs = BOOKING_REQUEST_TIMEOUT_MS } = {}
+  ) {
     const apiKey = requireStr(credentials?.apiKey);
     const propertyId = requireStr(externalPropertyId);
 
@@ -984,52 +1149,67 @@ export default class ChannexProviderClient {
     }
 
     try {
-      const url = new URL("/api/v1/booking_revisions/feed", CHANNEX_BASE_URL);
-      url.searchParams.set("filter[property_id]", propertyId);
-      url.searchParams.set("order[inserted_at]", "asc");
-      // Channex returns 10 items per page unless asked for more; 100 is its maximum.
-      url.searchParams.set("pagination[limit]", "100");
-      if (page !== null) {
-        url.searchParams.set("pagination[page]", String(page));
-      }
+      const { timedOut, value } = await runWithTimeout(requestTimeoutMs, async (signal) => {
+        const url = new URL("/api/v1/booking_revisions/feed", CHANNEX_BASE_URL);
+        url.searchParams.set("filter[property_id]", propertyId);
+        url.searchParams.set("order[inserted_at]", "asc");
+        // Channex returns 10 items per page unless asked for more; 100 is its maximum.
+        url.searchParams.set("pagination[limit]", "100");
+        if (page !== null) {
+          url.searchParams.set("pagination[page]", String(page));
+        }
 
-      const response = await fetch(url, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          "user-api-key": apiKey,
-        },
+        const response = await fetch(url, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            "user-api-key": apiKey,
+          },
+          signal,
+        });
+
+        const rawText = await response.text();
+        const parsed = parseJsonSafely(rawText);
+
+        if (!response.ok) {
+          return {
+            success: false,
+            revisions: [],
+            httpStatus: response.status,
+            providerStatus: response.status === 401 ? "UNAUTHORIZED" : "BOOKING_FEED_FAILED",
+            errorCode:
+              parsed?.errors?.code ||
+              parsed?.error?.code ||
+              `CHANNEX_BOOKING_FEED_${response.status}`,
+            errorMessage:
+              parsed?.errors?.title ||
+              parsed?.error?.message ||
+              `Channex booking revision feed failed with status ${response.status}.`,
+          };
+        }
+
+        const rows = Array.isArray(parsed?.data) ? parsed.data : [];
+        return {
+          success: true,
+          revisions: rows.map((row) => normalizeChannexBookingRevision(row)).filter((row) => row.revisionId),
+          meta: parsed?.meta ?? null,
+          providerStatus: "ACTIVE",
+          errorCode: null,
+          errorMessage: null,
+        };
       });
-
-      const rawText = await response.text();
-      const parsed = parseJsonSafely(rawText);
-
-      if (!response.ok) {
+      if (timedOut) {
         return {
           success: false,
           revisions: [],
-          httpStatus: response.status,
-          providerStatus: response.status === 401 ? "UNAUTHORIZED" : "BOOKING_FEED_FAILED",
-          errorCode:
-            parsed?.errors?.code ||
-            parsed?.error?.code ||
-            `CHANNEX_BOOKING_FEED_${response.status}`,
-          errorMessage:
-            parsed?.errors?.title ||
-            parsed?.error?.message ||
-            `Channex booking revision feed failed with status ${response.status}.`,
+          httpStatus: null,
+          timedOut: true,
+          providerStatus: "BOOKING_FEED_FAILED",
+          errorCode: "CHANNEX_BOOKING_FEED_TIMEOUT",
+          errorMessage: `Channex booking revision feed request timed out after ${requestTimeoutMs} ms.`,
         };
       }
-
-      const rows = Array.isArray(parsed?.data) ? parsed.data : [];
-      return {
-        success: true,
-        revisions: rows.map((row) => normalizeChannexBookingRevision(row)).filter((row) => row.revisionId),
-        meta: parsed?.meta ?? null,
-        providerStatus: "ACTIVE",
-        errorCode: null,
-        errorMessage: null,
-      };
+      return value;
     } catch (error) {
       return {
         success: false,
@@ -1042,7 +1222,7 @@ export default class ChannexProviderClient {
     }
   }
 
-  async getBookingRevision(credentials, revisionId) {
+  async getBookingRevision(credentials, revisionId, { requestTimeoutMs = BOOKING_REQUEST_TIMEOUT_MS } = {}) {
     const apiKey = requireStr(credentials?.apiKey);
     const normalizedRevisionId = requireStr(revisionId);
 
@@ -1067,53 +1247,67 @@ export default class ChannexProviderClient {
     }
 
     try {
-      const url = new URL(`/api/v1/booking_revisions/${normalizedRevisionId}`, CHANNEX_BASE_URL);
-      const response = await fetch(url, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          "user-api-key": apiKey,
-        },
+      const { timedOut, value } = await runWithTimeout(requestTimeoutMs, async (signal) => {
+        const url = new URL(`/api/v1/booking_revisions/${normalizedRevisionId}`, CHANNEX_BASE_URL);
+        const response = await fetch(url, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            "user-api-key": apiKey,
+          },
+          signal,
+        });
+
+        const rawText = await response.text();
+        const parsed = parseJsonSafely(rawText);
+
+        if (!response.ok) {
+          return {
+            success: false,
+            revision: null,
+            providerStatus: response.status === 401 ? "UNAUTHORIZED" : "BOOKING_REVISION_GET_FAILED",
+            errorCode:
+              parsed?.errors?.code ||
+              parsed?.error?.code ||
+              `CHANNEX_BOOKING_REVISION_${response.status}`,
+            errorMessage:
+              parsed?.errors?.title ||
+              parsed?.error?.message ||
+              `Channex booking revision fetch failed with status ${response.status}.`,
+          };
+        }
+
+        const row = parsed?.data && typeof parsed.data === "object" ? parsed.data : null;
+        const revision = row ? normalizeChannexBookingRevision(row) : null;
+        if (!revision?.revisionId) {
+          return {
+            success: false,
+            revision: null,
+            providerStatus: "INVALID_RESPONSE",
+            errorCode: "CHANNEX_BOOKING_REVISION_INVALID_RESPONSE",
+            errorMessage: "Channex booking revision response was missing a usable booking revision object.",
+          };
+        }
+
+        return {
+          success: true,
+          revision,
+          providerStatus: "ACTIVE",
+          errorCode: null,
+          errorMessage: null,
+        };
       });
-
-      const rawText = await response.text();
-      const parsed = parseJsonSafely(rawText);
-
-      if (!response.ok) {
+      if (timedOut) {
         return {
           success: false,
           revision: null,
-          providerStatus: response.status === 401 ? "UNAUTHORIZED" : "BOOKING_REVISION_GET_FAILED",
-          errorCode:
-            parsed?.errors?.code ||
-            parsed?.error?.code ||
-            `CHANNEX_BOOKING_REVISION_${response.status}`,
-          errorMessage:
-            parsed?.errors?.title ||
-            parsed?.error?.message ||
-            `Channex booking revision fetch failed with status ${response.status}.`,
+          timedOut: true,
+          providerStatus: "BOOKING_REVISION_GET_FAILED",
+          errorCode: "CHANNEX_BOOKING_REVISION_TIMEOUT",
+          errorMessage: `Channex booking revision request timed out after ${requestTimeoutMs} ms.`,
         };
       }
-
-      const row = parsed?.data && typeof parsed.data === "object" ? parsed.data : null;
-      const revision = row ? normalizeChannexBookingRevision(row) : null;
-      if (!revision?.revisionId) {
-        return {
-          success: false,
-          revision: null,
-          providerStatus: "INVALID_RESPONSE",
-          errorCode: "CHANNEX_BOOKING_REVISION_INVALID_RESPONSE",
-          errorMessage: "Channex booking revision response was missing a usable booking revision object.",
-        };
-      }
-
-      return {
-        success: true,
-        revision,
-        providerStatus: "ACTIVE",
-        errorCode: null,
-        errorMessage: null,
-      };
+      return value;
     } catch (error) {
       return {
         success: false,
@@ -1125,7 +1319,7 @@ export default class ChannexProviderClient {
     }
   }
 
-  async acknowledgeBookingRevision(credentials, revisionId) {
+  async acknowledgeBookingRevision(credentials, revisionId, { requestTimeoutMs = BOOKING_REQUEST_TIMEOUT_MS } = {}) {
     const apiKey = requireStr(credentials?.apiKey);
     const normalizedRevisionId = requireStr(revisionId);
 
@@ -1150,42 +1344,57 @@ export default class ChannexProviderClient {
     }
 
     try {
-      const url = new URL(`/api/v1/booking_revisions/${normalizedRevisionId}/ack`, CHANNEX_BASE_URL);
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "user-api-key": apiKey,
-        },
+      const { timedOut, value } = await runWithTimeout(requestTimeoutMs, async (signal) => {
+        const url = new URL(`/api/v1/booking_revisions/${normalizedRevisionId}/ack`, CHANNEX_BASE_URL);
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "user-api-key": apiKey,
+          },
+          signal,
+        });
+
+        const rawText = await response.text();
+        const parsed = parseJsonSafely(rawText);
+
+        if (!response.ok) {
+          return {
+            success: false,
+            revisionId: normalizedRevisionId,
+            httpStatus: response.status,
+            providerStatus: response.status === 401 ? "UNAUTHORIZED" : "BOOKING_REVISION_ACK_FAILED",
+            errorCode:
+              parsed?.errors?.code ||
+              parsed?.error?.code ||
+              `CHANNEX_BOOKING_ACK_${response.status}`,
+            errorMessage:
+              parsed?.errors?.title ||
+              parsed?.error?.message ||
+              `Channex booking revision acknowledge failed with status ${response.status}.`,
+          };
+        }
+
+        return {
+          success: true,
+          revisionId: normalizedRevisionId,
+          providerStatus: "ACKNOWLEDGED",
+          errorCode: null,
+          errorMessage: null,
+        };
       });
-
-      const rawText = await response.text();
-      const parsed = parseJsonSafely(rawText);
-
-      if (!response.ok) {
+      if (timedOut) {
         return {
           success: false,
           revisionId: normalizedRevisionId,
-          httpStatus: response.status,
-          providerStatus: response.status === 401 ? "UNAUTHORIZED" : "BOOKING_REVISION_ACK_FAILED",
-          errorCode:
-            parsed?.errors?.code ||
-            parsed?.error?.code ||
-            `CHANNEX_BOOKING_ACK_${response.status}`,
-          errorMessage:
-            parsed?.errors?.title ||
-            parsed?.error?.message ||
-            `Channex booking revision acknowledge failed with status ${response.status}.`,
+          httpStatus: null,
+          timedOut: true,
+          providerStatus: "BOOKING_REVISION_ACK_FAILED",
+          errorCode: "CHANNEX_BOOKING_ACK_TIMEOUT",
+          errorMessage: `Channex booking revision acknowledge timed out after ${requestTimeoutMs} ms.`,
         };
       }
-
-      return {
-        success: true,
-        revisionId: normalizedRevisionId,
-        providerStatus: "ACKNOWLEDGED",
-        errorCode: null,
-        errorMessage: null,
-      };
+      return value;
     } catch (error) {
       return {
         success: false,
@@ -1223,54 +1432,50 @@ export default class ChannexProviderClient {
     }
 
     const requestTimeoutMs = options?.requestTimeoutMs;
-    const controller =
-      Number.isFinite(Number(requestTimeoutMs)) && Number(requestTimeoutMs) > 0 ? new AbortController() : null;
-    const timeout = controller
-      ? setTimeout(() => controller.abort(), Math.trunc(Number(requestTimeoutMs)))
-      : null;
 
     try {
-      const url = new URL(`/api/v1/message_threads/${encodeURIComponent(threadId)}/messages`, CHANNEX_BASE_URL);
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "user-api-key": apiKey,
-        },
-        body: JSON.stringify({ message: { message: text } }),
-        ...(controller ? { signal: controller.signal } : {}),
-      });
+      const { timedOut, value } = await runWithTimeout(requestTimeoutMs, async (signal) => {
+        const url = new URL(`/api/v1/message_threads/${encodeURIComponent(threadId)}/messages`, CHANNEX_BASE_URL);
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "user-api-key": apiKey,
+          },
+          body: JSON.stringify({ message: { message: text } }),
+          ...(signal ? { signal } : {}),
+        });
 
-      const rawText = await response.text();
-      const parsed = parseJsonSafely(rawText);
+        const rawText = await response.text();
+        const parsed = parseJsonSafely(rawText);
 
-      if (!response.ok) {
+        if (!response.ok) {
+          return {
+            success: false,
+            providerMessageId: null,
+            httpStatus: response.status,
+            providerStatus: getProviderStatusForHttpStatus(response.status, "MESSAGE_SEND_FAILED"),
+            errorCode:
+              CHANNEX_MESSAGE_SEND_ERROR_CODES[response.status] ||
+              parsed?.errors?.code ||
+              parsed?.error?.code ||
+              `CHANNEX_MESSAGE_SEND_${response.status}`,
+            errorMessage:
+              parsed?.errors?.title ||
+              parsed?.error?.message ||
+              `Channex message send failed with status ${response.status}.`,
+          };
+        }
+
         return {
-          success: false,
-          providerMessageId: null,
-          httpStatus: response.status,
-          providerStatus: getProviderStatusForHttpStatus(response.status, "MESSAGE_SEND_FAILED"),
-          errorCode:
-            CHANNEX_MESSAGE_SEND_ERROR_CODES[response.status] ||
-            parsed?.errors?.code ||
-            parsed?.error?.code ||
-            `CHANNEX_MESSAGE_SEND_${response.status}`,
-          errorMessage:
-            parsed?.errors?.title ||
-            parsed?.error?.message ||
-            `Channex message send failed with status ${response.status}.`,
+          success: true,
+          providerMessageId: requireStr(parsed?.data?.id),
+          providerStatus: "SENT",
+          errorCode: null,
+          errorMessage: null,
         };
-      }
-
-      return {
-        success: true,
-        providerMessageId: requireStr(parsed?.data?.id),
-        providerStatus: "SENT",
-        errorCode: null,
-        errorMessage: null,
-      };
-    } catch (error) {
-      if (controller?.signal?.aborted) {
+      });
+      if (timedOut) {
         return {
           success: false,
           providerMessageId: null,
@@ -1279,6 +1484,8 @@ export default class ChannexProviderClient {
           errorMessage: `Channex message send timed out after ${Math.trunc(Number(requestTimeoutMs))} ms.`,
         };
       }
+      return value;
+    } catch (error) {
       return {
         success: false,
         providerMessageId: null,
@@ -1286,8 +1493,6 @@ export default class ChannexProviderClient {
         errorCode: error?.code || error?.name || "CHANNEX_MESSAGE_SEND_REQUEST_FAILED",
         errorMessage: error?.message || "Channex message send request failed.",
       };
-    } finally {
-      if (timeout) clearTimeout(timeout);
     }
   }
 }

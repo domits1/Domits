@@ -3,6 +3,9 @@ import { getApiErrorMessage } from "../../hostproperty/utils/hostPropertyUtils";
 
 const MISSING_PUBLISHED_WEBSITE_STATUSES = new Set([404, 410]);
 const PUBLIC_WEBSITE_REQUEST_ERROR_NAME = "PublicWebsiteRequestError";
+const SITE_PROPERTY_UNAVAILABLE_ERROR_NAME = "SitePropertyUnavailableError";
+export const SITE_PROPERTY_UNAVAILABLE_MESSAGE = "This property is not available.";
+const SITE_PROPERTY_LOAD_ERROR_MESSAGE = "We could not load this property.";
 
 export class PublicWebsiteRequestError extends Error {
   constructor(message, status) {
@@ -12,19 +15,36 @@ export class PublicWebsiteRequestError extends Error {
   }
 }
 
+export class SitePropertyUnavailableError extends Error {
+  constructor() {
+    super(SITE_PROPERTY_UNAVAILABLE_MESSAGE);
+    this.name = SITE_PROPERTY_UNAVAILABLE_ERROR_NAME;
+  }
+}
+
+export const isSitePropertyUnavailableError = (error) => error?.name === SITE_PROPERTY_UNAVAILABLE_ERROR_NAME;
+
 export const isMissingPublishedWebsiteError = (error) =>
   error?.name === PUBLIC_WEBSITE_REQUEST_ERROR_NAME &&
   MISSING_PUBLISHED_WEBSITE_STATUSES.has(Number(error.status));
 
 const buildPublicWebsiteResolveUrl = (domain) =>
   `${PROPERTY_API_BASE}/website/public/resolve?domain=${encodeURIComponent(domain)}`;
-const buildPublicWebsiteRenderUrl = ({ siteId, domain }) => {
+const SITE_PROPERTY_CARDS_VIEW = "cards";
+
+const buildPublicWebsiteRenderUrl = ({ siteId, domain, siteProperties = "", siteProperty = "" }) => {
   const searchParameters = new URLSearchParams();
   if (siteId) {
     searchParameters.set("site", siteId);
   }
   if (domain) {
     searchParameters.set("domain", domain);
+  }
+  if (siteProperties) {
+    searchParameters.set("siteProperties", siteProperties);
+  }
+  if (siteProperty) {
+    searchParameters.set("siteProperty", siteProperty);
   }
 
   return `${PROPERTY_API_BASE}/website/public/render?${searchParameters.toString()}`;
@@ -63,6 +83,8 @@ const normalizePublicWebsiteRenderPayload = (payload) => {
     themeOverrides: payload.themeOverrides && typeof payload.themeOverrides === "object" ? payload.themeOverrides : {},
     renderSource: String(payload.renderSource || "").trim(),
     ...(Array.isArray(payload.siteProperties) ? { siteProperties: payload.siteProperties } : {}),
+    ...(payload.allowsEliteSiteFeatures === true ? { allowsEliteSiteFeatures: true } : {}),
+    ...(typeof payload.mainPropertySlug === "string" ? { mainPropertySlug: payload.mainPropertySlug } : {}),
   };
 };
 
@@ -96,6 +118,7 @@ export const fetchPublicWebsiteRenderModel = async ({ siteId = "", domain = "" }
     buildPublicWebsiteRenderUrl({
       siteId: normalizedSiteId,
       domain: normalizedDomain,
+      siteProperties: SITE_PROPERTY_CARDS_VIEW,
     }),
     {
       method: "GET",
@@ -109,4 +132,34 @@ export const fetchPublicWebsiteRenderModel = async ({ siteId = "", domain = "" }
   }
 
   return normalizePublicWebsiteRenderPayload(await response.json());
+};
+
+const readJsonBody = async (response) => {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+};
+
+const isPlainObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+export const fetchPublicWebsiteSitePropertySnapshot = async ({ siteId = "", domain = "", slug }) => {
+  const response = await fetch(
+    buildPublicWebsiteRenderUrl({
+      siteId: String(siteId || "").trim(),
+      domain: String(domain || "").trim().toLowerCase(),
+      siteProperty: slug,
+    }),
+    { method: "GET", cache: "no-store" }
+  );
+  if (response.status === 404) {
+    throw new SitePropertyUnavailableError();
+  }
+
+  const siteProperty = response.ok ? (await readJsonBody(response))?.siteProperty : null;
+  if (siteProperty?.slug !== slug || !isPlainObject(siteProperty?.propertySnapshot?.property)) {
+    throw new PublicWebsiteRequestError(SITE_PROPERTY_LOAD_ERROR_MESSAGE, response.status);
+  }
+  return siteProperty.propertySnapshot;
 };

@@ -258,6 +258,44 @@ describe("buildReservationsConfirmation", () => {
   });
 });
 
+describe("buildReservationFailure for a status Domits does not know", () => {
+  test("echoes the status SiteMinder sent, so the refusal of an odd message can still be reported", () => {
+    const xml = buildReservationFailure({
+      reservation: { status: "Pending & held", messageId: "msg-5", processedAt: "2026-11-09T09:59:00.000Z" },
+      error: { type: 3, code: 321, message: "Reservation has no valid status" },
+      echoToken: "e1",
+      now: NOW,
+    });
+
+    expect(xml).toContain(
+      '<HotelReservation LastModifyDateTime="2026-11-09T09:59:00.000Z" ResStatus="Pending &amp; held"><UniqueID Type="16" ID="msg-5"/></HotelReservation>'
+    );
+  });
+
+  test.each([[null], [""]])("leaves ResStatus out when SiteMinder sent the status %p", (status) => {
+    const xml = buildReservationFailure({
+      reservation: { status, messageId: "msg-6", processedAt: "2026-11-09T09:59:00.000Z" },
+      error: { type: 3, code: 321, message: "Reservation has no valid status" },
+      echoToken: "e1",
+      now: NOW,
+    });
+
+    expect(xml).toContain(
+      '<HotelReservation LastModifyDateTime="2026-11-09T09:59:00.000Z"><UniqueID Type="16" ID="msg-6"/></HotelReservation>'
+    );
+  });
+
+  test("still refuses to confirm a reservation with a status Domits does not know", () => {
+    expect(() =>
+      buildReservationsConfirmation({
+        reservations: [{ status: "Pending", messageId: "msg-7", bookingId: "b-7", processedAt: "2026-11-09T09:59:00.000Z" }],
+        echoToken: "e1",
+        now: NOW,
+      })
+    ).toThrow("status must be Book, Modify or Cancel");
+  });
+});
+
 describe("buildReservationFailure", () => {
   test("reports one reservation as failed with a readable error and no booking id", () => {
     const xml = buildReservationFailure({

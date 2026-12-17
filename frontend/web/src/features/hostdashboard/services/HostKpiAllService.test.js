@@ -1,4 +1,5 @@
 import { HostKpiAllService } from "./HostKpiAllService";
+import { getAccessToken } from "../../../../src/services/getAccessToken.js";
 
 jest.mock("../../../../src/services/getAccessToken.js", () => ({
   getAccessToken: jest.fn(() => "token-1"),
@@ -80,5 +81,65 @@ describe("HostKpiAllService.fetchAll", () => {
       expect.stringContaining("startDate=01-01-2026&endDate=15-09-2026"),
       expect.anything()
     );
+  });
+});
+
+describe("HostKpiAllService.fetchMonthlyTrend", () => {
+  beforeEach(() => {
+    getAccessToken.mockReturnValue("token-1");
+  });
+
+  afterEach(() => {
+    delete globalThis.fetch;
+  });
+
+  test("asks for the monthlyTrend metric of the given year with the access token", async () => {
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({ year: 2026, months: [] }),
+    });
+
+    await HostKpiAllService.fetchMonthlyTrend(2026);
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining("metric=monthlyTrend&year=2026"), {
+      headers: { Authorization: "token-1" },
+    });
+  });
+
+  test("returns the year and its months on a successful response", async () => {
+    const trend = { year: 2026, months: [{ month: 1, occupancyRate: "40.00" }] };
+    globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue(trend) });
+
+    const result = await HostKpiAllService.fetchMonthlyTrend(2026);
+
+    expect(result).toEqual(trend);
+  });
+
+  test("unwraps a Lambda-proxy double-wrapped body", async () => {
+    const trend = { year: 2026, months: [{ month: 2 }] };
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({ body: JSON.stringify(trend) }),
+    });
+
+    const result = await HostKpiAllService.fetchMonthlyTrend(2026);
+
+    expect(result).toEqual(trend);
+  });
+
+  test("returns null on a non-OK HTTP response", async () => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ ok: false });
+
+    expect(await HostKpiAllService.fetchMonthlyTrend(2026)).toBeNull();
+  });
+
+  test("returns null when the answer has no months list", async () => {
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({ message: "Invalid year" }),
+    });
+
+    expect(await HostKpiAllService.fetchMonthlyTrend(2026)).toBeNull();
   });
 });

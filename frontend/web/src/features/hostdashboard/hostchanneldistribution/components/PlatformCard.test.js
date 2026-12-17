@@ -22,6 +22,23 @@ describe("PlatformCard", () => {
     expect(screen.getByRole("switch", { name: "Booking.com distribution" })).toBeChecked();
   });
 
+  test("shows the state's sentence under the name, and none when the state has no sentence", () => {
+    const { rerender } = render(
+      <PlatformCard platform={PLATFORM} state={state({ description: "Prices are in sync." })} onToggle={jest.fn()} />
+    );
+    expect(screen.getByText("Prices are in sync.")).toHaveClass("chdist-card__description");
+
+    rerender(<PlatformCard platform={PLATFORM} state={state({ description: null })} onToggle={jest.fn()} />);
+    expect(document.querySelector(".chdist-card__description")).toBeNull();
+  });
+
+  test("puts the switch at the bottom of the tile, after the sentence", () => {
+    render(<PlatformCard platform={PLATFORM} state={state({ description: "Prices are in sync." })} onToggle={jest.fn()} />);
+
+    const sentence = screen.getByText("Prices are in sync.");
+    expect(sentence.compareDocumentPosition(screen.getByRole("switch")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test.each([
     ["success", "chdist-badge--success"],
     ["error", "chdist-badge--error"],
@@ -80,7 +97,7 @@ describe("PlatformCard", () => {
     expect(onToggle).toHaveBeenLastCalledWith({ otaCode: "BookingCom", turnOn: false });
   });
 
-  test("keeps a switch that is on disabled by default, even with a handler, because turning off does not exist yet", async () => {
+  test("keeps a switch that is on disabled by default, even with a handler, because turnOffEnabled is not set", async () => {
     const user = userEvent.setup();
     const onToggle = jest.fn();
     render(<PlatformCard platform={PLATFORM} state={state({ switchOn: true })} onToggle={onToggle} />);
@@ -107,6 +124,19 @@ describe("PlatformCard", () => {
     );
 
     expect(screen.getByRole("switch")).toBeDisabled();
+  });
+
+  test("shows the state's own note", () => {
+    const note = "We couldn't check this connection. Click Refresh to try again.";
+    render(
+      <PlatformCard
+        platform={PLATFORM}
+        state={state({ switchOn: true, switchDisabled: true, note })}
+        onToggle={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   test("an off switch with a handler is enabled without turnOffEnabled", () => {

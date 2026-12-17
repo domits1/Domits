@@ -990,6 +990,14 @@ $color-muted: #6b7280;
   }
 }
 
+.finance-country-settings-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: #0d9813;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 .finance-settings-card {
   display: grid;
   gap: 8px;

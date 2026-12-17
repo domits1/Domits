@@ -145,6 +145,13 @@
   transition: opacity 120ms ease;
 }
 
+.requestLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 .action:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -270,6 +277,37 @@
   display: grid;
   gap: 6px;
   min-width: 0;
+}
+
+.houseRules {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.houseRulesList {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--website-quote-muted);
+}
+
+.houseRulesAccept {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.houseRulesAccept input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--website-quote-accent);
 }
 
 .input {

@@ -1,4 +1,4 @@
-import countryList from "react-select-country-list";
+import { toCountryCode } from "database/util/countryCode";
 
 // Design note D4. Names come from the same list host onboarding uses (react-select-country-list), so the backend
 // reads exactly what the frontend writes; Intl only supplies the timezones of a country.
@@ -8,15 +8,6 @@ export const TIMEZONE_PROBLEM = Object.freeze({
   CHOICE_NEEDED: "CHOICE_NEEDED",
   INVALID_CHOICE: "INVALID_CHOICE",
 });
-
-const COUNTRIES = countryList();
-
-const toCountryCode = (country) => {
-  if (typeof country !== "string" || !country.trim()) return null;
-  const value = country.trim();
-  if (/^[a-z]{2}$/i.test(value) && COUNTRIES.getLabel(value.toUpperCase())) return value.toUpperCase();
-  return COUNTRIES.getValue(value) ?? null;
-};
 
 // Lambda runs Node 22, which has the older `timeZones` getter; newer Node has getTimeZones().
 const timeZonesOf = (countryCode) => {

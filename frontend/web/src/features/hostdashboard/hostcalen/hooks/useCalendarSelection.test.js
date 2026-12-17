@@ -44,6 +44,23 @@ describe("useCalendarSelection save failures", () => {
     expect(reloads).toHaveLength(2);
   });
 
+  it("selects a day of the next month in a week that spans two months", async () => {
+    const weekProps = {
+      ...hookProps,
+      cursor: new Date(Date.UTC(2026, 11, 28)),
+      monthGrid: [[new Date(Date.UTC(2026, 11, 31)), new Date(Date.UTC(2027, 0, 1))]],
+    };
+    const { result: monthResult } = renderHook(() => useCalendarSelection(weekProps));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+    act(() => monthResult.current.handleDateSelect({ key: "2027-01-01" }));
+    expect(monthResult.current.pendingSelectionStartKey).toBeNull();
+
+    const { result: weekResult } = renderHook(() => useCalendarSelection({ ...weekProps, selectWholeGrid: true }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+    act(() => weekResult.current.handleDateSelect({ key: "2027-01-01" }));
+    expect(weekResult.current.pendingSelectionStartKey).toBe("2027-01-01");
+  });
+
   it("drops the failed-save message when the host switches to another property", async () => {
     const { result, rerender } = renderHook((props) => useCalendarSelection(props), { initialProps: hookProps });
     act(() => result.current.handleDateSelect({ key: DATE_KEY }));

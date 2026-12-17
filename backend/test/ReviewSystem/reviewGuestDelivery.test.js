@@ -48,8 +48,13 @@ beforeEach(() => {
   const repo = new ReviewRepository();
   jest.spyOn(repo, "assertPublicationAllowed").mockResolvedValue(); jest.spyOn(repo, "completeReviewRequest").mockResolvedValue();
   jest.spyOn(repo, "hasActiveReviewApproverRole").mockResolvedValue(true); repo.findBookingById = async () => ({});
-  claims = new Set(); repository = { createAlertIfMissing: jest.fn(async row => {
-    const key = JSON.stringify([row.recipient_user_id, row.event_key]); if (claims.has(key)) return false; claims.add(key); return true;
+  claims = new Map(); repository = { createAlertIfMissing: jest.fn(async row => {
+    const key = JSON.stringify([row.recipient_user_id, row.event_key]); if (claims.has(key)) return false; claims.set(key, row.email_pending); return true;
+  }), claimEmailForAlert: jest.fn(async (recipient, eventKey) => {
+    const key = JSON.stringify([recipient, eventKey]);
+    if (!claims.get(key)) return false;
+    claims.set(key, false);
+    return true;
   }) };
   invoke = jest.fn(async name => name === "GetUserInfo" ? [{ Attributes: [{ Name: "email", Value: "guest@example.com" }] }] : undefined);
   worker = new ReviewAlertProcessingService({ repository: { find: async id => state.work.get(id), advance: jest.fn(),
@@ -122,7 +127,7 @@ test("concurrent first delivery claims one alert; dependency failures preserve c
   const job = guestJob(); invoke.mockRejectedValue(new Error("SECRET transport failure"));
   await Promise.all([worker.process(job), worker.process(job)]);
   expect(claims.size).toBe(1); expect(state.review.status).toBe("APPROVED");
-  expect(worker.repository.advance).toHaveBeenCalledWith(job, JSON.parse(job.payload), now + 60000);
+  expect(worker.repository.advance).toHaveBeenCalledWith(job, { ...JSON.parse(job.payload), attempts: 1 }, now + 60000);
   expect(JSON.stringify(console.error.mock.calls)).not.toContain("SECRET");
 });
 

@@ -15,6 +15,7 @@ const build = () => {
     createDistributionConnectSession: jest.fn(async () => ({ statusCode: 200, response: { iframeUrl: "u" } })),
     listDistributionListings: jest.fn(async () => ({ statusCode: 200, response: { listings: [] } })),
     refreshDistributionListing: jest.fn(async () => ({ statusCode: 200, response: { listing: {} } })),
+    disconnectDistributionChannel: jest.fn(async () => ({ statusCode: 202, response: { channel: {} } })),
   };
   return { controller: new ChannelManagementController({ channelManagementApiService }), channelManagementApiService };
 };
@@ -90,6 +91,39 @@ describe("ChannelManagementController distribution routes", () => {
     expect(channelManagementApiService.refreshDistributionListing).toHaveBeenCalledWith({
       userId: "host-1",
       domitsPropertyId: "listing-1",
+    });
+  });
+
+  // D5: both ids come from the path; the service checks that the channel is on this listing.
+  test("disconnect passes the listing and the channel from the path and the host, nothing from the body", async () => {
+    const { controller, channelManagementApiService } = build();
+
+    const result = await controller.disconnectDistributionChannel(
+      event({
+        path: "/default/integrations/channex/host/listings/listing-1/channels/c%201/disconnect",
+        body: { channexChannelId: "someone-elses-channel" },
+      })
+    );
+
+    expect(channelManagementApiService.disconnectDistributionChannel).toHaveBeenCalledWith({
+      userId: "host-1",
+      domitsPropertyId: "listing-1",
+      channexChannelId: "c 1",
+    });
+    expect(result).toEqual({ statusCode: 202, response: { channel: {} } });
+  });
+
+  test("a channel id that cannot be decoded is passed on as no id, so the service answers 404", async () => {
+    const { controller, channelManagementApiService } = build();
+
+    await controller.disconnectDistributionChannel(
+      event({ path: "/integrations/channex/host/listings/listing-1/channels/%E0/disconnect" })
+    );
+
+    expect(channelManagementApiService.disconnectDistributionChannel).toHaveBeenCalledWith({
+      userId: "host-1",
+      domitsPropertyId: "listing-1",
+      channexChannelId: null,
     });
   });
 

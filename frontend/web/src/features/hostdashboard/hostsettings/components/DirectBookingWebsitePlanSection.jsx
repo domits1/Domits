@@ -9,6 +9,7 @@ import {
   WebsiteSessionExpiredError,
 } from "../../website/services/websiteSession";
 import { formatCurrency } from "../utils/formatters";
+import WebsiteBillingPortalAction from "./WebsiteBillingPortalAction";
 import "../styles/hostSettings.css";
 
 const CHECKOUT_STATUS_PARAM = "websiteCheckout";
@@ -36,6 +37,13 @@ const isLoginFailure = (error) =>
 
 const describeFailure = (error, fallbackMessage) =>
   isLoginFailure(error) ? error.message : fallbackMessage;
+
+const CHECKOUT_REFUSAL_STATUSES = new Set([403, 409]);
+
+const describeCheckoutFailure = (error, fallbackMessage) =>
+  !isLoginFailure(error) && CHECKOUT_REFUSAL_STATUSES.has(error?.status)
+    ? error.message
+    : describeFailure(error, fallbackMessage);
 
 const getEssentialsButtonLabel = ({
   changingPlan,
@@ -145,7 +153,7 @@ const ElitePlanCard = ({
       ) : (
         <>
           <strong>{elitePrice}</strong>
-          <span>{copy.perMonth}</span>
+          <span>{copy.perMonthExclVat}</span>
         </>
       )}
     </div>
@@ -244,6 +252,8 @@ const WebsiteRatePlanContent = ({
     {eliteDowngradeScheduled && effectiveUntilMessage && (
       <p className="website-rate-plan-status">{effectiveUntilMessage}</p>
     )}
+
+    <WebsiteBillingPortalAction copy={copy} ratePlan={ratePlan} />
 
     {notice && (
       <output className="website-rate-plan-feedback">{notice}</output>
@@ -493,11 +503,10 @@ const DirectBookingWebsitePlanSection = ({
 
       setNotice(copy[PLAN_CHANGE_NOTICES[result?.action]] || copy.unchanged);
     } catch (error) {
-      const fallbackMessage =
-        targetPlan === "elite" && !isReactivation
-          ? copy.checkoutError
-          : copy.changeError;
-      setActionError(describeFailure(error, fallbackMessage));
+      const startsCheckout = targetPlan === "elite" && !isReactivation;
+      setActionError(
+        startsCheckout ? describeCheckoutFailure(error, copy.checkoutError) : describeFailure(error, copy.changeError)
+      );
     } finally {
       setChangingPlan(null);
     }

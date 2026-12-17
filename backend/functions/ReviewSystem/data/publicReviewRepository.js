@@ -125,7 +125,7 @@ export class PublicReviewRepository {
       review_count: Number(summary.count), matching_count: count, next_offset: !recent && offset + 10 < count ? offset + 10 : null,
       next_cursor: nextCursor,
       reviews: reviews.map((review) => ({ id: review.id, rating: review.overall_rating,
-        text: review.public_review, date: Number(review.created_at), verified: review.verification_status === "VERIFIED_STAY",
+        text: review.public_review, date: Number(review.created_at), verified: true,
         response: responses.filter((response) => response.reviewId === review.id)
           .map(({ message, publishedAt }) => ({ message, publishedAt }))[0] || null,
         categories: ratings.filter((rating) => rating.review_id === review.id)

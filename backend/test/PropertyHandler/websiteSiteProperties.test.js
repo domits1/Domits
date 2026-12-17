@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import {
   MAX_SITE_PROPERTIES,
+  findMainSitePropertySlug,
   listNewSitePropertyIds,
   listOtherSitePropertyIds,
   normalizeSiteProperties,
@@ -37,6 +38,10 @@ describe("the property list of a website", () => {
     expect(() => normalizeSiteProperties(value, MAIN)).toThrow(new RegExp(`^siteProperties ${message}`));
   });
 
+  it("holds up to 100 properties, the main one included", () => {
+    expect(MAX_SITE_PROPERTIES).toBe(100);
+  });
+
   it(`refuses more than ${MAX_SITE_PROPERTIES} properties, the main one included`, () => {
     const full = Array.from({ length: MAX_SITE_PROPERTIES }, (_, index) =>
       entry(index === 0 ? MAIN : `property-${index}`, `p${index}`)
@@ -44,7 +49,7 @@ describe("the property list of a website", () => {
 
     expect(normalizeSiteProperties(full, MAIN)).toHaveLength(MAX_SITE_PROPERTIES);
     expect(() => normalizeSiteProperties([...full, entry("property-extra", "extra")], MAIN)).toThrow(
-      /^siteProperties can hold at most 12 properties/
+      new RegExp(`^siteProperties can hold at most ${MAX_SITE_PROPERTIES} properties`)
     );
   });
 
@@ -84,6 +89,25 @@ describe("overrides that may carry a property list", () => {
     expect(() => withNormalizedSiteProperties({ siteProperties: [entry("property-2", "two")] }, MAIN)).toThrow(
       /must list the main property/
     );
+  });
+});
+
+describe("the slug the host gave the main property", () => {
+  it("reads it cleaned from the stored list", () => {
+    const overrides = { siteProperties: [entry("property-2", "two"), entry(` ${MAIN} `, " Villa-Main ")] };
+
+    expect(findMainSitePropertySlug(overrides, MAIN)).toBe("villa-main");
+  });
+
+  it.each([
+    ["no list", {}],
+    ["a list without the main property", { siteProperties: [entry("property-2", "two")] }],
+    ["a slug that is not a path segment", { siteProperties: [entry(MAIN, "../main")] }],
+    ["a list that is not an array", { siteProperties: "villa-main" }],
+    ["entries that are not objects", { siteProperties: [null, "villa-main"] }],
+    ["no overrides", null],
+  ])("finds none, without throwing, for %s", (_label, overrides) => {
+    expect(findMainSitePropertySlug(overrides, MAIN)).toBe("");
   });
 });
 

@@ -1,23 +1,34 @@
-// Mock of the host self-distribution routes from design note #3954, section 6, until Enes's backend
-// exists. Every function matches one route (name, params, response). Swapping to the real routes
-// means changing the bodies in this file only; the hooks and components do not change.
+import * as realApi from "./hostDistributionRealApi";
+
+// Host self-distribution routes from design note #3954, section 6. Every function matches one route
+// (name, params, response). Real or mock is chosen per function at the bottom of this file; the hooks
+// and components do not change.
 //
 // Routes (all under /integrations/channex, Cognito-authenticated):
 //   getHostListings()          GET  /host/listings
 //   enableDistribution({ propertyId, chosenTimezone })  POST /host/listings/{propertyId}/distribution
 //   createConnectSession({ propertyId })  POST /host/listings/{propertyId}/connect-session
 //   refreshChannels({ propertyId })  POST /host/listings/{propertyId}/channels/refresh
-// disconnectChannel arrives with the pull request that uses it.
+//   disconnectChannel({ propertyId, channexChannelId })  POST /host/listings/{propertyId}/channels/{channexChannelId}/disconnect
+
+// REACT_APP_REAL_DISTRIBUTION=true sends getHostListings, enableDistribution, createConnectSession,
+// refreshChannels and disconnectChannel to the real routes and shows the platform cards. Unset (Jest) the
+// tab stays off and Jest never reaches the network.
+export const USE_REAL_HOST_DISTRIBUTION_API = process.env.REACT_APP_REAL_DISTRIBUTION === "true";
 
 // While false, the Distribution tab shows none of this, so a real host never sees invented data.
-// Flip to true only for local preview. Remove the flag when the real routes are wired.
-export const MOCK_HOST_DISTRIBUTION_ENABLED = false;
+export const MOCK_HOST_DISTRIBUTION_ENABLED = USE_REAL_HOST_DISTRIBUTION_API;
 
 // What enableDistribution answers, to preview each error without a backend:
 // "success" | "in-progress" | "timezone-required" | "not-ready" | "try-again". Each error outcome
 // also stores the state a real backend would leave behind, so reading the listings again shows it.
 // "try-again" answers once, then the next turn-on resumes and succeeds, as in the contract.
 export const MOCK_ENABLE_OUTCOME = "success";
+
+// What disconnectChannel answers, to preview each error without a backend:
+// "success" | "try-again" | "not-configured" | "not-found" | "not-turned-on".
+// "try-again" answers once, then the next turn-off succeeds. "not-found" also removes the channel.
+export const MOCK_DISCONNECT_OUTCOME = "success";
 
 const MOCK_REQUEST_DELAY_MS = 300;
 
@@ -35,8 +46,11 @@ const MOCK_REQUEST_DELAY_MS = 300;
 //   },
 //   channels: [{
 //     otaCode: "BookingCom" | "Airbnb" | "Vrbo",
-//     label: "LIVE" | "SYNCING" | "DISCONNECTED" | "UNKNOWN",  // UNKNOWN: Channex did not answer
-//            // DISCONNECTING and NEEDS_ATTENTION are not in the contract; only the mock of #4007 uses them
+//     channexChannelId,
+//     label: "LIVE" | "SYNCING" | "DISCONNECTING" | "DISCONNECTED" | "NEEDS_ATTENTION" | "UNKNOWN",
+//            // UNKNOWN: Channex did not answer
+//     attentionReason: "DISCONNECTED_OUTSIDE_DOMITS" | "DISCONNECT_FAILED" | null,
+//            // set only with label NEEDS_ATTENTION, null otherwise
 //   }],
 // }
 // getHostListings  -> { listings: [listing] }
@@ -56,21 +70,88 @@ const MOCK_REQUEST_DELAY_MS = 300;
 // createConnectSession -> { iframeUrl, expiresInSeconds }  // a one-time Channex screen address for this listing;
 //                                                          // errors: 404 DISTRIBUTION_LISTING_NOT_FOUND,
 //                                                          // 409 DISTRIBUTION_NOT_TURNED_ON
+// disconnectChannel({ propertyId, channexChannelId }) -> { channel: { channexChannelId, otaCode, label } }
+//                                                          // 202 with label DISCONNECTING (also on a second click), or
+//                                                          // 200 with DISCONNECTED when it was already off. Either way the
+//                                                          // host reads the listing again; it takes about two minutes.
+//                                                          // Errors, decided by errorCode: 404 DISTRIBUTION_CHANNEL_NOT_FOUND,
+//                                                          // 409 DISTRIBUTION_NOT_TURNED_ON, 503 DISTRIBUTION_TRY_AGAIN
+//                                                          // (nothing changed), ..._NOT_CONFIGURED, and the usual
+//                                                          // 403 ..._LISTING_NOT_OWNED / 404 ..._LISTING_NOT_FOUND
 // errors           -> thrown like requestChannex() throws: Error with .status, .responseBody { error, errorCode }
 // ---------------------------------------------------------------------------------------------
 
-const channel = (otaCode, label) => ({ otaCode, label });
+// Not in the contract. Kept for the confirm dialog until the backend says whether to send it.
+export const MOCK_ONLY_CHANNEL_FIELDS = ["upcomingBookingCount"];
+
+const channel = (otaCode, label, extra = {}) => ({
+  otaCode,
+  label,
+  channexChannelId: `mock-channel-${otaCode}`,
+  upcomingBookingCount: 0,
+  attentionReason: null,
+  ...extra,
+});
 
 const NO_TIMEZONE_CHOICE = { required: false, options: [] };
 // Indonesia has several timezones, so it is one of the countries where the host picks (D4).
 const INDONESIA_TIMEZONE_CHOICE = { required: true, options: ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"] };
 
-const createFixtures = () => [
+// Sync status card examples (#4294): one listing that needs attention with a platform connected this week, one
+// that is still sending.
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const needsAttentionSyncStatus = (now) => ({
+  state: "NEEDS_ATTENTION",
+  lastSentAt: now - 2 * HOUR_MS,
+  waitingCount: 0,
+  upcomingBookingCount: 3,
+  platforms: [
+    { otaCode: "BookingCom", upcomingBookingCount: 2, lastReceivedAt: now - 3 * DAY_MS },
+    { otaCode: "Airbnb", upcomingBookingCount: 1, lastReceivedAt: now - 6 * DAY_MS },
+  ],
+  problems: [
+    {
+      changeTypes: ["rates"],
+      dateFrom: 20270103,
+      dateTo: 20270105,
+      kind: "NOT_ACCEPTED",
+      at: now - 5 * HOUR_MS,
+      otaCode: "BookingCom",
+    },
+  ],
+  problemCount: 1,
+  postConnect: [
+    {
+      otaCode: "Airbnb",
+      connectedAt: now - 2 * DAY_MS,
+      pricesSent: "DONE",
+      availabilitySent: "DONE",
+      bookingsImported: "DONE",
+    },
+  ],
+});
+const sendingSyncStatus = (now) => ({
+  state: "SENDING",
+  lastSentAt: now - DAY_MS,
+  waitingCount: 4,
+  upcomingBookingCount: 0,
+  platforms: [],
+  problems: [],
+  problemCount: 0,
+  postConnect: [],
+});
+
+const createFixtures = (now = Date.now()) => [
   {
     propertyId: "mock-listing-live",
     title: "Canal House",
     distribution: { status: "READY", missing: [], timezone: NO_TIMEZONE_CHOICE },
-    channels: [channel("BookingCom", "LIVE"), channel("Airbnb", "SYNCING")],
+    channels: [
+      channel("BookingCom", "LIVE", { upcomingBookingCount: 2 }),
+      channel("Airbnb", "SYNCING", { upcomingBookingCount: 1 }),
+    ],
+    syncStatus: needsAttentionSyncStatus(now),
   },
   {
     propertyId: "mock-listing-not-turned-on",
@@ -83,10 +164,15 @@ const createFixtures = () => [
     title: "Harbour Studio",
     distribution: { status: "READY", missing: [], timezone: NO_TIMEZONE_CHOICE },
     channels: [
-      channel("BookingCom", "DISCONNECTING"),
-      channel("Airbnb", "DISCONNECTED"),
-      channel("Vrbo", "NEEDS_ATTENTION"),
+      channel("BookingCom", "DISCONNECTING", { channexChannelId: "mock-channel-mixed-BookingCom" }),
+      channel("Airbnb", "DISCONNECTED", { channexChannelId: "mock-channel-mixed-Airbnb" }),
+      channel("Vrbo", "NEEDS_ATTENTION", {
+        channexChannelId: "mock-channel-mixed-Vrbo",
+        upcomingBookingCount: 3,
+        attentionReason: "DISCONNECTED_OUTSIDE_DOMITS",
+      }),
     ],
+    syncStatus: sendingSyncStatus(now),
   },
   {
     propertyId: "mock-listing-not-ready",
@@ -114,11 +200,17 @@ const createFixtures = () => [
 
 let mockListings = createFixtures();
 let mockEnableOutcome = MOCK_ENABLE_OUTCOME;
+let mockDisconnectOutcome = MOCK_DISCONNECT_OUTCOME;
 
 // For tests: the mock keeps state between calls so a preview session behaves like a backend.
 export const resetMockHostDistribution = () => {
   mockListings = createFixtures();
   mockEnableOutcome = MOCK_ENABLE_OUTCOME;
+  mockDisconnectOutcome = MOCK_DISCONNECT_OUTCOME;
+};
+
+export const setMockDisconnectOutcome = (outcome) => {
+  mockDisconnectOutcome = outcome;
 };
 
 // For tests: the outcome the next enableDistribution calls answer with.
@@ -150,22 +242,26 @@ const listingNotFoundError = (endpoint) =>
     errorCode: "DISTRIBUTION_LISTING_NOT_FOUND",
   });
 
-export const getHostListings = async () => {
+const mockGetHostListings = async () => {
   await mockDelay();
   return { listings: copy(mockListings) };
 };
 
 // The mock stands in for "read the channels from Channex": a syncing channel has caught up by the
 // time the host refreshes, so Refresh visibly does something in a preview.
-export const refreshChannels = async ({ propertyId } = {}) => {
+const finishPendingChannel = (candidate) => {
+  if (candidate.label === "SYNCING") return { ...candidate, label: "LIVE" };
+  if (candidate.label === "DISCONNECTING") return { ...candidate, label: "DISCONNECTED", attentionReason: null };
+  return candidate;
+};
+
+const mockRefreshChannels = async ({ propertyId } = {}) => {
   await mockDelay();
 
   const found = mockListings.find((listing) => listing.propertyId === propertyId);
   if (!found) throw listingNotFoundError(`/integrations/channex/host/listings/${propertyId}/channels/refresh`);
 
-  found.channels = found.channels.map((candidate) =>
-    candidate.label === "SYNCING" ? { ...candidate, label: "LIVE" } : candidate
-  );
+  found.channels = found.channels.map(finishPendingChannel);
   return { listing: copy(found) };
 };
 
@@ -181,7 +277,7 @@ const storeForcedEnableOutcome = (found) => {
 
 // Turns distribution on for a listing (D2, D3, D4). Idempotent like the real route: a listing that
 // is already READY answers ALREADY_CONNECTED, and one that is still PROVISIONING is resumed.
-export const enableDistribution = async ({ propertyId, chosenTimezone } = {}) => {
+const mockEnableDistribution = async ({ propertyId, chosenTimezone } = {}) => {
   await mockDelay();
 
   const endpoint = `/integrations/channex/host/listings/${propertyId}/distribution`;
@@ -240,13 +336,51 @@ export const enableDistribution = async ({ propertyId, chosenTimezone } = {}) =>
   return { status: "PROVISIONED" };
 };
 
+const mockError = (endpoint, status, error, errorCode) => buildMockRequestError({ endpoint, status, error, errorCode });
+
+const isOffOutsideDomits = (candidate) =>
+  candidate.label === "NEEDS_ATTENTION" && candidate.attentionReason === "DISCONNECTED_OUTSIDE_DOMITS";
+
+const mockDisconnectChannel = async ({ propertyId, channexChannelId } = {}) => {
+  await mockDelay();
+
+  const endpoint = `/integrations/channex/host/listings/${propertyId}/channels/${channexChannelId}/disconnect`;
+  const found = mockListings.find((listing) => listing.propertyId === propertyId);
+  if (!found) throw listingNotFoundError(endpoint);
+
+  if (mockDisconnectOutcome === "not-configured") {
+    throw mockError(endpoint, 503, "Distribution is not configured.", "DISTRIBUTION_NOT_CONFIGURED");
+  }
+  if (mockDisconnectOutcome === "try-again") {
+    mockDisconnectOutcome = "success";
+    throw mockError(endpoint, 503, "Nothing changed. Try again.", "DISTRIBUTION_TRY_AGAIN");
+  }
+  if (found.distribution.status !== "READY" || mockDisconnectOutcome === "not-turned-on") {
+    throw mockError(endpoint, 409, "Distribution is not turned on for this listing.", "DISTRIBUTION_NOT_TURNED_ON");
+  }
+  if (mockDisconnectOutcome === "not-found") {
+    found.channels = found.channels.filter((candidate) => candidate.channexChannelId !== channexChannelId);
+  }
+  const target = found.channels.find((candidate) => candidate.channexChannelId === channexChannelId);
+  if (!target) throw mockError(endpoint, 404, "Channel not found.", "DISTRIBUTION_CHANNEL_NOT_FOUND");
+
+  if (isOffOutsideDomits(target)) {
+    target.label = "DISCONNECTED";
+    target.attentionReason = null;
+  } else if (target.label !== "DISCONNECTED") {
+    target.label = "DISCONNECTING";
+    target.attentionReason = null;
+  }
+  return { channel: { channexChannelId, otaCode: target.otaCode, label: target.label } };
+};
+
 const MOCK_CONNECT_SESSION_URL = "https://staging.channex.io/mock-connect?token=mock";
 const MOCK_CONNECT_SESSION_LIFETIME_SECONDS = 900;
 
 // The real route requests a one-time token for the listing's own Channex property after the owner
 // check, and never takes a property id from the browser. The mock only answers for a listing that
 // has been turned on, like the real one will.
-export const createConnectSession = async ({ propertyId } = {}) => {
+const mockCreateConnectSession = async ({ propertyId } = {}) => {
   await mockDelay();
 
   const endpoint = `/integrations/channex/host/listings/${propertyId}/connect-session`;
@@ -263,3 +397,14 @@ export const createConnectSession = async ({ propertyId } = {}) => {
 
   return { iframeUrl: MOCK_CONNECT_SESSION_URL, expiresInSeconds: MOCK_CONNECT_SESSION_LIFETIME_SECONDS };
 };
+
+export const getHostListings = USE_REAL_HOST_DISTRIBUTION_API ? realApi.getHostListings : mockGetHostListings;
+export const enableDistribution = USE_REAL_HOST_DISTRIBUTION_API
+  ? realApi.enableDistribution
+  : mockEnableDistribution;
+export const refreshChannels = USE_REAL_HOST_DISTRIBUTION_API ? realApi.refreshChannels : mockRefreshChannels;
+export const createConnectSession = USE_REAL_HOST_DISTRIBUTION_API
+  ? realApi.createConnectSession
+  : mockCreateConnectSession;
+
+export const disconnectChannel = USE_REAL_HOST_DISTRIBUTION_API ? realApi.disconnectChannel : mockDisconnectChannel;

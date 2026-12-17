@@ -1,33 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createConnectSession } from "../services/hostDistributionApi";
+import { createConnectSession, enableDistribution } from "../services/hostDistributionApi";
 import { classifyConnectSessionError } from "../utils/connectErrors";
+import { DISTRIBUTION_STATUS } from "../utils/distributionStates";
+import { classifyEnableError } from "../utils/enableErrors";
+import { TIMEOUT_MESSAGE, isTimeoutError, withTimeout } from "../utils/withTimeout";
 
 export const CONNECT_STEP = {
   IDLE: "idle",
   CHECKLIST: "checklist",
+  TIMEZONE: "timezone",
+  ENABLING: "enabling",
   CONNECTING: "connecting",
   IFRAME: "iframe",
 };
 
-const IDLE_FLOW = { step: CONNECT_STEP.IDLE, platform: null, propertyId: null, url: null };
+const SESSION_TIMEOUT_MS = 30000;
+const ENABLE_TIMEOUT_MS = 60000;
 
-// The connect flow for a listing whose distribution is already set up:
-//
-//   idle ──start──▶ checklist ──continue──▶ connecting ──session──▶ iframe ──close──▶ idle
-//     ▲                │                         │                                     │
-//     └────cancel──────┘                         └──session fails (error)──▶ idle      └▶ refresh(propertyId)
-//                                                  (404 or 409 also rereadListings)
-//
-// The checklist comes first and nothing is requested before the host has confirmed it.
-// `refresh` and `rereadListings` are useHostDistribution's: closing the iframe reads the channels again
-// once, and an answer that says the listing changed reads the listings again.
+const NO_ERROR = { message: "", propertyId: null };
+
+const IDLE_FLOW = { step: CONNECT_STEP.IDLE, platform: null, listing: null, url: null };
+
 export function useConnectFlow({ refresh, rereadListings }) {
   const [flow, setFlow] = useState(IDLE_FLOW);
-  const [errorMessage, setErrorMessage] = useState("");
-  // The step as the latest event handler sees it. State alone lags a double click by one render,
-  // and the checklist's Continue or the iframe's close must not run twice.
+  const [error, setError] = useState(NO_ERROR);
+  const [unconfirmedSetupPropertyId, setUnconfirmedSetupPropertyId] = useState(null);
   const stepRef = useRef(CONNECT_STEP.IDLE);
   const mountedRef = useRef(true);
+  const attemptRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -41,47 +41,152 @@ export function useConnectFlow({ refresh, rereadListings }) {
     setFlow(next);
   }, []);
 
+  const clearError = useCallback(() => setError(NO_ERROR), []);
+
   const start = useCallback(
-    ({ platform, propertyId }) => {
+    ({ platform, listing }) => {
       if (stepRef.current !== CONNECT_STEP.IDLE) return;
-      setErrorMessage("");
-      moveTo({ step: CONNECT_STEP.CHECKLIST, platform, propertyId, url: null });
+      setError(NO_ERROR);
+      setUnconfirmedSetupPropertyId(null);
+      moveTo({ step: CONNECT_STEP.CHECKLIST, platform, listing, url: null });
     },
     [moveTo]
   );
 
   const cancel = useCallback(() => {
-    if (stepRef.current !== CONNECT_STEP.CHECKLIST) return;
+    if (stepRef.current !== CONNECT_STEP.CHECKLIST && stepRef.current !== CONNECT_STEP.TIMEZONE) return;
     moveTo(IDLE_FLOW);
   }, [moveTo]);
 
-  const continueFromChecklist = useCallback(async () => {
-    if (stepRef.current !== CONNECT_STEP.CHECKLIST) return;
-    const { platform, propertyId } = flow;
+  const openSession = useCallback(
+    async ({ platform, propertyId }) => {
+      const attempt = ++attemptRef.current;
+      const isCurrent = () =>
+        mountedRef.current && attemptRef.current === attempt && stepRef.current === CONNECT_STEP.CONNECTING;
+      moveTo({ step: CONNECT_STEP.CONNECTING, platform, listing: null, url: null, propertyId });
+      try {
+        const { iframeUrl } = await withTimeout(createConnectSession({ propertyId }), SESSION_TIMEOUT_MS);
+        if (!isCurrent()) return;
+        moveTo({ step: CONNECT_STEP.IFRAME, platform, listing: null, url: iframeUrl, propertyId });
+      } catch (err) {
+        console.error("Failed to create a Channex connect session:", err);
+        if (!isCurrent()) return;
+        const { reread, message } = isTimeoutError(err)
+          ? { reread: false, message: TIMEOUT_MESSAGE }
+          : classifyConnectSessionError(err);
+        setError({ message, propertyId });
+        moveTo(IDLE_FLOW);
+        if (reread) rereadListings();
+      }
+    },
+    [moveTo, rereadListings]
+  );
 
-    // PR B2 inserts the timezone choice and enableDistribution({ propertyId }) here, between the
-    // confirmed checklist and the connect session. Until then only a listing whose distribution
-    // is already READY can reach this point, so there is nothing to enable.
-
-    moveTo({ step: CONNECT_STEP.CONNECTING, platform, propertyId, url: null });
-    try {
-      const { iframeUrl } = await createConnectSession({ propertyId });
-      // A reset while the session was being created ended this attempt: its answer must not open a screen.
-      if (!mountedRef.current || stepRef.current !== CONNECT_STEP.CONNECTING) return;
-      moveTo({ step: CONNECT_STEP.IFRAME, platform, propertyId, url: iframeUrl });
-    } catch (err) {
-      console.error("Failed to create a Channex connect session:", err);
-      if (!mountedRef.current || stepRef.current !== CONNECT_STEP.CONNECTING) return;
-      const { reread, message } = classifyConnectSessionError(err);
-      setErrorMessage(message);
+  const failEnable = useCallback(
+    (err, propertyId) => {
+      console.error("Failed to turn on distribution for a listing:", err);
+      if (!mountedRef.current) return;
+      setUnconfirmedSetupPropertyId(null);
+      const { reread, message } = isTimeoutError(err)
+        ? { reread: true, message: TIMEOUT_MESSAGE }
+        : classifyEnableError(err);
+      setError({ message, propertyId });
       moveTo(IDLE_FLOW);
       if (reread) rereadListings();
-    }
-  }, [flow, moveTo, rereadListings]);
+    },
+    [moveTo, rereadListings]
+  );
 
-  // For a section that reloaded or lost the flow's listing: its modals are gone, so the step goes with
-  // them. Otherwise the step would stay, and keep every switch locked with nothing on screen.
+  const enableThenConnect = useCallback(
+    async ({ platform, propertyId, timezone }) => {
+      const attempt = ++attemptRef.current;
+      moveTo({ step: CONNECT_STEP.ENABLING, platform, listing: null, url: null, propertyId });
+      const isCurrent = () =>
+        mountedRef.current && attemptRef.current === attempt && stepRef.current === CONNECT_STEP.ENABLING;
+      let enabled;
+      try {
+        await withTimeout(
+          enableDistribution({ propertyId, ...(timezone ? { chosenTimezone: timezone } : {}) }),
+          ENABLE_TIMEOUT_MS
+        );
+        if (!isCurrent()) return;
+        const fresh = await rereadListings();
+        if (fresh === null && isCurrent()) {
+          setUnconfirmedSetupPropertyId(propertyId);
+          moveTo(IDLE_FLOW);
+          return;
+        }
+        if (fresh && isCurrent()) setUnconfirmedSetupPropertyId(null);
+        enabled = fresh?.find((candidate) => candidate.propertyId === propertyId);
+        if (!enabled) throw new Error("The listings read after turning on did not contain the listing.");
+      } catch (err) {
+        if (isCurrent()) failEnable(err, propertyId);
+        return;
+      }
+      if (!isCurrent()) return;
+
+      if (enabled.distribution?.status !== DISTRIBUTION_STATUS.READY) {
+        moveTo(IDLE_FLOW);
+        return;
+      }
+      if (!platform) {
+        moveTo(IDLE_FLOW);
+        return;
+      }
+      await openSession({ platform, propertyId });
+    },
+    [failEnable, moveTo, openSession, rereadListings]
+  );
+
+  const enableOrAskTimezone = useCallback(
+    async ({ platform, listing }) => {
+      const { propertyId } = listing;
+      if (listing.distribution?.timezone?.required) {
+        if (!listing.distribution.timezone.options?.length) {
+          failEnable(new Error("The listing requires a timezone but offered no options."), propertyId);
+          return;
+        }
+        moveTo({ step: CONNECT_STEP.TIMEZONE, platform, listing, url: null });
+        return;
+      }
+      await enableThenConnect({ platform, propertyId });
+    },
+    [enableThenConnect, failEnable, moveTo]
+  );
+
+  const continueFromChecklist = useCallback(async () => {
+    if (stepRef.current !== CONNECT_STEP.CHECKLIST) return;
+    const { platform, listing } = flow;
+    const { propertyId } = listing;
+
+    if (listing.distribution?.status === DISTRIBUTION_STATUS.READY) {
+      await openSession({ platform, propertyId });
+      return;
+    }
+
+    await enableOrAskTimezone({ platform, listing });
+  }, [enableOrAskTimezone, flow, openSession]);
+
+  const retry = useCallback(
+    async ({ listing }) => {
+      if (stepRef.current !== CONNECT_STEP.IDLE) return;
+      setError(NO_ERROR);
+      await enableOrAskTimezone({ platform: null, listing });
+    },
+    [enableOrAskTimezone]
+  );
+
+  const continueFromTimezone = useCallback(
+    async (timezone) => {
+      if (stepRef.current !== CONNECT_STEP.TIMEZONE) return;
+      const { platform, listing } = flow;
+      await enableThenConnect({ platform, propertyId: listing.propertyId, timezone });
+    },
+    [enableThenConnect, flow]
+  );
+
   const reset = useCallback(() => {
+    setUnconfirmedSetupPropertyId(null);
     if (stepRef.current === CONNECT_STEP.IDLE) return;
     moveTo(IDLE_FLOW);
   }, [moveTo]);
@@ -97,14 +202,20 @@ export function useConnectFlow({ refresh, rereadListings }) {
   return {
     step: flow.step,
     platform: flow.platform,
-    propertyId: flow.propertyId,
+    listing: flow.listing,
+    propertyId: flow.propertyId ?? flow.listing?.propertyId ?? null,
     url: flow.url,
-    errorMessage,
+    errorMessage: error.message,
+    errorPropertyId: error.propertyId,
+    clearError,
+    unconfirmedSetupPropertyId,
     isActive: flow.step !== CONNECT_STEP.IDLE,
     start,
     cancel,
     reset,
     continueFromChecklist,
+    continueFromTimezone,
+    retry,
     closeIframe,
   };
 }

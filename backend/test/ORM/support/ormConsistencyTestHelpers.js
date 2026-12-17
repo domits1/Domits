@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { DataSource } from "typeorm";
 
-const SQL_TYPES = { uuid: "uuid", varchar: "varchar", text: "text", bigint: "bigint", integer: "int" };
+const SQL_TYPES = { uuid: "uuid", varchar: "varchar", text: "text", bigint: "bigint", integer: "int", boolean: "boolean" };
 
 const compareAsDefaultSort = (left, right) => {
   const leftText = String(left);
@@ -218,6 +218,25 @@ const describeDropSources = (tables, schemas, dropSources) =>
       );
     });
   });
+
+export const migrationSources = (migration, MigrationClass) => {
+  const migrationFile = (suffix = "") => `${migration}${suffix}.sql`;
+  const migrationSql = () => readOrmFile("migrations", migrationFile());
+  const recordedMigration = (direction) => async () =>
+    recordQueries((runner) => new MigrationClass()[direction](runner));
+  return {
+    migrationSql,
+    sources: [
+      [migrationFile(), async () => migrationSql()],
+      ["schema.psql", async () => readOrmFile("schema.psql")],
+      [`${migration}.js up()`, recordedMigration("up")],
+    ],
+    dropSources: [
+      [migrationFile("_rollback"), async () => readOrmFile("migrations", migrationFile("_rollback"))],
+      [`${migration}.js down()`, recordedMigration("down")],
+    ],
+  };
+};
 
 export const describeOrmConsistency = ({ tables, schemas, sources, dropSources }) => {
   describeEntityMappings(tables);

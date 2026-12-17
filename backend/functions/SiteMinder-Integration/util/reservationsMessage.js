@@ -136,19 +136,21 @@ export function buildReservationsRead({ requestorId, echoToken, now }) {
   );
 }
 
-const RES_STATUSES = new Set(["Book", "Modify", "Cancel"]);
+export const RESERVATION_STATUSES = Object.freeze(new Set(["Book", "Modify", "Cancel"]));
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const MAX_ERROR_MESSAGE_LENGTH = 200;
 
-function reservationElement({ status, messageId, processedAt }, inner = "") {
-  if (!RES_STATUSES.has(status)) throw new Error("status must be Book, Modify or Cancel");
+const statusAttribute = (status) => (typeof status === "string" && status ? ` ResStatus="${escapeXml(status)}"` : "");
+
+function reservationElement({ status, messageId, processedAt }, inner = "", { anyStatus = false } = {}) {
+  if (!anyStatus && !RESERVATION_STATUSES.has(status)) throw new Error("status must be Book, Modify or Cancel");
   if (!messageId) throw new Error("messageId is required");
   if (!ISO_DATE_TIME.test(String(processedAt ?? "")) || Number.isNaN(Date.parse(processedAt))) {
     throw new Error("processedAt must be an ISO date and time");
   }
   const timeAttribute = status === "Book" ? "CreateDateTime" : "LastModifyDateTime";
   return (
-    `<HotelReservation ${timeAttribute}="${processedAt}" ResStatus="${status}">` +
+    `<HotelReservation ${timeAttribute}="${processedAt}"${statusAttribute(status)}>` +
     `<UniqueID Type="16" ID="${escapeXml(messageId)}"/>${inner}</HotelReservation>`
   );
 }
@@ -182,5 +184,5 @@ export function buildReservationFailure({ reservation, error, echoToken, now }) 
   if (!message) throw new Error("error message is required");
   const code = Number.isInteger(error.code) ? ` Code="${error.code}"` : "";
   const errors = `<Errors><Error Type="${error.type}"${code}>${escapeXml(message)}</Error></Errors>`;
-  return notifReport(errors, reservationElement(reservation), { echoToken, now });
+  return notifReport(errors, reservationElement(reservation, "", { anyStatus: true }), { echoToken, now });
 }

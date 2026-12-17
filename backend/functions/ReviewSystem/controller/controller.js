@@ -23,6 +23,10 @@ const parseBody = (event) => {
 };
 
 export class Controller {
+  async processReviewRequests(context) {
+    return this.jsonResponse(200, await this.service.processReviewRequests(context));
+  }
+
   async saveHostResponse(event) {
     return this.executeAuthenticated(event, async (userId, user) => {
       let action = "draft";
@@ -122,6 +126,12 @@ export class Controller {
       const query = event.queryStringParameters ?? {};
       if (query.scope === "reservation-history") {
         return this.moderationResponse(200, await this.service.getManagedReservationHistory(userId, user.username, query));
+      }
+      if (query.scope === "active-categories") {
+        return this.jsonResponse(200, await this.service.getActiveCategories(userId));
+      }
+      if (query.scope === "booking-review") {
+        return this.jsonResponse(200, await this.service.getBookingReview(userId, query.bookingId));
       }
       if (query.scope === "moderation") {
         return this.moderationResponse(200, await this.service.getModerationQueue(userId, user.username, query));
@@ -265,7 +275,6 @@ export class Controller {
     return this.jsonResponse(405, { message: "Method not supported." });
   }
 
-  // Retain compatibility with direct callers of the public property review method.
   async getPublicPropertyReviews(event) {
     return this.getPropertyReviews(event);
   }

@@ -89,6 +89,7 @@ const buildService = ({
   updateThreadGuestId = jest.fn().mockResolvedValue({ ...existingThread, guestId: "CHANNEX_GUEST:channex-booking-1" }),
   updateThreadBookingId = jest.fn().mockResolvedValue({}),
   realtimePublisher = jest.fn().mockResolvedValue(undefined),
+  notify = jest.fn().mockResolvedValue(undefined),
 } = {}) => {
   const deps = {
     properties: { findByExternalPropertyId },
@@ -97,6 +98,7 @@ const buildService = ({
     normalizeInboundMessage,
     threads: { findExternalThread, updateThreadGuestId, updateThreadBookingId },
     realtimePublisher,
+    guestMessageNotifier: { notify },
   };
   return { service: new ChannexWebhookService(deps), deps };
 };
@@ -631,6 +633,59 @@ describe("ChannexWebhookService.handleWebhookEvent", () => {
       });
       expect(errorSpy).toHaveBeenCalled();
       errorSpy.mockRestore();
+    });
+  });
+
+  describe("email to the host", () => {
+    const storedResult = (storedInboundMessages) =>
+      jest.fn().mockResolvedValue({
+        statusCode: 200,
+        response: { ok: true, threadId: "thread-xyz", insertedMessages: storedInboundMessages.length },
+        storedInboundMessages,
+      });
+
+    test("asks for an email for each new guest message, after the booking is linked", async () => {
+      const ingestExternalThread = storedResult([{ messageId: "stored-1", createdAt: 5000 }]);
+      const { service, deps } = buildService({ ingestExternalThread });
+
+      await service.handleWebhookEvent(buildLambdaEvent({ body: baseChannexWebhookEvent() }));
+
+      expect(deps.guestMessageNotifier.notify).toHaveBeenCalledTimes(1);
+      expect(deps.guestMessageNotifier.notify).toHaveBeenCalledWith({
+        messageId: "stored-1",
+        threadId: "thread-xyz",
+        hostId: "host-1",
+        propertyId: "domits-property-1",
+        createdAt: 5000,
+      });
+      expect(deps.threads.updateThreadBookingId.mock.invocationCallOrder[0]).toBeLessThan(
+        deps.guestMessageNotifier.notify.mock.invocationCallOrder[0]
+      );
+    });
+
+    test("asks for no email for a duplicate delivery", async () => {
+      const { service, deps } = buildService({ ingestExternalThread: storedResult([]) });
+
+      await service.handleWebhookEvent(buildLambdaEvent({ body: baseChannexWebhookEvent() }));
+
+      expect(deps.guestMessageNotifier.notify).not.toHaveBeenCalled();
+    });
+
+    test("asks for no email when the ingest failed", async () => {
+      const ingestExternalThread = jest.fn().mockResolvedValue({ statusCode: 400, response: { error: "bad" } });
+      const { service, deps } = buildService({ ingestExternalThread });
+
+      await service.handleWebhookEvent(buildLambdaEvent({ body: baseChannexWebhookEvent() }));
+
+      expect(deps.guestMessageNotifier.notify).not.toHaveBeenCalled();
+    });
+
+    test("asks for no email for a booking link event", async () => {
+      const { service, deps } = buildService();
+
+      await service.handleWebhookEvent(buildLambdaEvent({ body: baseBookingAssignedWebhookEvent() }));
+
+      expect(deps.guestMessageNotifier.notify).not.toHaveBeenCalled();
     });
   });
 });

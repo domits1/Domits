@@ -3,6 +3,7 @@ import { buildWebsiteTemplateModel } from "./buildWebsiteTemplateModel";
 import { applyWebsiteDraftContentOverrides } from "./websiteDraftContentOverrides";
 import { applyWebsiteDraftThemeOverrides } from "./websiteDraftThemeOverrides";
 import { buildSiteHref } from "./websitePages";
+import { suggestSitePropertySlug } from "../editor/websiteEditorSiteProperties";
 
 export const SITE_PROPERTY_PATH_SEGMENT = "properties";
 export const MAX_SITE_PROPERTY_SLUG_LENGTH = 60;
@@ -10,6 +11,7 @@ export const SITE_PROPERTY_PAGE_KINDS = Object.freeze({
   property: "property",
   photos: "photos",
   request: "request",
+  sent: "sent",
 });
 
 const SITE_CONTENT_OVERRIDE_KEYS = new Set(
@@ -32,8 +34,11 @@ const DAY_MS = 86_400_000;
 const PAGE_KIND_BY_SEGMENT = new Map([
   [SITE_PROPERTY_PAGE_KINDS.photos, SITE_PROPERTY_PAGE_KINDS.photos],
   [SITE_PROPERTY_PAGE_KINDS.request, SITE_PROPERTY_PAGE_KINDS.request],
+  [SITE_PROPERTY_PAGE_KINDS.sent, SITE_PROPERTY_PAGE_KINDS.sent],
 ]);
 const SITE_PROPERTY_NOT_FOUND = Object.freeze({ isFound: false, property: null, pageKind: "" });
+const ELITE_TEMPLATE_KEY = "panorama-landing";
+const ONLY_PROPERTY_PAGE_KINDS = new Set([SITE_PROPERTY_PAGE_KINDS.request, SITE_PROPERTY_PAGE_KINDS.sent]);
 
 const isPlainObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
@@ -63,11 +68,36 @@ export const normalizeServedSiteProperties = (value) => {
     entries.push(
       isMainProperty
         ? { propertyId: entry.propertyId, slug: entry.slug, isMainProperty }
-        : { propertyId: entry.propertyId, slug: entry.slug, isMainProperty, propertySnapshot: entry.propertySnapshot }
+        : {
+            propertyId: entry.propertyId,
+            slug: entry.slug,
+            isMainProperty,
+            propertySnapshot: entry.propertySnapshot,
+            ...(entry.isCard === true ? { isCard: true } : {}),
+          }
     );
   });
 
   return entries.length < 2 ? [] : entries;
+};
+
+export const listRoutableSiteProperties = (renderPayload) => {
+  const servedSiteProperties = normalizeServedSiteProperties(renderPayload?.siteProperties);
+  const propertyId = String(renderPayload?.resolution?.propertyId ?? "").trim();
+  const templateKey = renderPayload?.site?.templateKey || renderPayload?.resolution?.templateKey;
+  const isSinglePropertyEliteSite =
+    servedSiteProperties.length === 0 &&
+    propertyId !== "" &&
+    templateKey === ELITE_TEMPLATE_KEY &&
+    renderPayload.allowsEliteSiteFeatures === true;
+  if (!isSinglePropertyEliteSite) {
+    return servedSiteProperties;
+  }
+
+  const slug = isSitePropertySlug(renderPayload.mainPropertySlug)
+    ? renderPayload.mainPropertySlug
+    : suggestSitePropertySlug(renderPayload.propertySnapshot?.property?.title);
+  return [{ propertyId, slug, isMainProperty: true, isOnlyProperty: true }];
 };
 
 const splitSitePropertyPath = (sitePath) => {
@@ -101,7 +131,8 @@ export const resolveSitePropertyRoute = (sitePath, siteProperties) => {
 
   const path = parseSitePropertyPath(sitePath);
   const property = path ? siteProperties.find((entry) => entry.slug === path.slug) : undefined;
-  return property ? { isFound: true, property, pageKind: path.pageKind } : SITE_PROPERTY_NOT_FOUND;
+  const isServedPage = Boolean(property) && (!property.isOnlyProperty || ONLY_PROPERTY_PAGE_KINDS.has(path.pageKind));
+  return isServedPage ? { isFound: true, property, pageKind: path.pageKind } : SITE_PROPERTY_NOT_FOUND;
 };
 
 export const buildSitePropertyHref = (basePath, slug, pageKind = SITE_PROPERTY_PAGE_KINDS.property, search = "") => {
@@ -125,7 +156,11 @@ export const buildSitePropertyModel = ({ siteModel, property, contentOverrides, 
   );
   const propertyModel = applyWebsiteDraftContentOverrides(
     applyWebsiteDraftThemeOverrides(
-      buildWebsiteTemplateModel({ propertyDetails: property.propertySnapshot, summaryProperty: null }),
+      buildWebsiteTemplateModel({
+        propertyDetails: property.propertySnapshot,
+        summaryProperty: null,
+        locale: siteModel.source?.locale,
+      }),
       isPlainObject(themeOverrides) ? themeOverrides : {}
     ),
     { ...siteContentOverrides, siteTitle: siteModel.site.title },
@@ -133,6 +168,22 @@ export const buildSitePropertyModel = ({ siteModel, property, contentOverrides, 
   );
 
   return { ...propertyModel, host: siteModel.host };
+};
+
+const readList = (value) => (Array.isArray(value) ? value : []);
+
+export const withEveryListingPhoto = (model) => {
+  const slotImages = readList(model?.media?.galleryImages);
+  const shownImages = new Set([
+    ...slotImages,
+    ...readList(model?.media?.galleryImageAssets).map((asset) => asset?.src),
+  ]);
+  const otherImages = readList(model?.media?.listingGalleryImages).filter((imageUrl) => !shownImages.has(imageUrl));
+  const photos = [...new Set([...slotImages, ...otherImages])];
+  if (otherImages.length === 0 && photos.length === slotImages.length) {
+    return model;
+  }
+  return { ...model, media: { ...model.media, galleryImages: photos } };
 };
 
 export const resolveSitePropertyPageTitle = (propertyModel) => {
@@ -168,6 +219,9 @@ export const readSitePropertyStayQuery = (search, todayKey = getTodayDateKey()) 
   };
 };
 
+export const limitSitePropertyStayGuests = (stay, capacity) =>
+  Number.isInteger(capacity) && capacity > 0 && stay.guests > capacity ? { ...stay, guests: capacity } : stay;
+
 export const buildSitePropertyStayQuery = (search, stay) => {
   const params = new URLSearchParams(typeof search === "string" ? search : "");
   SITE_PROPERTY_STAY_QUERY_KEYS.forEach((key) => params.delete(key));
@@ -182,3 +236,6 @@ export const buildSitePropertyStayQuery = (search, stay) => {
   const query = params.toString();
   return query ? `?${query}` : "";
 };
+
+export const buildSitePropertyRequestHref = (basePath, slug, search, stay) =>
+  buildSitePropertyHref(basePath, slug, SITE_PROPERTY_PAGE_KINDS.request, buildSitePropertyStayQuery(search, stay));

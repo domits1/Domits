@@ -42,9 +42,14 @@ beforeEach(() => {
     return result;
   });
   repo = new ReviewRepository(); jest.spyOn(repo, "assertPublicationAllowed").mockResolvedValue();
-  const claims = new Set(); alerts = { createAlertIfMissing: jest.fn(async row => {
+  const claims = new Map(); alerts = { createAlertIfMissing: jest.fn(async row => {
     const key = JSON.stringify([row.recipient_user_id, row.event_key]);
-    if (claims.has(key)) return false; claims.add(key); return true;
+    if (claims.has(key)) return false; claims.set(key, row.email_pending); return true;
+  }), claimEmailForAlert: jest.fn(async (recipient, eventKey) => {
+    const key = JSON.stringify([recipient, eventKey]);
+    if (!claims.get(key)) return false;
+    claims.set(key, false);
+    return true;
   }) };
   invoke = jest.fn(async name => name === "GetUserInfo" ? [{ Attributes: [{ Name: "email", Value: "admin@example.com" }] }] : undefined);
   worker = new ReviewAlertProcessingService({ repository: { advance: jest.fn(), due: async () => [...jobs.values()], seed: async () => {} },
@@ -115,8 +120,9 @@ test("delivery failure preserves committed moderation and logs safely without re
   });
   await worker.process(job);
   expect(review.status).toBe("PENDING_APPROVAL");
-  expect(worker.repository.advance).toHaveBeenLastCalledWith(job, JSON.parse(job.payload), now + 60000);
-  const attempts = invoke.mock.calls.length; await worker.process(job); expect(invoke).toHaveBeenCalledTimes(attempts);
+  expect(worker.repository.advance).toHaveBeenLastCalledWith(job, { ...JSON.parse(job.payload), attempts: 1 }, now + 60000);
+  const emails = () => invoke.mock.calls.filter(([name]) => name === "EmailNotificationService");
+  const attempts = emails().length; await worker.process(job); expect(emails()).toHaveLength(attempts);
   expect(console.error).toHaveBeenCalled(); expect(JSON.stringify(console.error.mock.calls)).not.toContain("SECRET");
 });
 
@@ -126,7 +132,7 @@ test("database lookup failure retains work; arbitrary timestamps cannot override
   expect((await candidates.evaluate({ ...JSON.parse(job.payload), eventTimestamp: 0 }))[0].eventTimestamp).toBe(now);
   reviews.findOne.mockRejectedValue(new Error("database unavailable"));
   await worker.process(job);
-  expect(worker.repository.advance).toHaveBeenLastCalledWith(job, JSON.parse(job.payload), now + 60000);
+  expect(worker.repository.advance).toHaveBeenLastCalledWith(job, { ...JSON.parse(job.payload), attempts: 1 }, now + 60000);
   expect(invoke).not.toHaveBeenCalled();
 });
 
@@ -146,7 +152,7 @@ test("delivery rejects forged property, recipient, timestamp and key against per
   for (const changes of [{ propertyId: "other" }, { recipientUserId: "attacker" }, { eventKey: "fake" }, { eventTimestamp: 0 }]) {
     expect(await recipients.resolve({ ...event, ...changes })).toEqual([]);
   }
-  expect(await recipients.resolve(event)).toEqual(["admin"]);
+  expect(await recipients.resolve(event)).toEqual([{ userId: "admin", role: "admin" }]);
 });
 
 test("immutable approval timestamp survives later flag updates", async () => {

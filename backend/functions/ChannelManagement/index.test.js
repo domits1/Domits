@@ -11,6 +11,7 @@ const mockChannelManagementControllerMethods = {
   createDistributionConnectSession: jest.fn(),
   listDistributionListings: jest.fn(),
   refreshDistributionListing: jest.fn(),
+  disconnectDistributionChannel: jest.fn(),
 };
 
 jest.mock("../.shared/channelManagement/controller/channelManagementController.js", () => ({
@@ -239,6 +240,7 @@ describe("ChannelManagement handler contracts", () => {
     ["POST", "/default/integrations/channex/host/listings/listing-1/connect-session", "createDistributionConnectSession"],
     ["GET", "/default/integrations/channex/host/listings", "listDistributionListings"],
     ["POST", "/default/integrations/channex/host/listings/listing-1/channels/refresh", "refreshDistributionListing"],
+    ["POST", "/default/integrations/channex/host/listings/listing-1/channels/c1/disconnect", "disconnectDistributionChannel"],
   ])("%s %s requires Cognito claims", async (httpMethod, routePath, method) => {
     const response = await handler(buildHttpEvent({ method: httpMethod, path: routePath }));
 
@@ -252,6 +254,8 @@ describe("ChannelManagement handler contracts", () => {
   test.each([
     ["GET", "/default/integrations/channex/host/listings", "listDistributionListings"],
     ["POST", "/default/integrations/channex/host/listings/listing-1/channels/refresh", "refreshDistributionListing"],
+    // Switching an OTA off (D5): the listing in the path lets the service check ownership first.
+    ["POST", "/default/integrations/channex/host/listings/listing-1/channels/c1/disconnect", "disconnectDistributionChannel"],
   ])("%s %s reaches %s for a host who is not an admin, as the signed-in host", async (httpMethod, routePath, method) => {
     mockChannelManagementControllerMethods[method].mockResolvedValue({ statusCode: 200, response: { ok: true } });
 
@@ -271,6 +275,15 @@ describe("ChannelManagement handler contracts", () => {
 
     expect(response.statusCode).toBe(404);
     expect(mockChannelManagementControllerMethods.refreshDistributionListing).not.toHaveBeenCalled();
+  });
+
+  test("GET on a channel's disconnect path is not a route", async () => {
+    const response = await handler(
+      buildHttpEvent({ path: "/default/integrations/channex/host/listings/listing-1/channels/c1/disconnect", sub: "plain-host" })
+    );
+
+    expect(response.statusCode).toBe(404);
+    expect(mockChannelManagementControllerMethods.disconnectDistributionChannel).not.toHaveBeenCalled();
   });
 
   test("unsupported channel routes return a clean 404 without invoking polling", async () => {

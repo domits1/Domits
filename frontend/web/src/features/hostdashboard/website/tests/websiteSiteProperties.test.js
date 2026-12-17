@@ -6,11 +6,14 @@ import {
   buildSitePropertyModel,
   buildSitePropertyStayQuery,
   isSitePropertyPath,
+  listRoutableSiteProperties,
   normalizeServedSiteProperties,
   parseSitePropertyPath,
+  limitSitePropertyStayGuests,
   readSitePropertyStayQuery,
   resolveSitePropertyPageTitle,
   resolveSitePropertyRoute,
+  withEveryListingPhoto,
 } from "../rendering/websiteSiteProperties";
 
 const VILLA_B_SNAPSHOT = {
@@ -78,12 +81,62 @@ describe("normalizeServedSiteProperties", () => {
   });
 });
 
+describe("listRoutableSiteProperties", () => {
+  const PAGES_ON = { sitePages: { gallery: { enabled: true } } };
+  const SINGLE_ELITE = { ...renderPayload, allowsEliteSiteFeatures: true };
+  const ONLY_PROPERTY = {
+    propertyId: renderPayload.resolution.propertyId,
+    slug: "wellness-villa-bisous",
+    isMainProperty: true,
+    isOnlyProperty: true,
+  };
+
+  it.each([
+    ["without its own pages", SINGLE_ELITE],
+    ["with its own pages", { ...SINGLE_ELITE, contentOverrides: PAGES_ON }],
+  ])("routes the one property of an Elite site %s under the slug of its title", (_, payload) => {
+    expect(listRoutableSiteProperties(payload)).toEqual([ONLY_PROPERTY]);
+  });
+
+  it.each([
+    ["the slug the host gave it", "villa-main", "villa-main"],
+    ["the slug of its title when the host's slug is not usable", "Villa_Main", ONLY_PROPERTY.slug],
+  ])("routes the one property of an Elite site under %s", (_, mainPropertySlug, slug) => {
+    expect(listRoutableSiteProperties({ ...SINGLE_ELITE, mainPropertySlug })).toEqual([{ ...ONLY_PROPERTY, slug }]);
+  });
+
+  it("keeps the served list of a site with more properties", () => {
+    expect(listRoutableSiteProperties({ ...SINGLE_ELITE, siteProperties: SERVED })).toEqual(SERVED);
+  });
+
+  it.each([
+    ["whose plan is not Elite", renderPayload],
+    ["whose plan is not Elite, with its own pages", { ...renderPayload, contentOverrides: PAGES_ON }],
+    ["of another template", { ...SINGLE_ELITE, site: { ...renderPayload.site, templateKey: "trust-signals" } }],
+    ["without a main property", { ...SINGLE_ELITE, resolution: { ...renderPayload.resolution, propertyId: " " } }],
+  ])("routes no property of a site %s", (_, payload) => {
+    expect(listRoutableSiteProperties(payload)).toEqual([]);
+  });
+
+  it.each([
+    ["request", true],
+    ["sent", true],
+    ["", false],
+    ["photos", false],
+  ])("finds the %p page of the one property: %p", (pageKind, isFound) => {
+    const sitePath = ["properties", "wellness-villa-bisous", pageKind].filter(Boolean).join("/");
+
+    expect(resolveSitePropertyRoute(sitePath, [ONLY_PROPERTY]).isFound).toBe(isFound);
+  });
+});
+
 describe("parseSitePropertyPath", () => {
   it.each([
     ["properties/villa-b", "villa-b", "property"],
     ["properties/villa-b/", "villa-b", "property"],
     ["properties/villa-b/photos", "villa-b", "photos"],
     ["properties/villa-b/request/", "villa-b", "request"],
+    ["properties/villa-b/sent", "villa-b", "sent"],
     ["Properties/VILLA-B/Photos", "villa-b", "photos"],
     ["properties/constructor", "constructor", "property"],
   ])("reads %s as %s, %s", (sitePath, slug, pageKind) => {
@@ -193,6 +246,13 @@ describe("buildSitePropertyModel", () => {
     );
   });
 
+  it("writes the calendar text of another property in the language of the site", () => {
+    const siteModel = buildWebsiteTemplateModel({ propertyDetails: renderPayload.propertySnapshot, locale: "de" });
+
+    expect(buildVillaB(siteModel).calendarSection.description).toBe(siteModel.calendarSection.description);
+    expect(buildVillaB(siteModel).source.locale).toBe("de");
+  });
+
   it("builds another property from its own snapshot under the site's title and host", () => {
     const siteModel = buildSiteModel();
     const villaB = buildVillaB(siteModel);
@@ -231,6 +291,53 @@ describe("buildSitePropertyModel", () => {
 
     expect(resolveSitePropertyPageTitle(buildVillaB(siteModel))).toBe("Villa B");
     expect(resolveSitePropertyPageTitle({ ...siteModel, hero: { title: siteModel.site.title } })).toBe("");
+  });
+});
+
+describe("withEveryListingPhoto", () => {
+  it.each([
+    ["a slot holds another photo", ["chosen-a", "b"], ["a", "b", "c", "d"], ["chosen-a", "b", "a", "c", "d"]],
+    ["as many photos as slots, one replaced", ["chosen-a", "b"], ["a", "b"], ["chosen-a", "b", "a"]],
+    ["a photo is in two slots", ["c", "b", "c"], ["a", "b", "c"], ["c", "b", "a"]],
+    ["a photo is in two slots and the listing has no other", ["c", "b", "c"], ["b", "c"], ["c", "b"]],
+  ])("keeps the slots in order and shows each photo of the listing once when %s", (_, slots, listing, expected) => {
+    const media = { galleryImages: slots, listingGalleryImages: listing };
+
+    expect(withEveryListingPhoto({ hero: {}, media }).media.galleryImages).toEqual(expected);
+  });
+
+  it("counts a slot that holds another form of a listing photo's address as that photo", () => {
+    const slotAssets = [{ src: "https://cdn/a/web.jpg" }, { src: "b" }];
+    const otherForm = { galleryImages: ["a/thumb.jpg", "b"], galleryImageAssets: slotAssets };
+    const listing = { listingGalleryImages: ["https://cdn/a/web.jpg", "b", "c"] };
+
+    expect(withEveryListingPhoto({ media: { ...otherForm, ...listing } }).media.galleryImages).toEqual([
+      "a/thumb.jpg",
+      "b",
+      "c",
+    ]);
+  });
+
+  it.each([
+    ["no more photos than slots", { galleryImages: ["a", "b"], listingGalleryImages: ["a", "b"] }],
+    ["no listing photos", { galleryImages: ["a"] }],
+  ])("leaves the model as it is with %s", (_, sameMedia) => {
+    const model = { media: sameMedia };
+    expect(withEveryListingPhoto(model)).toBe(model);
+  });
+});
+
+describe("limitSitePropertyStayGuests", () => {
+  const stay = { checkIn: "2099-01-10", checkOut: "2099-01-14", guests: 9 };
+
+  it.each([
+    ["more guests than the property takes", stay, 4, 4],
+    ["as many guests as the property takes", { ...stay, guests: 4 }, 4, 4],
+    ["fewer guests", { ...stay, guests: 3 }, 4, 3],
+    ["no guests in the address", { ...stay, guests: null }, 4, null],
+    ["a property without a known capacity", stay, null, 9],
+  ])("keeps the guests within the capacity for %s", (_, readStay, capacity, guests) => {
+    expect(limitSitePropertyStayGuests(readStay, capacity)).toEqual({ ...readStay, guests });
   });
 });
 

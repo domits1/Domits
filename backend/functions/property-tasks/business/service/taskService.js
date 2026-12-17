@@ -10,6 +10,7 @@ import {
 } from "../model/taskAttachments.js";
 import { getHostEmailById, getAssigneeEmailById, sendTaskEscalationEmail } from "./taskEscalationService.js";
 import { notifyTaskAssigned, notifyTaskCompleted } from "./taskNotificationService.js";
+import { notifyGuestRequestCompleted } from "./taskGuestMessageService.js";
 import { notifyTaskApproved, notifyTaskRejected } from "./taskReviewNotificationService.js";
 import Database from "database";
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectsCommand } from "@aws-sdk/client-s3";
@@ -34,6 +35,7 @@ export const createTask = async (hostId, taskData) => {
     validateTaskPayload(taskData);
     const attachments = taskData.attachments ?? [];
     assertAttachmentsOfHost(hostId, attachments);
+    await assertBookingLinks(dataSource, hostId, taskData);
 
     const assigneeName = taskData.assignee_team_member_id
         ? await resolveAssigneeName(dataSource, hostId, taskData.assignee_team_member_id)
@@ -58,6 +60,8 @@ export const createTask = async (hostId, taskData) => {
         parent_task_id: parentTaskId,
         attachments: attachments.length > 0 ? JSON.stringify(attachments) : null,
         source: taskData.source || null,
+        guest_id: taskData.guest_id || null,
+        booking_id: taskData.booking_id || null,
         created_at: Date.now(),
         updated_at: Date.now()
     };
@@ -189,6 +193,11 @@ const applyTaskUpdate = async (hostId, taskId, updateData, { actorIsTeamMember =
     // A host who completes their own task already knows, so only a team member's completion is worth an email.
     if (isNewlyCompleted && actorIsTeamMember) {
         await notifyTaskCompleted(hostId, { ...oldTask, ...fieldsToUpdate });
+    }
+
+    // A task made from a guest message tells the guest in their chat, whoever completes it.
+    if (isNewlyCompleted) {
+        await notifyGuestRequestCompleted(hostId, { ...oldTask, ...fieldsToUpdate });
     }
 
     return { message: "Task updated successfully" };
@@ -376,6 +385,26 @@ const resolveParentTaskId = async (dataSource, hostId, parentTaskId) => {
         throw new BadRequestException("parent_task_id does not belong to this host");
     }
     return parentTaskId;
+};
+
+// A task about a guest must name a booking of this host, that booking's guest, and a task on that booking's property.
+// The ids come from the browser, so without this a host could link a task to another host's booking and guest.
+const assertBookingLinks = async (dataSource, hostId, { guest_id, booking_id, property_id }) => {
+    if (!guest_id && !booking_id) return;
+    if (!guest_id || !booking_id) {
+        throw new BadRequestException("guest_id and booking_id must be sent together");
+    }
+
+    const booking = await taskRepository.getBookingOfHost(dataSource, booking_id, hostId);
+    if (!booking) {
+        throw new BadRequestException("booking_id does not belong to this host");
+    }
+    if (booking.guestid !== guest_id) {
+        throw new BadRequestException("guest_id is not the guest of this booking");
+    }
+    if (booking.property_id !== property_id) {
+        throw new BadRequestException("booking_id is not a booking of this property");
+    }
 };
 
 const assertPropertyOfHost = async (dataSource, hostId, propertyId) => {

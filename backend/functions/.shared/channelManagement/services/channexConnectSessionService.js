@@ -5,6 +5,7 @@ import ChannexProviderClient from "../providers/channex/providerClient.js";
 import ListingDistributionRepository from "../repositories/listingDistributionRepository.js";
 import { buildChannexIframeUrl } from "../utils/channexIframeUrl.js";
 import { refuseUnlessHostListing } from "../utils/hostListingAccess.js";
+import { findLiveChannexMapping } from "./liveChannexMapping.js";
 
 // Opens Channex's channel screen for one listing (design note D1, #506).
 // The Channex property comes from the listing's live mapping after the owner check, never from the
@@ -19,8 +20,6 @@ const notConfigured = () =>
     errorCode: "DISTRIBUTION_NOT_CONFIGURED",
   });
 
-const CHANNEL = "CHANNEX";
-const ACTIVE = "ACTIVE";
 // Channex's one-time token lives 15 minutes and works once.
 const TOKEN_LIFETIME_SECONDS = 15 * 60;
 
@@ -41,7 +40,7 @@ export default class ChannexConnectSessionService {
     const refusal = refuseUnlessHostListing(listing, userId);
     if (refusal) return refusal;
 
-    const mapping = await this.findLiveMapping(userId, listing.propertyId);
+    const mapping = await findLiveChannexMapping(this, userId, listing.propertyId);
     if (!mapping) {
       return bad(409, {
         error: "Distribution is not turned on for this listing yet. Turn it on first, then connect a channel.",
@@ -74,14 +73,5 @@ export default class ChannexConnectSessionService {
       }),
       expiresInSeconds: TOKEN_LIFETIME_SECONDS,
     });
-  }
-
-  // Only a live (ACTIVE) mapping has a Channex property to open; a claim still being provisioned does not.
-  async findLiveMapping(userId, domitsPropertyId) {
-    const account = await this.accounts.findByUserIdAndChannel(userId, CHANNEL);
-    if (!account) return null;
-    const mapping = await this.props.findInUseByAccountAndListing(account.id, domitsPropertyId);
-    if (mapping?.status !== ACTIVE || !mapping.externalPropertyId) return null;
-    return { ...mapping, account };
   }
 }

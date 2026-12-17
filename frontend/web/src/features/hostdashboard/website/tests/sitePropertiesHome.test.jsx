@@ -156,7 +156,7 @@ describe("the home page of an Elite website with its properties", () => {
       expect(readSentBodies()).toEqual([
         expect.objectContaining({ siteId: SITE_ID, propertyIds: [MAIN_ID, "property-b"], ...STAY, guests: 4 }),
       ]);
-      const freeLink = screen.getByRole("link", { name: /^Villa B.*€1,234\.00 for 7 nights/ });
+      const freeLink = screen.getByRole("link", { name: /^Villa B.*€1,234 for 7 nights/ });
       expect(freeLink).toHaveAttribute("href", `${href}${STAY_QUERY}`);
       expect(screen.getByText("Not free on these dates.")).toHaveTextContent("Wellness Villa Bisous");
 
@@ -202,6 +202,28 @@ describe("the home page of an Elite website with its properties", () => {
 
     expect(await findResultsHeading()).toBeInTheDocument();
     expect(readSentBodies()[1]).toEqual(readSentBodies()[0]);
+  });
+
+  it("names how many prices could not be loaded when one of the requests of a large site fails", async () => {
+    const others = Array.from({ length: 29 }, (_, index) => ({
+      ...VILLA_B,
+      propertyId: `property-${index + 1}`,
+      slug: `villa-${index + 1}`,
+      propertySnapshot: { ...VILLA_B_SNAPSHOT, property: { id: `property-${index + 1}`, title: `Villa ${index + 1}` } },
+    }));
+    await openOverview("/", withSiteProperties(SITE_HOST_PAYLOAD, [MAIN_PROPERTY, ...others]));
+    global.fetch.mockImplementation(async (_url, { body }) => {
+      const { propertyIds } = JSON.parse(body);
+      if (propertyIds.includes("property-12")) {
+        throw new TypeError("Failed to fetch");
+      }
+      return answerOf(propertyIds.map((propertyId) => ({ propertyId, quote: quoteOf(propertyId, 100000) })));
+    });
+
+    searchFor();
+
+    expect(await findResultsHeading("18 of 30 properties are free")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The price could not be loaded for 12 properties. Try again");
   });
 
   it.each([
@@ -252,13 +274,13 @@ describe("the home page of an Elite website with its properties", () => {
 
     searchFor();
     searchFor({ guests: "2" });
-    expect(await screen.findByText("€555.00 for 7 nights")).toBeInTheDocument();
+    expect(await screen.findByText("€555 for 7 nights")).toBeInTheDocument();
     await act(async () =>
       answerOlderSearch(answerOf([VILLA_B_FREE, { propertyId: MAIN_ID, quote: quoteOf(MAIN_ID, 900) }]))
     );
 
     expect(screen.getByRole("heading", { name: "1 of 2 properties is free" })).toBeInTheDocument();
-    expect(screen.queryByText(/€1,234\.00/)).toBeNull();
+    expect(screen.queryByText(/€1,234/)).toBeNull();
   });
 
   it("sends one request when the same search is sent twice", async () => {

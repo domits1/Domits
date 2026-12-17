@@ -14,6 +14,8 @@ import {
   createInitialPricingForm,
 } from "../constants";
 import { parseHouseNumber } from "../../../../utils/houseNumber";
+import { CANCELLATION_POLICIES } from "../../../../utils/policyDisplayUtils";
+import { getStoredPoint } from "./hostLocationMap";
 
 const POLICY_ADVANCE_NOTICE_RESTRICTION_KEYS = [
   "MinimumAdvanceReservation",
@@ -162,6 +164,32 @@ const buildRuleValueMap = (rules) =>
       })
       .filter(Boolean)
   );
+
+export const normalizeBooleanLike = (value) => {
+  if (typeof value === "string") {
+    const normalizedValue = value.trim().toLowerCase();
+    if (normalizedValue === "true") return true;
+    if (normalizedValue === "false") return false;
+  }
+  return Boolean(value);
+};
+
+const normalizePolicyRuleName = (ruleName) => {
+  const normalizedRuleName = String(ruleName || "").trim();
+  if (!normalizedRuleName.startsWith("CancellationPolicy:")) {
+    return normalizedRuleName;
+  }
+
+  const policyId = normalizedRuleName
+    .replace("CancellationPolicy:", "")
+    .trim()
+    .toLowerCase()
+    .replaceAll(/\s+/g, "_")
+    .replaceAll("-", "_");
+
+  const policy = CANCELLATION_POLICIES.find((item) => item.id === policyId);
+  return policy ? `CancellationPolicy:${policy.name}` : normalizedRuleName;
+};
 
 const readRestrictionValue = (restrictionValueMap, restrictionKey, fallbackValue = 0) => {
   if (!restrictionValueMap.has(restrictionKey)) {
@@ -380,12 +408,22 @@ const buildHouseNumber = (locationData) => {
 
 const mapPropertyRulesToState = (propertyRules) => {
   const nextRules = createInitialPolicyRules();
+  const hasPersistedCancellationPolicy = propertyRules.some((rule) =>
+    String(rule?.rule || "").trim().startsWith("CancellationPolicy:")
+  );
+  if (hasPersistedCancellationPolicy) {
+    Object.keys(nextRules).forEach((ruleName) => {
+      if (ruleName.startsWith("CancellationPolicy:")) {
+        nextRules[ruleName] = false;
+      }
+    });
+  }
   propertyRules.forEach((rule) => {
-    const ruleName = String(rule?.rule || "");
+    const ruleName = normalizePolicyRuleName(rule?.rule);
     if (!Object.hasOwn(nextRules, ruleName)) {
       return;
     }
-    nextRules[ruleName] = Boolean(rule?.value);
+    nextRules[ruleName] = normalizeBooleanLike(rule?.value);
   });
   return nextRules;
 };
@@ -776,6 +814,8 @@ export const extractFetchedPropertyData = (data, hostPropertiesData) => {
       beds: findDetailValue(generalDetails, "Beds"),
       bathrooms: findDetailValue(generalDetails, "Bathrooms"),
     },
+    // Apart from the address on purpose: the address is what a save sends, and the point is only shown.
+    locationPoint: getStoredPoint(locationData),
     address: {
       street: locationData.street || "",
       houseNumber: buildHouseNumber(locationData),
