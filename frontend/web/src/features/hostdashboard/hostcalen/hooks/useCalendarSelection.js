@@ -779,6 +779,21 @@ export const useCalendarSelection = ({
     setPendingSelectionStartKey(key);
   };
 
+  const settleSave = (saving, hasChange) =>
+    saving.then(
+      (saved) => {
+        if (!saved && hasChange) {
+          handleSaveFailure(new Error("Nothing was saved, there is no session or property."));
+          return false;
+        }
+        return saved;
+      },
+      (error) => {
+        handleSaveFailure(error);
+        return false;
+      }
+    );
+
   const setAvailabilityForKeys = (keys, nextAvailability) => {
     const nextAvailabilityOverrides = { ...availabilityOverrides };
     keys.forEach((key) => {
@@ -792,24 +807,15 @@ export const useCalendarSelection = ({
 
     const hasChange = keys.some((key) => !externalBlockedDates.has(key) && !bookedDateKeys.has(key));
 
-    return persistOverrides(
-      selectedPropertyId,
-      keys,
-      nextAvailabilityOverrides,
-      selectedPropertyPriceOverrides,
-      restrictionOverrides
-    ).then(
-      (saved) => {
-        if (!saved && hasChange) {
-          handleSaveFailure(new Error("Nothing was saved, there is no session or property."));
-          return false;
-        }
-        return saved;
-      },
-      (error) => {
-        handleSaveFailure(error);
-        return false;
-      }
+    return settleSave(
+      persistOverrides(
+        selectedPropertyId,
+        keys,
+        nextAvailabilityOverrides,
+        selectedPropertyPriceOverrides,
+        restrictionOverrides
+      ),
+      hasChange
     );
   };
 
