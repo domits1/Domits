@@ -634,7 +634,11 @@ export class PropertyService {
     });
     const latestRejection =
       basePropertyInfo.status === PROPERTY_STATUS.REJECTED ? await this.getLatestRejection(propertyId) : null;
-    return { ...property, latestRejection };
+    // Added here and not in the shared full location: that one also feeds the guest with a booking and the
+    // website snapshot, which must never hold the exact point. This route is behind the owner and co-host check.
+    const exactCoordinates = await this.getExactLocationCoordinates(propertyId);
+    const location = property.location ? { ...property.location, ...exactCoordinates } : property.location;
+    return { ...property, location, latestRejection };
   }
 
   async getLatestRejection(propertyId) {
@@ -1000,6 +1004,10 @@ export class PropertyService {
 
   async getFullLocation(property) {
     return await this.propertyLocationRepository.getFullPropertyLocationById(property);
+  }
+
+  async getExactLocationCoordinates(propertyId) {
+    return await this.propertyLocationRepository.getExactCoordinatesById(propertyId);
   }
 
   async createPricing(pricing, transactionManager = null) {

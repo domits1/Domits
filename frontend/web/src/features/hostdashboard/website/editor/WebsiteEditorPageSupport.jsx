@@ -411,6 +411,7 @@ export const useWebsiteEditorDataLoader = ({
       setIsPreviewLoading(true);
       setLoadError("");
       setPreviewLoadError("");
+      setSiteSummary(undefined);
       setSiteSummaryError("");
       setBaseModel(null);
 
@@ -444,7 +445,7 @@ export const useWebsiteEditorDataLoader = ({
               return;
             }
 
-            setSiteSummary(null);
+            setSiteSummary(undefined);
             setSiteSummaryError(
               normalizeUiErrorMessage(
                 siteError?.message,

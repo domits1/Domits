@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAccessToken } from "../../../../services/getAccessToken";
 import { PROPERTY_API_BASE } from "../../hostproperty/constants";
+import { getWeekdayDateKeys } from "../utils/date";
 
 import {
   getKeyRangeInclusive,
@@ -307,6 +308,7 @@ const formStayToRestrictionValue = (value) => {
 export const useCalendarSelection = ({
   cursor,
   monthGrid,
+  selectWholeGrid = false,
   selectedPropertyId,
   pricingSnapshot,
   availabilityRanges,
@@ -491,13 +493,23 @@ export const useCalendarSelection = ({
     const keys = (Array.isArray(monthGrid) ? monthGrid : [])
       .flat()
       .filter((date) => {
+        if (selectWholeGrid) {
+          return true;
+        }
         const year = date.getUTCFullYear();
         const month = date.getUTCMonth();
         return year === cursor.getUTCFullYear() && month === cursor.getUTCMonth();
       })
       .map((date) => utcDateToKey(date));
     return new Set(keys);
-  }, [monthGrid, cursor]);
+  }, [monthGrid, cursor, selectWholeGrid]);
+
+  useEffect(() => {
+    if (selectedDateKeys.some((key) => !currentMonthKeys.has(key))) {
+      setSelectedDateKeys([]);
+      setPendingSelectionStartKey(null);
+    }
+  }, [currentMonthKeys, selectedDateKeys]);
 
   const bookedDateKeys = useMemo(
     () => new Set(bookedDateKeysByPropertyId?.[selectedPropertyId] || []),
@@ -767,12 +779,7 @@ export const useCalendarSelection = ({
     setPendingSelectionStartKey(key);
   };
 
-  const handleToggleAvailability = (nextAvailability) => {
-    const keys = Array.isArray(selectedDateKeys) ? selectedDateKeys : [];
-    if (!keys.length) {
-      return;
-    }
-
+  const setAvailabilityForKeys = (keys, nextAvailability) => {
     const nextAvailabilityOverrides = { ...availabilityOverrides };
     keys.forEach((key) => {
       if (!externalBlockedDates.has(key) && !bookedDateKeys.has(key)) {
@@ -783,13 +790,46 @@ export const useCalendarSelection = ({
     markLocalOverrideTouched();
     setAvailabilityOverrides(nextAvailabilityOverrides);
 
-    void persistOverrides(
+    const hasChange = keys.some((key) => !externalBlockedDates.has(key) && !bookedDateKeys.has(key));
+
+    return persistOverrides(
       selectedPropertyId,
       keys,
       nextAvailabilityOverrides,
       selectedPropertyPriceOverrides,
       restrictionOverrides
-    ).catch(handleSaveFailure);
+    ).then(
+      (saved) => {
+        if (!saved && hasChange) {
+          handleSaveFailure(new Error("Nothing was saved, there is no session or property."));
+          return false;
+        }
+        return saved;
+      },
+      (error) => {
+        handleSaveFailure(error);
+        return false;
+      }
+    );
+  };
+
+  const handleToggleAvailability = (nextAvailability) => {
+    const keys = Array.isArray(selectedDateKeys) ? selectedDateKeys : [];
+    if (!keys.length) {
+      return;
+    }
+    void setAvailabilityForKeys(keys, nextAvailability);
+  };
+
+  const handleBlockWeekdays = async ({ weekdays, fromKey, untilKey }) => {
+    const keys = getWeekdayDateKeys({ weekdays, fromKey, untilKey }).filter(
+      (key) => !externalBlockedDates.has(key) && !bookedDateKeys.has(key)
+    );
+    if (!keys.length) {
+      return 0;
+    }
+    const saved = await setAvailabilityForKeys(keys, false);
+    return saved ? keys.length : null;
   };
 
   const handleSelectionPriceChange = (nextValue) => {
@@ -1070,6 +1110,7 @@ export const useCalendarSelection = ({
     canSaveSelectionRestrictions,
     handleDateSelect,
     handleToggleAvailability,
+    handleBlockWeekdays,
     handleSelectionPriceChange,
     handleSaveSelectionPrice,
     handleApplyPriceLabsSuggestion,

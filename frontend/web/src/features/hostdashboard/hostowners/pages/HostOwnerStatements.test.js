@@ -5,10 +5,12 @@ import {LanguageContext} from "../../../../context/LanguageContext";
 import en from "../../../../content/en.json";
 import nl from "../../../../content/nl.json";
 import {getFinancialSourceData,listOwners} from "../services/ownerService";
+import {downloadOwnerStatementSourceCsv} from "../utils/ownerStatementSourceCsv";
 import OwnerManagementLayout from "./OwnerManagementLayout";
 import HostOwnerStatements from "./HostOwnerStatements";
 
 jest.mock("../services/ownerService",()=>({getFinancialSourceData:jest.fn(),listOwners:jest.fn()}));
+jest.mock("../utils/ownerStatementSourceCsv",()=>({downloadOwnerStatementSourceCsv:jest.fn()}));
 
 const owner={id:"owner-1",first_name:"Anna",last_name:"de Vries",company_name:null,email:"anna@example.com",status:"active"};
 const secondOwner={id:"owner-2",first_name:"Omar",last_name:"Jansen",company_name:null,email:"omar@example.com",status:"active"};
@@ -62,6 +64,15 @@ const createInvoicePreview = ({
   },
 });
 
+const renderBookingPreview = async (data) => {
+  getFinancialSourceData.mockResolvedValueOnce(data);
+  const view=renderAt();
+  await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+  fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+  await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+  return view;
+};
+
 const renderInvoicePreview = async (data) => {
   getFinancialSourceData.mockResolvedValueOnce(data);
   renderAt();
@@ -69,6 +80,8 @@ const renderInvoicePreview = async (data) => {
   fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
   await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
 };
+
+const renderSourcePreview = renderInvoicePreview;
 
 beforeEach(()=>{jest.clearAllMocks();listOwners.mockResolvedValue([owner]);getFinancialSourceData.mockResolvedValue(preview);});
 
@@ -101,6 +114,214 @@ describe("HostOwnerStatements",()=>{
     expect(screen.queryByText(/net owner earnings|amount payable/i)).toBeNull();
   });
 
+
+  test("keeps the source preview available when limitation metadata is not an array",async()=>{
+    const malformedLimitationsPreview={
+      ...preview,
+      dataQuality:{...preview.dataQuality,limitationCodes:{unexpected:"shape"}},
+    };
+    await renderSourcePreview(malformedLimitationsPreview);
+
+    expect(screen.getAllByText("booking-1").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("heading",{name:en.hostOwnerStatements.knownLimitationsTitle})).toBeNull();
+  });
+
+  test("loads every remaining booking page and de-duplicates records before exporting CSV",async()=>{
+    const firstPage={
+      ...preview,
+      pagination:{...preview.pagination,hasMore:true,nextOffset:100},
+    };
+    const repeatedBooking={...preview.bookingCandidates[0],rawTotalPrice:"130.00"};
+    const nextBooking={...preview.bookingCandidates[0],bookingId:"booking-2",rawTotalPrice:"200.00"};
+    const nextInvoice={...preview.invoiceSnapshots[0],invoiceId:"invoice-2",invoiceNumber:"INV-002",bookingId:"booking-2"};
+    const nextPage={
+      ...preview,
+      bookingCandidates:[repeatedBooking,nextBooking],
+      invoiceSnapshots:[preview.invoiceSnapshots[0],nextInvoice],
+      pagination:{limit:100,offset:100,returned:2,hasMore:false,nextOffset:null},
+      dataQuality:{
+        ...preview.dataQuality,
+        missingCurrencyBookingIds:[],
+        missingChannexCurrencyBookingIds:[],
+        missingMinorUnitAmountBookingIds:[],
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[
+            {bookingId:"booking-1",amountAndCurrencyStatus:"complete",blockers:[],refundReviewRequired:false},
+            {bookingId:"booking-2",amountAndCurrencyStatus:"complete",blockers:[],refundReviewRequired:false},
+          ],
+          invoices:[
+            {invoiceId:"invoice-1",missingFields:[]},
+            {invoiceId:"invoice-2",missingFields:[]},
+          ],
+          summary:{bookingCount:2,bookingsWithCompleteAmountAndCurrency:2,bookingsWithBlockers:0,bookingsRequiringRefundReview:0,invoiceCount:2,invoicesWithMissingSnapshotFields:0},
+        },
+      },
+    };
+    getFinancialSourceData.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(nextPage);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.change(screen.getByLabelText(en.hostOwnerStatements.startDateLabel),{target:{value:"2026-12-01"}});
+    fireEvent.change(screen.getByLabelText(en.hostOwnerStatements.endDateLabel),{target:{value:"2026-12-31"}});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.exportSourceData}));
+
+    const bookingRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    expect(await within(bookingRegion).findByText("booking-2")).toBeTruthy();
+    expect(getFinancialSourceData).toHaveBeenLastCalledWith({
+      ownerId:"owner-1",
+      periodStartMs:Date.UTC(2026,11,1),
+      periodEndMs:Date.UTC(2027,0,1),
+      limit:100,
+      offset:100,
+    });
+    expect(downloadOwnerStatementSourceCsv).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookingCandidates:expect.arrayContaining([
+          expect.objectContaining({bookingId:"booking-1",rawTotalPrice:"130.00"}),
+          expect.objectContaining({bookingId:"booking-2"}),
+        ]),
+        invoiceSnapshots:expect.arrayContaining([
+          expect.objectContaining({invoiceId:"invoice-1"}),
+          expect.objectContaining({invoiceId:"invoice-2"}),
+        ]),
+        pagination:expect.objectContaining({hasMore:false}),
+      }),
+      "owner-statement-source-owner-1-2026-12-01-to-2026-12-31.csv"
+    );
+    const exportedData=downloadOwnerStatementSourceCsv.mock.calls[0][0];
+    expect(exportedData.bookingCandidates).toHaveLength(2);
+    expect(exportedData.dataQuality.sourceReadiness.bookings).toHaveLength(2);
+    expect(exportedData.invoiceSnapshots).toHaveLength(2);
+    expect(exportedData.dataQuality.sourceReadiness.invoices).toHaveLength(2);
+    expect(screen.getByText(en.hostOwnerStatements.exportSourceDataNote)).toBeTruthy();
+  });
+
+  test("loads more source records when limitation metadata is not an array",async()=>{
+    const firstPage={...preview,pagination:{...preview.pagination,hasMore:true,nextOffset:100}};
+    const nextPage={
+      ...preview,
+      bookingCandidates:[{...preview.bookingCandidates[0],bookingId:"booking-2"}],
+      pagination:{limit:100,offset:100,returned:1,hasMore:false,nextOffset:null},
+      dataQuality:{...preview.dataQuality,limitationCodes:{unexpected:"shape"}},
+    };
+    getFinancialSourceData.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(nextPage);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.loadMore}));
+
+    const bookingRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    expect(await within(bookingRegion).findByText("booking-2")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.exportSourceData}));
+    expect(downloadOwnerStatementSourceCsv).toHaveBeenCalledTimes(1);
+  });
+
+  test("ignores an immediate second export click",async()=>{
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+
+    const exportButton=screen.getByRole("button",{name:en.hostOwnerStatements.exportSourceData});
+    fireEvent.click(exportButton);
+    fireEvent.click(exportButton);
+
+    expect(downloadOwnerStatementSourceCsv).toHaveBeenCalledTimes(1);
+  });
+
+  test("does not export a partial CSV when loading a remaining booking page fails",async()=>{
+    const firstPage={
+      ...preview,
+      pagination:{...preview.pagination,hasMore:true,nextOffset:100},
+    };
+    getFinancialSourceData.mockResolvedValueOnce(firstPage).mockRejectedValueOnce(new Error("network failure"));
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.exportSourceData}));
+
+    expect(await screen.findByText(en.hostOwnerStatements.exportSourceDataError)).toBeTruthy();
+    expect(downloadOwnerStatementSourceCsv).not.toHaveBeenCalled();
+  });
+
+  test("does not export stale source data when the owner changes during export",async()=>{
+    listOwners.mockResolvedValue([owner,secondOwner]);
+    const firstPage={
+      ...preview,
+      pagination:{...preview.pagination,hasMore:true,nextOffset:100},
+    };
+    let resolveNextPage;
+    const pendingNextPage=new Promise((resolve)=>{resolveNextPage=resolve;});
+    getFinancialSourceData.mockResolvedValueOnce(firstPage).mockReturnValueOnce(pendingNextPage);
+
+    renderAt();
+    const ownerSelect=await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.exportSourceData}));
+    expect(await screen.findByText(en.hostOwnerStatements.exportingSourceData)).toBeTruthy();
+
+    fireEvent.change(ownerSelect,{target:{value:"owner-2"}});
+    expect(await screen.findByText(en.hostOwnerStatements.previewPromptTitle)).toBeTruthy();
+
+    await act(async()=>{
+      resolveNextPage({
+        ...preview,
+        bookingCandidates:[{...preview.bookingCandidates[0],bookingId:"stale-booking"}],
+        invoiceSnapshots:[],
+        pagination:{limit:100,offset:100,returned:1,hasMore:false,nextOffset:null},
+      });
+      await pendingNextPage;
+    });
+
+    expect(downloadOwnerStatementSourceCsv).not.toHaveBeenCalled();
+    expect(screen.queryByText("stale-booking")).toBeNull();
+  });
+
+
+  test("does not export source data after the page unmounts",async()=>{
+    const firstPage={
+      ...preview,
+      pagination:{...preview.pagination,hasMore:true,nextOffset:100},
+    };
+    let resolveNextPage;
+    const pendingNextPage=new Promise((resolve)=>{resolveNextPage=resolve;});
+    getFinancialSourceData.mockResolvedValueOnce(firstPage).mockReturnValueOnce(pendingNextPage);
+
+    const {unmount}=renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.exportSourceData}));
+    expect(await screen.findByText(en.hostOwnerStatements.exportingSourceData)).toBeTruthy();
+
+    unmount();
+    await act(async()=>{
+      resolveNextPage({
+        ...preview,
+        bookingCandidates:[{...preview.bookingCandidates[0],bookingId:"unmounted-booking"}],
+        invoiceSnapshots:[],
+        pagination:{limit:100,offset:100,returned:1,hasMore:false,nextOffset:null},
+      });
+      await pendingNextPage;
+    });
+
+    expect(downloadOwnerStatementSourceCsv).not.toHaveBeenCalled();
+  });
+
   test("keeps the source preview available when optional limitation codes are missing",async()=>{
     const previewWithoutLimitations={
       ...preview,
@@ -113,33 +334,6 @@ describe("HostOwnerStatements",()=>{
     fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
 
     expect(await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle})).toBeTruthy();
-    expect(screen.getAllByText("booking-1").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("heading",{name:en.hostOwnerStatements.knownLimitationsTitle})).toBeNull();
-  });
-
-  test("loads more source records when limitation metadata is not an array",async()=>{
-    const firstPage={
-      ...preview,
-      dataQuality:{...preview.dataQuality,limitationCodes:undefined},
-      pagination:{...preview.pagination,hasMore:true,nextOffset:100},
-    };
-    const nextPage={
-      ...preview,
-      bookingCandidates:[{...preview.bookingCandidates[0],bookingId:"booking-2"}],
-      invoiceSnapshots:[],
-      dataQuality:{...preview.dataQuality,limitationCodes:{}},
-      pagination:{...preview.pagination,offset:100,returned:1,hasMore:false,nextOffset:null},
-    };
-    getFinancialSourceData.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(nextPage);
-
-    renderAt();
-    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
-    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
-    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
-
-    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.loadMore}));
-
-    expect(await screen.findByText("booking-2")).toBeTruthy();
     expect(screen.getAllByText("booking-1").length).toBeGreaterThan(0);
     expect(screen.queryByRole("heading",{name:en.hostOwnerStatements.knownLimitationsTitle})).toBeNull();
   });
@@ -214,6 +408,148 @@ describe("HostOwnerStatements",()=>{
     expect(reviewLabel.parentElement.querySelector("strong").textContent).toBe("1");
   });
 
+  test("filters blocker-only and refund-only bookings and restores all rows when cleared",async()=>{
+    const refundReviewBooking={...preview.bookingCandidates[0],bookingId:"booking-2",propertyTitle:"Refund Review House"};
+    const completeBooking={...preview.bookingCandidates[0],bookingId:"booking-3",propertyTitle:"Complete House"};
+    const threeBookingPreview={
+      ...preview,
+      bookingCandidates:[preview.bookingCandidates[0],refundReviewBooking,completeBooking],
+      pagination:{...preview.pagination,returned:3},
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[
+            {bookingId:"booking-1",blockers:["missing_minor_unit_amount"],refundReviewRequired:false},
+            {bookingId:"booking-2",blockers:[],refundReviewRequired:true},
+            {bookingId:"booking-3",blockers:[],refundReviewRequired:false},
+          ],
+          summary:{...preview.dataQuality.sourceReadiness.summary,bookingCount:3,bookingsWithCompleteAmountAndCurrency:2,bookingsWithBlockers:1,bookingsRequiringRefundReview:1},
+        },
+      },
+    };
+    await renderBookingPreview(threeBookingPreview);
+
+    const bookingRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    const filter=within(bookingRegion).getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview});
+    fireEvent.click(filter);
+
+    expect(within(bookingRegion).getByText("booking-1")).toBeTruthy();
+    expect(within(bookingRegion).getByText("booking-2")).toBeTruthy();
+    expect(within(bookingRegion).queryByText("booking-3")).toBeNull();
+
+    fireEvent.click(filter);
+    expect(within(bookingRegion).getByText("booking-3")).toBeTruthy();
+  });
+
+  test("keeps a booking without readiness metadata visible when the review filter is enabled",async()=>{
+    const missingReadinessPreview={
+      ...preview,
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[],
+          summary:{...preview.dataQuality.sourceReadiness.summary,bookingsWithCompleteAmountAndCurrency:0,bookingsWithBlockers:0,bookingsRequiringRefundReview:0},
+        },
+      },
+    };
+    await renderBookingPreview(missingReadinessPreview);
+
+    const bookingRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    fireEvent.click(within(bookingRegion).getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview}));
+
+    expect(within(bookingRegion).getByText("booking-1")).toBeTruthy();
+    const reviewLabel=screen.getByText(en.hostOwnerStatements.bookingsToReview);
+    expect(reviewLabel.parentElement.querySelector("strong").textContent).toBe("1");
+  });
+
+  test("loads more booking candidates while the review filter is enabled",async()=>{
+    const firstPage={
+      ...preview,
+      bookingCandidates:[{...preview.bookingCandidates[0],bookingId:"booking-1"}],
+      pagination:{...preview.pagination,returned:1,hasMore:true,nextOffset:100},
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[{bookingId:"booking-1",blockers:[],refundReviewRequired:false}],
+          summary:{...preview.dataQuality.sourceReadiness.summary,bookingCount:1,bookingsWithCompleteAmountAndCurrency:1,bookingsWithBlockers:0,bookingsRequiringRefundReview:0},
+        },
+      },
+    };
+    const secondPage={
+      ...preview,
+      bookingCandidates:[{...preview.bookingCandidates[0],bookingId:"booking-2"}],
+      invoiceSnapshots:[],
+      pagination:{...preview.pagination,offset:100,returned:1,hasMore:false,nextOffset:null},
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[{bookingId:"booking-2",blockers:[],refundReviewRequired:true}],
+          invoices:[],
+          summary:{...preview.dataQuality.sourceReadiness.summary,bookingCount:1,bookingsWithCompleteAmountAndCurrency:1,bookingsWithBlockers:0,bookingsRequiringRefundReview:1,invoiceCount:0,invoicesWithMissingSnapshotFields:0},
+        },
+      },
+    };
+    getFinancialSourceData.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(secondPage);
+
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+
+    const bookingRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    const filter=within(bookingRegion).getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview});
+    fireEvent.click(filter);
+    expect(within(bookingRegion).queryByText("booking-1")).toBeNull();
+
+    fireEvent.click(within(bookingRegion).getByRole("button",{name:en.hostOwnerStatements.loadMore}));
+
+    expect(await within(bookingRegion).findByText("booking-2")).toBeTruthy();
+    expect(within(bookingRegion).queryByText("booking-1")).toBeNull();
+    const reviewLabel=screen.getByText(en.hostOwnerStatements.bookingsToReview);
+    expect(reviewLabel.parentElement.querySelector("strong").textContent).toBe("1");
+    expect(getFinancialSourceData).toHaveBeenCalledTimes(2);
+  });
+
+  test("shows both booking review-filter empty states",async()=>{
+    const noBookings={
+      ...preview,
+      bookingCandidates:[],
+      pagination:{...preview.pagination,returned:0,hasMore:false,nextOffset:null},
+      dataQuality:{
+        ...preview.dataQuality,
+        missingCurrencyBookingIds:[],
+        missingChannexCurrencyBookingIds:[],
+        missingMinorUnitAmountBookingIds:[],
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[],
+          summary:{...preview.dataQuality.sourceReadiness.summary,bookingCount:0,bookingsWithCompleteAmountAndCurrency:0,bookingsWithBlockers:0,bookingsRequiringRefundReview:0},
+        },
+      },
+    };
+    const firstRender=await renderBookingPreview(noBookings);
+    const firstRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    fireEvent.click(within(firstRegion).getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview}));
+    expect(within(firstRegion).getByText(en.hostOwnerStatements.noBookingsNeedReview)).toBeTruthy();
+    firstRender.unmount();
+
+    getFinancialSourceData.mockResolvedValueOnce({
+      ...noBookings,
+      pagination:{...noBookings.pagination,hasMore:true,nextOffset:100},
+    });
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByRole("heading",{name:en.hostOwnerStatements.sourcePreviewTitle});
+    const secondRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    fireEvent.click(within(secondRegion).getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview}));
+    expect(within(secondRegion).getByText(en.hostOwnerStatements.noLoadedBookingsNeedReview)).toBeTruthy();
+  });
+
   test("filters invoice snapshots to records that need review",async()=>{
     const completeInvoice={
       ...preview.invoiceSnapshots[0],
@@ -231,7 +567,7 @@ describe("HostOwnerStatements",()=>{
       ],
       summary:{invoiceCount:2,invoicesWithMissingSnapshotFields:1},
     });
-    await renderInvoicePreview(twoInvoicePreview);
+    await renderSourcePreview(twoInvoicePreview);
 
     const invoiceRegion=screen.getByRole("region",{name:en.hostOwnerStatements.invoiceSnapshotsTitle});
     const filter=screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyInvoicesToReview});
@@ -262,7 +598,7 @@ describe("HostOwnerStatements",()=>{
       ],
       summary:{invoiceCount:2},
     });
-    await renderInvoicePreview(twoInvoicePreview);
+    await renderSourcePreview(twoInvoicePreview);
 
     const invoiceRegion=screen.getByRole("region",{name:en.hostOwnerStatements.invoiceSnapshotsTitle});
     const search=screen.getByRole("searchbox",{name:en.hostOwnerStatements.searchLoadedInvoices});
@@ -287,7 +623,7 @@ describe("HostOwnerStatements",()=>{
       invoices:[{invoiceId:"invoice-1",missingFields:[]}],
       summary:{invoicesWithMissingSnapshotFields:0},
     });
-    await renderInvoicePreview(completePreview);
+    await renderSourcePreview(completePreview);
 
     fireEvent.click(screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyInvoicesToReview}));
 
@@ -436,4 +772,51 @@ describe("HostOwnerStatements",()=>{
     expect(await screen.findByRole("combobox",{name:nl.hostOwnerStatements.ownerLabel})).toBeTruthy();
     expect(screen.getByRole("link",{name:nl.ownerManagementNavigation.statements}).getAttribute("aria-current")).toBe("page");
   });
+
+  test("searches loaded bookings by property title, status and booking ID",async()=>{
+    const secondBooking={
+      ...preview.bookingCandidates[0],
+      bookingId:"booking-2",
+      propertyId:"property-2",
+      propertyTitle:"Harbor Flat",
+      status:"confirmed",
+      bookingType:"channex",
+    };
+    const searchablePreview={
+      ...preview,
+      bookingCandidates:[...preview.bookingCandidates,secondBooking],
+      pagination:{...preview.pagination,returned:2},
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[
+            ...preview.dataQuality.sourceReadiness.bookings,
+            {bookingId:"booking-2",amountAndCurrencyStatus:"complete",blockers:[],refundReviewRequired:false},
+          ],
+        },
+      },
+    };
+    getFinancialSourceData.mockResolvedValueOnce(searchablePreview);
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByText("booking-2");
+    const bookingRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    const search=screen.getByRole("searchbox",{name:en.hostOwnerStatements.searchLoadedBookings});
+    const filter=screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview});
+    fireEvent.change(search,{target:{value:"  HARBOR "}});
+    expect(within(bookingRegion).getByText("booking-2")).toBeTruthy();
+    expect(within(bookingRegion).queryByText("booking-1")).toBeNull();
+    fireEvent.change(search,{target:{value:"confirmed"}});
+    expect(within(bookingRegion).getByText("booking-2")).toBeTruthy();
+    fireEvent.change(search,{target:{value:"booking-1"}});
+    expect(within(bookingRegion).getByText("booking-1")).toBeTruthy();
+    expect(within(bookingRegion).queryByText("booking-2")).toBeNull();
+    fireEvent.click(filter);
+    expect(within(bookingRegion).getByText("booking-1")).toBeTruthy();
+    fireEvent.change(search,{target:{value:"harbor"}});
+    expect(within(bookingRegion).getByText(en.hostOwnerStatements.noBookingSearchResults)).toBeTruthy();
+  });
+
 });

@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import en from "../../../../content/en.json";
 import nl from "../../../../content/nl.json";
 import { utcDateFormatter } from "../../hostowners/components/SetSharesModal";
+import { DOCUMENT_VIEWS } from "../utils/documentConstants";
 import { buildNameLookups } from "../utils/documentFilters";
 import DocumentCard from "./DocumentCard";
 
@@ -40,10 +41,18 @@ const documentWith = (overrides = {}) => ({
   ...overrides,
 });
 
-const renderCard = (document, { lookups = LOOKUPS, language = "en" } = {}) => {
+const renderCard = (document, { lookups = LOOKUPS, language = "en", view = DOCUMENT_VIEWS.ACTIVE } = {}) => {
   const t = { en, nl }[language].hostDocuments;
   render(
-    <DocumentCard document={document} lookups={lookups} t={t} formatDate={utcDateFormatter(language)} now={NOW} />
+    <DocumentCard
+      document={document}
+      lookups={lookups}
+      t={t}
+      formatDate={utcDateFormatter(language)}
+      now={NOW}
+      view={view}
+      onRemoved={jest.fn()}
+    />
   );
   return within(screen.getByRole("article", { name: document.title }));
 };
@@ -61,7 +70,7 @@ describe("DocumentCard", () => {
 
   test.each([
     ["expired", TODAY - DAY_MS, "Expired"],
-    ["expiring soon", TODAY + 10 * DAY_MS, "Expiring soon"],
+    ["active, 10 days ahead,", TODAY + 10 * DAY_MS, "Active"],
     ["active", TODAY + 90 * DAY_MS, "Active"],
   ])("shows the %s status from the expiration date", (_label, expirationDate, text) => {
     const card = renderCard(documentWith({ expiration_date: expirationDate }));
@@ -157,11 +166,21 @@ describe("DocumentCard", () => {
     expect(screen.queryByText(en.hostDocuments.noFile)).toBeNull();
   });
 
-  test("says no file is uploaded, without buttons, for a document without a current version", () => {
+  test("says no file is uploaded, without Open or Download, for a document without a current version", () => {
     renderCard(documentWith({ current_version: null }));
 
     expect(screen.getByText(en.hostDocuments.noFile)).toBeTruthy();
-    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Open Lease 2026" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download Lease 2026" })).toBeNull();
+  });
+
+  test.each([
+    [DOCUMENT_VIEWS.ACTIVE, ["Archive Lease 2026", "Delete Lease 2026"]],
+    [DOCUMENT_VIEWS.ARCHIVED, ["Restore Lease 2026", "Delete Lease 2026"]],
+  ])("offers the manage actions of the %s view, also without a file", (view, names) => {
+    renderCard(documentWith({ current_version: null }), { view });
+
+    expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(names);
   });
 
   test("formats the upload date with the formatter it is given", () => {
@@ -173,6 +192,8 @@ describe("DocumentCard", () => {
         t={en.hostDocuments}
         formatDate={formatDate}
         now={NOW}
+        view={DOCUMENT_VIEWS.ACTIVE}
+        onRemoved={jest.fn()}
       />
     );
 

@@ -1,10 +1,13 @@
 import { Auth } from "aws-amplify";
 import {
   DocumentApiError,
+  archiveDocument,
   createDocument,
+  deleteDocument,
   getUploadUrl,
   getViewUrl,
   listDocuments,
+  unarchiveDocument,
   uploadFile,
 } from "./documentService";
 import { DOCUMENT_DISPOSITIONS } from "../utils/documentConstants";
@@ -77,6 +80,23 @@ describe("listDocuments", () => {
     await listDocuments({ category: "insurance", hostId: "other-host", limit: 10 });
 
     expect(requestedUrl()).toBe(`${BASE_URL}?action=list&category=insurance`);
+  });
+
+  test("sends archived=true for the archived documents, after the other filters", async () => {
+    await listDocuments({ category: "insurance", archived: true });
+
+    expect(requestedUrl()).toBe(`${BASE_URL}?action=list&category=insurance&archived=true`);
+  });
+
+  test.each([
+    ["false", false],
+    ["the string true", "true"],
+    ["1", 1],
+    ["null", null],
+  ])("leaves archived out when it is %s", async (_label, archived) => {
+    await listDocuments({ archived });
+
+    expect(requestedUrl()).toBe(`${BASE_URL}?action=list`);
   });
 
   test("throws a DocumentApiError with the status and the server message", async () => {
@@ -405,6 +425,78 @@ describe("createDocument", () => {
     Auth.currentSession.mockRejectedValue("No current user");
 
     await expect(createDocument(PAYLOAD)).rejects.toMatchObject({ status: 401 });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ["archiveDocument", archiveDocument, "archive"],
+  ["unarchiveDocument", unarchiveDocument, "unarchive"],
+  ["deleteDocument", deleteDocument, "delete"],
+])("%s", (_name, change, action) => {
+  const DOCUMENT_ID = "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+  const OTHER_DOCUMENT_ID = "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
+  const CHANGED = { id: DOCUMENT_ID, title: "Lease 2026", status: "archived", archived_at: 1821484800000, links: [] };
+
+  beforeEach(() => {
+    global.fetch = jest.fn(async () => jsonResponse(200, { document: CHANGED }));
+  });
+
+  test(`sends POST ?action=${action}&id= with only the raw token and no body, and returns the document`, async () => {
+    await expect(change(DOCUMENT_ID)).resolves.toEqual(CHANGED);
+
+    const [url, options] = global.fetch.mock.calls[0];
+    expect(url).toBe(`${BASE_URL}?action=${action}&id=${DOCUMENT_ID}`);
+    expect(options).toEqual({ method: "POST", headers: { Authorization: TOKEN } });
+    expect(options).not.toHaveProperty("body");
+  });
+
+  test("encodes the id", async () => {
+    global.fetch.mockResolvedValueOnce(jsonResponse(200, { document: { ...CHANGED, id: "a b&c" } }));
+
+    await change("a b&c");
+
+    expect(requestedUrl()).toBe(`${BASE_URL}?action=${action}&id=a%20b%26c`);
+  });
+
+  test.each([
+    [400, "id must be the id of a document, in lower case."],
+    [404, "The document was not found."],
+    [409, "This document could not be saved because something changed at the same time. Try again."],
+    [403, "You must be a Host or Admin to manage documents."],
+  ])("throws a DocumentApiError that keeps status %s and the server message", async (status, message) => {
+    global.fetch.mockResolvedValueOnce(jsonResponse(status, { message }));
+
+    const failure = change(DOCUMENT_ID);
+
+    await expect(failure).rejects.toBeInstanceOf(DocumentApiError);
+    await expect(failure).rejects.toMatchObject({ status, serverMessage: message, message });
+  });
+
+  test.each([
+    ["no document field", {}],
+    ["a document that is null", { document: null }],
+    ["a document without an id", { document: { title: "Lease" } }],
+    ["a document with an empty id", { document: { id: "" } }],
+    ["a document that is a list", { document: [CHANGED] }],
+    ["a document with another id", { document: { ...CHANGED, id: OTHER_DOCUMENT_ID } }],
+  ])("throws an unreadable response for %s", async (_label, payload) => {
+    global.fetch.mockResolvedValueOnce(jsonResponse(200, payload));
+
+    const failure = change(DOCUMENT_ID);
+
+    await expect(failure).rejects.toBeInstanceOf(DocumentApiError);
+    await expect(failure).rejects.toMatchObject({
+      status: null,
+      serverMessage: null,
+      message: "The documents service returned an unreadable response.",
+    });
+  });
+
+  test("refuses to call the API without a signed-in session", async () => {
+    Auth.currentSession.mockRejectedValue("No current user");
+
+    await expect(change(DOCUMENT_ID)).rejects.toMatchObject({ status: 401 });
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });

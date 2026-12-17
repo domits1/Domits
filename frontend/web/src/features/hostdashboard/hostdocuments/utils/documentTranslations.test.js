@@ -4,7 +4,13 @@ import en from "../../../../content/en.json";
 import nl from "../../../../content/nl.json";
 import de from "../../../../content/de.json";
 import es from "../../../../content/es.json";
-import { DOCUMENT_CATEGORIES, DOCUMENT_DISPLAY_STATUSES, DOCUMENT_TABS } from "./documentConstants";
+import {
+  DOCUMENT_CATEGORIES,
+  DOCUMENT_DISPLAY_STATUSES,
+  DOCUMENT_MANAGE_ACTIONS,
+  DOCUMENT_TABS,
+  DOCUMENT_VIEWS,
+} from "./documentConstants";
 
 const LANGUAGES = Object.entries({ en, nl, de, es });
 
@@ -45,6 +51,22 @@ describe("document translations", () => {
     expect(
       Object.values(DOCUMENT_DISPLAY_STATUSES).filter((status) => !isFilledIn(content.hostDocuments.statuses[status]))
     ).toEqual([]);
+  });
+
+  test.each(LANGUAGES)("every view and manage action has its texts in %s", (_language, content) => {
+    const { manage } = content.hostDocuments;
+    const actions = Object.values(DOCUMENT_MANAGE_ACTIONS);
+    const missingFor = (texts, keys) => keys.filter((key) => !isFilledIn(texts?.[key]));
+
+    expect(missingFor(manage.views, ["label", ...Object.values(DOCUMENT_VIEWS)])).toEqual([]);
+    expect(missingFor(manage.errors, ["notFound", "conflict", ...actions])).toEqual([]);
+    ["actions", "busy", "labels", "done"].forEach((group) => {
+      expect(missingFor(manage[group], actions)).toEqual([]);
+    });
+    ["labels", "done"].forEach((group) => {
+      expect(actions.filter((action) => !manage[group][action].includes("{title}"))).toEqual([]);
+    });
+    expect(manage.dialog.message).toContain("{title}");
   });
 
   test.each(LANGUAGES)("every language has the same document texts as English, in %s", (_language, content) => {

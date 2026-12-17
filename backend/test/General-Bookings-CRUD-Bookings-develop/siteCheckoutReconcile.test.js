@@ -53,6 +53,18 @@ const buildBookingStore = (rows) => {
       store.outbox.push({ bookingId, eventType: "BOOKING_PAID" });
       return true;
     }),
+    flagLateSitePayment: jest.fn(async ({ bookingId, sessionId, paymentIntentId }) => {
+      const row = store.rows.find(
+        (candidate) =>
+          candidate.id === bookingId &&
+          candidate.paymentid === sessionId &&
+          candidate.status !== "Awaiting Payment" &&
+          !candidate.refund_error
+      );
+      if (!row) return false;
+      Object.assign(row, { refund_status: "unknown", refund_error: `Payment ${paymentIntentId} came in late.` });
+      return true;
+    }),
     failSiteCheckout: jest.fn(async ({ bookingId, sessionId, channexChange }) => {
       const row = findOpen(bookingId, sessionId);
       if (!row) return false;
@@ -174,6 +186,27 @@ describe("website checkout reconcile run", () => {
 
     expect(outcomes.sort()).toEqual(["paid", "skipped"]);
     expect(store.outbox).toHaveLength(1);
+    expect(store.rows[0].refund_error).toBeUndefined();
+  });
+
+  test("flags a paid session whose booking stopped waiting for it, and logs it without personal data", async () => {
+    const store = buildBookingStore([siteBooking()]);
+    const stripe = buildStripe([
+      checkoutSession({ status: "complete", payment_status: "paid", payment_intent: "pi_1" }),
+    ]);
+    const notifier = buildNotifier();
+    const [listed] = await store.repository.listOpenSiteCheckouts(10);
+    store.rows[0].status = "Cancelled";
+
+    const outcome = await buildService(store, stripe, notifier).reconcile(listed);
+
+    expect(outcome).toBe("skipped");
+    expect(store.rows[0]).toMatchObject({ status: "Cancelled", paymentid: "cs_test_1", refund_status: "unknown" });
+    expect(notifier.paid).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      "Website checkout: a payment came in for a booking that no longer waits for it; refund it in Stripe.",
+      { bookingId: "booking-1", paymentIntentId: "pi_1" }
+    );
   });
 
   test.each([

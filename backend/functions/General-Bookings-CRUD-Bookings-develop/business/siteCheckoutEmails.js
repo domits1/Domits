@@ -87,6 +87,28 @@ ${stayDetails(booking, propertyName)}
 ${SIGN_OFF}`,
 });
 
+const hostCancelledRefundLine = (booking, { paid, refunded }) => {
+  if (!paid) return "Your payment link no longer works, and nothing was charged.";
+  if (refunded) {
+    return `The full amount of ${euros(booking.total_price_minor)} is refunded to the card or account you paid with. It can take up to 10 days before you see it.`;
+  }
+  return `You get the full amount back. Domits support arranges the refund of ${euros(booking.total_price_minor)} and contacts you if anything is needed.`;
+};
+
+export const hostCancelledEmail = (booking, { propertyName, paid, refunded }) => ({
+  toEmail: booking.guest_email,
+  subject: `Your stay at ${propertyName} is cancelled`,
+  body: `Hello ${booking.guestname},
+
+The host has cancelled your stay at "${propertyName}".
+
+${hostCancelledRefundLine(booking, { paid, refunded })}
+
+${stayDetails(booking, propertyName)}
+
+${SIGN_OFF}`,
+});
+
 export default class SiteCheckoutNotifier {
   constructor({
     lambdaClient = defaultLambdaClient,
@@ -128,6 +150,11 @@ export default class SiteCheckoutNotifier {
 
   async expired(booking) {
     await this.send([paymentExpiredEmail(booking, { propertyName: await this.propertyName(booking) })]);
+  }
+
+  async cancelledByHost(booking, { paid, refunded }) {
+    const propertyName = await this.propertyName(booking);
+    await this.send([hostCancelledEmail(booking, { propertyName, paid, refunded })]);
   }
 
   async propertyName(booking) {

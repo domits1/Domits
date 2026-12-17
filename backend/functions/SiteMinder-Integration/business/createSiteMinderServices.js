@@ -22,6 +22,7 @@ import { SiteMinderRestrictionsPusher } from "./siteMinderRestrictionsPusher.js"
 import { SiteMinderRatesPusher } from "./siteMinderRatesPusher.js";
 import { SiteMinderMappingService } from "./siteMinderMappingService.js";
 import { SiteMinderHotelAssignment } from "./siteMinderHotelAssignment.js";
+import { SiteMinderHotelOverview } from "./siteMinderHotelOverview.js";
 import { SiteMinderInventoryService } from "./siteMinderInventoryService.js";
 import { SiteMinderReservationsReader } from "./siteMinderReservationsReader.js";
 import { SiteMinderReservationImporter } from "./siteMinderReservationImporter.js";
@@ -69,6 +70,7 @@ export const createSiteMinderServices = async ({ env = process.env, secretReposi
       credentialsRef: config.secretName,
       newId: randomUUID,
     }),
+    hotelOverview: new SiteMinderHotelOverview({ accounts: tables.accounts, roomTypes: tables.roomTypes, restClient }),
     inventory,
     fullSync,
     availabilityWorker: new SiteMinderAvailabilityWorker({
