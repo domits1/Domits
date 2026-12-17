@@ -70,7 +70,7 @@ describe("DocumentCard", () => {
 
   test.each([
     ["expired", TODAY - DAY_MS, "Expired"],
-    ["expiring soon", TODAY + 10 * DAY_MS, "Expiring soon"],
+    ["active, 10 days ahead,", TODAY + 10 * DAY_MS, "Active"],
     ["active", TODAY + 90 * DAY_MS, "Active"],
   ])("shows the %s status from the expiration date", (_label, expirationDate, text) => {
     const card = renderCard(documentWith({ expiration_date: expirationDate }));

@@ -2380,12 +2380,10 @@
     "tabs": {
       "all": "Alle",
       "active": "Actief",
-      "expiringSoon": "Verloopt binnenkort",
       "expired": "Verlopen"
     },
     "statuses": {
       "active": "Actief",
-      "expiringSoon": "Verloopt binnenkort",
       "expired": "Verlopen"
     },
     "categories": {

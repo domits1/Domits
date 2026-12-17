@@ -2379,12 +2379,10 @@
     "tabs": {
       "all": "All",
       "active": "Active",
-      "expiringSoon": "Expiring soon",
       "expired": "Expired"
     },
     "statuses": {
       "active": "Active",
-      "expiringSoon": "Expiring soon",
       "expired": "Expired"
     },
     "categories": {

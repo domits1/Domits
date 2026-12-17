@@ -1,8 +1,5 @@
-export const EXPIRING_SOON_DAYS = 30;
-
 export const DOCUMENT_DISPLAY_STATUSES = Object.freeze({
   ACTIVE: "active",
-  EXPIRING_SOON: "expiringSoon",
   EXPIRED: "expired",
 });
 
@@ -11,7 +8,6 @@ export const ALL_DOCUMENTS_TAB = "all";
 export const DOCUMENT_TABS = Object.freeze([
   ALL_DOCUMENTS_TAB,
   DOCUMENT_DISPLAY_STATUSES.ACTIVE,
-  DOCUMENT_DISPLAY_STATUSES.EXPIRING_SOON,
   DOCUMENT_DISPLAY_STATUSES.EXPIRED,
 ]);
 

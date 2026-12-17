@@ -2380,12 +2380,10 @@
     "tabs": {
       "all": "Todos",
       "active": "Activos",
-      "expiringSoon": "Caducan pronto",
       "expired": "Caducados"
     },
     "statuses": {
       "active": "Activo",
-      "expiringSoon": "Caduca pronto",
       "expired": "Caducado"
     },
     "categories": {
