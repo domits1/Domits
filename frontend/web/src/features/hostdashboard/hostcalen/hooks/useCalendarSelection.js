@@ -796,8 +796,6 @@ export const useCalendarSelection = ({
     setAvailabilityForKeys(keys, nextAvailability);
   };
 
-  // Blocks every chosen weekday between two dates, for example every Monday for routine maintenance.
-  // Booked days and days blocked by another calendar stay as they are. Returns how many days it blocked.
   const handleBlockWeekdays = ({ weekdays, fromKey, untilKey }) => {
     const keys = getWeekdayDateKeys({ weekdays, fromKey, untilKey }).filter(
       (key) => !externalBlockedDates.has(key) && !bookedDateKeys.has(key)

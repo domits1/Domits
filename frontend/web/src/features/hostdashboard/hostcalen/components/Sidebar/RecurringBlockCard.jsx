@@ -4,7 +4,6 @@ import { MAX_WEEKDAY_RANGE_DAYS, toKey } from "../../utils/date";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Same order as the calendar: Monday is 0 and Sunday is 6.
 const WEEKDAYS = [
   { index: 0, short: "Mon", name: "Monday" },
   { index: 1, short: "Tue", name: "Tuesday" },

@@ -15,7 +15,6 @@ export const toKey = (d) => {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// A recurring block never reaches further than a year, so one save stays small.
 export const MAX_WEEKDAY_RANGE_DAYS = 366;
 
 const parseKey = (key) => {
@@ -27,8 +26,6 @@ const parseKey = (key) => {
   return toKey(date) === key ? date : null;
 };
 
-// Every day from fromKey to untilKey (both included) that falls on one of the weekdays,
-// where 0 is Monday and 6 is Sunday, like dayNames.
 export const getWeekdayDateKeys = ({ weekdays, fromKey, untilKey }) => {
   const from = parseKey(fromKey);
   const until = parseKey(untilKey);
