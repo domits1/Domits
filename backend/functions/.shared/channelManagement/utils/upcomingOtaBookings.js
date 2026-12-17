@@ -1,5 +1,6 @@
 // Imported OTA bookings carry Channex's ota_name in booking_source (#3483). Booking.com is stored as "BookingCom"
-// (checked on the database, 2 Dec); Airbnb and Vrbo have no bookings yet, so their names are matched loosely.
+// (checked on the database, 2 Dec); the other platforms have no bookings yet and Channex does not list its ota_name
+// values, so their names are matched loosely (#4322).
 // Domits' own sources (DIRECT, STANDALONE_SITE, Offline) belong to no OTA and are left out.
 const OTA_CODE_BY_SOURCE = Object.freeze({
   bookingcom: "BookingCom",
@@ -7,6 +8,14 @@ const OTA_CODE_BY_SOURCE = Object.freeze({
   airbnb: "Airbnb",
   vrbo: "Vrbo",
   homeaway: "Vrbo",
+  expedia: "Expedia",
+  agoda: "Agoda",
+  ctrip: "TripCom",
+  "trip.com": "TripCom",
+  hopperhomes: "HopperHomes",
+  "hopper homes": "HopperHomes",
+  // Domits offers no Hopper hotel channel, so a Hopper booking can only come from Hopper Homes.
+  hopper: "HopperHomes",
 });
 
 const otaCodeOfBookingSource = (bookingSource) =>
