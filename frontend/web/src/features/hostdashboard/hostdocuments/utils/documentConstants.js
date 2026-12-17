@@ -59,3 +59,14 @@ export const MAX_TITLE_LENGTH = 255;
 export const MAX_FILE_NAME_LENGTH = 255;
 
 export const MAX_DESCRIPTION_LENGTH = 2000;
+
+export const DOCUMENT_VIEWS = Object.freeze({
+  ACTIVE: "active",
+  ARCHIVED: "archived",
+});
+
+export const DOCUMENT_MANAGE_ACTIONS = Object.freeze({
+  ARCHIVE: "archive",
+  RESTORE: "restore",
+  DELETE: "delete",
+});

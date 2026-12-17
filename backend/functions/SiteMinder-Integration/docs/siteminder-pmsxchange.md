@@ -15,6 +15,7 @@ Docs: https://developer.siteminder.com/pmsxchange-api
 | Rates (Per Day Pricing) | `util/ratesMessage.js`, `business/siteMinderRatesPusher.js` | Domits -> SiteMinder | `OTA_HotelRateAmountNotifRQ` |
 | Assigning a hotel to a host | `business/siteMinderHotelAssignment.js`, `data/siteMinderHostRepository.js` | SiteMinder -> Domits | REST/JSON, shared tables |
 | Mapping | `business/siteMinderMappingService.js` | - | shared tables |
+| Host routes: the hotels of a host, and linking a villa | `controller/siteMinderHostController.js`, `business/siteMinderHotelOverview.js`, `util/httpResponse.js` | web app -> Domits | REST/JSON |
 | Checked sending | `business/siteMinderInventoryService.js` | Domits -> SiteMinder | - |
 | Reading reservations | `util/reservationsMessage.js` | SiteMinder -> Domits | `OTA_ResRetrieveRS` |
 | Asking for, confirming and failing reservations | `util/reservationsMessage.js`, `business/siteMinderReservationsReader.js` | both | `OTA_ReadRQ`, `OTA_NotifReportRQ` |
@@ -163,38 +164,50 @@ The task has no kill switch, because it sends nothing to SiteMinder. A refusal f
 7. Stores the hotel and the rate plans as `ACTIVE` for this Domits property, and sets rate plans SiteMinder no longer returns to `INACTIVE`.
 8. Stores the room type as `ACTIVE` and, if it was not linked yet, queues a full sync of the villa (`fullSyncQueued` in the answer). A new link and its full sync are written in one transaction: when queueing fails, the room type is not stored either, so linking again queues it after all.
 
-Checks 1 to 5 run before SiteMinder is called. They read and then write, so two links for the same villa or room at the same second can both pass. The worker then stops sending for that villa with `SITEMINDER_ROOM_TYPE_AMBIGUOUS`, and staff fix the links.
+Checks 1 to 5 run before SiteMinder is called. They read and then write, so two links at the same second can both pass them. For two villas on one room, `syncRoomType` therefore looks at the room again after it wrote the link. When another villa is active on it, it switches its own link off and answers `SITEMINDER_ROOM_TYPE_ALREADY_MAPPED`. When two requests do this at the same moment, both can switch themselves off, which fails safe. For one villa on two rooms or in two hotels, the worker stops sending for that villa with `SITEMINDER_ROOM_TYPE_AMBIGUOUS`, and staff fix the links.
 
 Linking the same room again is safe and queues no second full sync. SiteMinder keeps the last availability of a room type that is no longer linked; close it in SiteMinder.
 
-### Old sandbox rows on `test`
+### Host routes
 
-Before the assign step, a link made one account per host with `externalAccountId` = our pmsCode (`PMSXTEST`). Those accounts are not found by hotel code, so their villas cannot be linked again (rule 3) until their rows are switched off. Run this on `test` after the change is merged. List them first:
+The connect screen uses two routes of this Lambda. The host comes only from the Cognito token; a user id in the query or the body is ignored. Without a user in the token the answer is 401 and nothing is read. A request can never start a task such as `assign-hotel`, because an event with an `httpMethod` only goes to these routes.
 
-```sql
-SELECT a.id, a."userId", p."domitsPropertyId", p."externalPropertyId", p.status
-FROM test.channel_integration_account a
-LEFT JOIN test.channel_integration_property p ON p."integrationAccountId" = a.id
-WHERE a.channel = 'SITEMINDER' AND a."externalAccountId" = 'PMSXTEST';
+`GET /integrations/siteminder/hotels` gives the `CONNECTED` hotels of the host:
+
+```json
+{
+  "hotels": [
+    {
+      "hotelCode": "PMSXTEST1",
+      "rooms": [
+        { "roomTypeCode": "DORM", "roomTypeName": "Dormitory Room", "domitsPropertyIds": ["<linked villa>"], "inSiteMinder": true },
+        { "roomTypeCode": "FAM", "roomTypeName": "Family Room", "domitsPropertyIds": [], "inSiteMinder": true }
+      ],
+      "roomsError": null
+    }
+  ]
+}
 ```
 
-Then switch them off, one statement at a time:
+`domitsPropertyIds` lists every villa that is linked to the room, and is empty for a room that is free. It has more than one villa only when two links raced, so the screen can show it. A room that is linked but that SiteMinder no longer returns is listed with `inSiteMinder: false` and the name that was saved, so the host sees why a villa is refused. When SiteMinder fails for a hotel, that hotel has `roomsError: "SITEMINDER_UNAVAILABLE"` and no rooms, and the other hotels still load. A hotel without room rates has no rooms and no error.
 
-```sql
-UPDATE test.channel_integration_room_type SET status = 'INACTIVE'
-WHERE "integrationAccountId" IN (SELECT id FROM test.channel_integration_account WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST');
+`POST /integrations/siteminder/links` with `{ "hotelCode", "roomTypeCode", "domitsPropertyId" }` calls `syncRoomType` and answers what it answers. A refusal answers `{ "code", "message" }`:
 
-UPDATE test.channel_integration_rate_plan SET status = 'INACTIVE'
-WHERE "integrationAccountId" IN (SELECT id FROM test.channel_integration_account WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST');
+| Status | Codes |
+| ------ | ----- |
+| 400 | `SITEMINDER_MAPPING_INVALID` |
+| 401 | `UNAUTHORIZED` |
+| 403 | `SITEMINDER_HOTEL_NOT_ASSIGNED`, `SITEMINDER_MAPPING_PROPERTY_NOT_OWNED` |
+| 404 | `SITEMINDER_MAPPING_PROPERTY_NOT_FOUND`, `SITEMINDER_ROOM_TYPE_NOT_FOUND` |
+| 409 | `SITEMINDER_PROPERTY_ALREADY_MAPPED`, `SITEMINDER_ROOM_TYPE_ALREADY_MAPPED`, `SITEMINDER_VILLA_ALREADY_LINKED`, `SITEMINDER_HOTEL_HAS_NO_ROOM_RATES` |
+| 502 | `SITEMINDER_UNAVAILABLE` |
+| 500 | `SITEMINDER_REQUEST_FAILED`; the real error is only in the log |
 
-UPDATE test.channel_integration_property SET status = 'INACTIVE'
-WHERE "integrationAccountId" IN (SELECT id FROM test.channel_integration_account WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST');
+The routes do not work yet. API Gateway needs both paths with the Cognito authorizer, CORS and a deployment, and the Lambda still has `.deployment-disabled`.
 
-UPDATE test.channel_integration_account SET status = 'DISCONNECTED'
-WHERE channel = 'SITEMINDER' AND "externalAccountId" = 'PMSXTEST';
-```
+### Where the tables are
 
-Run the same `SELECT` on `main`. It should return no rows, because nothing calls the link on `main` yet. Then assign the sandbox hotels again with `assign-hotel` and link the villas again.
+The `channel_integration_*` tables exist only in the `main` schema, not in `test` (see `docs/internal/tools/dsql_channel_property_claim_runbook.md`). On 15 December 2026 `main` had no SiteMinder accounts, so there are no old links to clean up. An `assign-hotel` run on the deployed Lambda writes to `main`.
 
 The ARI check (`SiteMinderInventoryService`) accepts the room types of every Domits property of the host in that hotel.
 

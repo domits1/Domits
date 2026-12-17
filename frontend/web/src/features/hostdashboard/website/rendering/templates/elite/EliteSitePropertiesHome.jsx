@@ -15,6 +15,7 @@ import {
   buildSitePropertyStayQuery,
   countSearchNights,
   describeSitePropertyCard,
+  describeUnpricedProperties,
   formatCount,
   groupSitePropertySearchResults,
   listSitePropertyCities,
@@ -110,7 +111,7 @@ const renderSearchResults = ({ cards, search, pageBasePath, pageSearch }) => {
       ))}
       {failed.length ? (
         <p className={styles.eliteHomeNotFree} role="alert">
-          {`The price could not be loaded for ${failed.map((card) => card.title).join(", ")}. `}
+          {`The price could not be loaded for ${describeUnpricedProperties(failed)}. `}
           <button type="button" className={styles.eliteHomeTextButton} onClick={() => search.runSearch(criteria)}>
             Try again
           </button>

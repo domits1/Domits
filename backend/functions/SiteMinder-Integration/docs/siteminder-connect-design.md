@@ -1,10 +1,10 @@
 # Design: the SiteMinder connect screen (#603)
 
-Status: PR 1 (assign a hotel, L1 to L3) is built. PR 2 and PR 3 are still to do.
+Status: PR 1 (assign a hotel, L1 to L3) and PR 2 (host routes) are built. PR 3 is still to do.
 
 ## Problem
 
-A host has to link each villa to a SiteMinder room type before Domits sends its availability. `SiteMinderMappingService.syncRoomType` does the linking, but nothing calls it yet: there is no route and no screen.
+A host has to link each villa to a SiteMinder room type before Domits sends its availability. `SiteMinderMappingService.syncRoomType` does the linking. The host routes of PR 2 call it, but there is no screen yet.
 
 The mapping takes a hotel code from the host. SiteMinder assigns that code to the property ("HotelCode is assigned by SiteMinder during property configuration", pmsXchange Integration Requirements). Domits can call Rooms and Rates and send ARI for every hotel that is connected to our PMS code, and SiteMinder has no step where the property proves to the PMS that it is its customer. Today the first host who types a code gets the hotel (`#checkHotelIsFree`). On a self-service screen, a host who knows the code of another hotel could claim it and open or close that hotel's rooms at SiteMinder.
 
@@ -64,7 +64,7 @@ These come on top of the rules the mapping already has, so they are called L1 to
 
 ## Pull requests
 
-1. **Assign a hotel** (backend). A task `assign-hotel` in the SiteMinder Lambda, run by hand like `full-sync`, with `{ userId, hotelCode }`. It checks that SiteMinder returns room rates for the hotel, refuses a hotel that is assigned to another host, and creates or updates the account row. It brings L1, L2 and L3 from the rules above, each with its test. `syncRoomType` stops creating an account: it needs the row of the hotel and refuses when it belongs to someone else. `#checkHotelIsFree` goes, because the assign step replaces it. The sandbox rows (`externalAccountId = PMSXTEST`) on `test` get a cleanup step in the runbook.
+1. **Assign a hotel** (backend). A task `assign-hotel` in the SiteMinder Lambda, run by hand like `full-sync`, with `{ userId, hotelCode }`. It checks that SiteMinder returns room rates for the hotel, refuses a hotel that is assigned to another host, and creates or updates the account row. It brings L1, L2 and L3 from the rules above, each with its test. `syncRoomType` stops creating an account: it needs the row of the hotel and refuses when it belongs to someone else. `#checkHotelIsFree` goes, because the assign step replaces it. No cleanup of old rows is needed: the tables exist only in `main`, and `main` had no SiteMinder accounts on 15 December 2026.
 2. **Host routes** (backend). In the SiteMinder Lambda, behind the Cognito authorizer, using `resolveAuthenticatedUserId` from `.shared/channelManagement/utils/channelAuthenticatedUser.js`:
    - `GET /integrations/siteminder/hotels`: the host's hotels, each with its room types from Rooms and Rates and the villa each one is linked to. The villas themselves come from the web app, not from this route. When SiteMinder times out or fails for a hotel, that hotel comes back with `roomsError: "SITEMINDER_UNAVAILABLE"` and no rooms, so the screen can tell it apart from a hotel without rooms. The other hotels still load.
    - `POST /integrations/siteminder/links`: `{ hotelCode, roomTypeCode, domitsPropertyId }`, calls `syncRoomType`, answers what it answers, including `fullSyncQueued`.
@@ -95,4 +95,4 @@ A link made while `SITEMINDER_AVAILABILITY_ENABLED` is off is saved with `fullSy
 - A staff screen for the assign step. The Lambda task is enough while there are only a few hotels.
 - A unique constraint on the hotel code. DSQL could add one, but two `assign-hotel` runs for the same hotel at the same moment only happen if two staff members do it at once; the task checks for an existing row first.
 - Moving a hotel to another host. `assign-hotel` refuses it for now (L3). It needs the unlink flow first, because the villas of the old host are still linked.
-- Two links at the same moment. L1 and L2 read and then write, so two requests at the same moment can both pass. The disabled button stops double clicks from one screen. If it still happens, the worker stops sending for that villa with `SITEMINDER_ROOM_TYPE_AMBIGUOUS` and marks it as needing attention. Both rooms then keep their last availability at SiteMinder until staff fix the links, so this is visible but not safe; it needs the same host in two tabs at the same second.
+- Two links at the same moment. The checks read and then write, so two requests at the same moment can both pass them. Two villas on one room would not be noticed by the worker, because each villa then has one room. So `syncRoomType` looks at the room again after it wrote the link, and when another villa is active on it, it switches its own link off and refuses with `SITEMINDER_ROOM_TYPE_ALREADY_MAPPED`. When two requests do this at the same moment, both can switch themselves off. That fails safe, and the host links again. The same villa on two rooms or in two hotels at the same moment is still only found by the worker, which stops sending for that villa with `SITEMINDER_ROOM_TYPE_AMBIGUOUS` and marks it as needing attention. Both rooms then keep their last availability at SiteMinder until staff fix the links, so this is visible but not safe; it needs the same host in two tabs at the same second. The disabled button of PR 3 stops double clicks from one screen.

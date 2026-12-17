@@ -2350,7 +2350,10 @@
     "limitationHistoricalBookings": "Some historical bookings are missing exact minor-unit amount snapshots.",
     "limitationHistoricalRefunds": "Historical refunded amounts may include requested refunds and must be reconciled before being treated as confirmed refunds.",
     "limitationFinancialPolicies": "Tax treatment, fee responsibility, ownership changes during stays and rounding rules still need Finance/Product approval.",
-    "unknownSourceLimitation": "An additional source-data limitation needs review."
+    "unknownSourceLimitation": "An additional source-data limitation needs review.",
+    "onlyBookingsToReview": "Show only bookings needing review",
+    "noBookingsNeedReview": "No bookings need review.",
+    "noLoadedBookingsNeedReview": "No loaded bookings need review. More bookings may need review after you load the remaining pages."
   },
   "hostDocuments": {
     "title": "Documents",
@@ -2455,6 +2458,50 @@
         "uploadAgain": "We could not find the uploaded file. Upload the file again.",
         "alreadySaved": "This file may already be saved. Close and reload the list; if it is not there, upload it again.",
         "saveFailed": "We could not save your document. Please try again."
+      }
+    },
+    "manage": {
+      "views": {
+        "label": "Show documents",
+        "active": "Documents",
+        "archived": "Archived"
+      },
+      "actions": {
+        "archive": "Archive",
+        "restore": "Restore",
+        "delete": "Delete"
+      },
+      "busy": {
+        "archive": "Archiving…",
+        "restore": "Restoring…",
+        "delete": "Deleting…"
+      },
+      "labels": {
+        "archive": "Archive {title}",
+        "restore": "Restore {title}",
+        "delete": "Delete {title}"
+      },
+      "done": {
+        "archive": "“{title}” was archived. You can find it under Archived.",
+        "restore": "“{title}” was restored.",
+        "delete": "“{title}” was deleted."
+      },
+      "dialog": {
+        "title": "Delete this document?",
+        "message": "“{title}” will be deleted. You cannot open or restore it afterwards.",
+        "confirm": "Delete",
+        "deleting": "Deleting…",
+        "cancel": "Cancel",
+        "close": "Close"
+      },
+      "archivedEmpty": "You have no archived documents.",
+      "loadError": "We could not load these documents. Please try again.",
+      "errors": {
+        "notFound": "This document no longer exists or was already deleted. It was removed from the list.",
+        "conflict": "Someone changed this document at the same time. Reload the page and try again.",
+        "archive": "We could not archive this document. Please try again.",
+        "restore": "We could not restore this document. Please try again.",
+        "delete": "We could not delete this document. Please try again."
       }
     }
   },

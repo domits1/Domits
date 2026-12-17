@@ -7,20 +7,23 @@ import { join } from "node:path";
 import { Review_Alert } from "../../ORM/models/Review_Alert.js";
 import { Tables } from "../../ORM/util/database/Tables.js";
 import { CreateReviewAlert20261113 } from "../../ORM/migrations/20261113_create_review_alert.js";
+import { ReviewAlertEmailClaim20261216 } from "../../ORM/migrations/20261216_review_alert_email_claim.js";
+import { ReviewAlertService } from "../../functions/ReviewSystem/business/service/reviewAlertService.js";
 import { ReviewAlertRepository } from "../../functions/ReviewSystem/data/reviewAlertRepository.js";
 
 const alert = { recipient_user_id: "host", property_id: "property", review_id: "review",
   alert_type: "NEW_REVIEW", event_key: "publication-1" };
 // Execute actual TypeORM PostgreSQL SQL against SQLite for portable storage tests.
-// Only positional bind syntax is adapted; a live PostgreSQL migration is not run here.
+// Bind placeholders, boolean values and SQLite's lack of ADD COLUMN IF NOT EXISTS are adapted.
+// A live PostgreSQL/DSQL migration is not run here.
 const driver = `const { DatabaseSync } = require('node:sqlite');
   const [file, sql, values, mode] = JSON.parse(process.argv[1]);
   const db = new DatabaseSync(file, { timeout: 5000 });
   db.exec('PRAGMA busy_timeout = 5000');
   db.function('GREATEST', (a, b) => Math.max(a, b));
   const result = mode === 'ddl' ? db.exec(sql) : mode === 'rows'
-    ? db.prepare(sql.replace(/\\$\\d+/g, '?')).all(...values)
-    : db.prepare(sql.replace(/\\$\\d+/g, '?')).run(...values);
+    ? db.prepare(sql.replace(/\\$\\d+/g, '?')).all(...values.map(value => typeof value === "boolean" ? Number(value) : value))
+    : db.prepare(sql.replace(/\\$\\d+/g, '?')).run(...values.map(value => typeof value === "boolean" ? Number(value) : value));
   console.log(JSON.stringify(result ?? null)); db.close();`;
 
 describe("ReviewAlertRepository storage", () => {
@@ -33,9 +36,10 @@ describe("ReviewAlertRepository storage", () => {
     ddl = [];
     await new CreateReviewAlert20261113().up({ query: async (sql) => ddl.push(sql) });
   });
-  beforeEach(() => {
+  beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), "review-alert-")); file = join(directory, "alerts.sqlite");
     run(ddl.find((sql) => sql.startsWith("CREATE TABLE IF NOT EXISTS main.")), [], "ddl");
+    await new ReviewAlertEmailClaim20261216().up({ query: async sql => { if (sql.includes("main.")) run(sql.replace("ADD COLUMN IF NOT EXISTS", "ADD COLUMN"), [], "ddl"); } });
     queries = [];
     repository = source.getRepository(Review_Alert);
     const original = repository.createQueryBuilder.bind(repository);
@@ -63,7 +67,8 @@ describe("ReviewAlertRepository storage", () => {
     expect(stored.id).toEqual(expect.any(String));
     await rules.dismissAlert("host", stored.id);
     expect(await rules.createAlertIfMissing({ ...alert, property_id: "changed" })).toBe(false);
-    expect(await rules.getAlertsForRecipient("host")).toEqual([{ ...stored, status: "DISMISSED", updated_at: 1001 }]);
+    expect(await rules.getAlertsForRecipient("host")).toEqual([]);
+    expect(await rules.getAlertsForRecipient("host", { status: "DISMISSED" })).toEqual([{ ...stored, status: "DISMISSED", updated_at: 1001 }]);
   });
 
   test("same event can belong to different recipients; optional review is null", async () => {
@@ -83,13 +88,92 @@ describe("ReviewAlertRepository storage", () => {
     }
     const all = await rules.getAlertsForRecipient("host");
     expect(all.map((row) => row.id)).toEqual(all.map((row) => row.id).sort().reverse());
-    expect(await rules.getAlertsForRecipient("host", { limit: 2, offset: 1 })).toEqual(all.slice(1, 3));
+    expect(await rules.getAlertsForRecipient("host", { limit: 2, cursor: { created_at: all[0].created_at, id: all[0].id } })).toEqual(all.slice(1, 3));
     await rules.markAlertAsRead("host", all[0].id);
     expect(await rules.getAlertsForRecipient("host", { status: "READ" })).toHaveLength(1);
     expect(await rules.getAlertsForRecipient("other")).toEqual([]);
     rules.now = () => 2000;
     await rules.createAlertIfMissing({ ...alert, event_key: "newer" });
     expect((await rules.getAlertsForRecipient("host"))[0].created_at).toBe(2000);
+  });
+
+  test("cursor pages do not skip unread alerts after a row is read and a newer alert arrives", async () => {
+    for (let i = 0; i < 4; i++) await rules.createAlertIfMissing({ ...alert, event_key: `page-${i}` });
+    const all = await rules.getAlertsForRecipient("host", { status: "UNREAD" });
+    jest.spyOn(repository, "count").mockImplementation(async () =>
+      run("SELECT COUNT(*) AS count FROM review_alert WHERE recipient_user_id = $1 AND status = 'UNREAD'", ["host"])[0].count);
+    const service = new ReviewAlertService({ repository: rules });
+    const first = await service.list("host", { status: "UNREAD", limit: "2" });
+    expect(first.alerts.map(row => row.id)).toEqual(all.slice(0, 2).map(row => row.id));
+    await rules.markAlertAsRead("host", first.alerts[0].id);
+    rules.now = () => 2000;
+    await rules.createAlertIfMissing({ ...alert, event_key: "new-between-pages" });
+    const second = await service.list("host", { status: "UNREAD", limit: "2", cursor: first.next_cursor });
+    expect(second.alerts.map(row => row.id)).toEqual(all.slice(2).map(row => row.id));
+    expect(second.alerts.every(row => row.status === "UNREAD")).toBe(true);
+    expect(second.unread_count).toBe(4);
+    expect(queries.filter(([sql]) => sql.includes("SELECT")).every(([sql]) => !sql.includes("OFFSET"))).toBe(true);
+  });
+
+  test("legacy alerts remain claimed when the email-pending column is installed", async () => {
+    run("ALTER TABLE main.review_alert DROP COLUMN email_pending", [], "ddl");
+    run("INSERT INTO review_alert (id, recipient_user_id, property_id, alert_type, event_key, status, created_at, updated_at) VALUES ('legacy', 'host', 'property', 'NEW_REVIEW', 'legacy-key', 'UNREAD', 1, 1)", [], "run");
+    await new ReviewAlertEmailClaim20261216().up({ query: async sql => {
+      if (sql.includes("main.")) run(sql.replace("ADD COLUMN IF NOT EXISTS", "ADD COLUMN"), [], "ddl");
+    } });
+    expect(run("SELECT email_pending FROM review_alert WHERE id = $1", ["legacy"])[0].email_pending).toBeNull();
+    expect(await rules.claimEmailForAlert("host", "legacy-key")).toBe(false);
+  });
+
+  test("email migration uses only DSQL-supported ADD COLUMN syntax and nullable metadata", async () => {
+    const statements = [];
+    const migration = new ReviewAlertEmailClaim20261216();
+    const runner = { query: async sql => statements.push(sql) };
+    await migration.up(runner);
+    expect(statements).toEqual([
+      "ALTER TABLE test.review_alert ADD COLUMN IF NOT EXISTS email_pending BOOLEAN;",
+      "ALTER TABLE main.review_alert ADD COLUMN IF NOT EXISTS email_pending BOOLEAN;",
+    ]);
+    expect(migration.transaction).toBe(false);
+    expect(Review_Alert.options.columns.email_pending).toEqual({ type: "boolean", nullable: true, select: false });
+    statements.length = 0;
+    await migration.down(runner);
+    expect(statements).toEqual([
+      "ALTER TABLE main.review_alert DROP COLUMN IF EXISTS email_pending;",
+      "ALTER TABLE test.review_alert DROP COLUMN IF EXISTS email_pending;",
+    ]);
+    for (const direction of ["up", "down"]) {
+      const query = jest.fn();
+      await expect(migration[direction]({ isTransactionActive: true, query })).rejects.toThrow("autocommit");
+      expect(query).not.toHaveBeenCalled();
+    }
+  });
+
+  test("email opt-outs are inserted without a pending attempt", async () => {
+    await rules.createAlertIfMissing({ ...alert, email_pending: false });
+    expect(await rules.claimEmailForAlert("host", alert.event_key)).toBe(false);
+    expect(await rules.getAlertsForRecipient("host")).toMatchObject([{ status: "UNREAD" }]);
+    await expect(rules.createAlertIfMissing({ ...alert, email_pending: null })).rejects.toThrow();
+  });
+
+  test("status UPDATE RETURNING supplies scoped results and preserves idempotent state", async () => {
+    await rules.createAlertIfMissing(alert);
+    const [stored] = await rules.getAlertsForRecipient("host");
+    expect(await rules.updateStatusForRecipient("other", stored.id, "read")).toBeNull();
+    expect(await rules.updateStatusForRecipient("host", stored.id, "read")).toMatchObject({ id: stored.id, status: "READ", updated_at: 1001 });
+    expect(await rules.updateStatusForRecipient("host", stored.id, "read")).toBeNull();
+    expect(await rules.updateStatusForRecipient("host", stored.id, "dismiss")).toMatchObject({ id: stored.id, status: "DISMISSED", updated_at: 1002 });
+    expect(await rules.updateStatusForRecipient("host", stored.id, "read")).toBeNull();
+    expect(await rules.getAlertsForRecipient("host", { status: "DISMISSED" })).toMatchObject([{ updated_at: 1002 }]);
+    expect(queries.filter(([sql]) => sql.startsWith("UPDATE") && sql.includes("RETURNING"))).toHaveLength(5);
+  });
+
+  test("email claims are independent, recipient scoped and atomic on replay", async () => {
+    await rules.createAlertIfMissing(alert);
+    expect(await rules.claimEmailForAlert("other", alert.event_key)).toBe(false);
+    const claims = await Promise.all([rules.claimEmailForAlert("host", alert.event_key), rules.claimEmailForAlert("host", alert.event_key)]);
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    expect(await rules.getAlertsForRecipient("host")).toMatchObject([{ status: "UNREAD" }]);
   });
 
   test("read/dismiss are recipient scoped and dismissed alerts cannot be reopened", async () => {
@@ -115,7 +199,7 @@ describe("ReviewAlertRepository storage", () => {
         const { DatabaseSync } = require('node:sqlite');
         const db = new DatabaseSync(workerData.file, { timeout: 5000 });
         db.exec('PRAGMA busy_timeout = 5000');
-        parentPort.postMessage(db.prepare(workerData.sql).all(...workerData.values).length); db.close();\`;
+        parentPort.postMessage(db.prepare(workerData.sql).all(...workerData.values.map(value => typeof value === "boolean" ? Number(value) : value)).length); db.close();\`;
       Promise.all(Array.from({ length: 8 }, (_, i) => new Promise((resolve, reject) => {
         const worker = new Worker(code, { eval: true, workerData: { file, sql: sql.replace(/\\$\\d+/g, '?'),
           values: values.map((value, index) => index === 0 ? 'worker-' + i : value) } });
@@ -127,7 +211,7 @@ describe("ReviewAlertRepository storage", () => {
     expect(await rules.getAlertsForRecipient("host")).toHaveLength(1);
   });
 
-  test.each([{ status: "INVALID" }, { limit: 0 }, { limit: 101 }, { offset: -1 }, { offset: 0.5 }])(
+  test.each([{ status: "INVALID" }, { limit: 0 }, { limit: 101 }, { cursor: { created_at: -1, id: "a" } }, { cursor: { created_at: 1, id: "" } }])(
     "rejects invalid list options %j", async (options) => {
       await expect(rules.getAlertsForRecipient("host", options)).rejects.toThrow();
     });
@@ -167,8 +251,9 @@ describe("ReviewAlertRepository storage", () => {
     ]);
   });
 
-  test("DSQL migration only submits asynchronous indexes without a wait query", async () => {
-    const runner = { connection: { options: { host: "cluster.dsql.us-east-1.on.aws" } },
+  test.each([undefined, "localhost", "cluster.dsql.us-east-1.on.aws"])(
+    "migration submits asynchronous indexes regardless of host %p", async (host) => {
+    const runner = { ...(host ? { connection: { options: { host } } } : {}),
       query: jest.fn(async (sql) => {
         if (sql.startsWith("CREATE TABLE")) return [];
         if (sql.startsWith("CREATE INDEX ASYNC IF NOT EXISTS")) return [{ job_id: "job" }];

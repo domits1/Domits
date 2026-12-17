@@ -307,6 +307,7 @@ const formStayToRestrictionValue = (value) => {
 export const useCalendarSelection = ({
   cursor,
   monthGrid,
+  selectWholeGrid = false,
   selectedPropertyId,
   pricingSnapshot,
   availabilityRanges,
@@ -491,13 +492,16 @@ export const useCalendarSelection = ({
     const keys = (Array.isArray(monthGrid) ? monthGrid : [])
       .flat()
       .filter((date) => {
+        if (selectWholeGrid) {
+          return true;
+        }
         const year = date.getUTCFullYear();
         const month = date.getUTCMonth();
         return year === cursor.getUTCFullYear() && month === cursor.getUTCMonth();
       })
       .map((date) => utcDateToKey(date));
     return new Set(keys);
-  }, [monthGrid, cursor]);
+  }, [monthGrid, cursor, selectWholeGrid]);
 
   const bookedDateKeys = useMemo(
     () => new Set(bookedDateKeysByPropertyId?.[selectedPropertyId] || []),

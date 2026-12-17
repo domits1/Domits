@@ -15,7 +15,7 @@ describe("ReviewAlertRules", () => {
   test("normalizes candidates and identifies a publication transition", () => {
     const alert = Rules.newReview(input({ previousReview: { ...review, status: "APPROVED", publication_status: "UNPUBLISHED" } }));
     expect(alert).toEqual({ type: "NEW_REVIEW", recipientUserId: "host-1", propertyId: "property-1",
-      reviewId: "review-1", eventTimestamp: publishedAt, eventKey: expect.any(String) });
+      reviewId: "review-1", overallRating: 2, eventTimestamp: publishedAt, eventKey: expect.any(String) });
     expect(Rules.newReview(input({ previousReview: review }))).toBeNull();
   });
 
@@ -100,6 +100,7 @@ describe("ReviewAlertRules", () => {
   test("reuses the existing decline classification without recalculating thresholds", () => {
     const result = Rules.decliningRating(trendInput());
     expect(result).toEqual({ type: "DECLINING_RATING", recipientUserId: "host-1", propertyId: "property-1",
+      previousRating: undefined, currentRating: undefined,
       eventTimestamp: publishedAt, eventKey: expect.any(String) });
     expect(result).not.toHaveProperty("reviewId");
   });

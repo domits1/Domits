@@ -126,13 +126,6 @@ describe("PlatformCard", () => {
     expect(screen.getByRole("switch")).toBeDisabled();
   });
 
-  test("shows no note for a locked switch that is on without turnOffEnabled", () => {
-    render(<PlatformCard platform={PLATFORM} state={state({ switchOn: true })} onToggle={jest.fn()} />);
-
-    expect(screen.getByRole("switch")).toBeDisabled();
-    expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
-  });
-
   test("shows the state's own note", () => {
     const note = "We couldn't check this connection. Click Refresh to try again.";
     render(

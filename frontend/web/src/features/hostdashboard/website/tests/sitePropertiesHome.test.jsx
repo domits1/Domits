@@ -204,6 +204,28 @@ describe("the home page of an Elite website with its properties", () => {
     expect(readSentBodies()[1]).toEqual(readSentBodies()[0]);
   });
 
+  it("names how many prices could not be loaded when one of the requests of a large site fails", async () => {
+    const others = Array.from({ length: 29 }, (_, index) => ({
+      ...VILLA_B,
+      propertyId: `property-${index + 1}`,
+      slug: `villa-${index + 1}`,
+      propertySnapshot: { ...VILLA_B_SNAPSHOT, property: { id: `property-${index + 1}`, title: `Villa ${index + 1}` } },
+    }));
+    await openOverview("/", withSiteProperties(SITE_HOST_PAYLOAD, [MAIN_PROPERTY, ...others]));
+    global.fetch.mockImplementation(async (_url, { body }) => {
+      const { propertyIds } = JSON.parse(body);
+      if (propertyIds.includes("property-12")) {
+        throw new TypeError("Failed to fetch");
+      }
+      return answerOf(propertyIds.map((propertyId) => ({ propertyId, quote: quoteOf(propertyId, 100000) })));
+    });
+
+    searchFor();
+
+    expect(await findResultsHeading("18 of 30 properties are free")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The price could not be loaded for 12 properties. Try again");
+  });
+
   it.each([
     ["the site is suspended", () => answerOf({ error: { code: "site_suspended" } }, 410), "isn't available"],
     ["the network fails", () => Promise.reject(new TypeError("Failed to fetch")), "couldn't check live pricing"],

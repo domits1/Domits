@@ -6,6 +6,7 @@ export const MAX_SITE_PROPERTY_SEARCH_NIGHTS = 366;
 export const MAX_SITE_PROPERTY_SEARCH_GUESTS = 50;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_NAMED_UNPRICED_PROPERTIES = 3;
 const PROPERTY_NOT_FOUND_CODE = "property_not_found";
 const NOT_FREE_REASONS = Object.freeze({
   unavailable_dates: "Not free on these dates.",
@@ -31,6 +32,11 @@ export const describeSitePropertyCard = ({ location, guests, bedrooms }) =>
   [location, guests ? formatCount(guests, "guest") : "", bedrooms ? formatCount(bedrooms, "bedroom") : ""]
     .filter(Boolean)
     .join(" · ");
+
+export const describeUnpricedProperties = (cards) =>
+  cards.length > MAX_NAMED_UNPRICED_PROPERTIES
+    ? formatCount(cards.length, "property", "properties")
+    : cards.map((card) => card.title).join(", ");
 
 export const countSearchNights = (checkIn, checkOut) => Math.round((toUtcDay(checkOut) - toUtcDay(checkIn)) / DAY_MS);
 

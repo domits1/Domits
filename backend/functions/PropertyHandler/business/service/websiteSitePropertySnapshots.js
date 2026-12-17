@@ -1,10 +1,19 @@
-import { SITE_PROPERTIES_OVERRIDE_KEY, listOtherSitePropertyIds } from "./websiteSiteProperties.js";
+import {
+  SITE_PROPERTIES_OVERRIDE_KEY,
+  listOtherSitePropertyIds,
+  listsOtherSiteProperty,
+} from "./websiteSiteProperties.js";
 import { toPublicWebsitePropertySnapshotView } from "../../util/websitePropertySnapshotView.js";
 import { withinTimeLimit } from "../../util/timeLimit.js";
+import { Forbidden } from "../../util/exception/Forbidden.js";
+import {
+  MAX_SITE_PROPERTY_SNAPSHOTS_BYTES,
+  MAX_SITE_PROPERTY_SNAPSHOTS_JSON_BYTES,
+  encodeSitePropertySnapshots,
+} from "../../util/sitePropertySnapshotsColumn.js";
 
 export const SITE_PROPERTY_LOAD_BATCH_SIZE = 4;
 export const SITE_PROPERTY_READ_TIMEOUT_MS = 3000;
-export const MAX_SITE_PROPERTY_SNAPSHOTS_BYTES = 768 * 1024;
 const ACTIVE_PROPERTY_STATUS = "ACTIVE";
 
 const isPlainObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -44,7 +53,9 @@ export class WebsiteSitePropertySnapshots {
       return { propertyId, propertySnapshot };
     });
 
-    if (Buffer.byteLength(JSON.stringify(snapshots)) > MAX_SITE_PROPERTY_SNAPSHOTS_BYTES) {
+    const isTooLargeToServe = Buffer.byteLength(JSON.stringify(snapshots)) > MAX_SITE_PROPERTY_SNAPSHOTS_JSON_BYTES;
+    const isTooLargeToStore = Buffer.byteLength(encodeSitePropertySnapshots(snapshots)) > MAX_SITE_PROPERTY_SNAPSHOTS_BYTES;
+    if (isTooLargeToServe || isTooLargeToStore) {
       throw new TypeError("siteProperties holds more listing data than one website can publish. Remove a property and publish again.");
     }
     return snapshots;
@@ -86,18 +97,29 @@ export class WebsiteSitePropertySnapshots {
     return served.length < 2 ? [] : served;
   }
 
+  async assertOwnedByHost({ hostId, propertyIds }) {
+    const states = await this.siteRepository.getSitePropertyStates(propertyIds);
+    const hostIds = new Map(states.map((state) => [state.id, state.hostId]));
+    const refusedId = propertyIds.find((propertyId) => hostIds.get(propertyId) !== hostId);
+    if (refusedId === undefined) {
+      return;
+    }
+    if (!hostIds.has(refusedId)) {
+      throw new TypeError("siteProperties lists a property that does not exist.");
+    }
+    throw new Forbidden("You must be the owner of the property to access it.");
+  }
+
   async listServedOtherProperties({ site, propertyIds }) {
     const overrides = site.publishedContentOverrides;
-    const list = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
-    const isListedOther = (propertyId) =>
-      propertyId !== site.propertyId && Array.isArray(list) && list.some((entry) => entry?.propertyId === propertyId);
+    const isListedOther = (propertyId) => listsOtherSiteProperty(overrides, site.propertyId, propertyId);
     if (!propertyIds.some(isListedOther)) {
       return new Map();
     }
-    if (!(await this.pageSettings.allowsSiteProperties(site.hostId))) {
+    if (!(await this.pageSettings.readSitePropertiesAllowed(site.hostId))) {
       return new Map();
     }
-    const served = await this.serveForRender({ site, overrides });
+    const served = await this.serveOrFail({ site, overrides });
     return new Map(
       served.filter((entry) => !entry.isMainProperty).map((entry) => [entry.propertyId, entry.propertySnapshot])
     );

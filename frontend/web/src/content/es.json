@@ -2351,7 +2351,10 @@
     "limitationHistoricalBookings": "Algunas reservas antiguas no contienen el importe exacto en unidades menores.",
     "limitationHistoricalRefunds": "Los importes reembolsados antiguos pueden incluir reembolsos solicitados y deben conciliarse antes de considerarse confirmados.",
     "limitationFinancialPolicies": "El tratamiento fiscal, la responsabilidad de las comisiones, los cambios de titularidad durante la estancia y las reglas de redondeo aún requieren aprobación de Finance/Product.",
-    "unknownSourceLimitation": "Hay otra limitación de los datos de origen que debe revisarse."
+    "unknownSourceLimitation": "Hay otra limitación de los datos de origen que debe revisarse.",
+    "onlyBookingsToReview": "Mostrar solo las reservas que requieren revisión",
+    "noBookingsNeedReview": "No hay reservas que requieran revisión.",
+    "noLoadedBookingsNeedReview": "Ninguna de las reservas cargadas requiere revisión. Al cargar las páginas restantes, podrían aparecer más reservas que necesiten revisión."
   },
   "hostDocuments": {
     "title": "Documentos",
@@ -2456,6 +2459,50 @@
         "uploadAgain": "No encontramos el archivo subido. Vuelve a subir el archivo.",
         "alreadySaved": "Es posible que este archivo ya esté guardado. Cierra esta ventana y recarga la lista; si no aparece, vuelve a subirlo.",
         "saveFailed": "No pudimos guardar tu documento. Inténtalo de nuevo."
+      }
+    },
+    "manage": {
+      "views": {
+        "label": "Mostrar documentos",
+        "active": "Documentos",
+        "archived": "Archivados"
+      },
+      "actions": {
+        "archive": "Archivar",
+        "restore": "Restaurar",
+        "delete": "Eliminar"
+      },
+      "busy": {
+        "archive": "Archivando…",
+        "restore": "Restaurando…",
+        "delete": "Eliminando…"
+      },
+      "labels": {
+        "archive": "Archivar {title}",
+        "restore": "Restaurar {title}",
+        "delete": "Eliminar {title}"
+      },
+      "done": {
+        "archive": "«{title}» se ha archivado. Lo encontrarás en Archivados.",
+        "restore": "«{title}» se ha restaurado.",
+        "delete": "«{title}» se ha eliminado."
+      },
+      "dialog": {
+        "title": "¿Eliminar este documento?",
+        "message": "«{title}» se eliminará. Después no podrás abrirlo ni restaurarlo.",
+        "confirm": "Eliminar",
+        "deleting": "Eliminando…",
+        "cancel": "Cancelar",
+        "close": "Cerrar"
+      },
+      "archivedEmpty": "No tienes documentos archivados.",
+      "loadError": "No hemos podido cargar estos documentos. Inténtalo de nuevo.",
+      "errors": {
+        "notFound": "Este documento ya no existe o ya se eliminó. Se ha quitado de la lista.",
+        "conflict": "Alguien ha cambiado este documento al mismo tiempo. Vuelve a cargar la página e inténtalo de nuevo.",
+        "archive": "No hemos podido archivar este documento. Inténtalo de nuevo.",
+        "restore": "No hemos podido restaurar este documento. Inténtalo de nuevo.",
+        "delete": "No hemos podido eliminar este documento. Inténtalo de nuevo."
       }
     }
   },

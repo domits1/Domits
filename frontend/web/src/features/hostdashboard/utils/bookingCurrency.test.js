@@ -1,4 +1,4 @@
-import { bookingCurrencyCode, bookingCurrencyPrefix } from "./bookingCurrency";
+import { bookingCurrencyCode, bookingCurrencyPrefix, formatBookingAmount } from "./bookingCurrency";
 
 describe("bookingCurrencyCode", () => {
   // Every booking from before #3583, and every Domits booking, has no currency and is in euros.
@@ -31,5 +31,25 @@ describe("bookingCurrencyPrefix", () => {
   // Intl throws on a malformed code; the page must still render the amount.
   test("shows the stored value and a space instead of failing on a malformed code", () => {
     expect(bookingCurrencyPrefix({ currency: "EU" })).toBe("EU ");
+  });
+});
+
+describe("formatBookingAmount", () => {
+  test.each([
+    [19131, "€19,131.00"],
+    [110.25, "€110.25"],
+    [1234567.5, "€1,234,567.50"],
+    [0, "€0.00"],
+    ["2450", "€2,450.00"],
+  ])("shows %p as %s", (amount, expected) => {
+    expect(formatBookingAmount({}, amount)).toBe(expected);
+  });
+
+  test.each([null, undefined, "", "not a number"])("shows a dash, not €0.00, for a missing amount: %p", (amount) => {
+    expect(formatBookingAmount({}, amount)).toBe("-");
+  });
+
+  test("uses the currency of the booking", () => {
+    expect(formatBookingAmount({ currency: "GBP" }, 1250.5)).toBe("£1,250.50");
   });
 });
