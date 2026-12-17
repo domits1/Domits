@@ -535,7 +535,7 @@ function HostCalendarSidebar({
         onUndoPrice={onUndoPriceLabsPrice}
         onOpenSettings={() => setSidebarMode("pricelabs")}
       />
-      <ConflictsCard conflicts={calendarConflicts} />
+      <ConflictsCard conflicts={calendarConflicts} bookingsStatus={bookingsStatus} />
     </>
   );
 }
@@ -618,7 +618,13 @@ HostCalendarSidebar.propTypes = {
   handleCalendarSyncBack: PropTypes.func.isRequired,
   setSidebarMode: PropTypes.func.isRequired,
   openCalendarSync: PropTypes.func.isRequired,
-  calendarConflicts: PropTypes.array,
+  calendarConflicts: PropTypes.arrayOf(
+    PropTypes.shape({
+      fromKey: PropTypes.string.isRequired,
+      toKey: PropTypes.string.isRequired,
+      nights: PropTypes.number.isRequired,
+    })
+  ),
 };
 
 export default function HostCalendar() {
