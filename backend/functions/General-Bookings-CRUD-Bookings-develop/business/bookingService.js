@@ -60,6 +60,22 @@ export const assertBookingNotClosed = (booking) => {
   if (booking.checked_out_at) throw new BadRequestException(CLOSED_BOOKING_MESSAGE);
 };
 
+const WEBSITE_DATES_LOCKED_MESSAGES = Object.freeze({
+  [normalizeStatus(BOOKING_STATUS_PAID)]:
+    "This booking was paid on your website, so its dates cannot change here: the payment is for the old dates. Ask Domits support to cancel and refund it, then let the guest book the new dates on your website.",
+  [normalizeStatus(BOOKING_STATUS_AWAITING_PAYMENT)]:
+    "This booking from your website is waiting for the guest's payment, so its dates cannot change here: the payment link is for the old dates. The link expires within a day; then ask the guest to send a new request for the new dates.",
+});
+const WEBSITE_REQUEST_DATES_LOCKED_MESSAGE =
+  "This request came from your website, so its dates cannot change here: its price is for the dates the guest asked for. Decline the request and let the guest send a new one for the new dates.";
+
+const assertNotWebsiteBooking = (booking) => {
+  if (booking.booking_source !== STANDALONE_SITE_BOOKING_SOURCE) return;
+  throw new BadRequestException(
+    WEBSITE_DATES_LOCKED_MESSAGES[normalizeStatus(booking.status)] ?? WEBSITE_REQUEST_DATES_LOCKED_MESSAGE
+  );
+};
+
 class BookingService {
   constructor({
     reservationRepository = new ReservationRepository(),
@@ -512,6 +528,7 @@ class BookingService {
       throw new Forbidden("Only the host may modify this booking.");
     }
     assertBookingNotClosed(bookingBefore);
+    assertNotWebsiteBooking(bookingBefore);
 
     const arrivalDateMs = this.parseBookingDateToMs(arrivalDate, "arrivalDate");
     const departureDateMs = this.parseBookingDateToMs(departureDate, "departureDate");
