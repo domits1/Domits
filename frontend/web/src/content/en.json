@@ -2357,7 +2357,11 @@
     "exportSourceData": "Export complete source data (CSV)",
     "exportSourceDataNote": "The export loads all remaining booking pages first. It contains source data only, not a final owner statement.",
     "exportingSourceData": "Loading remaining pages…",
-    "exportSourceDataError": "We could not load all source records for the export. Please try again."
+    "exportSourceDataError": "We could not load all source records for the export. Please try again.",
+    "searchLoadedBookings": "Search loaded bookings",
+    "searchLoadedBookingsPlaceholder": "Booking, property, status or source",
+    "searchLoadedBookingsNote": "Search applies only to bookings already loaded in this preview. Load more to include additional candidates.",
+    "noBookingSearchResults": "No loaded bookings match your search."
   },
   "hostDocuments": {
     "title": "Documents",

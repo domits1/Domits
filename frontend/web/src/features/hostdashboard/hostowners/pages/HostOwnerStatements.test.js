@@ -772,4 +772,51 @@ describe("HostOwnerStatements",()=>{
     expect(await screen.findByRole("combobox",{name:nl.hostOwnerStatements.ownerLabel})).toBeTruthy();
     expect(screen.getByRole("link",{name:nl.ownerManagementNavigation.statements}).getAttribute("aria-current")).toBe("page");
   });
+
+  test("searches loaded bookings by property title, status and booking ID",async()=>{
+    const secondBooking={
+      ...preview.bookingCandidates[0],
+      bookingId:"booking-2",
+      propertyId:"property-2",
+      propertyTitle:"Harbor Flat",
+      status:"confirmed",
+      bookingType:"channex",
+    };
+    const searchablePreview={
+      ...preview,
+      bookingCandidates:[...preview.bookingCandidates,secondBooking],
+      pagination:{...preview.pagination,returned:2},
+      dataQuality:{
+        ...preview.dataQuality,
+        sourceReadiness:{
+          ...preview.dataQuality.sourceReadiness,
+          bookings:[
+            ...preview.dataQuality.sourceReadiness.bookings,
+            {bookingId:"booking-2",amountAndCurrencyStatus:"complete",blockers:[],refundReviewRequired:false},
+          ],
+        },
+      },
+    };
+    getFinancialSourceData.mockResolvedValueOnce(searchablePreview);
+    renderAt();
+    await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel});
+    fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.previewButton}));
+    await screen.findByText("booking-2");
+    const bookingRegion=screen.getByRole("region",{name:en.hostOwnerStatements.bookingCandidatesTitle});
+    const search=screen.getByRole("searchbox",{name:en.hostOwnerStatements.searchLoadedBookings});
+    const filter=screen.getByRole("checkbox",{name:en.hostOwnerStatements.onlyBookingsToReview});
+    fireEvent.change(search,{target:{value:"  HARBOR "}});
+    expect(within(bookingRegion).getByText("booking-2")).toBeTruthy();
+    expect(within(bookingRegion).queryByText("booking-1")).toBeNull();
+    fireEvent.change(search,{target:{value:"confirmed"}});
+    expect(within(bookingRegion).getByText("booking-2")).toBeTruthy();
+    fireEvent.change(search,{target:{value:"booking-1"}});
+    expect(within(bookingRegion).getByText("booking-1")).toBeTruthy();
+    expect(within(bookingRegion).queryByText("booking-2")).toBeNull();
+    fireEvent.click(filter);
+    expect(within(bookingRegion).getByText("booking-1")).toBeTruthy();
+    fireEvent.change(search,{target:{value:"harbor"}});
+    expect(within(bookingRegion).getByText(en.hostOwnerStatements.noBookingSearchResults)).toBeTruthy();
+  });
+
 });
