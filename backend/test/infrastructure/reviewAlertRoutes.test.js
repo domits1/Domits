@@ -2,6 +2,30 @@ import { readFileSync } from "node:fs";
 const template = JSON.parse(readFileSync("infrastructure/review-alerts/template.json", "utf8"));
 const resources = template.Resources;
 
+test("the stack provisions the worker's scheduled event and restricts Lambda invocation to it", () => {
+  expect(template.Parameters.ReviewAlertScheduleState.Default).toBe("DISABLED");
+  expect(resources.ReviewAlertSchedule).toMatchObject({
+    Type: "AWS::Events::Rule",
+    Properties: {
+      Name: "domits-review-alerts",
+      ScheduleExpression: "rate(1 minute)",
+      State: { Ref: "ReviewAlertScheduleState" },
+      Targets: [{ Id: "ReviewSystem", Arn: { Ref: "ReviewSystemLambdaArn" } }],
+    },
+  });
+  expect(resources.ReviewAlertSchedule.Properties.Targets[0]).not.toHaveProperty("Input");
+  expect(resources.ReviewAlertSchedulePermission).toMatchObject({
+    Type: "AWS::Lambda::Permission",
+    Properties: {
+      Principal: "events.amazonaws.com",
+      Action: "lambda:InvokeFunction",
+      FunctionName: { Ref: "ReviewSystemLambdaArn" },
+      SourceArn: { "Fn::GetAtt": ["ReviewAlertSchedule", "Arn"] },
+      SourceAccount: { Ref: "AWS::AccountId" },
+    },
+  });
+});
+
 test("alert resources attach to the existing reviews path with the correct hierarchy", () => {
   for (const [name, parent, part] of [["Alerts", "ReviewsResourceId", "alerts"], ["AlertId", "AlertsResource", "{id}"],
     ["Read", "AlertIdResource", "read"], ["Dismiss", "AlertIdResource", "dismiss"]]) {

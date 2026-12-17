@@ -1,7 +1,9 @@
+import { ReviewAlertProcessingService } from "./business/service/reviewAlertProcessingService.js";
 import { Controller } from "./controller/controller.js";
 import responseHeaders from "./util/constant/responseHeader.json" with { type: "json" };
 
 let controller;
+let alertProcessor;
 
 const routes = new Map([
   ["/reviews/alerts", new Map([["GET", "manageReviewAlerts"]])],
@@ -39,6 +41,11 @@ export const handler = async (event, context) => {
       event?.resources?.some(arn => arn.endsWith("/domits-review-requests"))) {
     controller ??= new Controller();
     return controller.processReviewRequests(context);
+  }
+  if (event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event" &&
+      event?.resources?.some(arn => arn.endsWith("/domits-review-alerts"))) {
+    alertProcessor ??= new ReviewAlertProcessingService();
+    return alertProcessor.run();
   }
   try {
     const method = event?.httpMethod;

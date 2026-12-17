@@ -571,6 +571,30 @@ CREATE UNIQUE INDEX ASYNC property_owner_property_open_unique ON main.property_o
 CREATE INDEX ASYNC property_owner_property_property_id_idx ON main.property_owner_property (property_id);
 CREATE INDEX ASYNC property_owner_property_host_id_idx ON main.property_owner_property (host_id);
 
+CREATE TABLE IF NOT EXISTS main.owner_statement_snapshot (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  host_id VARCHAR(255) NOT NULL,
+  owner_id UUID NOT NULL,
+  property_scope TEXT NOT NULL,
+  period_start_ms BIGINT NOT NULL,
+  period_end_ms BIGINT NOT NULL,
+  currency VARCHAR(3) NOT NULL,
+  policy_version VARCHAR(100) NOT NULL,
+  snapshot_type VARCHAR(50) NOT NULL,
+  snapshot_version INTEGER NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  idempotency_key VARCHAR(255) NOT NULL,
+  snapshot_data TEXT NOT NULL,
+  generated_at_ms BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  CONSTRAINT owner_statement_snapshot_period_check CHECK (period_end_ms > period_start_ms),
+  CONSTRAINT owner_statement_snapshot_version_check CHECK (snapshot_version > 0)
+);
+CREATE UNIQUE INDEX ASYNC IF NOT EXISTS owner_statement_snapshot_host_idempotency_unique
+  ON main.owner_statement_snapshot (host_id, idempotency_key);
+CREATE INDEX ASYNC IF NOT EXISTS owner_statement_snapshot_owner_period_idx
+  ON main.owner_statement_snapshot (host_id, owner_id, period_start_ms, id);
+
 CREATE TABLE IF NOT EXISTS main.document (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   host_id VARCHAR(255) NOT NULL,
@@ -804,6 +828,30 @@ CREATE UNIQUE INDEX ASYNC property_owner_property_owner_property_from_unique_tes
 CREATE UNIQUE INDEX ASYNC property_owner_property_open_unique_test ON test.property_owner_property (owner_id, property_id) WHERE effective_to IS NULL;
 CREATE INDEX ASYNC property_owner_property_property_id_idx_test ON test.property_owner_property (property_id);
 CREATE INDEX ASYNC property_owner_property_host_id_idx_test ON test.property_owner_property (host_id);
+
+CREATE TABLE IF NOT EXISTS test.owner_statement_snapshot (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  host_id VARCHAR(255) NOT NULL,
+  owner_id UUID NOT NULL,
+  property_scope TEXT NOT NULL,
+  period_start_ms BIGINT NOT NULL,
+  period_end_ms BIGINT NOT NULL,
+  currency VARCHAR(3) NOT NULL,
+  policy_version VARCHAR(100) NOT NULL,
+  snapshot_type VARCHAR(50) NOT NULL,
+  snapshot_version INTEGER NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  idempotency_key VARCHAR(255) NOT NULL,
+  snapshot_data TEXT NOT NULL,
+  generated_at_ms BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  CONSTRAINT owner_statement_snapshot_period_check_test CHECK (period_end_ms > period_start_ms),
+  CONSTRAINT owner_statement_snapshot_version_check_test CHECK (snapshot_version > 0)
+);
+CREATE UNIQUE INDEX ASYNC IF NOT EXISTS owner_statement_snapshot_host_idempotency_unique_test
+  ON test.owner_statement_snapshot (host_id, idempotency_key);
+CREATE INDEX ASYNC IF NOT EXISTS owner_statement_snapshot_owner_period_idx_test
+  ON test.owner_statement_snapshot (host_id, owner_id, period_start_ms, id);
 
 CREATE TABLE IF NOT EXISTS test.document (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
