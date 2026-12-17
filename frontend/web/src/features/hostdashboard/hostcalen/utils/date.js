@@ -5,6 +5,14 @@ export const subMonthsUTC = (d, n) => addMonthsUTC(d, -n);
 export const addDaysUTC = (d, n) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + n));
 export const startOfDayUTC = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
+// A week moves 7 days; a month or a year moves whole months, to the first of the month.
+export const shiftCursor = (cursor, view, direction) => {
+  if (view === "week") {
+    return addDaysUTC(cursor, 7 * direction);
+  }
+  return addMonthsUTC(cursor, (view === "year" ? 12 : 1) * direction);
+};
+
 export const isSameMonthUTC = (a, b) =>
   a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth();
 

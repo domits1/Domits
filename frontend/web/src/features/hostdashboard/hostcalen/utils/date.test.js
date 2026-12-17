@@ -1,4 +1,4 @@
-import { addDaysUTC, formatWeekRange, getMonthMatrix, getWeekRow, resolveWeekFocus, toKey } from "./date";
+import { addDaysUTC, formatWeekRange, getMonthMatrix, getWeekRow, resolveWeekFocus, shiftCursor, toKey } from "./date";
 
 const utc = (year, month, day) => new Date(Date.UTC(year, month - 1, day));
 
@@ -58,5 +58,16 @@ describe("week helpers of the host calendar", () => {
     const now = new Date(Date.UTC(2026, 11, 16, 15, 30));
 
     expect(toKey(resolveWeekFocus(utc(2027, 3, 1), now))).toBe("2027-03-01");
+  });
+
+  test("moving a week forward over the year end lands on the next Monday", () => {
+    expect(toKey(shiftCursor(utc(2026, 12, 28), "week", 1))).toBe("2027-01-04");
+    expect(toKey(shiftCursor(utc(2027, 1, 4), "week", -1))).toBe("2026-12-28");
+  });
+
+  test("moving a month or a year goes to the first day of that month", () => {
+    expect(toKey(shiftCursor(utc(2026, 12, 16), "month", 1))).toBe("2027-01-01");
+    expect(toKey(shiftCursor(utc(2026, 12, 16), "month", -1))).toBe("2026-11-01");
+    expect(toKey(shiftCursor(utc(2026, 12, 16), "year", 1))).toBe("2027-12-01");
   });
 });
