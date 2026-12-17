@@ -1,6 +1,6 @@
 # feat(channex): Expedia, Agoda, Trip.com and Hopper Homes in the backend (#4322)
 
-Pull request: (number after opening)
+Pull request: #4329
 Issue: #4322 (under #506)
 Design: `docs/partner/integrations/channel_manager/channex/channex_new_channels_design.md` (approved by Enes 16 Dec)
 Reviewed: the design note and each part before its commit (self-review: no second reviewer was run)
