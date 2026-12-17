@@ -531,6 +531,56 @@ const pushGroupedPayloads = async ({
 };
 
 export default class ChannexProviderClient {
+  async listReviews(credentials, { propertyId, page, limit, direction }) {
+    return this.#readReviews(credentials, "/api/v1/reviews", {
+      "filter[property_id]": propertyId,
+      "pagination[page]": page,
+      "pagination[limit]": limit,
+      "order[received_at]": direction,
+    });
+  }
+
+  async getReview(credentials, reviewId) {
+    return this.#readReviews(credentials, `/api/v1/reviews/${encodeURIComponent(reviewId)}`);
+  }
+
+  async #readReviews(credentials, path, query = {}) {
+    const apiKey = requireStr(credentials?.apiKey);
+    if (!apiKey || !/^[\x21-\x7e]+$/.test(apiKey)) return { failure: "configuration" };
+
+    let url;
+    try {
+      url = new URL(path, CHANNEX_BASE_URL);
+      if (url.protocol !== "https:" || url.username || url.password) return { failure: "configuration" };
+    } catch {
+      return { failure: "configuration" };
+    }
+    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+
+    try {
+      const { timedOut, value } = await runWithTimeout(LIST_REQUEST_TIMEOUT_MS, async (signal) => {
+        const response = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json", "user-api-key": apiKey },
+          redirect: "error",
+          signal,
+        });
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => {});
+          return {
+            status: response.status,
+            retryAfterMs: parseRetryAfterMs(response.headers?.get?.("retry-after")),
+          };
+        }
+        return { body: parseJsonSafely(await response.text()) };
+      });
+      return timedOut ? { failure: "timeout" } : value;
+    } catch {
+      return { failure: "network" };
+    }
+  }
+
+
   async validateApiKey(credentials) {
     const apiKey = requireStr(credentials?.apiKey);
 
