@@ -85,7 +85,7 @@ describe("OwnerStatementSnapshotRepository.createSnapshot", () => {
     const { ownerRepository, assignmentRepository, snapshotRepository } = createDataSource();
     const repository = new OwnerStatementSnapshotRepository({ clock: () => 4000 });
 
-    const result = await repository.createSnapshot(createArgs({ snapshot: { ...DRAFT, generatedAtMs: 4000 } }));
+    const result = await repository.createSnapshot(createArgs());
 
     expect(result).toMatchObject({
       ownerId: OWNER_ID,
@@ -139,7 +139,7 @@ describe("OwnerStatementSnapshotRepository.createSnapshot", () => {
     snapshotRepository.insert.mockRejectedValueOnce({ code: "23505" });
     const repository = new OwnerStatementSnapshotRepository({ clock: () => 5000 });
 
-    const result = await repository.createSnapshot(createArgs());
+    const result = await repository.createSnapshot(createArgs({ snapshot: { ...DRAFT, generatedAtMs: 4000 } }));
 
     expect(result.id).toBe(SNAPSHOT_ID);
     expect(result.created).toBe(false);
