@@ -14,8 +14,19 @@ const formatRange = ({ fromKey, toKey, nights }) => {
   return fromKey === toKey ? `${formatKey(fromKey)} (${nightsText})` : `${formatKey(fromKey)} - ${formatKey(toKey)} (${nightsText})`;
 };
 
-export default function ConflictsCard({ conflicts }) {
+export default function ConflictsCard({ conflicts, bookingsStatus = "ready" }) {
   const [showAll, setShowAll] = useState(false);
+
+  if (bookingsStatus === "failed") {
+    return (
+      <section className="hc-info-card hc-conflicts-card" aria-label="Calendar conflicts">
+        <header className="hc-info-card-header">
+          <h3 className="hc-info-card-title">Conflicts</h3>
+        </header>
+        <p className="hc-conflicts-copy">Conflicts cannot be checked right now, because the bookings are not available.</p>
+      </section>
+    );
+  }
 
   if (!Array.isArray(conflicts) || conflicts.length === 0) {
     return null;
@@ -48,6 +59,7 @@ export default function ConflictsCard({ conflicts }) {
 }
 
 ConflictsCard.propTypes = {
+  bookingsStatus: PropTypes.oneOf(["loading", "ready", "failed"]),
   conflicts: PropTypes.arrayOf(
     PropTypes.shape({
       fromKey: PropTypes.string.isRequired,
