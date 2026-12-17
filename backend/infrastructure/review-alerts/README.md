@@ -122,6 +122,11 @@ migrations and deploying ReviewSystem. Before enabling the rule, set the Lambda'
 logs in the target environment. Only one stack per account and region can own this
 fixed rule name; reconcile any existing rule before deploying the stack.
 
+Before deployment, run the work table migration on a test DSQL cluster and verify
+that both schemas have a valid `review_alert_work_due` index. The migration targets
+both `main` and `test`, so use a separate cluster from production for this check.
+
+Publishing saves the alert work with the review. The scheduled worker handles all delivery.
 Publication and overdue jobs retry incomplete alert work, with delays of 1, 5 and
 30 minutes after failed attempts. A retry runs on a worker tick after it becomes due,
 subject to the batch limit. Missing addresses leave the in-app alert intact and the
@@ -130,10 +135,13 @@ if the send failed. After four unsuccessful work attempts the worker
 logs `REVIEW_ALERT_WORK_EXHAUSTED` with the work ID for reconciliation. Exhausting
 publication retries still schedules the overdue check with a fresh budget.
 
-Trend scans log `REVIEW_ALERT_SCAN_PROPERTY_SKIPPED` for a failed property and continue
-through the page. A missing address during a trend scan leaves an in-app alert and
-does not schedule a dedicated retry for that property. Resolving zero recipients
-is a successful no-op. A recipient lookup exception is a delivery failure.
+Trend scans process up to five pages per scan job per tick and save failed properties
+as separate retry jobs when they advance the cursor. Those jobs reuse the original
+trend window and backoff schedule, including when a recipient has no email address.
+The worker checks each recipient's current access before saving the alert. Resolving
+zero recipients completes the job. A recipient lookup exception is a delivery failure.
+Each tick removes up to 100 finished work rows and retains the current day's scan
+marker to prevent reseeding it.
 
 ## Review records
 

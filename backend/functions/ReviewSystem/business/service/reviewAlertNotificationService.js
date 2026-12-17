@@ -37,7 +37,7 @@ function alertEmail(content) {
     .filter(Boolean).join("\n\n") };
 }
 
-// Internal delivery boundary for ReviewAlertRules candidates; no publication hooks.
+// Delivers rule candidates from the scheduled review alert worker.
 export class ReviewAlertNotificationService {
   constructor({ repository = new ReviewAlertRepository(), recipients = new ReviewAlertRecipientRepository(),
     preferences = new ReviewAlertPreferencesRepository(), notifier = new ReviewNotificationRepository(),
@@ -77,6 +77,9 @@ export class ReviewAlertNotificationService {
     try {
       if (!(await isEligible())) return { recipient, status: "INELIGIBLE" };
       const setting = await this.recipientPreference(event.type, recipient, role);
+      if (!(await this.recipients.resolve(event, recipient)).some(current => current.userId === recipient && current.role === role)) {
+        return { recipient, status: "INELIGIBLE" };
+      }
       const emailDisabled = setting === false || setting?.email === false;
       await this.repository.createAlertIfMissing({ recipient_user_id: recipient,
         property_id: event.propertyId, review_id: event.reviewId ?? null,

@@ -22,15 +22,18 @@ import { fadeUp, staggerContainer } from "../../pages/landingpage/utils/animatio
 import { FiGlobe, FiZap, FiCompass, FiCheckSquare, FiHelpCircle, FiMail } from "react-icons/fi";
 import DestinationsMenu from "../../features/destinations/components/DestinationsMenu";
 import NotificationBell from "../../features/hostdashboard/notifications/NotificationBell";
-import notificationStyles from "../../features/hostdashboard/notifications/Notifications.module.css";
+import notificationStyles from "../../features/hostdashboard/notifications/Notifications.module.scss";
 import { useDestinationMenu } from "../../features/destinations/hooks/useDestinationMenu";
 
 const contentByLanguage = { en, nl, de, es };
 
-function Header({ setSearchResults, setLoading, notificationAlerts = [] }) {
+function Header({ setSearchResults, setLoading, notificationAlerts, notificationsLoading, notificationsError }) {
   const navigate = useNavigate();
   const location = useLocation();
   const isHostDashboard = location.pathname === "/hostdashboard" || location.pathname.startsWith("/hostdashboard/");
+  const showNotifications = isHostDashboard && (
+    Array.isArray(notificationAlerts) || notificationsLoading || notificationsError
+  );
   const { setFlowState } = useContext(FlowContext);
 
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -370,7 +373,7 @@ function Header({ setSearchResults, setLoading, notificationAlerts = [] }) {
   return (
     <>
       <header
-        className={`app-header ${isHostDashboard ? notificationStyles.hostHeader : ""}`}
+        className={`app-header ${showNotifications ? notificationStyles.hostHeader : ""}`}
         style={
           isMobileListingDetails
             ? {
@@ -468,8 +471,9 @@ function Header({ setSearchResults, setLoading, notificationAlerts = [] }) {
               </motion.div>
             )}
 
-            {isHostDashboard && (
-              <NotificationBell key={location.pathname} alerts={notificationAlerts} onOpen={() => {
+            {showNotifications && (
+              <NotificationBell key={location.pathname} alerts={notificationAlerts ?? undefined} language={language}
+                loading={notificationsLoading} error={notificationsError} onOpen={() => {
                 setDropdownVisible(false);
                 setAppsMenuOpen(false);
               }} />
@@ -536,9 +540,11 @@ Header.propTypes = {
     type: PropTypes.oneOf(["review", "low", "declining", "overdue"]).isRequired,
     property: PropTypes.string.isRequired,
     message: PropTypes.string.isRequired,
-    timestamp: PropTypes.string.isRequired,
+    timestamp: PropTypes.string,
     read: PropTypes.bool.isRequired,
   })),
+  notificationsLoading: PropTypes.bool,
+  notificationsError: PropTypes.bool,
   setSearchResults: PropTypes.func.isRequired,
   setLoading: PropTypes.func.isRequired,
 };

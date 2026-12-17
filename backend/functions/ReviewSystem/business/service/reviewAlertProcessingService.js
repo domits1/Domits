@@ -4,22 +4,25 @@ import { ReviewAlertWorkRepository } from "../../data/reviewAlertWorkRepository.
 import { ReviewAlertNotificationService } from "./reviewAlertNotificationService.js";
 const DAY = 86400000;
 const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 30 * 60_000];
+const SCAN_PAGES_PER_TICK = 5;
 
 export class ReviewAlertProcessingService {
   constructor({ repository = new ReviewAlertWorkRepository(), delivery = new ReviewAlertNotificationService(), now = Date.now } = {}) {
     Object.assign(this, { repository, delivery, now });
   }
-  async afterPublication(review) {
-    try {
-      const job = await this.repository.find(review.id);
-      if (job && JSON.parse(job.payload).phase === "publication") await this.process(job);
-    } catch { this.log(); } // Committed publication must survive notification failure.
-  }
-  async run() {
-    await this.repository.seed(Math.floor(this.now() / DAY) * DAY);
+  async run(context) {
+    const day = Math.floor(this.now() / DAY) * DAY;
+    await this.repository.seed(day);
+    await this.repository.prune(day);
     const jobs = await this.repository.due(this.now());
     for (const job of jobs) {
-      try { await this.process(job); }
+      try {
+        let next = await this.process(job);
+        for (let page = 1; next && page < SCAN_PAGES_PER_TICK
+          && (context?.getRemainingTimeInMillis?.() ?? Infinity) > 5000; page++) {
+          next = await this.process(next);
+        }
+      }
       catch { this.log({ workId: job.id }); }
     }
     return { processed: jobs.length };
@@ -36,6 +39,13 @@ export class ReviewAlertProcessingService {
     try {
       payload = JSON.parse(job.payload);
       const now = this.now();
+      if (payload.propertyId) {
+        const options = { ...this.trendOptions(payload), propertyId: payload.propertyId };
+        const [trend] = await this.repository.trend(payload.host, options);
+        await this.deliverTrend(payload.host, options, trend);
+        await this.repository.advance(job, payload, null);
+        return;
+      }
       if (!payload.reviewId) return await this.scan(job, payload, now);
       const hours = responseOverdueHours(process.env.REVIEW_RESPONSE_OVERDUE_HOURS);
       const input = { ...await this.repository.context(payload.reviewId, now), publishedAt: payload.publishedAt, now, overdueHours: hours };
@@ -71,23 +81,38 @@ export class ReviewAlertProcessingService {
     }
     const result = await this.repository.advance(job, next, due);
     if (result?.affected === 0) return; // A concurrent worker already advanced this version.
-    this.log({ workId: job.id, phase: payload?.phase, attempts },
+    this.log({ workId: job.id, phase: payload?.phase, reviewId: payload?.reviewId,
+      propertyId: payload?.propertyId, host: payload?.host, windowEnd: payload?.end, attempts },
       exhausted ? "REVIEW_ALERT_WORK_EXHAUSTED" : "REVIEW_ALERT_PROCESSING_FAILED");
   }
 
   async scan(job, payload, now) {
     const host = payload.host ?? await this.repository.nextHost(payload.afterHost);
-    if (!host) return this.repository.advance(job, payload, null);
-    const options = { ...readTrendPolicy(), endExclusive: payload.end, currentStart: payload.end - 30 * DAY,
-      previousStart: payload.end - 60 * DAY, offset: 0, afterProperty: payload.afterProperty, status: "DECLINING" };
+    if (!host) {
+      await this.repository.advance(job, payload, null);
+      return;
+    }
+    const options = { ...this.trendOptions(payload), afterProperty: payload.afterProperty };
     const rows = await this.repository.trend(host, options);
+    const retries = [];
     for (const trend of rows.slice(0, 25)) {
       try { await this.deliverTrend(host, options, trend); }
-      catch { this.log({ workId: job.id, propertyId: trend.property_id }, "REVIEW_ALERT_SCAN_PROPERTY_SKIPPED"); }
+      catch {
+        retries.push({ payload: { end: payload.end, host, propertyId: trend.property_id, attempts: 1 },
+          dueAt: now + RETRY_DELAYS_MS[0] });
+      }
     }
     const { attempts, ...work } = payload;
-    await this.repository.advance(job, rows.length > 25 ? { ...work, host, afterProperty: rows[24].property_id } :
-      { end: payload.end, afterHost: host }, now + 1);
+    const next = rows.length > 25 ? { ...work, host, afterProperty: rows[24].property_id } :
+      { end: payload.end, afterHost: host };
+    const result = await this.repository.advance(job, next, now + 1, retries);
+    if (result?.affected === 0) return;
+    return { id: job.id, version: job.version + 1, payload: JSON.stringify(next) };
+  }
+
+  trendOptions(payload) {
+    return { ...readTrendPolicy(), endExclusive: payload.end, currentStart: payload.end - 30 * DAY,
+      previousStart: payload.end - 60 * DAY, offset: 0, status: "DECLINING" };
   }
 
   async deliverTrend(host, options, trend) {
@@ -95,9 +120,9 @@ export class ReviewAlertProcessingService {
     const event = make(trend);
     if (!event) return;
     const complete = await this.send({ ...event, previousRating: trend.previous_average_rating, currentRating: trend.current_average_rating }, async () => {
-      const [fresh] = await this.repository.trend(host, { ...options, offset: 0, propertyId: trend.property_id });
+      const [fresh] = await this.repository.trend(host, { ...options, afterProperty: undefined, propertyId: trend.property_id });
       return make(fresh)?.eventKey === event.eventKey;
-    });
+    }, true);
     if (!complete) throw new Error("Trend alert delivery incomplete.");
   }
 }

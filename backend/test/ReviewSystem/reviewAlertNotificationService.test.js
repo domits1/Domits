@@ -79,6 +79,17 @@ test("missing recipients or email never invokes email delivery", async () => {
   expect(notifier.invoke.mock.calls.every(([name]) => name === "GetUserInfo")).toBe(true);
 });
 
+test("a manager removed during delivery gets neither an in-app alert nor an email", async () => {
+  recipients.resolve.mockImplementation(async (_event, userId) => userId === undefined
+    ? [{ userId: "host", role: "owner" }, { userId: "manager", role: "manager" }]
+    : [{ userId: "host", role: "owner" }]);
+  await expect(service.deliver(event)).resolves.toEqual([
+    { recipient: "host", status: "SENT" }, { recipient: "manager", status: "INELIGIBLE" },
+  ]);
+  expect(repository.createAlertIfMissing).toHaveBeenCalledTimes(1);
+  expect(notifier.invoke).not.toHaveBeenCalledWith("GetUserInfo", { UserId: "manager" });
+});
+
 test("persistence failures are contained and prevent email", async () => {
   repository.createAlertIfMissing.mockRejectedValue(new Error("database"));
   expect((await service.deliver(event)).every(result => result.status === "FAILED")).toBe(true);

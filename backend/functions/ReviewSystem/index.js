@@ -45,7 +45,7 @@ export const handler = async (event, context) => {
   if (event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event" &&
       event?.resources?.some(arn => arn.endsWith("/domits-review-alerts"))) {
     alertProcessor ??= new ReviewAlertProcessingService();
-    return alertProcessor.run();
+    return alertProcessor.run(context);
   }
   try {
     const method = event?.httpMethod;
