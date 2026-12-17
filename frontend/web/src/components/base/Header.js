@@ -21,13 +21,16 @@ import { motion } from "framer-motion";
 import { fadeUp, staggerContainer } from "../../pages/landingpage/utils/animations.js";
 import { FiGlobe, FiZap, FiCompass, FiCheckSquare, FiHelpCircle, FiMail } from "react-icons/fi";
 import DestinationsMenu from "../../features/destinations/components/DestinationsMenu";
+import NotificationBell from "../../features/hostdashboard/notifications/NotificationBell";
+import notificationStyles from "../../features/hostdashboard/notifications/Notifications.module.css";
 import { useDestinationMenu } from "../../features/destinations/hooks/useDestinationMenu";
 
 const contentByLanguage = { en, nl, de, es };
 
-function Header({ setSearchResults, setLoading }) {
+function Header({ setSearchResults, setLoading, notificationAlerts = [] }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const isHostDashboard = location.pathname === "/hostdashboard" || location.pathname.startsWith("/hostdashboard/");
   const { setFlowState } = useContext(FlowContext);
 
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -367,7 +370,7 @@ function Header({ setSearchResults, setLoading }) {
   return (
     <>
       <header
-        className="app-header"
+        className={`app-header ${isHostDashboard ? notificationStyles.hostHeader : ""}`}
         style={
           isMobileListingDetails
             ? {
@@ -465,6 +468,12 @@ function Header({ setSearchResults, setLoading }) {
               </motion.div>
             )}
 
+            {isHostDashboard && (
+              <NotificationBell key={location.pathname} alerts={notificationAlerts} onOpen={() => {
+                setDropdownVisible(false);
+                setAppsMenuOpen(false);
+              }} />
+            )}
             <div className="personalMenuDropdown">
               <button className="personalMenu" onClick={toggleDropdown}>
                 <img src={profile} alt="Profile Icon" />
@@ -522,6 +531,14 @@ function Header({ setSearchResults, setLoading }) {
 }
 
 Header.propTypes = {
+  notificationAlerts: PropTypes.arrayOf(PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    type: PropTypes.oneOf(["review", "low", "declining", "overdue"]).isRequired,
+    property: PropTypes.string.isRequired,
+    message: PropTypes.string.isRequired,
+    timestamp: PropTypes.string.isRequired,
+    read: PropTypes.bool.isRequired,
+  })),
   setSearchResults: PropTypes.func.isRequired,
   setLoading: PropTypes.func.isRequired,
 };

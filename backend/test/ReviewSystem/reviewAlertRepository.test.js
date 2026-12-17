@@ -65,7 +65,7 @@ describe("ReviewAlertRepository storage", () => {
     const [stored] = await rules.getAlertsForRecipient("host");
     expect(stored).toMatchObject({ ...alert, status: "UNREAD", created_at: 1000, updated_at: 1000 });
     expect(stored.id).toEqual(expect.any(String));
-    await rules.dismissAlert("host", stored.id);
+    await rules.updateStatusForRecipient("host", stored.id, "dismiss");
     expect(await rules.createAlertIfMissing({ ...alert, property_id: "changed" })).toBe(false);
     expect(await rules.getAlertsForRecipient("host")).toEqual([]);
     expect(await rules.getAlertsForRecipient("host", { status: "DISMISSED" })).toEqual([{ ...stored, status: "DISMISSED", updated_at: 1001 }]);
@@ -89,7 +89,7 @@ describe("ReviewAlertRepository storage", () => {
     const all = await rules.getAlertsForRecipient("host");
     expect(all.map((row) => row.id)).toEqual(all.map((row) => row.id).sort().reverse());
     expect(await rules.getAlertsForRecipient("host", { limit: 2, cursor: { created_at: all[0].created_at, id: all[0].id } })).toEqual(all.slice(1, 3));
-    await rules.markAlertAsRead("host", all[0].id);
+    await rules.updateStatusForRecipient("host", all[0].id, "read");
     expect(await rules.getAlertsForRecipient("host", { status: "READ" })).toHaveLength(1);
     expect(await rules.getAlertsForRecipient("other")).toEqual([]);
     rules.now = () => 2000;
@@ -105,7 +105,7 @@ describe("ReviewAlertRepository storage", () => {
     const service = new ReviewAlertService({ repository: rules });
     const first = await service.list("host", { status: "UNREAD", limit: "2" });
     expect(first.alerts.map(row => row.id)).toEqual(all.slice(0, 2).map(row => row.id));
-    await rules.markAlertAsRead("host", first.alerts[0].id);
+    await rules.updateStatusForRecipient("host", first.alerts[0].id, "read");
     rules.now = () => 2000;
     await rules.createAlertIfMissing({ ...alert, event_key: "new-between-pages" });
     const second = await service.list("host", { status: "UNREAD", limit: "2", cursor: first.next_cursor });
@@ -179,14 +179,14 @@ describe("ReviewAlertRepository storage", () => {
   test("read/dismiss are recipient scoped and dismissed alerts cannot be reopened", async () => {
     await rules.createAlertIfMissing(alert);
     const [{ id }] = await rules.getAlertsForRecipient("host");
-    expect(await rules.markAlertAsRead("other", id)).toBe(false);
-    expect(await rules.dismissAlert("other", id)).toBe(false);
-    expect(await rules.markAlertAsRead("host", id)).toBe(true);
-    expect(await rules.markAlertAsRead("host", id)).toBe(false);
-    expect(await rules.dismissAlert("host", id)).toBe(true);
-    expect(await rules.dismissAlert("host", id)).toBe(false);
-    expect(await rules.markAlertAsRead("host", id)).toBe(false);
-    expect(await rules.dismissAlert("host", "missing")).toBe(false);
+    expect(await rules.updateStatusForRecipient("other", id, "read")).toBeNull();
+    expect(await rules.updateStatusForRecipient("other", id, "dismiss")).toBeNull();
+    expect(await rules.updateStatusForRecipient("host", id, "read")).toMatchObject({ status: "READ" });
+    expect(await rules.updateStatusForRecipient("host", id, "read")).toBeNull();
+    expect(await rules.updateStatusForRecipient("host", id, "dismiss")).toMatchObject({ status: "DISMISSED" });
+    expect(await rules.updateStatusForRecipient("host", id, "dismiss")).toBeNull();
+    expect(await rules.updateStatusForRecipient("host", id, "read")).toBeNull();
+    expect(await rules.updateStatusForRecipient("host", "missing", "dismiss")).toBeNull();
   });
 
   test("the unique constraint arbitrates concurrent workers using generated INSERT SQL", async () => {

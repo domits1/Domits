@@ -106,6 +106,19 @@ existing final-state row from a missing/foreign ID; failure there has not saved 
 Offset paging has been replaced with cursor paging. Storage tests cover reading a
 row between pages, tied creation times and a newly inserted alert.
 
+## Scheduled alert processing
+
+ReviewSystem dispatches scheduled EventBridge events whose rule ARN ends in
+`/domits-review-alerts` to the alert worker. This repository does not provision that
+rule or define its rate. The retry delay is 60 seconds. A retry runs when the rule next
+invokes the worker after the job becomes due.
+
+The worker stops scheduling a job after three failed attempts and logs
+`REVIEW_ALERT_WORK_EXHAUSTED` with its work ID for reconciliation. A trend scan
+logs `REVIEW_ALERT_SCAN_PROPERTY_SKIPPED` for a failed property and continues
+through the page. Resolving zero recipients is a successful no-op. A recipient
+lookup exception is a delivery failure.
+
 ## Review records
 
 - [Storage/model/migrations](../../../docs/internal/eng-reviews/2026-12-15-90-review-alert-persistence.md)

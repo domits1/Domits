@@ -71,25 +71,24 @@ export class ReviewAlertRepository {
     });
   }
 
-  async changeStatus(recipientUserId, alertId, status, from, returnAlert = false) {
+  async changeStatus(recipientUserId, alertId, status, from) {
     text(recipientUserId, "recipient"); text(alertId, "alert ID");
     const now = this.now();
     return this.execute(async (repository) => {
-      const query = repository.createQueryBuilder().update()
+      const result = await repository.createQueryBuilder().update()
         .set({ status, updated_at: () => 'GREATEST("updated_at" + 1, :now)' }).setParameter("now", now)
         .where("id = :alertId AND recipient_user_id = :recipientUserId", { alertId, recipientUserId })
-        .andWhere("status IN (:...from)", { from });
-      if (returnAlert) query.returning(["id", "alert_type", "property_id", "review_id", "status", "created_at", "updated_at"]);
-      const result = await query.execute();
-      if (!returnAlert) return result.affected > 0;
+        .andWhere("status IN (:...from)", { from })
+        .returning(["id", "alert_type", "property_id", "review_id", "status", "created_at", "updated_at"])
+        .execute();
       const row = result.raw[0];
       return row ? { ...row, created_at: Number(row.created_at), updated_at: Number(row.updated_at) } : null;
     });
   }
 
   updateStatusForRecipient(recipientUserId, alertId, action) {
-    if (action === "read") return this.changeStatus(recipientUserId, alertId, "READ", ["UNREAD"], true);
-    if (action === "dismiss") return this.changeStatus(recipientUserId, alertId, "DISMISSED", ["UNREAD", "READ"], true);
+    if (action === "read") return this.changeStatus(recipientUserId, alertId, "READ", ["UNREAD"]);
+    if (action === "dismiss") return this.changeStatus(recipientUserId, alertId, "DISMISSED", ["UNREAD", "READ"]);
     throw new TypeError("Invalid alert action.");
   }
 
@@ -101,13 +100,5 @@ export class ReviewAlertRepository {
   findAlertForRecipient(recipientUserId, alertId) {
     text(recipientUserId, "recipient"); text(alertId, "alert ID");
     return this.execute(repository => repository.findOne({ where: { id: alertId, recipient_user_id: recipientUserId } }));
-  }
-
-  markAlertAsRead(recipientUserId, alertId) {
-    return this.changeStatus(recipientUserId, alertId, "READ", ["UNREAD"]);
-  }
-
-  dismissAlert(recipientUserId, alertId) {
-    return this.changeStatus(recipientUserId, alertId, "DISMISSED", ["UNREAD", "READ"]);
   }
 }

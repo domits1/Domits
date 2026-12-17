@@ -23,6 +23,7 @@ import BookingConfirmationOverview from "./features/bookingengine/BookingConfirm
 import ChatWidget from "./features/chatwidget/ChatWidget";
 import EmployeeChat from "./features/guestaiagent/EmployeeChat";
 import MainDashboardHost from "./features/hostdashboard/mainDashboardHost.js";
+import ReviewAlertsProvider from "./features/hostdashboard/notifications/ReviewAlertsProvider";
 import MainDashboardGuest from "./features/guestdashboard/mainDashboardGuest";
 import ReviewPage from "./features/review/views/ReviewPage";
 import StripeCallback from "./features/stripe/StripeCallback";
@@ -202,6 +203,7 @@ function App() {
           <ScrollToTop />
           <AuthProvider>
             <UserOfCurrentPage>
+              <ReviewAlertsProvider>
               <div className="App" aria-busy={loading}>
                 {shouldRenderStandardHeader ? (
                   <Header setSearchResults={setSearchResults} setLoading={setLoading} />
@@ -318,6 +320,7 @@ function App() {
                 {renderFooter()}
                 {renderChatWidget()}
               </div>
+              </ReviewAlertsProvider>
             </UserOfCurrentPage>
           </AuthProvider>
           {shouldRenderNavbar ? <Navbar /> : null}
