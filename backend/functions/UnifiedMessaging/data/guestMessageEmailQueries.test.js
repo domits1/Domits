@@ -46,6 +46,30 @@ describe("guest message email queries", () => {
     ).resolves.toBe(true);
   });
 
+  test("looks for an unread message that was emailed to the guest", async () => {
+    query.mockResolvedValue({ records: [{ message_id: "message-1" }] });
+
+    await expect(
+      new MessageRepository().hasUnreadEmailedMessage({ threadId: "thread-1", recipientId: "guest-1", since: 1000 })
+    ).resolves.toBe(true);
+
+    const [sql, parameters] = query.mock.calls[0];
+    expect(sql).toContain('"message"."metadata" LIKE ');
+    expect(parameters).toEqual(["thread-1", "guest-1", false, 1000, '%"emailedToGuestAt":%']);
+  });
+
+  test("marks a message as emailed and keeps its other metadata", async () => {
+    const repository = new MessageRepository();
+    repository.getMessageById = jest.fn(async () => ({ id: "message-1", metadata: '{"isAutomated":false}' }));
+
+    await repository.markEmailed("message-1");
+
+    const [sql, [metadata, id]] = query.mock.calls[0];
+    expect(sql).toMatch(/^UPDATE .* SET "metadata" = \$1 WHERE "id" = \$2$/);
+    expect(JSON.parse(metadata)).toEqual({ isAutomated: false, emailedToGuestAt: expect.any(Number) });
+    expect(id).toBe("message-1");
+  });
+
   test("reads only the title of the property", async () => {
     query.mockResolvedValue({ records: [{ property_id: "property-1", property_title: "Villa Sol" }] });
 

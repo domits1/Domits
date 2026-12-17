@@ -17,6 +17,22 @@ export const isPlatformMessageUniqueError = (error) => {
   return detail.includes(PLATFORM_MESSAGE_UNIQUE_INDEX);
 };
 
+const EMAILED_KEY = "emailedToGuestAt";
+
+const mergeMetadata = (stored, patch) => {
+  let parsed = {};
+  if (typeof stored === "string") {
+    try {
+      parsed = JSON.parse(stored) || {};
+    } catch {
+      parsed = { rawMetadata: stored };
+    }
+  } else if (stored && typeof stored === "object") {
+    parsed = stored;
+  }
+  return JSON.stringify({ ...parsed, ...patch });
+};
+
 class MessageRepository {
   async createMessage(data) {
     const client = await Database.getInstance();
@@ -158,25 +174,9 @@ class MessageRepository {
     const existing = await this.findByPlatformMessageId(platformMessageId);
     if (!existing) return null;
 
-    let nextMetadata = existing.metadata ?? null;
-
-    if (patch.metadataPatch) {
-      let parsed = {};
-      if (typeof nextMetadata === "string") {
-        try {
-          parsed = JSON.parse(nextMetadata) || {};
-        } catch {
-          parsed = { rawMetadata: nextMetadata };
-        }
-      } else if (nextMetadata && typeof nextMetadata === "object") {
-        parsed = nextMetadata;
-      }
-
-      nextMetadata = JSON.stringify({
-        ...parsed,
-        ...patch.metadataPatch,
-      });
-    }
+    const nextMetadata = patch.metadataPatch
+      ? mergeMetadata(existing.metadata, patch.metadataPatch)
+      : (existing.metadata ?? null);
 
     const next = {
       ...existing,
@@ -273,6 +273,35 @@ class MessageRepository {
       .limit(1)
       .getOne();
     return Boolean(older);
+  }
+
+  async hasUnreadEmailedMessage({ threadId, recipientId, since }) {
+    const client = await Database.getInstance();
+    const emailed = await client
+      .getRepository(UnifiedMessage)
+      .createQueryBuilder("message")
+      .select("message.id")
+      .where("message.threadId = :threadId", { threadId })
+      .andWhere("message.recipientId = :recipientId", { recipientId })
+      .andWhere("message.isRead = :isRead", { isRead: false })
+      .andWhere("message.createdAt >= :since", { since })
+      .andWhere("message.metadata LIKE :emailed", { emailed: `%"${EMAILED_KEY}":%` })
+      .limit(1)
+      .getOne();
+    return Boolean(emailed);
+  }
+
+  async markEmailed(messageId) {
+    const message = await this.getMessageById(messageId);
+    if (!message) return;
+
+    const client = await Database.getInstance();
+    await client
+      .createQueryBuilder()
+      .update(UnifiedMessage)
+      .set({ metadata: mergeMetadata(message.metadata, { [EMAILED_KEY]: Date.now() }) })
+      .where("id = :id", { id: messageId })
+      .execute();
   }
 
   async findUnreadGuestConversations({ since, until }) {
