@@ -1,6 +1,6 @@
 # fix(distribution): Hopper Homes connectable through HOPH (#4322)
 
-Pull request: (number after opening)
+Pull request: #4342
 Issue: #4322 (follows #4329 and #4338)
 Design: `docs/partner/integrations/channel_manager/channex/channex_new_channels_design.md`, section "Hopper Homes: HOPH in the connect screen"
 Reviewed: the whole diff before the commit (self-review: no second reviewer was run)
