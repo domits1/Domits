@@ -14,6 +14,7 @@ import CalendarLinkCard from "./components/Sidebar/CalendarLinkCard";
 import DynamicPricingCard from "./components/Sidebar/DynamicPricingCard";
 import PricingSettingsCard from "./components/Sidebar/PricingSettingsCard";
 import AvailabilitySettingsCard from "./components/Sidebar/AvailabilitySettingsCard";
+import RecurringBlockCard from "./components/Sidebar/RecurringBlockCard";
 import CalendarSyncCard from "./components/Sidebar/CalendarSyncCard";
 import SelectionCard from "./components/Sidebar/SelectionCard";
 
@@ -220,6 +221,7 @@ function HostCalendarSidebar({
   selectedDateKeys,
   selectedAvailabilityStats,
   handleToggleAvailability,
+  handleBlockWeekdays,
   selectionPriceInput,
   handleSelectionPriceChange,
   selectionPriceDirty,
@@ -410,41 +412,44 @@ function HostCalendarSidebar({
 
   if (sidebarMode === "availability-settings") {
     return (
-      <AvailabilitySettingsCard
-        minimumStayInput={availabilitySettingsForm.minimumStay}
-        maximumStayInput={availabilitySettingsForm.maximumStay}
-        advanceNoticeDaysInput={availabilitySettingsForm.advanceNoticeDays}
-        preparationTimeDaysInput={availabilitySettingsForm.preparationTimeDays}
-        availabilityWindowDaysInput={availabilitySettingsForm.availabilityWindowDays}
-        availabilityWindowOptions={availabilityWindowOptions}
-        onMinimumStayChange={(value) => {
-          const nextValue = String(value).trim();
-          updateAvailabilitySettingsForm({
-            minimumStay: nextValue === "" ? "" : Number(nextValue),
-          });
-        }}
-        onMaximumStayChange={(value) => {
-          const nextValue = String(value).trim();
-          updateAvailabilitySettingsForm({
-            maximumStay: nextValue === "" ? "" : Number(nextValue),
-          });
-        }}
-        onAdvanceNoticeChange={(value) =>
-          updateAvailabilitySettingsForm({ advanceNoticeDays: Number(value) || 0 })
-        }
-        onPreparationTimeChange={(value) =>
-          updateAvailabilitySettingsForm({ preparationTimeDays: Number(value) || 0 })
-        }
-        onAvailabilityWindowChange={(value) =>
-          updateAvailabilitySettingsForm({ availabilityWindowDays: Number(value) || 365 })
-        }
-        showSaveButton={hasAvailabilitySettingsChanges}
-        canSave={canSaveAvailabilitySettings}
-        saving={isSavingAvailabilitySettings}
-        saveError={availabilitySettingsSaveError}
-        onSave={handleSaveAvailabilitySettings}
-        onBack={() => setSidebarMode("summary")}
-      />
+      <>
+        <AvailabilitySettingsCard
+          minimumStayInput={availabilitySettingsForm.minimumStay}
+          maximumStayInput={availabilitySettingsForm.maximumStay}
+          advanceNoticeDaysInput={availabilitySettingsForm.advanceNoticeDays}
+          preparationTimeDaysInput={availabilitySettingsForm.preparationTimeDays}
+          availabilityWindowDaysInput={availabilitySettingsForm.availabilityWindowDays}
+          availabilityWindowOptions={availabilityWindowOptions}
+          onMinimumStayChange={(value) => {
+            const nextValue = String(value).trim();
+            updateAvailabilitySettingsForm({
+              minimumStay: nextValue === "" ? "" : Number(nextValue),
+            });
+          }}
+          onMaximumStayChange={(value) => {
+            const nextValue = String(value).trim();
+            updateAvailabilitySettingsForm({
+              maximumStay: nextValue === "" ? "" : Number(nextValue),
+            });
+          }}
+          onAdvanceNoticeChange={(value) =>
+            updateAvailabilitySettingsForm({ advanceNoticeDays: Number(value) || 0 })
+          }
+          onPreparationTimeChange={(value) =>
+            updateAvailabilitySettingsForm({ preparationTimeDays: Number(value) || 0 })
+          }
+          onAvailabilityWindowChange={(value) =>
+            updateAvailabilitySettingsForm({ availabilityWindowDays: Number(value) || 365 })
+          }
+          showSaveButton={hasAvailabilitySettingsChanges}
+          canSave={canSaveAvailabilitySettings}
+          saving={isSavingAvailabilitySettings}
+          saveError={availabilitySettingsSaveError}
+          onSave={handleSaveAvailabilitySettings}
+          onBack={() => setSidebarMode("summary")}
+        />
+        <RecurringBlockCard onBlockWeekdays={handleBlockWeekdays} />
+      </>
     );
   }
 
@@ -546,6 +551,7 @@ HostCalendarSidebar.propTypes = {
   selectedDateKeys: PropTypes.arrayOf(PropTypes.string).isRequired,
   selectedAvailabilityStats: selectedAvailabilityStatsShape.isRequired,
   handleToggleAvailability: PropTypes.func.isRequired,
+  handleBlockWeekdays: PropTypes.func.isRequired,
   selectionPriceInput: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
   handleSelectionPriceChange: PropTypes.func.isRequired,
   selectionPriceDirty: PropTypes.bool.isRequired,
@@ -719,6 +725,7 @@ export default function HostCalendar() {
     canSaveSelectionRestrictions,
     handleDateSelect,
     handleToggleAvailability,
+    handleBlockWeekdays,
     handleSelectionPriceChange,
     handleSaveSelectionPrice,
     handleApplyPriceLabsSuggestion,
@@ -923,6 +930,7 @@ export default function HostCalendar() {
             selectedDateKeys={selectedDateKeys}
             selectedAvailabilityStats={selectedAvailabilityStats}
             handleToggleAvailability={handleToggleAvailability}
+            handleBlockWeekdays={handleBlockWeekdays}
             selectionPriceInput={selectionPriceInput}
             handleSelectionPriceChange={handleSelectionPriceChange}
             selectionPriceDirty={selectionPriceDirty}

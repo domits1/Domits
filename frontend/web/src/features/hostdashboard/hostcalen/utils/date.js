@@ -15,6 +15,36 @@ export const toKey = (d) => {
   return `${y}-${m}-${day}`;
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const MAX_WEEKDAY_RANGE_DAYS = 366;
+
+const parseKey = (key) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ""));
+  if (!match) {
+    return null;
+  }
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return toKey(date) === key ? date : null;
+};
+
+export const getWeekdayDateKeys = ({ weekdays, fromKey, untilKey }) => {
+  const from = parseKey(fromKey);
+  const until = parseKey(untilKey);
+  const wanted = new Set(Array.isArray(weekdays) ? weekdays : []);
+  if (!from || !until || until < from || wanted.size === 0) {
+    return [];
+  }
+  const keys = [];
+  for (let time = from.getTime(), count = 0; time <= until.getTime() && count < MAX_WEEKDAY_RANGE_DAYS; time += DAY_MS, count++) {
+    const day = new Date(time);
+    if (wanted.has((day.getUTCDay() + 6) % 7)) {
+      keys.push(toKey(day));
+    }
+  }
+  return keys;
+};
+
 export const getMonthMatrix = (cursor) => {
   // returns 6x7 matrix (weeks x days) of Date objects (UTC)
   const first = startOfMonthUTC(cursor);
