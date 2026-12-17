@@ -383,6 +383,7 @@ const OTA_CODE_BY_CHANNEX_CODE = Object.freeze({
   CTP: "TripCom",
   // Hopper Homes (not "Hopper": that is Hopper's hotel channel, which Domits does not offer)
   HopperHomes: "HopperHomes",
+  HOPH: "HopperHomes",
   HPH: "HopperHomes",
 });
 

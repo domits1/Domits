@@ -79,13 +79,8 @@ export const INTEGRATION_CATALOG = Object.freeze([
   bookingChannel({ id: "expedia", name: "Expedia" }),
   bookingChannel({ id: "agoda", name: "Agoda" }),
   bookingChannel({ id: "tripcom", name: "Trip.com" }),
-  // Shown on the Distribution page as "Not available yet"; until then these cards go to Sales.
-  integration({
-    id: "hopperhomes",
-    name: "Hopper Homes",
-    category: INTEGRATION_CATEGORY.CHANNEL_MANAGEMENT,
-    status: INTEGRATION_STATUS.IN_DEVELOPMENT,
-  }),
+  bookingChannel({ id: "hopperhomes", name: "Hopper Homes" }),
+  // Shown on the Distribution page as "Not available yet"; until then the card goes to Sales.
   integration({
     id: "google-vacation-rentals",
     name: "Google Vacation Rentals",

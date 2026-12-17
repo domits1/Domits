@@ -79,9 +79,10 @@ describe("buildChannexIframeUrl", () => {
   });
 
   // Only the OTAs Domits has a tile for can be connected (D6, #4322); Channex hides the rest. Google Vacation Rentals
-  // (GHA) has a tile, but its switch cannot be turned on, so it is not offered.
+  // (GHA) has a tile, but its switch cannot be turned on, so it is not offered. Hopper Homes is HOPH in the connect
+  // screen today (Channex support, 17 Dec); HPH is kept for when Channex fixes it.
   test("offers only the platforms Domits supports, in English", () => {
-    expect(url.searchParams.get("channels")).toBe("BDC,ABB,VRB,EXP,AGO,CTP,HPH");
+    expect(url.searchParams.get("channels")).toBe("BDC,ABB,VRB,EXP,AGO,CTP,HOPH,HPH");
     expect(url.searchParams.get("lng")).toBe("en");
   });
 });

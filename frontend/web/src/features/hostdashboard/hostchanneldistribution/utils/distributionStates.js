@@ -5,8 +5,7 @@
 // to what the host sees and never recomputes it from anything else.
 
 // The platform tiles, in the order the page shows them (#4322).
-// available: false shows the tile with "Not available yet" and a switch that cannot be turned on. Hopper Homes is not
-// offered in the Channex connect screen (checked 17 Dec), so it cannot be connected yet; its checklist and guide stay ready.
+// available: false shows the tile with "Not available yet" and a switch that cannot be turned on.
 export const PLATFORMS = [
   { otaCode: "BookingCom", name: "Booking.com" },
   { otaCode: "Airbnb", name: "Airbnb" },
@@ -14,7 +13,7 @@ export const PLATFORMS = [
   { otaCode: "Expedia", name: "Expedia" },
   { otaCode: "Agoda", name: "Agoda" },
   { otaCode: "TripCom", name: "Trip.com" },
-  { otaCode: "HopperHomes", name: "Hopper Homes", available: false },
+  { otaCode: "HopperHomes", name: "Hopper Homes" },
   { otaCode: "GoogleVacationRentals", name: "Google Vacation Rentals", available: false },
 ];
 

@@ -114,6 +114,7 @@ describe("HostIntegrations search and filters", () => {
       "Expedia",
       "Agoda",
       "Trip.com",
+      "Hopper Homes",
       "WhatsApp",
     ]);
   });
@@ -123,7 +124,7 @@ describe("HostIntegrations search and filters", () => {
 
     fireEvent.change(categoryFilter(), { target: { value: "channel_management" } });
     fireEvent.change(statusFilter(), { target: { value: "in_development" } });
-    expect(shownNames()).toEqual(["SiteMinder", "Hopper Homes", "Google Vacation Rentals"]);
+    expect(shownNames()).toEqual(["SiteMinder", "Google Vacation Rentals"]);
 
     fireEvent.change(search(), { target: { value: "chan" } });
     expect(shownNames()).toEqual([]);
