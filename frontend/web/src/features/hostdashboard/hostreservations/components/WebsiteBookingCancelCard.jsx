@@ -59,13 +59,13 @@ export default function WebsiteBookingCancelCard({
   if (cancellation) {
     const outcome = describeCancelOutcome(cancellation, { formatAmount, fallbackAmount: refundAmount }, t);
     return (
-      <div className={`${styles.card} ${styles.requestActionsCard}`} role="status">
+      <div className={`${styles.card} ${styles.requestActionsCard}`}>
         <div className={styles.blockHeader}>
           <span>{t.cancelledTitle}</span>
         </div>
-        <p className={outcome.isWarning ? styles.cancelOutcomeWarning : styles.requestActionsSubtitle}>
+        <output className={outcome.isWarning ? styles.cancelOutcomeWarning : styles.cancelOutcome}>
           {outcome.text}
-        </p>
+        </output>
       </div>
     );
   }

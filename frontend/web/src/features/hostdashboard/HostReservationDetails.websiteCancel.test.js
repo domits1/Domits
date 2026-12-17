@@ -76,7 +76,7 @@ describe("cancelling a website booking from the host's reservation page", () => 
     const outcome = await cancelFromThePage({ refund: { status: "refunded", amountCents: 245000 } });
 
     expect(updateInquiryStatus).toHaveBeenCalledWith("site-booking", "cancel-website-booking", "token");
-    expect(outcome).toHaveTextContent("Booking cancelled");
+    expect(screen.getByText("Booking cancelled")).toBeInTheDocument();
     expect(outcome).toHaveTextContent("The guest gets a full refund of €2,450.00.");
     expect(screen.getAllByText("Refunded").length).toBeGreaterThan(0);
     expect(screen.getAllByText(today()).length).toBeGreaterThan(0);

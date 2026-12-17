@@ -607,11 +607,20 @@
   font-size: 14px;
 }
 
+.cancelOutcome,
 .cancelOutcomeWarning {
+  display: block;
   margin: 0 0 18px;
-  color: #b54708;
   font-size: 14px;
   line-height: 1.5;
+}
+
+.cancelOutcome {
+  color: #374151;
+}
+
+.cancelOutcomeWarning {
+  color: #b54708;
 }
 
 .modalActions {
