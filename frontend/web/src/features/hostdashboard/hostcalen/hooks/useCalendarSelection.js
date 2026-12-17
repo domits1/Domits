@@ -504,6 +504,13 @@ export const useCalendarSelection = ({
     return new Set(keys);
   }, [monthGrid, cursor, selectWholeGrid]);
 
+  useEffect(() => {
+    if (selectedDateKeys.some((key) => !currentMonthKeys.has(key))) {
+      setSelectedDateKeys([]);
+      setPendingSelectionStartKey(null);
+    }
+  }, [currentMonthKeys, selectedDateKeys]);
+
   const bookedDateKeys = useMemo(
     () => new Set(bookedDateKeysByPropertyId?.[selectedPropertyId] || []),
     [bookedDateKeysByPropertyId, selectedPropertyId]

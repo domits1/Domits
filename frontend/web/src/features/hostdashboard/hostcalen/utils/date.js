@@ -5,6 +5,14 @@ export const subMonthsUTC = (d, n) => addMonthsUTC(d, -n);
 export const addDaysUTC = (d, n) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + n));
 export const startOfDayUTC = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
+// A week moves 7 days; a month or a year moves whole months, to the first of the month.
+export const shiftCursor = (cursor, view, direction) => {
+  if (view === "week") {
+    return addDaysUTC(cursor, 7 * direction);
+  }
+  return addMonthsUTC(cursor, (view === "year" ? 12 : 1) * direction);
+};
+
 export const isSameMonthUTC = (a, b) =>
   a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth();
 
@@ -89,6 +97,10 @@ export const formatWeekRange = (week) => {
     return "";
   }
   const shortDate = (d) => `${monthNames[d.getUTCMonth()].slice(0, 3)} ${d.getUTCDate()}`;
+  const first = week[0];
   const last = week[week.length - 1];
-  return `${shortDate(week[0])} - ${shortDate(last)}, ${last.getUTCFullYear()}`;
+  if (first.getUTCFullYear() !== last.getUTCFullYear()) {
+    return `${shortDate(first)}, ${first.getUTCFullYear()} - ${shortDate(last)}, ${last.getUTCFullYear()}`;
+  }
+  return `${shortDate(first)} - ${shortDate(last)}, ${last.getUTCFullYear()}`;
 };

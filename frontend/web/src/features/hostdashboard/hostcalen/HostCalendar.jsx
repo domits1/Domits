@@ -19,11 +19,10 @@ import CalendarSyncCard from "./components/Sidebar/CalendarSyncCard";
 import SelectionCard from "./components/Sidebar/SelectionCard";
 
 import {
-  addDaysUTC,
-  addMonthsUTC,
   getMonthMatrix,
   getWeekRow,
   resolveWeekFocus,
+  shiftCursor,
   startOfDayUTC,
   startOfMonthUTC,
 } from "./utils/date";
@@ -609,14 +608,6 @@ HostCalendarSidebar.propTypes = {
   handleCalendarSyncBack: PropTypes.func.isRequired,
   setSidebarMode: PropTypes.func.isRequired,
   openCalendarSync: PropTypes.func.isRequired,
-};
-
-// A week moves 7 days; a month or a year moves whole months, to the first of the month.
-const shiftCursor = (cursor, view, direction) => {
-  if (view === "week") {
-    return addDaysUTC(cursor, 7 * direction);
-  }
-  return addMonthsUTC(cursor, (view === "year" ? 12 : 1) * direction);
 };
 
 export default function HostCalendar() {
