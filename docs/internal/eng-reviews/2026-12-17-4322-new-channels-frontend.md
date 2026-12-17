@@ -28,6 +28,7 @@ Distribution tab, selected listing
 3. `feat(distribution): Domits OTA Booking Channel and Domits Direct Bookings cards, three tiles per row (#4322)`
 4. `feat(marketplace): Domits channels, Expedia, Agoda, Trip.com, Hopper Homes and Google Vacation Rentals cards (#4322)`
 5. `docs(channex): Domits and marketplace cards in the design note, frontend review record (#4322)`
+6. `feat(distribution): Hopper Homes not available yet, the connect screen does not offer it (#4322)`
 
 ## Decisions
 
@@ -36,6 +37,7 @@ Distribution tab, selected listing
 - Agoda and Hopper Homes: a connect note and a guide step to block existing bookings (no import in Channex); Hopper Homes also says prices are in US dollars, and its guide says to activate the existing channel when turning it on again.
 - Domits cards: no switch; Live or Not live with a link; shown in every listing state; three tiles per row (Enes, Stefan liked the design at the stand-up).
 - "Not live" for the Domits OTA card links to the Listings page, where Publish is (Enes).
+- Hopper Homes: "Not available yet" on the Distribution page and "In development" in the marketplace, because the Channex connect screen does not offer it after the backend went live (checked by Enes, 17 Dec); its checklist and guide stay ready (Enes).
 - Marketplace: Domits cards stay Available without Distribution access and go to Listings / Website; Google is In development and goes to Sales; the button keeps "Connect" (Enes).
 
 ## Findings
@@ -44,6 +46,7 @@ Distribution tab, selected listing
 |---|---|---|---|
 | P3 | `utils/connectGuides.js` | The new guides use shared `turnOnStep` / `ACTIVATE_STEP`, while the Booking.com, Airbnb and Vrbo guides still write those two steps out. | Accepted: the older guides stay as they are; the texts rarely change and the guide tests show a mismatch (Enes). |
 | P3 | `hostintegrations/components/IntegrationCard.jsx:17` | Every card that does not go to Sales says "Connect", also the Domits cards, which are published or built rather than connected. | Accepted: "Connect" means "go to where this is set up"; no new texts in four languages (Enes). |
+| P3 | `backend/.../utils/channexIframeUrl.js` | The live backend still asks the connect screen for `HPH`, which the screen ignores, so the list suggests Hopper Homes can be picked there. | Accepted: harmless, and ready if Channex adds Hopper Homes to the connect screen; a comment follows in a later backend change (Enes). |
 | Appendix (4/10) | `hooks/useWebsiteCheck.js` | The mapping of a failed website request to "Status unknown" is only tested in the pure rules, not through the section. | Left: a small lookup table. |
 
 ## Tests

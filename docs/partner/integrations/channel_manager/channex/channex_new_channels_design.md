@@ -40,6 +40,16 @@ Source: https://www.rentalscaleup.com/tripadvisor-shuts-down-vacation-rental-boo
 Sources: docs.channex.io channel mapping guides (expedia, agoda, ctrip-trip.com, hopper-homes), channel API examples
 (expedia, agoda, ctrip, hopper-homes), channel codes.
 
+## Hopper Homes is not available yet (17 Dec 2026)
+
+After the backend went live, the Channex connect screen offered Agoda, Expedia and Trip.com, but not Hopper Homes,
+although the screen is asked for `HPH`. Channex's Channel IFrame page lists the codes its connect screen supports, and
+HPH is not among them; its API docs say a Hopper Homes connection is made with a separate "create host" call instead of
+the normal channel creation. So Hopper Homes shows like Google Vacation Rentals: "Not available yet", switch locked, and
+"In development" in the marketplace. Its checklist lines, note and guide stay in the code, ready for when it can be
+connected. Next step: ask Channex support whether Hopper Homes can be offered in the connect screen; if not, it needs
+its own connect flow (the "create host" call).
+
 ## Approaches
 
 | | Approach | Trade-off |
@@ -57,7 +67,7 @@ Sources: docs.channex.io channel mapping guides (expedia, agoda, ctrip-trip.com,
 { otaCode: "Expedia", name: "Expedia" },
 { otaCode: "Agoda", name: "Agoda" },
 { otaCode: "TripCom", name: "Trip.com" },
-{ otaCode: "HopperHomes", name: "Hopper Homes" },
+{ otaCode: "HopperHomes", name: "Hopper Homes", available: false },
 { otaCode: "GoogleVacationRentals", name: "Google Vacation Rentals", available: false },
 ```
 
@@ -148,8 +158,8 @@ English, Dutch, German and Spanish:
 | Card | Status | Leads to |
 |---|---|---|
 | Domits OTA Booking Channel, Domits Direct Bookings | Available, also without Distribution access | Distribution page; without access straight to Listings / Website |
-| Expedia, Agoda, Trip.com, Hopper Homes | Available | Distribution page, like Booking.com (without access: On request, Sales) |
-| Google Vacation Rentals | In development | Sales, like SiteMinder |
+| Expedia, Agoda, Trip.com | Available | Distribution page, like Booking.com (without access: On request, Sales) |
+| Hopper Homes, Google Vacation Rentals | In development | Sales, like SiteMinder |
 
 The button keeps the marketplace's shared label "Connect" (Enes, 17 Dec).
 

@@ -71,7 +71,6 @@ describe("SyncStatusCard", () => {
       ["Expedia", "–", "Not connected"],
       ["Agoda", "–", "Not connected"],
       ["Trip.com", "–", "Not connected"],
-      ["Hopper Homes", "–", "Not connected"],
     ]);
   });
 

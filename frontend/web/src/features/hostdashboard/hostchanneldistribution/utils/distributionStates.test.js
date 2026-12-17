@@ -354,6 +354,15 @@ describe("PLATFORMS", () => {
   });
 });
 
+// Hopper Homes too: the Channex connect screen does not offer it (checked 17 Dec), so it cannot be connected yet.
+test.each(["GoogleVacationRentals", "HopperHomes"])("%s is not available yet", (otaCode) => {
+  expect(describePlatformCard(listing(), otaCode)).toMatchObject({
+    label: "Not available yet",
+    switchOn: false,
+    switchDisabled: true,
+  });
+});
+
 describe("a platform that is not available yet (Google Vacation Rentals, #4322)", () => {
   const google = (input) => describePlatformCard(input, "GoogleVacationRentals");
   const NOT_AVAILABLE = {

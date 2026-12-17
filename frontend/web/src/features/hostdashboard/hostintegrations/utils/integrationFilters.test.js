@@ -59,7 +59,6 @@ describe("filterIntegrations", () => {
       "expedia",
       "agoda",
       "tripcom",
-      "hopperhomes",
       "whatsapp",
     ]);
   });
@@ -80,7 +79,6 @@ describe("filterIntegrations", () => {
       "expedia",
       "agoda",
       "tripcom",
-      "hopperhomes",
     ]);
     expect(filterIntegrations(INTEGRATION_CATALOG, { ...channelAndAvailable, query: "site" })).toEqual([]);
   });
