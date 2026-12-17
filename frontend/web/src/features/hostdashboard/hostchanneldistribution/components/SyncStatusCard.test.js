@@ -54,7 +54,7 @@ describe("SyncStatusCard", () => {
     );
   });
 
-  test("the bookings per platform are a real table, with a row for every platform", () => {
+  test("the bookings per platform are a real table, with a row for every platform a host can connect", () => {
     show({ syncStatus: syncStatus() });
 
     const table = screen.getByRole("table", { name: "Bookings per platform" });
@@ -68,6 +68,9 @@ describe("SyncStatusCard", () => {
       ["Booking.com", "2", "12 Dec"],
       ["Airbnb", "1", "–"],
       ["Vrbo", "–", "Not connected"],
+      ["Expedia", "–", "Not connected"],
+      ["Agoda", "–", "Not connected"],
+      ["Trip.com", "–", "Not connected"],
     ]);
   });
 

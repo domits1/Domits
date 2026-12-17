@@ -12,18 +12,29 @@ import {
 } from "./integrationCatalog";
 
 const LANGUAGES = { en, nl, de, es };
+// Connected on the Distribution page (#122, #4322).
+const BOOKING_CHANNELS = ["airbnb", "bookingcom", "vrbo", "expedia", "agoda", "tripcom"];
+// Every host has these, so they never need Distribution access (#4322).
+const DOMITS_CHANNELS = { "domits-ota": "/hostdashboard/listings", "domits-direct": "/hostdashboard/website" };
 const STATUSES = Object.values(INTEGRATION_STATUS);
 const CATEGORIES = Object.values(INTEGRATION_CATEGORY);
 
 describe("integration catalog", () => {
-  test("lists the integrations Product approved for the first version, with the three booking channels of #122", () => {
+  test("lists the integrations, with the Domits channels first among the booking channels (#122, #4322)", () => {
     expect(INTEGRATION_CATALOG.map((integration) => integration.id)).toEqual([
       "pricelabs",
       "channex",
       "siteminder",
+      "domits-ota",
+      "domits-direct",
       "airbnb",
       "bookingcom",
       "vrbo",
+      "expedia",
+      "agoda",
+      "tripcom",
+      "hopperhomes",
+      "google-vacation-rentals",
       "truvi",
       "remotelock",
       "whatsapp",
@@ -55,22 +66,30 @@ describe("integration catalog", () => {
       airbnb: INTEGRATION_STATUS.AVAILABLE,
       bookingcom: INTEGRATION_STATUS.AVAILABLE,
       vrbo: INTEGRATION_STATUS.AVAILABLE,
+      "domits-ota": INTEGRATION_STATUS.AVAILABLE,
+      "domits-direct": INTEGRATION_STATUS.AVAILABLE,
+      expedia: INTEGRATION_STATUS.AVAILABLE,
+      agoda: INTEGRATION_STATUS.AVAILABLE,
+      tripcom: INTEGRATION_STATUS.AVAILABLE,
+      hopperhomes: INTEGRATION_STATUS.IN_DEVELOPMENT,
+      "google-vacation-rentals": INTEGRATION_STATUS.IN_DEVELOPMENT,
       truvi: INTEGRATION_STATUS.IN_DEVELOPMENT,
       remotelock: INTEGRATION_STATUS.IN_DEVELOPMENT,
       whatsapp: INTEGRATION_STATUS.AVAILABLE,
     });
   });
 
-  test("sends the booking channels to the Distribution page, where they are connected", () => {
+  test("sends the booking channels and the Domits channels to the Distribution page", () => {
     expect(DISTRIBUTION_PATH).toBe("/hostdashboard/distribution");
-    ["airbnb", "bookingcom", "vrbo"].forEach((id) =>
+    [...BOOKING_CHANNELS, ...Object.keys(DOMITS_CHANNELS)].forEach((id) =>
       expect(INTEGRATION_CATALOG.find((integration) => integration.id === id).link).toBe(DISTRIBUTION_PATH)
     );
   });
 
   test("sends every other integration to the Domits contact page, because none has its own connect flow in the catalog", () => {
     expect(TALK_TO_SALES_PATH).toBe("/contact");
-    INTEGRATION_CATALOG.filter((integration) => !["airbnb", "bookingcom", "vrbo"].includes(integration.id)).forEach(
+    const toDistribution = [...BOOKING_CHANNELS, ...Object.keys(DOMITS_CHANNELS)];
+    INTEGRATION_CATALOG.filter((integration) => !toDistribution.includes(integration.id)).forEach(
       (integration) => expect(integration.link).toBe(TALK_TO_SALES_PATH)
     );
   });
@@ -82,13 +101,23 @@ describe("integration catalog", () => {
   test("sends the booking channels to Sales, with a status that is not Available, for a host without access", () => {
     const catalog = withDistributionAccess(INTEGRATION_CATALOG, false);
 
-    ["airbnb", "bookingcom", "vrbo"].forEach((id) => {
+    BOOKING_CHANNELS.forEach((id) => {
       const card = catalog.find((integration) => integration.id === id);
       expect(card.link).toBe(TALK_TO_SALES_PATH);
       expect(card.status).toBe(INTEGRATION_STATUS.ON_REQUEST);
     });
     expect(catalog).toHaveLength(INTEGRATION_CATALOG.length);
     expect(catalog.find((integration) => integration.id === "channex").status).toBe(INTEGRATION_STATUS.AVAILABLE);
+  });
+
+  test("keeps the Domits channels Available for a host without access, sending them to their own page", () => {
+    const catalog = withDistributionAccess(INTEGRATION_CATALOG, false);
+
+    Object.entries(DOMITS_CHANNELS).forEach(([id, page]) => {
+      const card = catalog.find((integration) => integration.id === id);
+      expect(card.link).toBe(page);
+      expect(card.status).toBe(INTEGRATION_STATUS.AVAILABLE);
+    });
   });
 
   test("has no logo yet, so the card shows the first letter", () => {
