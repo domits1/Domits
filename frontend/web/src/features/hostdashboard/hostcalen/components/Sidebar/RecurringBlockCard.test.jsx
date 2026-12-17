@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import RecurringBlockCard from "./RecurringBlockCard";
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -15,8 +15,8 @@ describe("RecurringBlockCard", () => {
     expect(screen.getByRole("button", { name: "Block these days" })).toBeEnabled();
   });
 
-  test("blocks the chosen weekdays from today until the chosen date", () => {
-    const onBlockWeekdays = jest.fn(() => 3);
+  test("blocks the chosen weekdays from today until the chosen date", async () => {
+    const onBlockWeekdays = jest.fn().mockResolvedValue(3);
     render(<RecurringBlockCard onBlockWeekdays={onBlockWeekdays} />);
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Monday" }));
@@ -28,25 +28,51 @@ describe("RecurringBlockCard", () => {
       fromKey: expect.stringMatching(DATE_KEY),
       untilKey: expect.stringMatching(DATE_KEY),
     });
-    expect(screen.getByRole("status")).toHaveTextContent("Blocked 3 days.");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Blocked 3 days."));
   });
 
-  test("says so when there is nothing to block", () => {
-    render(<RecurringBlockCard onBlockWeekdays={jest.fn(() => 0)} />);
+  test("says so when there is nothing to block", async () => {
+    render(<RecurringBlockCard onBlockWeekdays={jest.fn().mockResolvedValue(0)} />);
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Sunday" }));
     fireEvent.click(screen.getByRole("button", { name: "Block these days" }));
 
-    expect(screen.getByRole("status")).toHaveTextContent("No days to block");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("No days to block"));
   });
 
-  test("uses the singular for one day", () => {
-    render(<RecurringBlockCard onBlockWeekdays={jest.fn(() => 1)} />);
+  test("uses the singular for one day", async () => {
+    render(<RecurringBlockCard onBlockWeekdays={jest.fn().mockResolvedValue(1)} />);
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Monday" }));
     fireEvent.click(screen.getByRole("button", { name: "Block these days" }));
 
-    expect(screen.getByRole("status")).toHaveTextContent("Blocked 1 day.");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Blocked 1 day."));
+  });
+
+  test("shows no count before the save has finished", async () => {
+    let finishSave;
+    const onBlockWeekdays = jest.fn(() => new Promise((resolve) => (finishSave = resolve)));
+    render(<RecurringBlockCard onBlockWeekdays={onBlockWeekdays} />);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Monday" }));
+    fireEvent.click(screen.getByRole("button", { name: "Block these days" }));
+
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    finishSave(3);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Blocked 3 days."));
+  });
+
+  test("shows no count when the save failed", async () => {
+    const onBlockWeekdays = jest.fn().mockResolvedValue(null);
+    render(<RecurringBlockCard onBlockWeekdays={onBlockWeekdays} />);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Monday" }));
+    fireEvent.click(screen.getByRole("button", { name: "Block these days" }));
+
+    await waitFor(() => expect(onBlockWeekdays).toHaveBeenCalled());
+    await onBlockWeekdays.mock.results[0].value;
+    await waitFor(() => expect(screen.getByRole("button", { name: "Block these days" })).toBeEnabled());
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   test("cannot block with a date in the past", () => {

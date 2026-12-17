@@ -50,10 +50,10 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
 
       <form
         noValidate
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
           if (canBlock) {
-            setBlockedCount(onBlockWeekdays?.({ weekdays, fromKey: todayKey, untilKey }) ?? 0);
+            setBlockedCount((await onBlockWeekdays?.({ weekdays, fromKey: todayKey, untilKey })) ?? null);
           }
         }}
       >
