@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import PropTypes from "prop-types";
 import styles from "../../HostReservationDetails.module.css";
 import { updateInquiryStatus } from "../../services/reservationService.js";
@@ -10,6 +10,7 @@ export default function WebsiteBookingCancelCard({ bookingId, isPaid, amountLabe
   const [isConfirming, setIsConfirming] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [error, setError] = useState("");
+  const isRequestInFlight = useRef(false);
 
   const closeConfirm = () => {
     setIsConfirming(false);
@@ -17,12 +18,13 @@ export default function WebsiteBookingCancelCard({ bookingId, isPaid, amountLabe
   };
 
   const cancelBooking = async () => {
-    if (isCancelling) return;
+    if (isRequestInFlight.current) return;
     const token = getAccessToken();
     if (!token) {
       setError(t.failed);
       return;
     }
+    isRequestInFlight.current = true;
     setIsCancelling(true);
     setError("");
     try {
@@ -32,6 +34,7 @@ export default function WebsiteBookingCancelCard({ bookingId, isPaid, amountLabe
     } catch (cancelError) {
       setError(cancelError?.response?.message || t.failed);
     } finally {
+      isRequestInFlight.current = false;
       setIsCancelling(false);
     }
   };

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import WebsiteBookingCancelCard from "../components/WebsiteBookingCancelCard";
 import { updateInquiryStatus } from "../../services/reservationService.js";
 import { getAccessToken } from "../../../../services/getAccessToken.js";
@@ -47,6 +47,21 @@ describe("cancelling a website booking from the reservation page", () => {
     expect(updateInquiryStatus).toHaveBeenCalledTimes(1);
     expect(updateInquiryStatus).toHaveBeenCalledWith("booking-1", "cancel-website-booking", "token");
     expect(screen.queryByText("Cancel this booking?")).toBeNull();
+  });
+
+  test("sends one cancel request when the confirm button is clicked twice before the page updates", async () => {
+    updateInquiryStatus.mockResolvedValue({ bookingId: "booking-1", status: "Cancelled", refund: null });
+    const { onCancelled } = renderCard();
+    openConfirm();
+    const confirmButton = screen.getAllByRole("button", { name: "Cancel booking" }).at(-1);
+
+    act(() => {
+      confirmButton.click();
+      confirmButton.click();
+    });
+
+    await waitFor(() => expect(onCancelled).toHaveBeenCalled());
+    expect(updateInquiryStatus).toHaveBeenCalledTimes(1);
   });
 
   test("tells the host that an unpaid booking's payment link stops working", () => {
