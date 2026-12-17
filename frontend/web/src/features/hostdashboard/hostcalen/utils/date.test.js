@@ -43,7 +43,7 @@ describe("week helpers of the host calendar", () => {
       "Dec 14 - Dec 20, 2026"
     );
     expect(formatWeekRange(getWeekRow(getMonthMatrix(utc(2026, 12, 30)), utc(2026, 12, 30)))).toBe(
-      "Dec 28 - Jan 3, 2027"
+      "Dec 28, 2026 - Jan 3, 2027"
     );
     expect(formatWeekRange([])).toBe("");
   });

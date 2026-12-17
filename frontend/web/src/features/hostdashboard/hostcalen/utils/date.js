@@ -59,6 +59,10 @@ export const formatWeekRange = (week) => {
     return "";
   }
   const shortDate = (d) => `${monthNames[d.getUTCMonth()].slice(0, 3)} ${d.getUTCDate()}`;
+  const first = week[0];
   const last = week[week.length - 1];
-  return `${shortDate(week[0])} - ${shortDate(last)}, ${last.getUTCFullYear()}`;
+  if (first.getUTCFullYear() !== last.getUTCFullYear()) {
+    return `${shortDate(first)}, ${first.getUTCFullYear()} - ${shortDate(last)}, ${last.getUTCFullYear()}`;
+  }
+  return `${shortDate(first)} - ${shortDate(last)}, ${last.getUTCFullYear()}`;
 };
