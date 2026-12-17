@@ -202,6 +202,10 @@ export const OwnerStatementsPreviewSummary = ({
   bookingsToReview,
   invoicesToReview,
   t,
+  onExportSourceData,
+  isExportingSourceCsv,
+  isLoadingMore,
+  exportSourceCsvError,
 }) => (
   <>
     <section className="host-owner-statements-preview-note">
@@ -232,6 +236,18 @@ export const OwnerStatementsPreviewSummary = ({
         <strong>{invoicesToReview}</strong>
       </div>
     </section>
+    <div className="host-owner-statements-more">
+      {exportSourceCsvError ? <p role="alert">{exportSourceCsvError}</p> : null}
+      <button
+        type="button"
+        className="host-owner-statements-button-secondary"
+        onClick={onExportSourceData}
+        disabled={isExportingSourceCsv||isLoadingMore}
+      >
+        {isExportingSourceCsv?t.exportingSourceData:t.exportSourceData}
+      </button>
+      <p className="host-owner-statements-section-note">{t.exportSourceDataNote}</p>
+    </div>
   </>
 );
 
@@ -361,6 +377,7 @@ export const BookingCandidatesTable = ({
   language,
   pagination,
   loadingMore,
+  isExportingSourceCsv,
   loadMoreError,
   t,
   onLoadMore,
@@ -432,7 +449,7 @@ export const BookingCandidatesTable = ({
               type="button"
               className="host-owner-statements-button-secondary"
               onClick={onLoadMore}
-              disabled={loadingMore}
+              disabled={loadingMore||isExportingSourceCsv}
             >
               {loadingMore ? t.loadingMore : t.loadMore}
             </button>

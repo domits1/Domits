@@ -2354,7 +2354,11 @@
     "unknownSourceLimitation": "Hay otra limitación de los datos de origen que debe revisarse.",
     "onlyBookingsToReview": "Mostrar solo las reservas que requieren revisión",
     "noBookingsNeedReview": "No hay reservas que requieran revisión.",
-    "noLoadedBookingsNeedReview": "Ninguna de las reservas cargadas requiere revisión. Al cargar las páginas restantes, podrían aparecer más reservas que necesiten revisión."
+    "noLoadedBookingsNeedReview": "Ninguna de las reservas cargadas requiere revisión. Al cargar las páginas restantes, podrían aparecer más reservas que necesiten revisión.",
+    "exportSourceData": "Exportar todos los datos de origen (CSV)",
+    "exportSourceDataNote": "La exportación carga primero todas las páginas de reservas restantes. El archivo contiene solo datos de origen, no una liquidación definitiva del propietario.",
+    "exportingSourceData": "Cargando las páginas restantes…",
+    "exportSourceDataError": "No se pudieron cargar todos los datos de origen para la exportación. Inténtalo de nuevo."
   },
   "hostDocuments": {
     "title": "Documentos",
