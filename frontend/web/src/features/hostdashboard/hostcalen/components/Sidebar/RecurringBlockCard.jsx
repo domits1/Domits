@@ -76,7 +76,7 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
         </fieldset>
 
         <label className="hc-recurring-block-until" htmlFor="hc-recurring-block-until">
-          Until
+          <span>Until</span>
           <input
             id="hc-recurring-block-until"
             type="date"
@@ -94,9 +94,9 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
         <button type="submit" className="hc-availability-settings-save-btn" disabled={!canBlock}>
           Block these days
         </button>
-        <p className="hc-recurring-block-status" role="status">
+        <output className="hc-recurring-block-status">
           {getStatusText(blockedCount)}
-        </p>
+        </output>
       </form>
     </section>
   );
