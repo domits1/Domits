@@ -46,4 +46,13 @@ describe("HostEmailRepository", () => {
       Payload: JSON.stringify({ body: email }),
     });
   });
+
+  test("hands over the reply address when there is one", async () => {
+    const { repository, client } = createRepository({});
+    const email = { toEmail: "sam@example.com", subject: "Subject", body: "Text", replyTo: "abc@reply.example.com" };
+
+    await repository.send(email);
+
+    expect(JSON.parse(client.send.mock.calls[0][0].input.Payload)).toEqual({ body: email });
+  });
 });

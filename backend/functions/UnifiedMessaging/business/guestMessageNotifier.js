@@ -4,6 +4,7 @@ import HostNotificationSettingRepository from "../data/hostNotificationSettingRe
 import InboxChannelPreferenceRepository from "../data/inboxChannelPreferenceRepository.js";
 import MessageRepository from "../data/messageRepository.js";
 import ThreadRepository from "../data/threadRepository.js";
+import { toSingleLine } from "../util/singleLine.js";
 import { withinTimeLimit } from "../util/timeLimit.js";
 import { isGuestMessageEmailOn } from "./guestMessageEmailSetting.js";
 import { INBOX_URL, SETTINGS_URL } from "./hostEmailLinks.js";
@@ -11,7 +12,6 @@ import { findHiddenPlatforms, isThreadHidden } from "./inboxPlatforms.js";
 
 const NOTIFICATION_TIMEOUT_MS = 3000;
 const ONE_EMAIL_PER_MS = 60 * 60 * 1000;
-const MAX_TITLE_LENGTH = 80;
 
 const isSwitchedOn = () => process.env.GUEST_MESSAGE_EMAIL_ENABLED === "true";
 
@@ -21,12 +21,6 @@ const describeProblem = (messageId, error) => {
   if (error?.code === "NOTIFICATION_TIMEOUT") return { event: "GUEST_MESSAGE_EMAIL_TIMED_OUT", messageId };
   return { event: "GUEST_MESSAGE_EMAIL_FAILED", messageId, code: error?.code || error?.name || "UNKNOWN" };
 };
-
-const toSingleLine = (title) =>
-  String(title ?? "")
-    .replaceAll(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_TITLE_LENGTH);
 
 const buildEmail = (propertyTitle) => {
   const title = toSingleLine(propertyTitle);
