@@ -36,4 +36,35 @@ describe("OccupancyCard", () => {
 
     expect(screen.getAllByText(/^0 of \d+ nights \(0%\)$/)).toHaveLength(6);
   });
+
+  test("shows no numbers while the bookings are loading", () => {
+    render(<OccupancyCard bookedDateKeys={[]} bookingsStatus="loading" />);
+
+    expect(screen.getByText("Loading bookings...")).toBeInTheDocument();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  test("shows no numbers when the bookings could not be loaded", () => {
+    render(<OccupancyCard bookedDateKeys={[]} bookingsStatus="failed" />);
+
+    expect(screen.getByText("Bookings are not available right now.")).toBeInTheDocument();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  test("says that nights you blocked are not taken out of the month", () => {
+    render(<OccupancyCard bookedDateKeys={[]} />);
+
+    expect(screen.getByText(/Nights you blocked are not taken out/)).toBeInTheDocument();
+  });
+
+  test("starts with the new month after the month has changed", () => {
+    const { rerender } = render(<OccupancyCard bookedDateKeys={[]} />);
+    expect(screen.getByText("Dec 2026")).toBeInTheDocument();
+
+    jest.setSystemTime(new Date(Date.UTC(2027, 0, 2, 12)));
+    rerender(<OccupancyCard bookedDateKeys={[]} />);
+
+    expect(screen.queryByText("Dec 2026")).not.toBeInTheDocument();
+    expect(screen.getByText("Jan 2027")).toBeInTheDocument();
+  });
 });
