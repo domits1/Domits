@@ -69,11 +69,31 @@ describe("ChannexProviderClient.listChannels", () => {
     });
   });
 
-  // The iframe only offers these three, but a channel set up another way must not break the tab. It is logged, so a
-  // code Domits does not know yet (such as Vrbo's real one) shows up instead of a card silently missing.
+  // #4322: the adapter codes come from the Channex channel API examples; the short codes are the iframe's.
+  test.each([
+    ["Expedia", "Expedia"],
+    ["EXP", "Expedia"],
+    ["Agoda", "Agoda"],
+    ["AGO", "Agoda"],
+    ["CTrip", "TripCom"],
+    ["Ctrip", "TripCom"],
+    ["CTP", "TripCom"],
+    ["HopperHomes", "HopperHomes"],
+    ["HPH", "HopperHomes"],
+  ])("reads the Channex code %p as the platform %p", async (channexCode, otaCode) => {
+    global.fetch.mockResolvedValue(jsonResponse(200, { data: [channel("c1", channexCode, true)] }));
+
+    const { channels } = await client.listChannels(CREDENTIALS, "property-1");
+
+    expect(channels).toEqual([{ channexChannelId: "c1", otaCode, isActive: true }]);
+  });
+
+  // The iframe only offers the supported platforms, but a channel set up another way must not break the tab. It is
+  // logged, so a code Domits does not know yet shows up instead of a card silently missing. Hopper (HOP) is
+  // Hopper's hotel channel, not Hopper Homes.
   test("leaves out channels Domits does not support, and logs their code", async () => {
     global.fetch.mockResolvedValue(
-      jsonResponse(200, { data: [channel("c1", "BDC", true), channel("c9", "Expedia", true)] })
+      jsonResponse(200, { data: [channel("c1", "BDC", true), channel("c9", "Hopper", true)] })
     );
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -83,7 +103,7 @@ describe("ChannexProviderClient.listChannels", () => {
     expect(JSON.parse(warn.mock.calls[0][0])).toMatchObject({
       event: "CHANNEX_UNKNOWN_CHANNEL_CODE",
       channexChannelId: "c9",
-      channelCode: "Expedia",
+      channelCode: "Hopper",
     });
     warn.mockRestore();
   });
