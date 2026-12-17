@@ -16,6 +16,7 @@ import PricingSettingsCard from "./components/Sidebar/PricingSettingsCard";
 import AvailabilitySettingsCard from "./components/Sidebar/AvailabilitySettingsCard";
 import CalendarSyncCard from "./components/Sidebar/CalendarSyncCard";
 import SelectionCard from "./components/Sidebar/SelectionCard";
+import ConflictsCard from "./components/Sidebar/ConflictsCard";
 
 import {
   addDaysUTC,
@@ -26,6 +27,7 @@ import {
   startOfDayUTC,
   startOfMonthUTC,
 } from "./utils/date";
+import { getCalendarConflicts } from "./utils/conflicts";
 import { createInitialPricingForm } from "../hostproperty/constants";
 import {
   buildPricingSnapshot,
@@ -277,6 +279,7 @@ function HostCalendarSidebar({
   handleCalendarSyncBack,
   setSidebarMode,
   openCalendarSync,
+  calendarConflicts,
 }) {
   if (isSidebarLoading) {
     return (
@@ -524,6 +527,7 @@ function HostCalendarSidebar({
         onUndoPrice={onUndoPriceLabsPrice}
         onOpenSettings={() => setSidebarMode("pricelabs")}
       />
+      <ConflictsCard conflicts={calendarConflicts} />
     </>
   );
 }
@@ -603,6 +607,7 @@ HostCalendarSidebar.propTypes = {
   handleCalendarSyncBack: PropTypes.func.isRequired,
   setSidebarMode: PropTypes.func.isRequired,
   openCalendarSync: PropTypes.func.isRequired,
+  calendarConflicts: PropTypes.array,
 };
 
 // A week moves 7 days; a month or a year moves whole months, to the first of the month.
@@ -831,6 +836,15 @@ export default function HostCalendar() {
   };
 
   const openCalendarSync = () => setSidebarMode("calendar-sync");
+  const calendarConflicts = useMemo(
+    () =>
+      getCalendarConflicts({
+        bookedDateKeys: bookedDateKeysByPropertyId[selectedPropertyId],
+        externalBlockedDates,
+        todayKey: new Date().toISOString().slice(0, 10),
+      }),
+    [bookedDateKeysByPropertyId, selectedPropertyId, externalBlockedDates]
+  );
   const handleCalendarSyncBack = () => setSidebarMode("summary");
 
   const handleSelectProperty = (propertyId) => {
@@ -980,6 +994,7 @@ export default function HostCalendar() {
             handleCalendarSyncBack={handleCalendarSyncBack}
             setSidebarMode={setSidebarMode}
             openCalendarSync={openCalendarSync}
+            calendarConflicts={calendarConflicts}
           />
         </aside>
       </div>
