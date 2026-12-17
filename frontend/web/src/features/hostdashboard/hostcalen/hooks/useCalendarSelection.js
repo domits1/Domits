@@ -790,13 +790,19 @@ export const useCalendarSelection = ({
     markLocalOverrideTouched();
     setAvailabilityOverrides(nextAvailabilityOverrides);
 
-    void persistOverrides(
+    return persistOverrides(
       selectedPropertyId,
       keys,
       nextAvailabilityOverrides,
       selectedPropertyPriceOverrides,
       restrictionOverrides
-    ).catch(handleSaveFailure);
+    ).then(
+      () => true,
+      (error) => {
+        handleSaveFailure(error);
+        return false;
+      }
+    );
   };
 
   const handleToggleAvailability = (nextAvailability) => {
@@ -804,18 +810,18 @@ export const useCalendarSelection = ({
     if (!keys.length) {
       return;
     }
-    setAvailabilityForKeys(keys, nextAvailability);
+    void setAvailabilityForKeys(keys, nextAvailability);
   };
 
-  const handleBlockWeekdays = ({ weekdays, fromKey, untilKey }) => {
+  const handleBlockWeekdays = async ({ weekdays, fromKey, untilKey }) => {
     const keys = getWeekdayDateKeys({ weekdays, fromKey, untilKey }).filter(
       (key) => !externalBlockedDates.has(key) && !bookedDateKeys.has(key)
     );
     if (!keys.length) {
       return 0;
     }
-    setAvailabilityForKeys(keys, false);
-    return keys.length;
+    const saved = await setAvailabilityForKeys(keys, false);
+    return saved ? keys.length : null;
   };
 
   const handleSelectionPriceChange = (nextValue) => {
