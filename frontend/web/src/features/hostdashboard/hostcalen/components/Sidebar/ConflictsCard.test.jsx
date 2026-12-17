@@ -54,4 +54,17 @@ describe("ConflictsCard", () => {
 
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
+
+  test("says that conflicts cannot be checked when the bookings are not available", () => {
+    render(<ConflictsCard conflicts={[]} bookingsStatus="failed" />);
+
+    expect(screen.getByRole("region", { name: "Calendar conflicts" })).toBeInTheDocument();
+    expect(screen.getByText(/Conflicts cannot be checked right now/)).toBeInTheDocument();
+  });
+
+  test("shows nothing while the bookings are still loading and there is no conflict", () => {
+    const { container } = render(<ConflictsCard conflicts={[]} bookingsStatus="loading" />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
 });
