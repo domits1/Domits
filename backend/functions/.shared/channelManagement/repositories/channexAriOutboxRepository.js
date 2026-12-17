@@ -6,6 +6,7 @@ import Database from "../../integrations/ORM/index.js";
 import {
   CHANNEX_ARI_CHANGE_TYPE,
   CHANNEX_ARI_OUTBOX_DEFAULTS,
+  CHANNEX_ARI_OUTBOX_KIND,
   CHANNEX_ARI_OUTBOX_STATUS,
   URGENT_SOURCES,
 } from "../utils/channexAriOutboxConstants.js";
@@ -69,6 +70,18 @@ const toRow = (row) => ({
   dateTo: Number(row.dateto),
   source: row.source,
   attemptCount: Number(row.attemptcount ?? 0),
+});
+
+const toOutcome = (row) => ({
+  status: row.status,
+  kind: row.kind,
+  changeTypes: String(row.changetypes || "")
+    .split(",")
+    .filter(Boolean),
+  dateFrom: Number(row.datefrom),
+  dateTo: Number(row.dateto),
+  failureReason: row.failurereason ?? null,
+  updatedAt: Number(row.updatedat),
 });
 
 const HEALTH_WINDOW = Object.freeze({
@@ -160,7 +173,7 @@ export default class ChannexAriOutboxRepository {
   // caller treats as "another run has these rows".
   // Channex limits availability calls and price/restriction calls separately, so a row
   // waiting after a 429 only holds back rows of the same call type (#3280).
-  async claim(domitsPropertyId, { now = Date.now(), runStartedAt = now } = {}) {
+  async claim(domitsPropertyId, { now = Date.now(), runStartedAt = now, batch = CHANNEX_ARI_OUTBOX_DEFAULTS.CLAIM_BATCH } = {}) {
     const { client, table } = await this.table();
 
     const [rows] = await client.query(
@@ -168,11 +181,18 @@ export default class ChannexAriOutboxRepository {
           SET status = $1,
               attemptcount = attemptcount + 1,
               updatedat = $2
-        WHERE target.domitspropertyid = $3
-          AND target.createdat <= $5
-          AND ${claimableRowSql(table, { pending: "$4", now: "$2" })}
+        WHERE target.status = $4
+          AND target.id IN (
+            SELECT target.id
+              FROM ${table} AS target
+             WHERE target.domitspropertyid = $3
+               AND target.createdat <= $5
+               AND ${claimableRowSql(table, { pending: "$4", now: "$2" })}
+             ORDER BY target.createdat
+             LIMIT $6
+          )
         RETURNING id, domitspropertyid, kind, changetypes, datefrom, dateto, source, attemptcount`,
-      [CHANNEX_ARI_OUTBOX_STATUS.PROCESSING, now, domitsPropertyId, CHANNEX_ARI_OUTBOX_STATUS.PENDING, runStartedAt]
+      [CHANNEX_ARI_OUTBOX_STATUS.PROCESSING, now, domitsPropertyId, CHANNEX_ARI_OUTBOX_STATUS.PENDING, runStartedAt, batch]
     );
 
     return (Array.isArray(rows) ? rows : []).map(toRow);
@@ -181,7 +201,11 @@ export default class ChannexAriOutboxRepository {
   // A PROCESSING row that has not moved for staleMs belongs to a run that died
   // before it could record a result. A worker run cannot outlive the Lambda's
   // 60 seconds, so five minutes cannot catch a run that is still alive.
-  async recoverStaleProcessing({ now = Date.now(), staleMs = CHANNEX_ARI_OUTBOX_DEFAULTS.STALE_PROCESSING_MS } = {}) {
+  async recoverStaleProcessing({
+    now = Date.now(),
+    staleMs = CHANNEX_ARI_OUTBOX_DEFAULTS.STALE_PROCESSING_MS,
+    batch = CHANNEX_ARI_OUTBOX_DEFAULTS.RECOVER_BATCH,
+  } = {}) {
     const { client, table } = await this.table();
 
     const [rows] = await client.query(
@@ -189,9 +213,15 @@ export default class ChannexAriOutboxRepository {
           SET status = $1,
               updatedat = $2
         WHERE status = $3
-          AND updatedat <= $4
+          AND id IN (
+            SELECT id
+              FROM ${table}
+             WHERE status = $3
+               AND updatedat <= $4
+             LIMIT $5
+          )
         RETURNING id`,
-      [CHANNEX_ARI_OUTBOX_STATUS.PENDING, now, CHANNEX_ARI_OUTBOX_STATUS.PROCESSING, now - staleMs]
+      [CHANNEX_ARI_OUTBOX_STATUS.PENDING, now, CHANNEX_ARI_OUTBOX_STATUS.PROCESSING, now - staleMs, batch]
     );
 
     return Array.isArray(rows) ? rows.length : 0;
@@ -334,6 +364,59 @@ export default class ChannexAriOutboxRepository {
 
   // Read-only numbers for the health view (#2869, design note section 7). The table stays
   // small because cleanup removes sent rows after 30 days and failed rows after 90.
+  // The Sync status card (#4294): when a change was last sent, and how many still wait. The waiting count also
+  // turns an active platform card into "Syncing…" (design note D7). The statuses are named so the
+  // (status, domitspropertyid, createdat) index finds the listing's rows instead of a scan of the whole table.
+  async syncSummary(domitsPropertyId) {
+    const { client, table } = await this.table();
+    const { PROCESSED, PENDING, PROCESSING } = CHANNEX_ARI_OUTBOX_STATUS;
+    const [row = {}] = await client.query(
+      `SELECT max(CASE WHEN status = $2 THEN updatedat END) AS lastsentat,
+              count(CASE WHEN status IN ($3, $4) THEN 1 END) AS waitingcount
+         FROM ${table}
+        WHERE domitspropertyid = $1
+          AND status IN ($2, $3, $4)`,
+      [domitsPropertyId, PROCESSED, PENDING, PROCESSING]
+    );
+    return { lastSentAt: toTimeOrNull(row.lastsentat), waitingCount: toCount(row.waitingcount) };
+  }
+
+  // The card's problems and their later fixes. Bounded, so a listing that saves very often still answers fast;
+  // the card shows at most five problems.
+  async listRecentOutcomes(domitsPropertyId, { since }) {
+    const { client, table } = await this.table();
+    const { FAILED, PROCESSED } = CHANNEX_ARI_OUTBOX_STATUS;
+    const rows = await client.query(
+      `SELECT status, kind, changetypes, datefrom, dateto, failurereason, updatedat
+         FROM ${table}
+        WHERE domitspropertyid = $1
+          AND status IN ($2, $3)
+          AND updatedat >= $4
+        ORDER BY updatedat DESC
+        LIMIT 500`,
+      [domitsPropertyId, FAILED, PROCESSED, since]
+    );
+    return (rows || []).map(toOutcome);
+  }
+
+  // The first full send after turning a listing on, one row per change type; the card's post-connect checks.
+  // Every status is named, as in syncSummary: the outbox indexes start with status, and without it the database
+  // reads the whole table for each listing.
+  async listFullSyncRows(domitsPropertyId) {
+    const { client, table } = await this.table();
+    const rows = await client.query(
+      `SELECT status, kind, changetypes, datefrom, dateto, failurereason, updatedat
+         FROM ${table}
+        WHERE domitspropertyid = $1
+          AND kind = $2
+          AND status IN ($3, $4, $5, $6, $7)
+        ORDER BY updatedat DESC
+        LIMIT 30`,
+      [domitsPropertyId, CHANNEX_ARI_OUTBOX_KIND.FULL_SYNC, ...Object.values(CHANNEX_ARI_OUTBOX_STATUS)]
+    );
+    return (rows || []).map(toOutcome);
+  }
+
   async healthSummary({ now = Date.now() } = {}) {
     const { client, table } = await this.table();
     const { PENDING, PROCESSING, FAILED, PROCESSED } = CHANNEX_ARI_OUTBOX_STATUS;

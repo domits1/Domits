@@ -1,6 +1,7 @@
 import React from "react";
 import PropTypes from "prop-types";
-import { INTEGRATION_STATUS } from "../utils/integrationCatalog";
+import { Link } from "react-router-dom";
+import { INTEGRATION_STATUS, TALK_TO_SALES_PATH } from "../utils/integrationCatalog";
 
 export const WHATSAPP_CONNECTION_ID = "whatsapp-connection";
 
@@ -13,7 +14,7 @@ const STATUS_TONE = Object.freeze({
 const actionFor = (integration, texts) =>
   integration.id === "whatsapp"
     ? { href: `#${WHATSAPP_CONNECTION_ID}`, label: texts.setUpWhatsApp }
-    : { href: integration.link, label: texts.talkToSales };
+    : { href: integration.link, label: integration.link === TALK_TO_SALES_PATH ? texts.talkToSales : texts.connect };
 
 export default function IntegrationCard({ integration, texts }) {
   const action = actionFor(integration, texts);
@@ -33,9 +34,15 @@ export default function IntegrationCard({ integration, texts }) {
       <p className="host-integrations-market-category">{texts.categories[integration.category]}</p>
       <p className="host-integrations-market-description">{texts.descriptions[integration.id]}</p>
 
-      <a className="host-integrations-market-action" href={action.href}>
-        {action.label}
-      </a>
+      {action.href.startsWith("/") ? (
+        <Link className="host-integrations-market-action" to={action.href}>
+          {action.label}
+        </Link>
+      ) : (
+        <a className="host-integrations-market-action" href={action.href}>
+          {action.label}
+        </a>
+      )}
     </article>
   );
 }
@@ -50,6 +57,7 @@ IntegrationCard.propTypes = {
   }).isRequired,
   texts: PropTypes.shape({
     talkToSales: PropTypes.string.isRequired,
+    connect: PropTypes.string.isRequired,
     setUpWhatsApp: PropTypes.string.isRequired,
     statuses: PropTypes.object.isRequired,
     categories: PropTypes.object.isRequired,

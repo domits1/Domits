@@ -5,6 +5,10 @@ import { WebsitePublishConflictError } from "../../util/exception/WebsitePublish
 import { WebsitePublishNotAllowedError } from "../../util/exception/WebsitePublishNotAllowedError.js";
 import { WebsiteSitePropertyNotAllowedError } from "../../util/exception/WebsiteSitePropertyNotAllowedError.js";
 import { retryWebsiteDelete } from "./websiteDeleteRetry.js";
+import {
+  encodeSitePropertySnapshots,
+  readStoredSitePropertySnapshots,
+} from "../../util/sitePropertySnapshotsColumn.js";
 
 const SITE_ALLOWED_STATUSES = new Set(["DRAFT", "PREVIEW", "PUBLISHED", "SUSPENDED"]);
 const PUBLISH_ATTEMPT_LIMIT = 3;
@@ -367,7 +371,7 @@ export class DirectBookingWebsiteSiteRepository {
           `UPDATE ${tableName}
       SET published_site_properties_json = $2
       WHERE id = $1`,
-          [site.id, JSON.stringify(sitePropertySnapshots)],
+          [site.id, encodeSitePropertySnapshots(sitePropertySnapshots)],
           true
         );
       }
@@ -551,7 +555,7 @@ export class DirectBookingWebsiteSiteRepository {
       `SELECT published_site_properties_json FROM ${tableName} WHERE id = $1 AND static_page_revision = $2`,
       [siteId, staticPageRevision]
     );
-    const snapshots = safeParseJson(rows?.[0]?.published_site_properties_json, []);
+    const snapshots = readStoredSitePropertySnapshots(safeParseJson(rows?.[0]?.published_site_properties_json, []));
 
     return Array.isArray(snapshots) ? snapshots : [];
   }

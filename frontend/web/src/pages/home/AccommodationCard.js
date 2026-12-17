@@ -10,6 +10,8 @@ import FavoriteIcon from "@mui/icons-material/Favorite";
 import FavoriteBorderOutlinedIcon from "@mui/icons-material/FavoriteBorderOutlined";
 import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
 import BedOutlinedIcon from "@mui/icons-material/BedOutlined";
+import BathtubOutlinedIcon from "@mui/icons-material/BathtubOutlined";
+import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import { getAccessToken } from "../../features/guestdashboard/utils/authUtils";
 import WishlistChoice from "../../features/guestdashboard/components/WishlistChoice";
 import {
@@ -23,6 +25,15 @@ import Toast from "../../components/toast/Toast";
 const EURO_SYMBOL = "\u20AC";
 const formatEuroAmount = (value) =>
   `${EURO_SYMBOL}${Number(value || 0).toFixed(2)}`;
+
+const detailValue = (details, name) =>
+  Number(details?.find((item) => item.detail === name)?.value) || 0;
+
+const formatLocation = (location) =>
+  [location?.city, location?.country]
+    .map((part) => String(part ?? "").trim())
+    .filter(Boolean)
+    .join(", ");
 
 const AccommodationCard = ({
   accommodation = null,
@@ -113,6 +124,13 @@ const AccommodationCard = ({
     imageVariant,
   );
 
+  const locationText = formatLocation(accommodation.propertyLocation);
+  const specs = [
+    { key: "guests", Icon: PeopleOutlinedIcon, count: detailValue(accommodation.propertyGeneralDetails, "Guests"), one: "guest", other: "guests" },
+    { key: "bedrooms", Icon: BedOutlinedIcon, count: detailValue(accommodation.propertyGeneralDetails, "Bedrooms"), one: "bedroom", other: "bedrooms" },
+    { key: "bathrooms", Icon: BathtubOutlinedIcon, count: detailValue(accommodation.propertyGeneralDetails, "Bathrooms"), one: "bathroom", other: "bathrooms" },
+  ];
+
   const { nightlyDisplayPrice } = getListingPricingBreakdown(
     accommodation.propertyPricing,
     1,
@@ -159,26 +177,23 @@ const AccommodationCard = ({
             {formatEuroAmount(nightlyDisplayPrice)} per night
           </div>
 
-          <div className="accocard-detail">
-            {accommodation.property?.description || "No description available"}
-          </div>
+          {locationText && (
+            <div className="accocard-detail accocard-location">
+              <PlaceOutlinedIcon className="accocard-location-icon" fontSize="small" aria-hidden="true" />
+              <span className="accocard-location-text">{locationText}</span>
+            </div>
+          )}
 
           <div className="accocard-specs">
-            <div className="accocard-specs-content">
-              <BedOutlinedIcon />
-              {accommodation.propertyGeneralDetails?.find(
-                (item) => item.detail === "Bedrooms",
-              )?.value || 0}{" "}
-              Bedroom(s)
-            </div>
-            
-            <div className="accocard-specs-content">
-              <PeopleOutlinedIcon />
-              {accommodation.propertyGeneralDetails?.find(
-                (item) => item.detail === "Guests",
-              )?.value || 0}{" "}
-              Guest(s)
-            </div>
+            {specs.map(({ key, Icon, count, one, other }) => {
+              const label = `${count} ${count === 1 ? one : other}`;
+              return (
+                <div key={key} className="accocard-specs-content" role="img" aria-label={label} title={label}>
+                  <Icon />
+                  {count}
+                </div>
+              );
+            })}
           </div>
         </a>
       </div>
@@ -242,6 +257,10 @@ AccommodationCard.propTypes = {
       id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
       title: PropTypes.string,
       description: PropTypes.string,
+    }),
+    propertyLocation: PropTypes.shape({
+      city: PropTypes.string,
+      country: PropTypes.string,
     }),
     propertyImages: PropTypes.array,
     propertyPricing: PropTypes.shape({

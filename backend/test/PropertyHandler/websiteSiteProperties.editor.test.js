@@ -46,7 +46,11 @@ const buildEditorFlow = ({ ratePlanRow: planRow = PAID_ELITE_ROW } = {}) => {
     }),
   };
   controller.directBookingWebsiteDraftRepository = buildStoringDraftRepository(store);
-  controller.directBookingWebsiteSiteRepository = buildStoringSiteRepository(store, { propertyStates: listings });
+  const propertyStates = {
+    has: (propertyId) => owners.has(propertyId),
+    get: (propertyId) => ({ status: "ACTIVE", ...listings.get(propertyId), hostId: owners.get(propertyId) }),
+  };
+  controller.directBookingWebsiteSiteRepository = buildStoringSiteRepository(store, { propertyStates });
   controller.directBookingWebsiteDomainRepository.getFallbackDomainBySiteId = jest.fn(async () => null);
   controller.directBookingWebsiteDomainRepository.ensureDomain = jest.fn(async () => EXISTING_DOMAIN);
   const listingDetails = (propertyId, location) => ({
@@ -81,7 +85,12 @@ const buildEditorFlow = ({ ratePlanRow: planRow = PAID_ELITE_ROW } = {}) => {
     withoutAddress: controller.propertyService.getFullPropertyAttributes.mock.calls.map(([id]) => id),
   });
 
-  return { controller, store, owners, listings, save, publish, render, loadedListings };
+  const checkedIds = () => [
+    ...controller.authManager.authorizeOwnerRequest.mock.calls.map(([, id]) => id),
+    ...controller.directBookingWebsiteSiteRepository.getSitePropertyStates.mock.calls.flatMap(([ids]) => ids),
+  ];
+
+  return { controller, store, owners, listings, save, publish, render, loadedListings, checkedIds };
 };
 
 const servedOverrides = (response) => JSON.parse(response.body).contentOverrides;
@@ -107,10 +116,21 @@ describe("saving the properties of a website", () => {
     ];
     expect(flow.store.draft.contentOverrides.siteProperties).toEqual(cleaned);
     expect(flow.store.draft.publishedContentOverrides.siteProperties).toEqual(cleaned);
-    expect(flow.controller.authManager.authorizeOwnerRequest.mock.calls).toEqual([
-      ["host-token", MAIN],
-      ["host-token", OWN],
-    ]);
+    expect(flow.controller.authManager.authorizeOwnerRequest.mock.calls).toEqual([["host-token", MAIN]]);
+    expect(flow.checkedIds()).toEqual([MAIN, OWN]);
+  });
+
+  it("checks every new property of a list in one read instead of one sign-in check each", async () => {
+    const flow = buildEditorFlow();
+    const others = Array.from({ length: 11 }, (_, index) => `property-own-${index + 10}`);
+    others.forEach((propertyId) => flow.owners.set(propertyId, HOST));
+    const list = [{ propertyId: MAIN, slug: "main" }, ...others.map((propertyId) => ({ propertyId, slug: propertyId }))];
+
+    const saved = await flow.save({ siteProperties: list });
+
+    expect(saved.statusCode).toBe(200);
+    expect(flow.controller.authManager.authorizeOwnerRequest.mock.calls).toEqual([["host-token", MAIN]]);
+    expect(flow.controller.directBookingWebsiteSiteRepository.getSitePropertyStates.mock.calls).toEqual([[others]]);
   });
 
   it("publishes the checked content overrides when a later save sends no published overrides", async () => {
@@ -146,6 +166,20 @@ describe("saving the properties of a website", () => {
     expect(flow.store.draft).toBeNull();
   });
 
+  it("refuses a property that was on the site, was deleted, and is sent again as new", async () => {
+    const flow = buildEditorFlow();
+    await flow.save({ siteProperties: ownList() });
+    flow.owners.delete(OWN);
+    flow.listings.delete(OWN);
+    await flow.save({ siteProperties: [{ propertyId: MAIN, slug: "main" }] });
+
+    const saved = await flow.save({ siteProperties: ownList() });
+
+    expect(saved.statusCode).toBe(400);
+    expect(JSON.parse(saved.body).message).toBe("siteProperties lists a property that does not exist.");
+    expect(flow.controller.directBookingWebsiteDraftRepository.upsertDraft).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     ["another host's property first", [FOREIGN, "property-gone"], 403],
     ["a missing property first", ["property-gone", FOREIGN], 400],
@@ -156,7 +190,7 @@ describe("saving the properties of a website", () => {
     const saved = await flow.save({ siteProperties: [...ownList(), ...refused] });
 
     expect(saved.statusCode).toBe(statusCode);
-    expect(flow.controller.authManager.authorizeOwnerRequest).toHaveBeenCalledTimes(4);
+    expect(flow.checkedIds()).toEqual([MAIN, OWN, ...refusedIds]);
     expect(flow.store.draft).toBeNull();
   });
 
@@ -188,7 +222,7 @@ describe("saving the properties of a website", () => {
 
     expect(saved.statusCode).toBe(400);
     expect(JSON.parse(saved.body).message).toMatch(/^siteProperties /);
-    expect(flow.controller.authManager.authorizeOwnerRequest).not.toHaveBeenCalled();
+    expect(flow.checkedIds()).toEqual([]);
     expect(flow.store.draft).toBeNull();
   });
 
@@ -199,7 +233,7 @@ describe("saving the properties of a website", () => {
 
     expect(saved.statusCode).toBe(200);
     expect(flow.store.draft.contentOverrides).toEqual({ heroTitle: "Villa", sitePages: SITE_PAGES });
-    expect(flow.controller.authManager.authorizeOwnerRequest.mock.calls.map(([, id]) => id)).toEqual([MAIN]);
+    expect(flow.checkedIds()).toEqual([MAIN]);
   });
 });
 
@@ -209,7 +243,7 @@ describe("saving a list that the stored draft already holds", () => {
     { propertyId: MAIN, slug: "villa-main" },
     { propertyId: OWN, slug: "beach-house" },
   ];
-  const checkedIds = (flow) => flow.controller.authManager.authorizeOwnerRequest.mock.calls.map(([, id]) => id);
+  const checkedIds = (flow) => flow.checkedIds();
   const saveDraft = (flow, body) =>
     flow.controller.upsertWebsiteDraft(
       hostEvent({ propertyId: MAIN, templateKey: EXISTING_SITE.templateKey, ...body })
@@ -218,6 +252,7 @@ describe("saving a list that the stored draft already holds", () => {
     const flow = buildEditorFlow(options);
     await flow.save({ siteProperties: ownList() });
     flow.controller.authManager.authorizeOwnerRequest.mockClear();
+    flow.controller.directBookingWebsiteSiteRepository.getSitePropertyStates.mockClear();
     return flow;
   };
 
@@ -337,7 +372,7 @@ describe("publishing the properties of a website", () => {
     const published = await flow.publish();
 
     expect(published.statusCode).toBe(200);
-    expect(flow.controller.authManager.authorizeOwnerRequest).toHaveBeenLastCalledWith("host-token", OWN);
+    expect(flow.controller.directBookingWebsiteSiteRepository.getSitePropertyStates).toHaveBeenCalledWith([OWN]);
     expect(flow.store.site.publishedContentOverrides.siteProperties).toEqual([
       { propertyId: MAIN, slug: "villa-main" },
       { propertyId: OWN, slug: "beach-house" },
@@ -455,6 +490,7 @@ describe("serving the properties of a live website", () => {
     expect(rendered.statusCode).toBe(200);
     expect(flow.store.sitePropertySnapshots).toHaveLength(1);
     expect(JSON.parse(rendered.body)).not.toHaveProperty("siteProperties");
+    expect(JSON.parse(rendered.body)).not.toHaveProperty("mainPropertySlug");
   });
 
   it("stops serving a property deactivated after publish, and the site falls back to one property", async () => {
@@ -467,6 +503,7 @@ describe("serving the properties of a live website", () => {
 
     expect(rendered.statusCode).toBe(200);
     expect(JSON.parse(rendered.body)).not.toHaveProperty("siteProperties");
+    expect(JSON.parse(rendered.body)).toMatchObject({ allowsEliteSiteFeatures: true, mainPropertySlug: "villa-main" });
   });
 
   it("refuses to publish while a listed property is not active, and keeps the last published version", async () => {
@@ -506,6 +543,7 @@ describe("serving the properties of a live website", () => {
     expect(rendered.statusCode).toBe(200);
     expect(servedOverrides(rendered)).toEqual({ heroTitle: "Villa" });
     expect(JSON.parse(rendered.body)).not.toHaveProperty("siteProperties");
+    expect(JSON.parse(rendered.body)).not.toHaveProperty("mainPropertySlug");
   });
 });
 
@@ -515,17 +553,18 @@ describe("serving the property list next to page settings", () => {
   const overrides = () => ({ heroTitle: "Villa", sitePages: SITE_PAGES, siteProperties: ownList() });
 
   it.each([
-    [["website.unlimited_pages", "website.multi_property"], ["heroTitle", "sitePages", "siteProperties"]],
-    [["website.unlimited_pages"], ["heroTitle", "sitePages"]],
-    [["website.multi_property"], ["heroTitle", "siteProperties"]],
-    [[], ["heroTitle"]],
-  ])("keeps only what the entitlements %p allow", async (entitlements, keys) => {
-    const served = await settingsWithEntitlements(entitlements).servePageSettingsForHost({
+    [["website.unlimited_pages", "website.multi_property"], ["heroTitle", "sitePages", "siteProperties"], true],
+    [["website.unlimited_pages"], ["heroTitle", "sitePages"], false],
+    [["website.multi_property"], ["heroTitle", "siteProperties"], false],
+    [[], ["heroTitle"], false],
+  ])("keeps only what the entitlements %p allow", async (entitlements, keys, allowsEliteSiteFeatures) => {
+    const served = await settingsWithEntitlements(entitlements).servePublicSiteSettings({
       hostId: HOST,
       overrides: overrides(),
     });
 
-    expect(Object.keys(served)).toEqual(keys);
+    expect(Object.keys(served.overrides)).toEqual(keys);
+    expect(served.allowsEliteSiteFeatures).toBe(allowsEliteSiteFeatures);
   });
 
   it("drops the list from both overrides of a draft preview for a host without the entitlement", async () => {
@@ -546,9 +585,9 @@ describe("serving the property list next to page settings", () => {
       }),
     });
 
-    const served = await settings.servePageSettingsForHost({ hostId: HOST, overrides: overrides() });
+    const served = await settings.servePublicSiteSettings({ hostId: HOST, overrides: overrides() });
 
-    expect(served).toEqual({ heroTitle: "Villa" });
+    expect(served).toEqual({ overrides: { heroTitle: "Villa" }, allowsEliteSiteFeatures: false });
     expect(consoleError).toHaveBeenCalledTimes(1);
   });
 });

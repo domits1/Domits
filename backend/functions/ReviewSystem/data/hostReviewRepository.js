@@ -15,6 +15,7 @@ import { attachPublicDetails, eligibleReviewQuery, nextTimestamp, REVIEW_FIELDS,
 export class HostReviewRepository {
   hostResponseQuery(database, username) {
     return eligibleReviewQuery(database)
+      .andWhere("review.verification_status IN (:...verificationStatuses)", { verificationStatuses: ["VERIFIED", "VERIFIED_STAY"] })
       .innerJoin(Property, "property", "property.id = review.property_id")
       .leftJoin(Team_Member, "member", "member.host_id = property.hostid AND member.member_user_id = :username AND member.status = :active AND member.role = :role",
         { username, active: "active", role: "Property Operations Manager" })
@@ -30,7 +31,7 @@ export class HostReviewRepository {
     return attachPublicDetails(database, reviews, true);
   }
 
-  async saveHostResponse(user, reviewId, message, action, now) {
+  async saveHostResponse(user, reviewId, message, action, now, expectedUpdatedAt) {
     try {
       return await runTransaction(async (manager) => {
         const review = await this.hostResponseQuery(manager, user.username).andWhere("review.id = :reviewId", { reviewId }).getOne();
@@ -41,6 +42,12 @@ export class HostReviewRepository {
         if (parentUpdate.affected !== 1) throw new ConflictException("Review changed. Retry your response.");
         const repository = manager.getRepository(Review_Response);
         const existing = await repository.findOne({ where: { reviewId } });
+        const activeResponse = existing?.deletedAt == null ? existing : null;
+        if (expectedUpdatedAt !== undefined &&
+            (expectedUpdatedAt === null ? Boolean(activeResponse) :
+              !activeResponse || Number(activeResponse.updatedAt) !== expectedUpdatedAt)) {
+          throw new ConflictException("Response changed. Reload the review before saving.");
+        }
         if (action === "edit" && (!existing || existing.deletedAt != null)) throw new NotFoundException("Host response not found.");
         if (action === "draft" && existing?.status === "published") throw new ConflictException("A published response cannot become a draft.");
         let status = "draft";
@@ -51,7 +58,7 @@ export class HostReviewRepository {
         }
         const saved = await repository.save({ ...existing, id: existing?.id || randomUUID(), reviewId,
           authorId: user.userId, authorRole: "host", message, status, createdAt: existing?.createdAt ?? now,
-          updatedAt: now, publishedAt: status === "published" ? existing?.publishedAt ?? now : null, deletedAt: null });
+          updatedAt: existing ? nextTimestamp(now, existing.updatedAt ?? now - 1) : now, publishedAt: status === "published" ? existing?.publishedAt ?? now : null, deletedAt: null });
         return { id: saved.id, message: saved.message, status: saved.status, createdAt: saved.createdAt,
           updatedAt: saved.updatedAt, publishedAt: saved.publishedAt };
       });
@@ -87,6 +94,7 @@ export class HostReviewRepository {
     const period = expressions[interval];
     const database = await Database.getInstance();
     return eligibleReviewQuery(database, propertyId)
+      .andWhere("review.verification_status = :stayVerification", { stayVerification: "VERIFIED_STAY" })
       .innerJoin(Property, "property",
         "property.id = review.property_id AND property.hostid = :hostId", { hostId })
       .andWhere("review.created_at >= :start", { start })
@@ -120,6 +128,7 @@ export class HostReviewRepository {
         .andWhere("review.publication_status = :published")
         .andWhere("review.status = :published")
         .andWhere("review.review_type = :reviewType")
+        .andWhere("review.verification_status = :stayVerification")
         .andWhere("rating.rating BETWEEN :minimum AND :maximum")
         .andWhere("rating.rating * 2 = FLOOR(rating.rating * 2)")
         .groupBy("definition.key"),
@@ -132,7 +141,7 @@ export class HostReviewRepository {
       .where("category.isActive = :active")
       .andWhere("category.reviewType = :reviewType")
       .setParameters({ propertyId, hostId, published: "PUBLISHED", reviewType: "GUEST_TO_PROPERTY",
-        minimum: 1, maximum: 5, active: true })
+        minimum: 1, maximum: 5, active: true, stayVerification: "VERIFIED_STAY" })
       .orderBy("category.sortOrder", "ASC").addOrderBy("category.key", "ASC").getRawMany();
     return rows.map((row) => ({ category_key: row.category_key, label: row.label,
       average_rating: Number(row.rating_count) === 0 ? null : Number(row.average_rating),
@@ -155,6 +164,7 @@ export class HostReviewRepository {
     const bucket = `CASE ${[1, 2, 3, 4, 5].map((index) =>
       `WHEN review.created_at < :historyBoundary${index} THEN ${index - 1}`).join(" ")} ELSE 5 END`;
     const rows = await eligibleReviewQuery(database, propertyIds)
+      .andWhere("review.verification_status = :stayVerification", { stayVerification: "VERIFIED_STAY" })
       .innerJoin(Property, "property", "property.id = review.property_id AND property.hostid = :hostId", { hostId })
       .andWhere("review.created_at >= :historyStart AND review.created_at < :historyEnd", { historyStart: start, historyEnd: endExclusive })
       .select("review.property_id", "property_id")
@@ -172,6 +182,7 @@ export class HostReviewRepository {
     const aggregates = database.getRepository(Property).createQueryBuilder("property")
       .leftJoin(Review, "review", `review.property_id = property.id
         AND review.publication_status = :publicationStatus AND review.status = :publishedStatus
+        AND review.verification_status = :stayVerification
         AND review.review_type = :reviewType AND review.overall_rating BETWEEN 1 AND 5
         AND review.overall_rating * 2 = FLOOR(review.overall_rating * 2)
         AND review.created_at >= :previousStart AND review.created_at < :endExclusive`)
@@ -196,7 +207,7 @@ export class HostReviewRepository {
         endExclusive: options.endExclusive, minimumReviews: options.minimumReviews,
         boundary: options.threshold * (1 - 1e-12),
         declineBoundary: -options.threshold * (1 - 1e-12),
-        publicationStatus: "PUBLISHED", publishedStatus: "PUBLISHED", reviewType: "GUEST_TO_PROPERTY" });
+        publicationStatus: "PUBLISHED", publishedStatus: "PUBLISHED", reviewType: "GUEST_TO_PROPERTY", stayVerification: "VERIFIED_STAY" });
     if (options.status !== undefined) page.where("trends.trend_status = :trendStatus", { trendStatus: options.status });
     if (options.propertyId !== undefined) page.andWhere("trends.property_id = :trendPropertyId", { trendPropertyId: options.propertyId });
     if (options.afterProperty !== undefined) page.andWhere("trends.property_id > :afterProperty", { afterProperty: options.afterProperty });
@@ -218,6 +229,7 @@ export class HostReviewRepository {
       .andWhere("review.publication_status = :publicationStatus", { publicationStatus: "PUBLISHED" })
       .andWhere("review.status = :status", { status: "PUBLISHED" })
       .andWhere("review.review_type = :reviewType", { reviewType: "GUEST_TO_PROPERTY" })
+      .andWhere("review.verification_status = :stayVerification", { stayVerification: "VERIFIED_STAY" })
       .andWhere("review.overall_rating BETWEEN :minimum AND :maximum", { minimum: 1, maximum: 5 })
       .andWhere("review.overall_rating * 2 = FLOOR(review.overall_rating * 2)")
       .innerJoin(Property, "property",

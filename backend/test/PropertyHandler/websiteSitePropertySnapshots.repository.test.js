@@ -5,6 +5,10 @@ import Database from "database";
 import { DirectBookingWebsiteSiteRepository } from "../../functions/PropertyHandler/data/repository/directBookingWebsiteSiteRepository.js";
 import { WebsiteSitePropertyNotAllowedError } from "../../functions/PropertyHandler/util/exception/WebsiteSitePropertyNotAllowedError.js";
 import { SITE_ROW, buildTransactionClient } from "./support/staticPageOutboxTransactionClient.js";
+import {
+  MAX_SITE_PROPERTY_SNAPSHOTS_BYTES,
+  encodeSitePropertySnapshots,
+} from "../../functions/PropertyHandler/util/sitePropertySnapshotsColumn.js";
 
 jest.mock("database", () => ({
   __esModule: true,
@@ -58,7 +62,7 @@ beforeEach(() => {
 });
 
 describe("publishing the snapshots of a website's properties", () => {
-  it("checks every property in the transaction, then writes the snapshots next to the site", async () => {
+  it("checks every property in the transaction, then writes plain JSON that the old code reads", async () => {
     const client = buildClient();
 
     await new DirectBookingWebsiteSiteRepository().upsertSiteWithStaticPageOutbox({
@@ -162,6 +166,22 @@ describe("reading the published properties of a website", () => {
       `SELECT published_site_properties_json FROM ${SCHEMA}.standalone_site WHERE id = $1 AND static_page_revision = $2`,
       ["site-1", 4]
     );
+  });
+
+  it("compresses only snapshots above the old limit and reads them back", async () => {
+    const description = "x".repeat(MAX_SITE_PROPERTY_SNAPSHOTS_BYTES);
+    const large = [{ propertyId: "property-2", propertySnapshot: { property: { id: "property-2", description } } }];
+    const stored = encodeSitePropertySnapshots(large);
+    readClient([{ published_site_properties_json: stored }]);
+
+    expect(Object.keys(JSON.parse(stored))).toEqual(["gzip"]);
+    expect(await new DirectBookingWebsiteSiteRepository().getPublishedSitePropertySnapshots("site-1", 4)).toEqual(large);
+  });
+
+  it("fails the read of compressed snapshots that cannot be unpacked, so the render logs it", async () => {
+    readClient([{ published_site_properties_json: JSON.stringify({ gzip: "bm90IGd6aXA=" }) }]);
+
+    await expect(new DirectBookingWebsiteSiteRepository().getPublishedSitePropertySnapshots("site-1", 4)).rejects.toThrow();
   });
 
   it.each([

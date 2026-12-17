@@ -62,13 +62,6 @@ export const selectStayDate = ({ range, dateKey, blockedDateKeys, todayKey }) =>
   return { checkIn: dateKey, checkOut: null };
 };
 
-export const formatMinorUnits = (amount, currency = "EUR") => {
-  if (typeof amount !== "number" || !Number.isFinite(amount)) {
-    return "";
-  }
-  return new Intl.NumberFormat("en", { style: "currency", currency }).format(amount / 100);
-};
-
 export const formatStayDate = (dateKey) => {
   const date = parseLocalDate(dateKey);
   if (!date) {

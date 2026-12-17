@@ -11,15 +11,15 @@ An independent reviewer inspected the rules, tests and existing contracts; no di
 No existing review behavior, models or persistence paths change.
 
 - Publication uses the shared predicate: `reviewRules.js:7` requires both statuses to be `PUBLISHED`.
-- The publication clock is explicit: `reviewAlertRules.js:33` states "publishedAt must be the original publication event time in epoch milliseconds."
-  `Review.js:28` defines mutable `updated_at`; `reviewRepository.js:564` updates it when flagging.
+- The publication clock is explicit: `reviewAlertRules.js` publication-clock comment states "publishedAt must be the original publication event time in epoch milliseconds."
+  `Review` model column `updated_at` defines mutable `updated_at`; `ReviewRepository.createReviewFlag` updates it when flagging.
   Decision: require the original event timestamp rather than infer publication from creation or update time.
   Consequence: missing publication time produces no candidate; callers must retain that event context.
-- Decline detection reuses `hostReviewRepository.js:186`: "WHEN current_average_rating - previous_average_rating <= :declineBoundary THEN 'DECLINING'".
+- Decline detection reuses `HostReviewRepository.getPropertyRatingTrendPage`: "WHEN current_average_rating - previous_average_rating <= :declineBoundary THEN 'DECLINING'".
   Decision: consume that classification with matching window bounds, preserving existing policy and minimum samples.
-- `reviewAlertRules.js:56` checks host role and published status; line 57 checks deletion and publication time.
+- `ReviewAlertRules.responseOverdue` checks host role, published status, deletion and publication time.
   Drafts, deleted responses and future publication times do not suppress overdue candidates.
-- Event keys encode type, recipient, property, optional review and event identity (`reviewAlertRules.js:29`).
+- Event keys encode type, recipient, property, optional review and event identity (`candidate` in `reviewAlertRules.js`).
   Replays preserve identity; different publication events and trend windows have distinct keys.
 - Performance: O(number of supplied responses), short-circuiting on a published response; other rules are O(1).
   No database calls, writes, asynchronous operations or unbounded caches.
@@ -72,3 +72,23 @@ No live database or delivery integration was tested or changed.
 - [x] Engineering review feedback was checked, and findings were fixed or recorded.
 - Review workflow: [eng-review](../../../.claude/skills/eng-review/SKILL.md).
 - [x] Findings and decisions are recorded in [2026-11-13-review-alert-rules.md](2026-11-13-review-alert-rules.md).
+
+## Follow-up: 2026-12-15
+
+The original review above describes the merged rules PR. This follow-up stores `Review.publishedAt`
+(mapped to nullable `published_at`) atomically in `ReviewRepository.publishDraft` on publication.
+Later updates preserve it. Apply `20261215_review_published_at.js` before deploying this model.
+Historical rows remain NULL: `updated_at` cannot recover their original publication time.
+
+Overdue evaluation requires an explicit response array; an absent list returns no candidate.
+Its identity uses publication time only, so changing overdue hours does not create another reminder.
+Decline identity uses the UTC calendar month containing the query's `endExclusive`; moving windows
+within that month reuse the same key. Window bounds still validate query context. Event timestamps
+continue to describe the actual query end/deadline. These rules still have no delivery caller.
+
+`Login.js` matches acceptance and is excluded from this follow-up. The merged PR title is historical;
+no issue number was supplied for a new PR.
+
+Follow-up storage review: [2026-12-15-90-review-alert-persistence.md](2026-12-15-90-review-alert-persistence.md).
+Rule event keys now hash the structured identity with SHA-256 to fit the persistence limit even
+with maximum-length IDs. This changes their representation while retaining the identity policy above.

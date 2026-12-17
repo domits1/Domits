@@ -19,6 +19,10 @@ export class ReviewAlertRecipientRepository {
     const managers = await database.getRepository(Team_Member).find({ where: {
       host_id: property.hostid, status: "active", role: "Property Operations Manager",
     } });
-    return [...new Set([property.hostid, ...managers.map(member => member.member_user_id)].filter(Boolean))];
+    return [
+      { userId: property.hostid, role: "owner" },
+      ...[...new Set(managers.map(member => member.member_user_id).filter(id => id && id !== property.hostid))]
+        .map(userId => ({ userId, role: "manager" })),
+    ];
   }
 }

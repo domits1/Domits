@@ -47,6 +47,30 @@ describe('CreateTaskModal', () => {
         expect(screen.queryByLabelText('Booking Reference')).not.toBeInTheDocument();
     });
 
+    describe('a task made from a guest message', () => {
+        const linkedTask = { ...newTask, property: 'Villa Sunshine', property_id: 'prop-1', guest_id: 'guest-9', booking_id: 'booking-7' };
+
+        test('locks the property, because the booking belongs to it, and says why', () => {
+            render(<CreateTaskModal {...baseProps} newTask={linkedTask} />);
+
+            expect(screen.getByLabelText('Property')).toBeDisabled();
+            expect(screen.getByText(/Linked to this guest's booking/)).toBeInTheDocument();
+        });
+
+        test('keeps the property open until its name is known, so the host can still pick one', () => {
+            render(<CreateTaskModal {...baseProps} newTask={{ ...linkedTask, property: '' }} />);
+
+            expect(screen.getByLabelText('Property')).toBeEnabled();
+        });
+
+        test('leaves the property open for a task made by hand', () => {
+            render(<CreateTaskModal {...baseProps} newTask={{ ...newTask, property: 'Villa Sunshine', property_id: 'prop-1' }} />);
+
+            expect(screen.getByLabelText('Property')).toBeEnabled();
+            expect(screen.queryByText(/Linked to this guest's booking/)).not.toBeInTheDocument();
+        });
+    });
+
     test('renders the property options and every assignee option, host and team members', () => {
         render(<CreateTaskModal {...baseProps} />);
         expect(screen.getByRole('option', { name: 'Villa Sunshine' })).toBeInTheDocument();
