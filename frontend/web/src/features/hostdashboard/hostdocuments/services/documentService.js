@@ -5,6 +5,9 @@ const LIST_ACTION = "list";
 const VIEW_URL_ACTION = "view-url";
 const UPLOAD_URL_ACTION = "upload-url";
 const CREATE_ACTION = "create";
+const ARCHIVE_ACTION = "archive";
+const UNARCHIVE_ACTION = "unarchive";
+const DELETE_ACTION = "delete";
 const UNREADABLE_MESSAGE = "The documents service returned an unreadable response.";
 
 export class DocumentApiError extends LambdaApiError {
@@ -34,6 +37,7 @@ const listQuery = (filters) =>
       category: filters.category,
       entity_type: filters.entity_type,
       entity_id: filters.entity_id,
+      archived: filters.archived === true ? "true" : undefined,
     }).filter(([, value]) => isGiven(value))
   );
 
@@ -78,10 +82,26 @@ export const uploadFile = async (uploadUrl, file, fileType, { signal } = {}) => 
   }
 };
 
-export const createDocument = async (payload) => {
-  const created = await request({ method: "POST", query: { action: CREATE_ACTION }, body: payload });
-  if (!isPlainObject(created?.document) || !isNonEmptyString(created.document.id)) {
+const readDocument = (payload) => {
+  if (!isPlainObject(payload?.document) || !isNonEmptyString(payload.document.id)) {
     throw new DocumentApiError(UNREADABLE_MESSAGE, { status: null, serverMessage: null });
   }
-  return created.document;
+  return payload.document;
 };
+
+export const createDocument = async (payload) =>
+  readDocument(await request({ method: "POST", query: { action: CREATE_ACTION }, body: payload }));
+
+const changeDocumentState = async (action, id) => {
+  const changed = readDocument(await request({ method: "POST", query: { action, id } }));
+  if (changed.id !== id) {
+    throw new DocumentApiError(UNREADABLE_MESSAGE, { status: null, serverMessage: null });
+  }
+  return changed;
+};
+
+export const archiveDocument = (id) => changeDocumentState(ARCHIVE_ACTION, id);
+
+export const unarchiveDocument = (id) => changeDocumentState(UNARCHIVE_ACTION, id);
+
+export const deleteDocument = (id) => changeDocumentState(DELETE_ACTION, id);
