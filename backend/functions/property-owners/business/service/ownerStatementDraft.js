@@ -24,8 +24,8 @@ const toIntegerString = (value, field) => {
 };
 
 const validatePolicy = (policy) => {
-  if (!isPlainObject(policy) || policy.status !== "approved") {
-    throw new TypeError("An approved accounting policy is required to calculate an owner statement.");
+  if (!isPlainObject(policy) || !["approved", "provisional"].includes(policy.status)) {
+    throw new TypeError("An approved accounting policy or explicit provisional MVP policy is required to calculate an owner statement.");
   }
   requireNonEmptyString(policy.version, "policy.version");
   if (policy.allocationPolicy !== "largest-remainder") {

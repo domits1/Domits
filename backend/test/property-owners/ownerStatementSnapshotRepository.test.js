@@ -85,7 +85,7 @@ describe("OwnerStatementSnapshotRepository.createSnapshot", () => {
     const { ownerRepository, assignmentRepository, snapshotRepository } = createDataSource();
     const repository = new OwnerStatementSnapshotRepository({ clock: () => 4000 });
 
-    const result = await repository.createSnapshot(createArgs());
+    const result = await repository.createSnapshot(createArgs({ snapshot: { ...DRAFT, generatedAtMs: 4000 } }));
 
     expect(result).toMatchObject({
       ownerId: OWNER_ID,

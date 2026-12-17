@@ -2,6 +2,9 @@ const mockController = {
   listOwners: jest.fn(),
   getOwner: jest.fn(),
   getFinancialSourceData: jest.fn(),
+  listOwnerStatementDrafts: jest.fn(),
+  getOwnerStatementDraft: jest.fn(),
+  createOwnerStatementDraft: jest.fn(),
   createOwner: jest.fn(),
   setShares: jest.fn(),
   updateOwner: jest.fn(),
@@ -27,6 +30,9 @@ beforeEach(() => {
   mockController.getOwner.mockReset().mockResolvedValue({ statusCode: 200, body: "{}" });
   mockController.getFinancialSourceData.mockReset().mockResolvedValue({ statusCode: 200, body: "{\"bookingCandidates\":[]}" });
   mockController.createOwner.mockReset().mockResolvedValue({ statusCode: 201, body: "{}" });
+  mockController.listOwnerStatementDrafts.mockReset().mockResolvedValue({ statusCode: 200, body: "[]" });
+  mockController.getOwnerStatementDraft.mockReset().mockResolvedValue({ statusCode: 200, body: "{}" });
+  mockController.createOwnerStatementDraft.mockReset().mockResolvedValue({ statusCode: 201, body: "{}" });
   mockController.setShares.mockReset().mockResolvedValue({ statusCode: 200, body: "{}" });
   mockController.updateOwner.mockReset().mockResolvedValue({ statusCode: 200, body: "{}" });
   mockController.archiveOwner.mockReset().mockResolvedValue({ statusCode: 200, body: '{"status":"archived"}' });
@@ -36,6 +42,9 @@ const expectNoControllerCall = () => {
   expect(mockController.listOwners).not.toHaveBeenCalled();
   expect(mockController.getOwner).not.toHaveBeenCalled();
   expect(mockController.getFinancialSourceData).not.toHaveBeenCalled();
+  expect(mockController.listOwnerStatementDrafts).not.toHaveBeenCalled();
+  expect(mockController.getOwnerStatementDraft).not.toHaveBeenCalled();
+  expect(mockController.createOwnerStatementDraft).not.toHaveBeenCalled();
   expect(mockController.createOwner).not.toHaveBeenCalled();
   expect(mockController.setShares).not.toHaveBeenCalled();
   expect(mockController.updateOwner).not.toHaveBeenCalled();
@@ -47,6 +56,26 @@ afterEach(() => {
 });
 
 describe("property-owners router", () => {
+  test("routes GET action statements without an id to listOwnerStatementDrafts", async () => {
+    const request = event("GET", { action: "statements", limit: "20" });
+    const response = await handler(request);
+    expect(response.statusCode).toBe(200);
+    expect(mockController.listOwnerStatementDrafts).toHaveBeenCalledWith(request);
+  });
+
+  test("routes GET action statement with an id to getOwnerStatementDraft", async () => {
+    const request = event("GET", { action: "statement", id: "4f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b" });
+    const response = await handler(request);
+    expect(response.statusCode).toBe(200);
+    expect(mockController.getOwnerStatementDraft).toHaveBeenCalledWith(request);
+  });
+
+  test("routes POST action statement-draft without an id to createOwnerStatementDraft", async () => {
+    const request = { ...event("POST", { action: "statement-draft" }), body: "{}" };
+    const response = await handler(request);
+    expect(response.statusCode).toBe(201);
+    expect(mockController.createOwnerStatementDraft).toHaveBeenCalledWith(request);
+  });
   test("routes GET action financial-data with an id to getFinancialSourceData", async () => {
     const request = event("GET", {
       action: "financial-data",

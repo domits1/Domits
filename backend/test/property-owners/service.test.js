@@ -74,6 +74,7 @@ const createService = ({
   archiveTarget = owner(OWNER_A),
   heldShares = [],
   clock = CLOCK,
+  snapshotRepository = { findSnapshotsByIdempotencyPrefix: jest.fn(async () => []) },
 } = {}) => {
   const repository = {
     findOwnersByHost: jest.fn(async () => owners),
@@ -91,7 +92,7 @@ const createService = ({
       return { property: shareProperty, rows: savedShares };
     }),
   };
-  return { repository, service: new Service({ repository, clock }) };
+  return { repository, snapshotRepository, service: new Service({ repository, snapshotRepository, clock }) };
 };
 
 afterEach(() => {
@@ -258,7 +259,7 @@ describe("Service.listOwners", () => {
 
 describe("Service.getOwner", () => {
   test("returns the owner with its current properties", async () => {
-    const { repository, service } = createService({
+    const { repository, snapshotRepository, service } = createService({
       ownerById: owner(OWNER_A),
       ownerAssignments: [
         assignment(OWNER_A, "property-1", { ownership_basis_points: 2500 }),
@@ -280,6 +281,7 @@ describe("Service.getOwner", () => {
     expect(repository.findAssignmentsByOwnerAndHost).toHaveBeenCalledWith(OWNER_A, "host-1", TODAY);
     expect(repository.findPropertyTitlesByIds).toHaveBeenCalledTimes(1);
     expect(repository.findPropertyTitlesByIds).toHaveBeenCalledWith(["property-1", "property-2"], "host-1");
+    expect(snapshotRepository.findSnapshotsByIdempotencyPrefix).not.toHaveBeenCalled();
   });
 
   test("gives a property the titles query did not return a null title", async () => {

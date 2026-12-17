@@ -65,6 +65,34 @@ export class Controller {
     }
   }
 
+  async listOwnerStatementDrafts(event) {
+    try {
+      const hostId = await this.authorize(event);
+      return respond(200, await this.service.listOwnerStatementDrafts(hostId, event.queryStringParameters ?? {}));
+    } catch (error) {
+      return this.handleError(error);
+    }
+  }
+
+  async getOwnerStatementDraft(event) {
+    try {
+      const hostId = await this.authorize(event);
+      return respond(200, await this.service.getOwnerStatementDraft(hostId, event.queryStringParameters?.id));
+    } catch (error) {
+      return this.handleError(error);
+    }
+  }
+
+  async createOwnerStatementDraft(event) {
+    try {
+      const hostId = await this.authorize(event);
+      const body = parseBody(event.body);
+      return respond(201, await this.service.createOwnerStatementDraft(hostId, body));
+    } catch (error) {
+      return this.handleError(error);
+    }
+  }
+
   async createOwner(event) {
     try {
       const hostId = await this.authorize(event);
