@@ -1,6 +1,6 @@
 # feat(host-calendar): show the occupancy of the next six months (#2299)
 
-Pull request: #
+Pull request: #4327
 Issue: #2299
 Reviewed commit: aabb27f6f
 Result: no blocking findings
