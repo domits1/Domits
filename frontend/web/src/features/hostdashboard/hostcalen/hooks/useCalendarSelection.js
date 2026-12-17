@@ -790,6 +790,8 @@ export const useCalendarSelection = ({
     markLocalOverrideTouched();
     setAvailabilityOverrides(nextAvailabilityOverrides);
 
+    const hasChange = keys.some((key) => !externalBlockedDates.has(key) && !bookedDateKeys.has(key));
+
     return persistOverrides(
       selectedPropertyId,
       keys,
@@ -797,7 +799,13 @@ export const useCalendarSelection = ({
       selectedPropertyPriceOverrides,
       restrictionOverrides
     ).then(
-      () => true,
+      (saved) => {
+        if (!saved && hasChange) {
+          handleSaveFailure(new Error("Nothing was saved, there is no session or property."));
+          return false;
+        }
+        return saved;
+      },
       (error) => {
         handleSaveFailure(error);
         return false;
