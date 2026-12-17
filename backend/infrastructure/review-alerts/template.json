@@ -1,6 +1,6 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
-  "Description": "Authenticated review-alert routes on the existing REST API and ReviewSystem Lambda. Deploy the API stage after provisioning.",
+  "Description": "Authenticated review-alert routes and scheduled processing for the existing ReviewSystem Lambda.",
   "Parameters": {
     "RestApiId": {
       "Type": "String",
@@ -17,9 +17,39 @@
     "ReviewSystemLambdaArn": {
       "Type": "String",
       "Description": "Existing ReviewSystem Lambda ARN."
+    },
+    "ReviewAlertScheduleState": {
+      "Type": "String",
+      "AllowedValues": ["DISABLED", "ENABLED"],
+      "Default": "DISABLED",
+      "Description": "Enable after alert migrations and the ReviewSystem worker are deployed."
     }
   },
   "Resources": {
+    "ReviewAlertSchedule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": "domits-review-alerts",
+        "ScheduleExpression": "rate(1 minute)",
+        "State": { "Ref": "ReviewAlertScheduleState" },
+        "Targets": [
+          {
+            "Id": "ReviewSystem",
+            "Arn": { "Ref": "ReviewSystemLambdaArn" }
+          }
+        ]
+      }
+    },
+    "ReviewAlertSchedulePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "Principal": "events.amazonaws.com",
+        "FunctionName": { "Ref": "ReviewSystemLambdaArn" },
+        "SourceArn": { "Fn::GetAtt": ["ReviewAlertSchedule", "Arn"] },
+        "SourceAccount": { "Ref": "AWS::AccountId" }
+      }
+    },
     "AlertAuthorizer": {
       "Type": "AWS::ApiGateway::Authorizer",
       "Properties": {
