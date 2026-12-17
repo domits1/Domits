@@ -13,7 +13,7 @@ import {
 
 const LANGUAGES = { en, nl, de, es };
 // Connected on the Distribution page (#122, #4322).
-const BOOKING_CHANNELS = ["airbnb", "bookingcom", "vrbo", "expedia", "agoda", "tripcom"];
+const BOOKING_CHANNELS = ["airbnb", "bookingcom", "vrbo", "expedia", "agoda", "tripcom", "hopperhomes"];
 // Every host has these, so they never need Distribution access (#4322).
 const DOMITS_CHANNELS = { "domits-ota": "/hostdashboard/listings", "domits-direct": "/hostdashboard/website" };
 const STATUSES = Object.values(INTEGRATION_STATUS);
@@ -71,7 +71,7 @@ describe("integration catalog", () => {
       expedia: INTEGRATION_STATUS.AVAILABLE,
       agoda: INTEGRATION_STATUS.AVAILABLE,
       tripcom: INTEGRATION_STATUS.AVAILABLE,
-      hopperhomes: INTEGRATION_STATUS.IN_DEVELOPMENT,
+      hopperhomes: INTEGRATION_STATUS.AVAILABLE,
       "google-vacation-rentals": INTEGRATION_STATUS.IN_DEVELOPMENT,
       truvi: INTEGRATION_STATUS.IN_DEVELOPMENT,
       remotelock: INTEGRATION_STATUS.IN_DEVELOPMENT,

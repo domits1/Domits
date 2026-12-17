@@ -79,6 +79,7 @@ describe("ChannexProviderClient.listChannels", () => {
     ["Ctrip", "TripCom"],
     ["CTP", "TripCom"],
     ["HopperHomes", "HopperHomes"],
+    ["HOPH", "HopperHomes"],
     ["HPH", "HopperHomes"],
   ])("reads the Channex code %p as the platform %p", async (channexCode, otaCode) => {
     global.fetch.mockResolvedValue(jsonResponse(200, { data: [channel("c1", channexCode, true)] }));

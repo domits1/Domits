@@ -40,7 +40,7 @@ Source: https://www.rentalscaleup.com/tripadvisor-shuts-down-vacation-rental-boo
 Sources: docs.channex.io channel mapping guides (expedia, agoda, ctrip-trip.com, hopper-homes), channel API examples
 (expedia, agoda, ctrip, hopper-homes), channel codes.
 
-## Hopper Homes is not available yet (17 Dec 2026)
+## Hopper Homes: HOPH in the connect screen (17 Dec 2026)
 
 After the backend went live, the Channex connect screen offered Agoda, Expedia and Trip.com, but not Hopper Homes,
 although the screen is asked for `HPH`. Channex's Channel IFrame page lists the codes its connect screen supports, and
@@ -49,6 +49,10 @@ the normal channel creation. So Hopper Homes shows like Google Vacation Rentals:
 "In development" in the marketplace. Its checklist lines, note and guide stay in the code, ready for when it can be
 connected. Next step: ask Channex support whether Hopper Homes can be offered in the connect screen; if not, it needs
 its own connect flow (the "create host" call).
+
+Update the same day: Channex support answered that the connect screen uses `HOPH` for Hopper Homes for now, and
+that they will fix `HPH`. The backend asks for both (`...,CTP,HOPH,HPH`) and reads `HOPH` as Hopper Homes, and the
+tile and the marketplace card are connectable again (fix/4322-hopper-homes-hoph).
 
 ## Approaches
 
@@ -67,7 +71,7 @@ its own connect flow (the "create host" call).
 { otaCode: "Expedia", name: "Expedia" },
 { otaCode: "Agoda", name: "Agoda" },
 { otaCode: "TripCom", name: "Trip.com" },
-{ otaCode: "HopperHomes", name: "Hopper Homes", available: false },
+{ otaCode: "HopperHomes", name: "Hopper Homes" },
 { otaCode: "GoogleVacationRentals", name: "Google Vacation Rentals", available: false },
 ```
 
@@ -158,8 +162,8 @@ English, Dutch, German and Spanish:
 | Card | Status | Leads to |
 |---|---|---|
 | Domits OTA Booking Channel, Domits Direct Bookings | Available, also without Distribution access | Distribution page; without access straight to Listings / Website |
-| Expedia, Agoda, Trip.com | Available | Distribution page, like Booking.com (without access: On request, Sales) |
-| Hopper Homes, Google Vacation Rentals | In development | Sales, like SiteMinder |
+| Expedia, Agoda, Trip.com, Hopper Homes | Available | Distribution page, like Booking.com (without access: On request, Sales) |
+| Google Vacation Rentals | In development | Sales, like SiteMinder |
 
 The button keeps the marketplace's shared label "Connect" (Enes, 17 Dec).
 
@@ -167,7 +171,7 @@ The button keeps the marketplace's shared label "Connect" (Enes, 17 Dec).
 
 | File | Change |
 |---|---|
-| `utils/channexIframeUrl.js` | `SUPPORTED_CHANNELS = "BDC,ABB,VRB,EXP,AGO,CTP,HPH"`. Google (GHA) is not added: its tile cannot be turned on |
+| `utils/channexIframeUrl.js` | `SUPPORTED_CHANNELS = "BDC,ABB,VRB,EXP,AGO,CTP,HOPH,HPH"` (HOPH added 17 Dec, see the Hopper Homes section). Google (GHA) is not added: its tile cannot be turned on |
 | `providers/channex/providerClient.js` | `OTA_CODE_BY_CHANNEX_CODE`: `Expedia`, `EXP` → Expedia; `Agoda`, `AGO` → Agoda; `CTrip`, `Ctrip`, `CTP` → TripCom; `HopperHomes`, `HPH` → HopperHomes. An unknown code is still logged as `CHANNEX_UNKNOWN_CHANNEL_CODE` |
 | `utils/upcomingOtaBookings.js` | `OTA_CODE_BY_SOURCE`: `expedia` → Expedia; `agoda` → Agoda; `ctrip`, `trip.com` → TripCom; `hopperhomes`, `hopper homes`, `hopper` → HopperHomes (matched loosely, as Airbnb and Vrbo were) |
 | `utils/listingSyncStatus.js` | `bookingsImported` is `ADD_YOURSELF` for every platform without an import: Vrbo, Agoda and Hopper Homes (one set instead of the Vrbo check) |

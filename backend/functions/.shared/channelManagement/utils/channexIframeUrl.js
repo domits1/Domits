@@ -10,7 +10,9 @@ const SUPPORTED_CHANNELS = [
   "EXP", // Expedia
   "AGO", // Agoda
   "CTP", // Trip.com
-  "HPH", // Hopper Homes
+  // Hopper Homes: the connect screen uses HOPH today; HPH is kept for when Channex fixes it (Channex support, 17 Dec)
+  "HOPH",
+  "HPH",
 ].join(",");
 
 export const buildChannexIframeUrl = ({ baseUrl, token, channexPropertyId }) => {
