@@ -3,7 +3,7 @@
  */
 
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import HostReservationDetails from "./HostReservationDetails";
 import getReservationsFromToken from "./services/getReservationsFromToken.js";
@@ -111,6 +111,28 @@ describe("cancelling a website booking from the host's reservation page", () => 
 
     await screen.findAllByText("Other Guest");
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(screen.getByRole("button", { name: "Cancel booking" })).toBeInTheDocument();
+  });
+
+  test("does not mark the next booking as cancelled when the host leaves before the answer arrives", async () => {
+    let answer;
+    updateInquiryStatus.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    await renderDetailsFor(PAID_WEBSITE_BOOKING);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Cancel booking" }).at(-1));
+
+    fireEvent.click(screen.getByRole("link", { name: "Open the other booking" }));
+    await screen.findAllByText("Other Guest");
+    await act(async () => {
+      answer({ bookingId: "site-booking", status: "Cancelled", refund: { status: "refunded", amountCents: 245000 } });
+    });
+
+    expect(screen.queryByText("Refunded")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: "Cancel booking" })).toBeInTheDocument();
   });
 

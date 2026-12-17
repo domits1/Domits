@@ -1735,7 +1735,7 @@ const HostReservationDetails = () => {
   const handleWebsiteBookingCancelled = (result) => {
     setWebsiteCancellation({ bookingId: reservationBookingId, result });
     setReservationData((currentReservation) =>
-      currentReservation
+      getBookingId(currentReservation) === reservationBookingId
         ? {
             ...currentReservation,
             status: "CANCELLED",
