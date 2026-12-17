@@ -175,7 +175,10 @@ test("alert schedule is separate from invitations and processes a bounded reposi
   const run = jest.spyOn(ReviewAlertProcessingService.prototype, "run").mockResolvedValue({ processed: 0 });
   const invites = jest.spyOn(ReviewService.prototype, "processReviewRequests").mockResolvedValue([]);
   const event = name => ({ source: "aws.events", "detail-type": "Scheduled Event", resources: [`arn:aws:events:eu-north-1:123:rule/${name}`] });
-  expect((await handler(event("domits-review-alerts"))).statusCode).toBe(200); expect(run).toHaveBeenCalledTimes(1); expect(invites).not.toHaveBeenCalled();
+  await expect(handler(event("domits-review-alerts"))).resolves.toEqual({ processed: 0 });
+  expect(run).toHaveBeenCalledTimes(1); expect(invites).not.toHaveBeenCalled();
+  run.mockRejectedValueOnce(new Error("worker failed"));
+  await expect(handler(event("domits-review-alerts"))).rejects.toThrow("worker failed");
   await handler(event("domits-review-requests")); expect(invites).toHaveBeenCalledTimes(1);
 });
 test("queue bounds reads and advances only the version it evaluated", async () => {
@@ -209,8 +212,23 @@ test("the scan skips a failed property and still advances past a failed page bou
 });
 
 test("migration waits for DSQL index readiness in both schemas", async () => {
-  const query = jest.fn(async sql => sql.includes("CREATE INDEX") ? [{ job_id: "job" }] : [{ ready: true }]);
-  await new CreateReviewAlertWork20261115().up({ connection: { options: { host: "db.dsql.example" } }, query });
+  const query = jest.fn(async sql => {
+    if (sql.startsWith("CREATE INDEX ASYNC")) return [{ job_id: "job" }];
+    if (sql === "CALL sys.wait_for_job($1)") return [{ succeeded: true }];
+    if (!sql.startsWith("CREATE TABLE")) throw new Error(`Unexpected SQL: ${sql}`);
+  });
+  const migration = new CreateReviewAlertWork20261115();
+  const runner = { connection: { options: { host: "db.dsql.example" } }, query };
+  await migration.up(runner);
   expect(query.mock.calls.filter(([sql]) => sql.includes("CREATE TABLE"))).toHaveLength(2);
-  expect(query).toHaveBeenCalledWith("SELECT sys.wait_for_job($1) AS ready", ["job"]);
+  expect(query.mock.calls.filter(([sql]) => sql.startsWith("CALL"))).toEqual([
+    ["CALL sys.wait_for_job($1)", ["job"]],
+    ["CALL sys.wait_for_job($1)", ["job"]],
+  ]);
+  expect(migration.transaction).toBe(false);
+  query.mockClear();
+  const activeRunner = { ...runner, isTransactionActive: true };
+  await expect(migration.up(activeRunner)).rejects.toThrow("requires autocommit");
+  await expect(migration.down(activeRunner)).rejects.toThrow("requires autocommit");
+  expect(query).not.toHaveBeenCalled();
 });

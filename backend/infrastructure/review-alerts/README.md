@@ -122,10 +122,11 @@ migrations and deploying ReviewSystem. Before enabling the rule, set the Lambda'
 logs in the target environment. Only one stack per account and region can own this
 fixed rule name; reconcile any existing rule before deploying the stack.
 
-Publication and overdue jobs retry missing addresses and delivery failures, with
-delays of 1, 5 and 30 minutes after failed attempts. A retry runs on a worker tick
-after it becomes due, subject to the batch limit. Missing addresses leave the in-app
-alert intact and the email unclaimed. After four unsuccessful attempts the worker
+Publication and overdue jobs retry incomplete alert work, with delays of 1, 5 and
+30 minutes after failed attempts. A retry runs on a worker tick after it becomes due,
+subject to the batch limit. Missing addresses leave the in-app alert intact and the
+email unclaimed. Once an email send is claimed, a later attempt skips that email even
+if the send failed. After four unsuccessful work attempts the worker
 logs `REVIEW_ALERT_WORK_EXHAUSTED` with the work ID for reconciliation. Exhausting
 publication retries still schedules the overdue check with a fresh budget.
 
