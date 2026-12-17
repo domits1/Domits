@@ -90,6 +90,34 @@ test("failures preserve durable work and publication success", async () => {
   await expect(reviews.changePublicationState({ ...review, status: "APPROVED", publication_status: "UNPUBLISHED", verification_status: "VERIFIED" }, "APPROVED", "PUBLISHED", async () => true)).resolves.toMatchObject({ status: "PUBLISHED" });
   expect(alerts.afterPublication).toHaveBeenCalledWith(published);
 });
+test("persisted failures stop scheduling the work after three attempts", async () => {
+  let work = job("publication");
+  delivery.deliver.mockResolvedValue([{ status: "FAILED" }]);
+  repository.advance.mockImplementation(async (previous, payload, due_at) => {
+    work = { ...previous, version: previous.version + 1, payload: JSON.stringify(payload), due_at };
+    return { affected: 1 };
+  });
+  for (const attempts of [1, 2, 3]) {
+    await service.process(work);
+    expect(JSON.parse(work.payload)).toMatchObject({ phase: "publication", attempts });
+    expect(work.due_at).toBe(attempts < 3 ? now + 60_000 : null);
+  }
+  expect(JSON.parse(console.error.mock.calls.at(-1)[0])).toMatchObject({
+    event: "REVIEW_ALERT_WORK_EXHAUSTED", workId: work.id, attempts: 3, requiresReconciliation: true,
+  });
+});
+
+test("no recipients completes publication and resets the retry budget for overdue alerts", async () => {
+  const work = job("publication");
+  work.payload = JSON.stringify({ ...JSON.parse(work.payload), attempts: 2 });
+  delivery.deliver.mockResolvedValue([]);
+  await service.process(work);
+  expect(repository.advance).toHaveBeenCalledWith(
+    work, { reviewId: "r1", publishedAt, phase: "overdue" }, now + 1,
+  );
+  expect(console.error).not.toHaveBeenCalled();
+});
+
 test("publication writes durable work inside the same transaction, after the conditional update", async () => {
   const draft = { ...review, status: "APPROVED", publication_status: "UNPUBLISHED", updated_at: now - 1 };
   const reviews = { findOne: async () => draft, update: jest.fn().mockResolvedValue({ affected: 1 }) };
@@ -123,6 +151,23 @@ test("scan persists a property cursor after a bounded page", async () => {
   await service.process(work); expect(sent).toHaveLength(25);
   expect(repository.advance).toHaveBeenLastCalledWith(work, { end: now, afterHost: "", host: "h1", afterProperty: "p24" }, now + 1);
 });
+test("the scan skips a failed property and still advances past a failed page boundary", async () => {
+  const rows = Array.from({ length: 26 }, (_, i) => ({
+    property_id: `p${String(i).padStart(2, "0")}`, trend_status: "DECLINING",
+  }));
+  repository.trend.mockResolvedValue(rows);
+  delivery.deliver.mockImplementation(async ({ propertyId }) =>
+    [{ status: ["p00", "p24"].includes(propertyId) ? "FAILED" : "SENT" }]);
+  const work = { id: "trend", version: 2, payload: JSON.stringify({ end: now, afterHost: "" }) };
+  await service.process(work);
+  expect(delivery.deliver).toHaveBeenCalledTimes(25);
+  expect(delivery.deliver).toHaveBeenCalledWith(expect.objectContaining({ propertyId: "p01" }), expect.anything());
+  expect(repository.advance).toHaveBeenCalledWith(work, { end: now, afterHost: "", host: "h1", afterProperty: "p24" }, now + 1);
+  expect(console.error.mock.calls.map(([line]) => JSON.parse(line))).toEqual(
+    ["p00", "p24"].map(propertyId => expect.objectContaining({ event: "REVIEW_ALERT_SCAN_PROPERTY_SKIPPED", propertyId })),
+  );
+});
+
 test("migration waits for DSQL index readiness in both schemas", async () => {
   const query = jest.fn(async sql => sql.includes("CREATE INDEX") ? [{ job_id: "job" }] : [{ ready: true }]);
   await new CreateReviewAlertWork20261115().up({ connection: { options: { host: "db.dsql.example" } }, query });
