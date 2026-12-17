@@ -23,9 +23,10 @@ import { StaticPageReconciler } from "../business/service/staticPageReconciler.j
 import { DirectBookingWebsiteRatePlanService } from "../business/service/directBookingWebsiteRatePlanService.js";
 import { WebsiteElitePageSettings } from "../business/service/websiteElitePageSettings.js";
 import {
-    MAX_SITE_PROPERTIES,
     SITE_PROPERTIES_OVERRIDE_KEY,
+    findMainSitePropertySlug,
     listNewSitePropertyIds,
+    listsOtherSiteProperty,
     withNormalizedSiteProperties,
 } from "../business/service/websiteSiteProperties.js";
 import {
@@ -34,7 +35,7 @@ import {
 } from "../business/service/websiteSitePropertySnapshots.js";
 import { randomUUID } from "node:crypto";
 import { PriceLabsCalendarNotifier } from "../business/service/priceLabsCalendarNotifier.js";
-import { CHANNEX_ARI_OUTBOX_SOURCE } from "../.shared/channelManagement/utils/channexAriOutboxConstants.js";
+import { ARI_CHANGE_SOURCE, STOP_SELL_CHANGE } from "../.shared/channelManagement/utils/ariChangeConstants.js";
 
 import responseHeaders from "../util/constant/responseHeader.json" with { type: "json" };
 import { HOST_REQUESTABLE_STATUSES } from "../util/propertyStatus.js";
@@ -42,6 +43,7 @@ import { NotFoundException } from "../util/exception/NotFoundException.js";
 import { Unauthorized } from "../util/exception/Unauthorized.js";
 import { Forbidden } from "../util/exception/Forbidden.js";
 import { TypeException } from "../util/exception/TypeException.js";
+import { getLocationLimitError } from "../util/locationLimits.js";
 import { WebsiteQuoteError, WEBSITE_QUOTE_ERROR_CODES } from "../util/exception/WebsiteQuoteError.js";
 import { WebsitePublishConflictError } from "../util/exception/WebsitePublishConflictError.js";
 import { WebsiteDeleteConflictError } from "../util/exception/WebsiteDeleteConflictError.js";
@@ -53,7 +55,12 @@ import {
 } from "../util/exception/WebsiteCustomDomainError.js";
 import { toHostWebsiteDomainView, toPublicWebsiteDomainView } from "../util/websiteDomainView.js";
 import { toPublicWebsiteSiteView } from "../util/websiteSiteView.js";
-import { toPublicWebsitePropertySnapshotView } from "../util/websitePropertySnapshotView.js";
+import {
+    SITE_PROPERTY_CARDS_VIEW,
+    toPublicWebsitePropertySnapshotView,
+    toSitePropertyCards,
+} from "../util/websitePropertySnapshotView.js";
+import { toCancellationPolicyRuleName } from "../util/constant/cancellationPolicies.js";
 import {
     WebsitePublicHostService,
     buildEmptyPublicWebsiteHost,
@@ -68,6 +75,10 @@ import {
     resolveDirectBookingWebsiteRuntimeDomainStatus,
 } from "../util/directBookingWebsiteRouting.js";
 
+const SITE_PROPERTY_NOT_FOUND = Object.freeze({
+    code: "site_property_not_found",
+    message: "This property is not available.",
+});
 const draftResponseHeaders = {
     ...responseHeaders,
     "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -105,9 +116,10 @@ const WEBSITE_QUOTE_CONFLICT_ERROR_CODES = new Set(["unavailable_dates", "stay_r
 const WEBSITE_QUOTE_PROPERTY_NOT_FOUND_MESSAGE = "No property was found for this website.";
 const WEBSITE_QUOTE_SLOW_MESSAGE = "Live pricing and availability could not be checked. Please try again.";
 export const WEBSITE_QUOTE_BATCH_TIMEOUT_MS = 12000;
+export const MAX_WEBSITE_QUOTE_PROPERTY_IDS = 12;
 const isNonEmptyText = (value) => typeof value === "string" && value.trim() !== "";
 const parseWebsiteQuotePropertyIds = (value) => {
-    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_SITE_PROPERTIES || !value.every(isNonEmptyText)) {
+    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_WEBSITE_QUOTE_PROPERTY_IDS || !value.every(isNonEmptyText)) {
         return null;
     }
     const propertyIds = value.map((propertyId) => propertyId.trim());
@@ -121,6 +133,14 @@ const toWebsiteQuoteBatchEntry = (propertyId, response) => {
 };
 const otherQuotedPropertyFields = (site, quotedPropertyId) =>
     quotedPropertyId === site.propertyId ? {} : { propertyId: quotedPropertyId };
+const websiteQuotePropertyNotFoundError = () =>
+    new WebsiteQuoteError(WEBSITE_QUOTE_ERROR_CODES.PROPERTY_NOT_FOUND, WEBSITE_QUOTE_PROPERTY_NOT_FOUND_MESSAGE);
+const websiteSitePropertiesUnreadableError = () =>
+    new WebsiteQuoteError(WEBSITE_QUOTE_ERROR_CODES.PRICING_SERVICE_UNAVAILABLE, WEBSITE_QUOTE_SLOW_MESSAGE);
+const publishedHouseRulesOf = (site, propertyId, servedOthers = new Map()) => {
+    const listing = propertyId === site.propertyId ? site.publishedPropertySnapshot : servedOthers.get(propertyId);
+    return { rules: listing?.rules, checkIn: listing?.checkIn };
+};
 const DIRECT_BOOKING_WEBSITE_DOMAIN_STATUSES = new Set(["PENDING", "VERIFIED", "ACTIVE", "FAILED", "DISABLED"]);
 const DIRECT_BOOKING_WEBSITE_DOMAIN_TYPE_FALLBACK = "FALLBACK";
 const DIRECT_BOOKING_WEBSITE_DOMAIN_TYPE_CUSTOM = "CUSTOM";
@@ -128,6 +148,7 @@ const CALENDAR_CHANGE_FIELD_GROUPS = Object.freeze({
     availability: ["isAvailable"],
     rates: ["nightlyPrice"],
     restrictions: ["stopSell", "closedToArrival", "closedToDeparture", "minStay", "maxStay"],
+    [STOP_SELL_CHANGE]: ["stopSell"],
 });
 
 const cleanWebsiteText = (value) => String(value || "").replaceAll(/\s+/g, " ").trim();
@@ -615,6 +636,7 @@ export class PropertyController {
                     checkIn: normalizedOverviewPayload.checkIn,
                     amenities: normalizedOverviewPayload.amenities,
                     rules: normalizedOverviewPayload.rules,
+                    cancellationPolicy: normalizedOverviewPayload.cancellationPolicy,
                     bookingType: normalizedOverviewPayload.bookingType,
                     customRules: normalizedOverviewPayload.customRules,
                 }
@@ -826,7 +848,7 @@ export class PropertyController {
                 changeTypes: [changeType],
                 dateFrom: this.calendarDateIntToIsoDate(first),
                 dateTo: this.calendarDateIntToIsoDate(last),
-                source: CHANNEX_ARI_OUTBOX_SOURCE.CALENDAR,
+                source: ARI_CHANGE_SOURCE.CALENDAR,
             }))
         );
     }
@@ -844,6 +866,7 @@ export class PropertyController {
             checkIn: body.checkIn,
             amenities: body.amenities,
             rules: body.rules,
+            cancellationPolicy: body.cancellationPolicy,
             bookingType: body.bookingType,
             customRules: body.customRules,
         };
@@ -858,6 +881,7 @@ export class PropertyController {
             this.validateCheckInPayload(payload.checkIn) ||
             this.validateAmenitiesPayload(payload.amenities) ||
             this.validateRulesPayload(payload.rules) ||
+            this.validateCancellationPolicyPayload(payload.cancellationPolicy) ||
             this.validateOverviewTextContent(payload) ||
             this.validateCapacitySpaceType(payload.capacity) ||
             null
@@ -990,6 +1014,16 @@ export class PropertyController {
         );
     }
 
+    validateCancellationPolicyPayload(cancellationPolicy) {
+        if (cancellationPolicy === undefined) {
+            return null;
+        }
+        if (typeof cancellationPolicy !== "string" || !toCancellationPolicyRuleName(cancellationPolicy)) {
+            return "Cancellation policy must be one of: flexible, moderate, limited, firm, semi-strict, strict, super-strict, non-refundable.";
+        }
+        return null;
+    }
+
     validateCheckInPayload(checkIn) {
         if (checkIn === undefined) {
             return null;
@@ -1079,6 +1113,8 @@ export class PropertyController {
                     ).values()
                 )
                 : undefined,
+            cancellationPolicy:
+                typeof payload.cancellationPolicy === "string" ? payload.cancellationPolicy.trim() : undefined,
             bookingType: this.resolveBookingType(payload.bookingType),
         };
     }
@@ -1442,6 +1478,11 @@ export class PropertyController {
             }
         }
 
+        const limitError = getLocationLimitError({ houseNumber, houseNumberExtension });
+        if (limitError) {
+            throw new Error(limitError);
+        }
+
         if (!street || !postalCode || !city || !country || !Number.isFinite(houseNumber)) {
             throw new Error("Location requires street, houseNumber, postalCode, city and country.");
         }
@@ -1476,9 +1517,6 @@ export class PropertyController {
         }
 
         const parsedHouseNumber = Number(normalizedValue.slice(0, digitEndIndex));
-        if (!Number.isFinite(parsedHouseNumber)) {
-            return null;
-        }
 
         return {
             houseNumber: Math.trunc(parsedHouseNumber),
@@ -1511,21 +1549,11 @@ export class PropertyController {
         );
     }
 
-    async authorizeSitePropertyOwners(accessToken, mainPropertyId, overridesList, storedOverridesList = []) {
+    async authorizeSitePropertyOwners(hostId, mainPropertyId, overridesList, storedOverridesList = []) {
         const sitePropertyIds = new Set(
             overridesList.flatMap((overrides) => listNewSitePropertyIds(overrides, mainPropertyId, storedOverridesList))
         );
-        const ownerChecks = await Promise.allSettled(
-            [...sitePropertyIds].map((sitePropertyId) => this.authManager.authorizeOwnerRequest(accessToken, sitePropertyId))
-        );
-        const refusal = ownerChecks.find((ownerCheck) => ownerCheck.status === "rejected");
-        if (!refusal) {
-            return;
-        }
-        if (refusal.reason instanceof NotFoundException) {
-            throw new TypeError("siteProperties lists a property that does not exist.");
-        }
-        throw refusal.reason;
+        await this.getWebsiteSitePropertySnapshots().assertOwnedByHost({ hostId, propertyIds: [...sitePropertyIds] });
     }
 
     parseWebsiteOverridePayload(payload, fieldName) {
@@ -1788,13 +1816,15 @@ export class PropertyController {
         primaryDomain = null,
         host = null,
         contentOverrides = site?.publishedContentOverrides,
-        siteProperties = []
+        siteProperties = [],
+        allowsEliteSiteFeatures = false
     ) {
         const resolution = this.buildPublicDirectBookingWebsiteResolution(site, domain);
         if (!resolution) {
             return null;
         }
 
+        const mainPropertySlug = findMainSitePropertySlug(contentOverrides, site.propertyId);
         const publicContentOverrides = Object.fromEntries(
             Object.entries(contentOverrides || {}).filter(([key]) => key !== SITE_PROPERTIES_OVERRIDE_KEY)
         );
@@ -1813,7 +1843,12 @@ export class PropertyController {
             themeOverrides: site.publishedThemeOverrides || {},
             renderSource: "published_site",
         };
-        return siteProperties.length > 0 ? { ...payload, siteProperties } : payload;
+        return {
+            ...payload,
+            ...(siteProperties.length > 0 ? { siteProperties } : {}),
+            ...(allowsEliteSiteFeatures ? { allowsEliteSiteFeatures: true } : {}),
+            ...(mainPropertySlug ? { mainPropertySlug } : {}),
+        };
     }
 
     async buildPublicPropertySnapshotForWebsiteRender(site) {
@@ -2929,7 +2964,7 @@ export class PropertyController {
             await this.authManager.authorizeOwnerRequest(accessToken, propertyId);
             const existingDraft = await this.directBookingWebsiteDraftRepository.getDraftByPropertyIdAndHostId(propertyId, hostId);
             await this.authorizeSitePropertyOwners(
-                accessToken,
+                hostId,
                 propertyId,
                 [checkedContentOverrides, checkedPublishedContentOverrides],
                 [existingDraft?.contentOverrides, existingDraft?.publishedContentOverrides]
@@ -3142,7 +3177,7 @@ export class PropertyController {
                 overrides: draft.publishedContentOverrides,
             });
             if (sitePropertyIds) {
-                await this.authorizeSitePropertyOwners(accessToken, propertyId, [draft.publishedContentOverrides]);
+                await this.authorizeSitePropertyOwners(hostId, propertyId, [draft.publishedContentOverrides]);
             }
             const siteSummary = await this.publishDirectBookingWebsiteForDraft({
                 draft,
@@ -3301,6 +3336,11 @@ export class PropertyController {
                 };
             }
 
+            const requestedSitePropertySlug = cleanWebsiteText(event.queryStringParameters?.siteProperty).toLowerCase();
+            if (requestedSitePropertySlug) {
+                return await this.servePublicWebsiteSiteProperty(resolutionResult.site, requestedSitePropertySlug);
+            }
+
             await this.recordStandaloneWebsiteEventSafely({
                 draftId: null,
                 propertyId: resolutionResult.site.propertyId,
@@ -3314,19 +3354,24 @@ export class PropertyController {
                 },
             });
 
-            const [propertySnapshot, primaryDomain, host, contentOverrides] = await Promise.all([
+            const [propertySnapshot, primaryDomain, host, siteSettings] = await Promise.all([
                 this.buildPublicPropertySnapshotForWebsiteRender(resolutionResult.site),
                 this.loadPublicDirectBookingWebsiteMainAddress(resolutionResult.site, resolutionResult.siteDomains),
                 this.loadPublicWebsiteHostSafely(resolutionResult.site),
-                this.getWebsiteElitePageSettings().servePageSettingsForHost({
+                this.getWebsiteElitePageSettings().servePublicSiteSettings({
                     hostId: resolutionResult.site.hostId,
                     overrides: resolutionResult.site.publishedContentOverrides,
                 }),
             ]);
-            const siteProperties = await this.getWebsiteSitePropertySnapshots().serveForRender({
+            const contentOverrides = siteSettings.overrides;
+            const servedSiteProperties = await this.getWebsiteSitePropertySnapshots().serveForRender({
                 site: resolutionResult.site,
                 overrides: contentOverrides,
             });
+            const siteProperties =
+                event.queryStringParameters?.siteProperties === SITE_PROPERTY_CARDS_VIEW
+                    ? toSitePropertyCards(servedSiteProperties)
+                    : servedSiteProperties;
 
             return {
                 statusCode: 200,
@@ -3338,7 +3383,8 @@ export class PropertyController {
                     primaryDomain,
                     servePublicWebsiteHostForSite(host, contentOverrides),
                     contentOverrides,
-                    siteProperties
+                    siteProperties,
+                    siteSettings.allowsEliteSiteFeatures
                 )),
             };
         } catch (error) {
@@ -3348,6 +3394,27 @@ export class PropertyController {
             }
             return this.websiteServerError();
         }
+    }
+
+    async servePublicWebsiteSiteProperty(site, slug) {
+        const siteSettings = await this.getWebsiteElitePageSettings().servePublicSiteSettings({
+            hostId: site.hostId,
+            overrides: site.publishedContentOverrides,
+        });
+        const served = await this.getWebsiteSitePropertySnapshots().serveOrFail({
+            site,
+            overrides: siteSettings.overrides,
+        });
+        const property = served.find((entry) => !entry.isMainProperty && entry.slug === slug);
+        if (!property) {
+            return { statusCode: 404, headers: draftResponseHeaders, body: JSON.stringify(SITE_PROPERTY_NOT_FOUND) };
+        }
+        const { propertyId, propertySnapshot } = property;
+        return {
+            statusCode: 200,
+            headers: draftResponseHeaders,
+            body: JSON.stringify({ siteProperty: { propertyId, slug, propertySnapshot } }),
+        };
     }
 
     // -------------------------
@@ -3379,7 +3446,7 @@ export class PropertyController {
             const requestedPropertyIds = requestBody.propertyIds ?? null;
             const batchPropertyIds = requestedPropertyIds === null ? null : parseWebsiteQuotePropertyIds(requestedPropertyIds);
             if (requestedPropertyIds !== null && (requestedPropertyId !== null || batchPropertyIds === null)) {
-                const message = `propertyIds must list 1 to ${MAX_SITE_PROPERTIES} different property ids, without propertyId.`;
+                const message = `propertyIds must list 1 to ${MAX_WEBSITE_QUOTE_PROPERTY_IDS} different property ids, without propertyId.`;
                 return this.websiteQuoteErrorResponse(400, "invalid_request", message, requestId);
             }
 
@@ -3397,15 +3464,22 @@ export class PropertyController {
             if (batchPropertyIds) {
                 return await this.createPublicWebsiteQuoteBatch({ site, propertyIds: batchPropertyIds, requestBody, requestId });
             }
-            quotedPropertyId = await this.resolveWebsiteQuotePropertyId(site, requestedPropertyId);
-            return await this.quoteWebsiteProperty({ site, quotedPropertyId, requestBody, requestId });
+            const quoted = await this.resolveWebsiteQuoteProperty(site, requestedPropertyId);
+            quotedPropertyId = quoted.propertyId;
+            return await this.quoteWebsiteProperty({
+                site,
+                quotedPropertyId,
+                houseRules: quoted.houseRules,
+                requestBody,
+                requestId,
+            });
         } catch (error) {
             return this.websiteQuoteFailureResponse({ error, site, quotedPropertyId, requestId });
         }
     }
 
     async createPublicWebsiteQuoteBatch({ site, propertyIds, requestBody, requestId }) {
-        const servedOtherIds = await this.getWebsiteSitePropertySnapshots().listServedOtherPropertyIds({ site, propertyIds });
+        const servedOthers = await this.readServedOtherPropertiesForQuote({ site, propertyIds });
         const answers = new Map();
         let nextIndex = 0;
         let isPastDeadline = false;
@@ -3416,7 +3490,7 @@ export class PropertyController {
                 }
                 const propertyId = propertyIds[nextIndex];
                 nextIndex += 1;
-                answers.set(propertyId, await this.quoteWebsiteBatchEntry({ site, propertyId, servedOtherIds, requestBody, requestId }));
+                answers.set(propertyId, await this.quoteWebsiteBatchEntry({ site, propertyId, servedOthers, requestBody, requestId }));
             }
         };
         let deadlineTimer;
@@ -3441,16 +3515,28 @@ export class PropertyController {
         return { statusCode: 200, headers: draftResponseHeaders, body: JSON.stringify({ siteId: site.id, quotes }) };
     }
 
-    async quoteWebsiteBatchEntry({ site, propertyId, servedOtherIds, requestBody, requestId }) {
-        if (propertyId === site.propertyId || servedOtherIds.has(propertyId)) {
-            const response = await this.quoteWebsiteProperty({ site, quotedPropertyId: propertyId, requestBody, requestId });
+    async quoteWebsiteBatchEntry({ site, propertyId, servedOthers, requestBody, requestId }) {
+        if (propertyId === site.propertyId || servedOthers?.has(propertyId)) {
+            const houseRules = publishedHouseRulesOf(site, propertyId, servedOthers);
+            const response = await this.quoteWebsiteProperty({ site, quotedPropertyId: propertyId, houseRules, requestBody, requestId });
             return toWebsiteQuoteBatchEntry(propertyId, response);
         }
-        const error = new WebsiteQuoteError(WEBSITE_QUOTE_ERROR_CODES.PROPERTY_NOT_FOUND, WEBSITE_QUOTE_PROPERTY_NOT_FOUND_MESSAGE);
-        return toWebsiteQuoteBatchEntry(propertyId, await this.websiteQuoteFailureResponse({ error, site, quotedPropertyId: null, requestId }));
+        const isUnreadable = servedOthers === null && listsOtherSiteProperty(site.publishedContentOverrides, site.propertyId, propertyId);
+        const error = isUnreadable ? websiteSitePropertiesUnreadableError() : websiteQuotePropertyNotFoundError();
+        const quotedPropertyId = isUnreadable ? propertyId : null;
+        return toWebsiteQuoteBatchEntry(propertyId, await this.websiteQuoteFailureResponse({ error, site, quotedPropertyId, requestId }));
     }
 
-    async quoteWebsiteProperty({ site, quotedPropertyId, requestBody, requestId }) {
+    async readServedOtherPropertiesForQuote({ site, propertyIds }) {
+        try {
+            return await this.getWebsiteSitePropertySnapshots().listServedOtherProperties({ site, propertyIds });
+        } catch (error) {
+            console.error(`[WebsiteQuote] site ${site.id} answers its other properties as unavailable: they could not be read.`, error);
+            return null;
+        }
+    }
+
+    async quoteWebsiteProperty({ site, quotedPropertyId, houseRules, requestBody, requestId }) {
         try {
             const quotedPropertyFields = otherQuotedPropertyFields(site, quotedPropertyId);
             const sessionId = cleanWebsiteText(requestBody.session?.sessionId) || null;
@@ -3477,6 +3563,7 @@ export class PropertyController {
                 checkOut: requestBody.checkOut,
                 guests: requestBody.guests,
                 currency: requestBody.currency,
+                houseRules,
             });
 
             await this.recordStandaloneWebsiteEventSafely({
@@ -3730,19 +3817,18 @@ export class PropertyController {
         return this.websiteCustomDomainService;
     }
 
-    async resolveWebsiteQuotePropertyId(site, requestedPropertyId) {
+    async resolveWebsiteQuoteProperty(site, requestedPropertyId) {
         const propertyId = requestedPropertyId?.trim() ?? site.propertyId;
         if (propertyId === site.propertyId) {
-            return propertyId;
+            return { propertyId, houseRules: publishedHouseRulesOf(site, propertyId) };
         }
-        const servedOtherIds = await this.getWebsiteSitePropertySnapshots().listServedOtherPropertyIds({
-            site,
-            propertyIds: [propertyId],
-        });
-        if (servedOtherIds.has(propertyId)) {
-            return propertyId;
+        const servedOthers = await this.readServedOtherPropertiesForQuote({ site, propertyIds: [propertyId] });
+        if (servedOthers?.has(propertyId)) {
+            return { propertyId, houseRules: publishedHouseRulesOf(site, propertyId, servedOthers) };
         }
-        throw new WebsiteQuoteError(WEBSITE_QUOTE_ERROR_CODES.PROPERTY_NOT_FOUND, WEBSITE_QUOTE_PROPERTY_NOT_FOUND_MESSAGE);
+        throw servedOthers === null && listsOtherSiteProperty(site.publishedContentOverrides, site.propertyId, propertyId)
+            ? websiteSitePropertiesUnreadableError()
+            : websiteQuotePropertyNotFoundError();
     }
 
     websiteQuoteErrorResponse(statusCode, code, message, requestId) {
@@ -4094,6 +4180,22 @@ export class PropertyController {
                     statusCode: 400,
                     headers: responseHeaders,
                     body: JSON.stringify("Request body must be a JSON object.")
+                };
+            }
+
+            if (body.action !== undefined) {
+                if (body.action !== "billing_portal") {
+                    return {
+                        statusCode: 400,
+                        headers: responseHeaders,
+                        body: JSON.stringify("Unsupported website plan action.")
+                    };
+                }
+                const portal = await this.directBookingWebsiteRatePlanService.openBillingPortal(user.Username);
+                return {
+                    statusCode: 200,
+                    headers: responseHeaders,
+                    body: JSON.stringify(portal),
                 };
             }
 

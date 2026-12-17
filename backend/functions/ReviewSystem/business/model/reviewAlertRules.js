@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isPublished } from "./reviewRules.js";
 
 export const ALERT_TYPES = Object.freeze({
@@ -26,7 +27,8 @@ function eligible(review) {
 
 function candidate(type, recipientUserId, propertyId, reviewId, eventTimestamp, identity) {
   return { type, recipientUserId, propertyId, ...(reviewId ? { reviewId } : {}),
-    eventKey: JSON.stringify([type, recipientUserId, propertyId, reviewId ?? null, ...identity]),
+    eventKey: createHash("sha256")
+      .update(JSON.stringify([type, recipientUserId, propertyId, reviewId ?? null, ...identity])).digest("hex"),
     eventTimestamp };
 }
 
@@ -37,17 +39,17 @@ export class ReviewAlertRules {
   static newReview({ review, previousReview, publishedAt } = {}) {
     if (!eligible(review) || !timestamp(publishedAt)
       || (previousReview && isPublished(previousReview))) return null;
-    return candidate(ALERT_TYPES.NEW_REVIEW, review.host_id, review.property_id,
-      review.id, publishedAt, [publishedAt]);
+    return { overallRating: review.overall_rating, ...candidate(ALERT_TYPES.NEW_REVIEW, review.host_id, review.property_id,
+      review.id, publishedAt, [publishedAt]) };
   }
 
   static lowRating({ review, publishedAt } = {}) {
     if (!eligible(review) || !timestamp(publishedAt) || review.overall_rating > 2) return null;
-    return candidate(ALERT_TYPES.LOW_RATING, review.host_id, review.property_id,
-      review.id, publishedAt, [publishedAt]);
+    return { overallRating: review.overall_rating, ...candidate(ALERT_TYPES.LOW_RATING, review.host_id, review.property_id,
+      review.id, publishedAt, [publishedAt]) };
   }
 
-  static responseOverdue({ review, responses = [], publishedAt, now, overdueHours } = {}) {
+  static responseOverdue({ review, responses, publishedAt, now, overdueHours } = {}) {
     if (!eligible(review) || !timestamp(publishedAt) || !timestamp(now)
       || !Array.isArray(responses)) return null;
     const deadline = publishedAt + responseOverdueHours(overdueHours) * HOUR_MS;
@@ -55,19 +57,23 @@ export class ReviewAlertRules {
     const answered = responses.some((response) => response?.reviewId === review.id
       && response.authorRole === "host" && response.status === "published"
       && response.deletedAt == null && timestamp(response.publishedAt) && response.publishedAt <= now);
-    return answered ? null : candidate(ALERT_TYPES.RESPONSE_OVERDUE, review.host_id,
-      review.property_id, review.id, deadline, [publishedAt, deadline]);
+    return answered ? null : { overallRating: review.overall_rating, ...candidate(ALERT_TYPES.RESPONSE_OVERDUE, review.host_id,
+      review.property_id, review.id, deadline, [publishedAt]) };
   }
 
   // Consume the existing getPropertyRatingTrendPage result; its SQL applies the
   // configured decline threshold, minimum sample sizes and review eligibility.
-  // Window bounds are those passed to that query, not the time of this evaluation.
+  // Window bounds validate the query context; identity is the UTC calendar month of its end.
   static decliningRating({ trend, recipientUserId, previousStart, currentStart, endExclusive } = {}) {
     if (trend?.trend_status !== "DECLINING" || !id(trend.property_id) || !id(recipientUserId)
       || ![previousStart, currentStart, endExclusive].every(timestamp)
       || previousStart >= currentStart || currentStart >= endExclusive) return null;
-    return candidate(ALERT_TYPES.DECLINING_RATING, recipientUserId, trend.property_id,
-      undefined, endExclusive, [previousStart, currentStart, endExclusive]);
+    const date = new Date(endExclusive);
+    if (!Number.isFinite(date.getTime())) return null;
+    const period = date.toISOString().slice(0, 7);
+    return { previousRating: trend.previous_average_rating, currentRating: trend.current_average_rating,
+      ...candidate(ALERT_TYPES.DECLINING_RATING, recipientUserId, trend.property_id,
+      undefined, endExclusive, [period]) };
   }
 
   static evaluateReview(input) {

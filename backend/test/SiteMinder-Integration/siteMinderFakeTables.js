@@ -22,12 +22,22 @@ export function fakeTables() {
     rows: { accounts, props, roomTypes, ratePlans },
     accounts: {
       create: async (row) => (accounts.push(row), row),
+      listByUserId: async (userId) => accounts.filter((row) => row.userId === userId),
       getById: async (accountId) => accounts.find((row) => row.id === accountId) ?? null,
       findByUserIdAndChannel: async (userId, channel) => accounts.find((row) => row.userId === userId && row.channel === channel) ?? null,
+      findByChannelAndExternalAccountId: async (channel, code) =>
+        accounts.find((row) => row.channel === channel && row.externalAccountId === code) ?? null,
+      reassignUserIfCurrent: async (accountId, expectedUserId, userId) => {
+        const row = accounts.find((other) => other.id === accountId && other.userId === expectedUserId);
+        if (row) row.userId = userId;
+        return Boolean(row);
+      },
     },
     props: {
       upsert: async (row) => upsertInto(props, ["integrationAccountId", "domitsPropertyId", "externalPropertyId"], row),
       findByExternalPropertyId: async (code) => props.filter((row) => row.externalPropertyId === code && row.status === "ACTIVE"),
+      listByAccountId: async (accountId) => props.filter((row) => row.integrationAccountId === accountId),
+      listActiveByDomitsPropertyId: async (propertyId) => props.filter((row) => row.domitsPropertyId === propertyId && row.status === "ACTIVE"),
     },
     roomTypes: {
       upsert: async (row) => upsertInto(roomTypes, ["integrationAccountId", "domitsPropertyId", "externalPropertyId", "externalRoomTypeId"], row),

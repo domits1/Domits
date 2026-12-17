@@ -70,3 +70,19 @@ describe("PriceLabsService.pushReservations currency (#3583)", () => {
     expect(pushedEntry("b-gbp")).toEqual(expect.objectContaining({ status: "canceled" }));
   });
 });
+
+describe("PriceLabsService.pushReservations for an expired booking", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  test("sends an expired booking as canceled, so PriceLabs frees its nights", async () => {
+    const service = createService([{ ...booking("b-expired", "EUR"), status: "Expired" }]);
+
+    await service.pushReservations("host-1");
+
+    expect(pushedEntry("b-expired")).toEqual(expect.objectContaining({ status: "canceled" }));
+  });
+});

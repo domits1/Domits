@@ -129,3 +129,21 @@ An independent backend reviewer confirmed the missing IsNull import, absent runb
 - [ ] I added the findings and decisions in docs/internal/eng-reviews/ (file: docs/internal/eng-reviews/2026-11-21-90-review-request-scheduling.md). Findings saved; decisions not yet complete.
 
 The skill's Step 4 says: "Raise each issue on its own. Give the options, name your recommendation, and say why. Then stop and wait." Accordingly no finding is silently accepted, and neither requested completion box is checked while decisions remain pending.
+
+
+## Acceptance merge on 2026-12-02
+
+Merged origin/acceptance 610712464 into feat/review-request-scheduling.
+Resolved service, scheduler runbook and automated-request test conflicts by
+retaining property scheduling/due checks alongside acceptance's validated frontend
+URL reuse, bounded attempts, time-budget warnings and data-layer notifications.
+The unsent settings-change release retains send_count instead of resetting it,
+consistent with acceptance's three-processing-attempt policy and conditional
+completion protection. Tests retain schedule joins and account-guest filtering.
+The runbook combines acceptance deployment/monitoring with property migration,
+opt-in/delay configuration and pause/rollback notes. No infrastructure deployed,
+email sent, scheduler enabled, remote PR merged or branch pushed by this merge.
+
+Merge validation: backend ReviewSystem **28 suites / 603 tests passed**; frontend
+ReviewSchedule **1 suite / 3 tests passed**. Resolved review files pass whitespace
+checks; unrelated incoming acceptance formatting was retained.

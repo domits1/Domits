@@ -70,7 +70,6 @@ const renderSection = (model = MODEL) =>
       siteId="site-1"
       variant="panorama"
       templateKey="panorama-landing"
-      propertyTitle="Cliff House"
     />
   );
 
@@ -98,7 +97,7 @@ describe("QuoteAvailabilitySection", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
 
-    expect(await screen.findByText("€620.00")).toBeInTheDocument();
+    expect(await screen.findByText("€620")).toBeInTheDocument();
     expect(requestPublicWebsiteQuote).toHaveBeenCalledWith(
       expect.objectContaining({
         siteId: "site-1",
@@ -116,11 +115,34 @@ describe("QuoteAvailabilitySection", () => {
 
     await selectStay();
     fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
-    await screen.findByText("€620.00");
+    await screen.findByText("€620");
 
     fireEvent.click(screen.getByRole("button", { name: /add a guest/i }));
 
     expect(screen.getByText("Selection changed — check again")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["four months out on that month", 4, 4],
+    ["past its navigation on the last months it shows", 20, 10],
+  ])("opens the calendar of a carried stay %s", async (_, monthsOut, shownOffset) => {
+    requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+    const checkIn = toKey(new Date(today.getFullYear(), today.getMonth() + monthsOut, 10));
+    const checkOut = toKey(new Date(today.getFullYear(), today.getMonth() + monthsOut, 14));
+    const shownMonth = new Date(today.getFullYear(), today.getMonth() + shownOffset, 1);
+    const shownLabel = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" }).format(shownMonth);
+    render(
+      <QuoteAvailabilitySection
+        model={MODEL}
+        siteId="site-1"
+        variant="panorama"
+        templateKey="panorama-landing"
+        initialStay={{ checkIn, checkOut, guests: 2 }}
+      />
+    );
+
+    const firstDay = await screen.findByRole("button", { name: new RegExp(`^${shownLabel} 1,`) }, { timeout: 5000 });
+    expect(firstDay).toBeVisible();
   });
 
   it("does not offer the request form when the returned quote is for another stay", async () => {
@@ -132,6 +154,34 @@ describe("QuoteAvailabilitySection", () => {
 
     expect(await screen.findByText("Selection changed — check again")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Request to book" })).not.toBeInTheDocument();
+  });
+
+  it("links the quoted stay to the request page in place of the short form when the site has that page", async () => {
+    requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+    const buildRequestHref = ({ checkIn, checkOut, guests }) => `/request/${checkIn}/${checkOut}/${guests}`;
+    render(
+      <QuoteAvailabilitySection
+        model={MODEL}
+        siteId="site-1"
+        variant="panorama"
+        templateKey="panorama-landing"
+        buildRequestHref={buildRequestHref}
+      />
+    );
+
+    await selectStay();
+    fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
+
+    expect(await screen.findByRole("link", { name: "Request to book" })).toHaveAttribute(
+      "href",
+      `/request/${QUOTE.checkIn}/${QUOTE.checkOut}/2`
+    );
+    expect(screen.queryByLabelText("Your name")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request to book" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /add a guest/i }));
+
+    expect(screen.queryByRole("link", { name: "Request to book" })).toBeNull();
   });
 
   it("clears the selection when the server reports the dates as unavailable", async () => {
@@ -238,7 +288,7 @@ describe("QuoteAvailabilitySection", () => {
     const getQuote = async () => {
       await selectStay();
       fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
-      await screen.findByText("€620.00");
+      await screen.findByText("€620");
     };
 
     const fillContact = () => {
@@ -298,7 +348,7 @@ describe("QuoteAvailabilitySection", () => {
       fillContact();
       submitRequest();
 
-      expect(await screen.findByText("€650.00")).toBeInTheDocument();
+      expect(await screen.findByText("€650")).toBeInTheDocument();
       expect(screen.getByText(/price changed/i)).toBeInTheDocument();
       expect(requestPublicWebsiteQuote).toHaveBeenCalledTimes(2);
       expect(screen.getByLabelText("Your name")).toHaveValue("Guest Name");
@@ -338,6 +388,117 @@ describe("QuoteAvailabilitySection", () => {
       expect(secondCall[0].idempotencyKey).toBe(firstCall[0].idempotencyKey);
     });
 
+    describe("the house rules", () => {
+      const RULES_MODEL = {
+        ...MODEL,
+        stay: { ...MODEL.stay, checkInLabel: "15:00", checkInTime: "15:00" },
+        policies: {
+          rules: [
+            { rule: "PetsAllowed", value: false },
+            { rule: "CookingAllowed", value: "false" },
+            { rule: "SmokeDetector", value: true },
+          ],
+        },
+      };
+      const houseRulesBox = () =>
+        screen.getByRole("checkbox", { name: "I have read the house rules and accept them." });
+
+      it("shows no box and sends no acceptance for a listing without house rules", async () => {
+        requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+        requestPublicSiteBooking.mockResolvedValue(RESULT);
+        renderSection();
+
+        await getQuote();
+        fillContact();
+        submitRequest();
+
+        expect(await screen.findByText("Request sent")).toBeInTheDocument();
+        expect(screen.queryByRole("group", { name: "House rules" })).not.toBeInTheDocument();
+        expect(requestPublicSiteBooking).toHaveBeenCalledWith(expect.objectContaining({ acceptsHouseRules: false }));
+      });
+
+      it("lists the house rules as the request form does and sends the request only once they are accepted", async () => {
+        requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+        requestPublicSiteBooking.mockResolvedValue(RESULT);
+        renderSection(RULES_MODEL);
+
+        await getQuote();
+        fillContact();
+        submitRequest();
+
+        const rules = screen.getByRole("group", { name: "House rules" });
+        expect(Array.from(rules.querySelectorAll("li")).map((rule) => rule.textContent)).toEqual([
+          "No pets",
+          "No cooking",
+          "Check-in from 15:00",
+        ]);
+        expect(screen.getByText("Please accept the house rules to send your request.")).toBeInTheDocument();
+        expect(houseRulesBox()).toHaveAttribute("aria-invalid", "true");
+        expect(requestPublicSiteBooking).not.toHaveBeenCalled();
+
+        fireEvent.click(houseRulesBox());
+        expect(screen.queryByText("Please accept the house rules to send your request.")).not.toBeInTheDocument();
+        submitRequest();
+
+        expect(await screen.findByText("Request sent")).toBeInTheDocument();
+        expect(requestPublicSiteBooking).toHaveBeenCalledWith(
+          expect.objectContaining({ acceptsHouseRules: true, houseRulesFingerprint: "56e4197d" })
+        );
+      });
+
+      it.each([
+        ["the house rules change", RULES_MODEL.policies.rules, [{ rule: "SmokingAllowed", value: false }]],
+        [
+          "the rules behind the same shown text change",
+          [{ rule: "EventsAllowed", value: false }],
+          [{ rule: "PartiesAllowed", value: false }],
+        ],
+      ])("unticks the box when %s", async (_, rules, changedRules) => {
+        requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+        const { rerender } = renderSection({ ...RULES_MODEL, policies: { rules } });
+        await getQuote();
+        fireEvent.click(houseRulesBox());
+        expect(houseRulesBox()).toBeChecked();
+
+        const changed = { ...RULES_MODEL, policies: { rules: changedRules } };
+        rerender(
+          <QuoteAvailabilitySection
+            model={changed}
+            siteId="site-1"
+            variant="panorama"
+            templateKey="panorama-landing"
+          />
+        );
+
+        expect(houseRulesBox()).not.toBeChecked();
+      });
+
+      it("tells the guest to reload the page when the server asks for house rules the page does not show", async () => {
+        requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+        requestPublicSiteBooking.mockRejectedValue(bookingError("house_rules_not_accepted", 422));
+        renderSection();
+
+        await getQuote();
+        fillContact();
+        submitRequest();
+
+        expect(await screen.findByText(/Reload the page to read them, accept them/)).toBeInTheDocument();
+      });
+
+      it("tells the guest the house rules have changed when the server signed another list", async () => {
+        requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
+        requestPublicSiteBooking.mockRejectedValue(bookingError("house_rules_changed", 422));
+        renderSection(RULES_MODEL);
+
+        await getQuote();
+        fillContact();
+        fireEvent.click(houseRulesBox());
+        submitRequest();
+
+        expect(await screen.findByText("The house rules have changed, please reload the page.")).toBeInTheDocument();
+      });
+    });
+
     it("asks for a fresh availability check when the token is rejected", async () => {
       requestPublicWebsiteQuote.mockResolvedValue(QUOTE);
       requestPublicSiteBooking.mockRejectedValue(bookingError("quote_token_invalid", 401));
@@ -350,6 +511,59 @@ describe("QuoteAvailabilitySection", () => {
       expect(await screen.findByText(/check availability again/i)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Request to book" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: /^check availability$/i })).toBeEnabled();
+    });
+
+    describe("past and reserved days while a request is sent", () => {
+      const PAST_DAY = "November 2026 3, Available";
+      const RESERVED_DAY = "December 2026 10, Reserved";
+
+      beforeEach(() => {
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date(2026, 10, 15, 10));
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      const expectPastDayGreyAndReservedDayMarked = () => {
+        expect(screen.getByRole("button", { name: PAST_DAY })).toBeDisabled();
+        expect(screen.getByRole("button", { name: PAST_DAY })).toHaveClass("panoramaCalendarCellPast");
+        expect(screen.getByRole("button", { name: RESERVED_DAY })).toBeDisabled();
+        expect(screen.getByRole("button", { name: RESERVED_DAY })).toHaveClass("panoramaCalendarCellReserved");
+      };
+
+      it("keeps past days disabled and grey before, during and after sending", async () => {
+        let resolveBooking;
+        requestPublicWebsiteQuote.mockResolvedValue({ ...QUOTE, checkIn: "2026-12-01", checkOut: "2026-12-04" });
+        requestPublicSiteBooking.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              resolveBooking = resolve;
+            })
+        );
+        renderSection({ ...MODEL, availability: { ...MODEL.availability, unavailableDateKeys: ["2026-12-10"] } });
+
+        await waitForCalendar();
+        expectPastDayGreyAndReservedDayMarked();
+
+        fireEvent.click(screen.getByRole("button", { name: "December 2026 1, Available" }));
+        fireEvent.click(screen.getByRole("button", { name: "December 2026 4, Available" }));
+        fireEvent.click(screen.getByRole("button", { name: /^check availability$/i }));
+        await screen.findByText(/^€620/);
+        fillContact();
+        submitRequest();
+
+        expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled();
+        expectPastDayGreyAndReservedDayMarked();
+
+        await act(async () => {
+          resolveBooking({ ...RESULT, checkIn: "2026-12-01", checkOut: "2026-12-04" });
+        });
+
+        expect(await screen.findByText("Request sent")).toBeInTheDocument();
+        expectPastDayGreyAndReservedDayMarked();
+      });
     });
 
     it("freezes the calendar while the request is in flight and reports the booked dates", async () => {
@@ -368,7 +582,7 @@ describe("QuoteAvailabilitySection", () => {
       submitRequest();
 
       expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled();
-      expect(screen.queryByRole("button", { name: new RegExp(`^${monthLabel} 8,`) })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: new RegExp(`^${monthLabel} 8,`) })).toBeDisabled();
       expect(screen.getByText("3 nights")).toBeInTheDocument();
 
       await act(async () => {
@@ -379,7 +593,7 @@ describe("QuoteAvailabilitySection", () => {
       expect(
         screen.getByText(`${formatStayDate(RESULT.checkIn)} → ${formatStayDate(RESULT.checkOut)}`)
       ).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: new RegExp(`^${monthLabel} 8,`) })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: new RegExp(`^${monthLabel} 8,`) })).toBeDisabled();
     });
   });
 });

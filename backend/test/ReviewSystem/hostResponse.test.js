@@ -8,6 +8,7 @@ import { Review_Response } from "database/models/Review_Response";
 import { ReviewRepository } from "../../functions/ReviewSystem/data/reviewRepository.js";
 import { ReviewService } from "../../functions/ReviewSystem/business/service/reviewService.js";
 import { Controller } from "../../functions/ReviewSystem/controller/controller.js";
+import { attachPublicDetails } from "../../functions/ReviewSystem/data/reviewRepositoryShared.js";
 const user = { userId: "host-sub", username: "host-1" };
 
 test.each([
@@ -29,7 +30,7 @@ describe("host response", () => {
     const database = new DataSource({ type: "postgres", schema: "main", entities: [Review, Property, Team_Member] });
     await database.buildMetadatas();
     query = database.getRepository(Review).createQueryBuilder("review");
-    jest.spyOn(query, "getOne").mockResolvedValue({ id: "r1" });
+    jest.spyOn(query, "getOne").mockResolvedValue({ id: "r1", updated_at: 1500 });
     responses = { findOne: jest.fn().mockResolvedValue(null), save: jest.fn(async (record) => record), update: jest.fn().mockResolvedValue({ affected: 1 }) };
     parentUpdate = jest.fn().mockResolvedValue({ affected: 1 });
     const manager = { getRepository: (entity) => entity === Review_Response ? responses : { createQueryBuilder: () => query, update: parentUpdate } };
@@ -49,23 +50,48 @@ describe("host response", () => {
     const published = await service.saveHostResponse(user, "r1", { message: "Updated" }, "publish");
     expect(published).toMatchObject({ id: draft.id, status: "published", publishedAt: 1000 });
   });
+  test("rejects a stale draft save after another tab publishes", async () => {
+    let stored;
+    responses.findOne.mockImplementation(async () => stored);
+    responses.save.mockImplementation(async record => (stored = record));
+    const draft = await service.saveHostResponse(user, "r1", { message: "Draft", expectedUpdatedAt: null }, "draft");
+    const published = await service.saveHostResponse(user, "r1", { message: "Public", expectedUpdatedAt: draft.updatedAt }, "publish");
+    await expect(service.saveHostResponse(user, "r1", { message: "Private change", expectedUpdatedAt: draft.updatedAt }, "draft"))
+      .rejects.toMatchObject({ statusCode: 409 });
+    expect(stored).toMatchObject(published);
+    expect(responses.save).toHaveBeenCalledTimes(2);
+  });
+  test("rejects competing edits to the same draft version", async () => {
+    let stored;
+    responses.findOne.mockImplementation(async () => stored);
+    responses.save.mockImplementation(async record => (stored = record));
+    const draft = await service.saveHostResponse(user, "r1", { message: "Draft", expectedUpdatedAt: null }, "draft");
+    const updated = await service.saveHostResponse(user, "r1", { message: "Tab A", expectedUpdatedAt: draft.updatedAt }, "draft");
+    expect(updated.updatedAt).toBeGreaterThan(draft.updatedAt);
+    await expect(service.saveHostResponse(user, "r1", { message: "Tab B", expectedUpdatedAt: draft.updatedAt }, "draft"))
+      .rejects.toMatchObject({ statusCode: 409 });
+    expect(stored.message).toBe("Tab A");
+  });
   test("rejects a concurrent parent mutation before saving the response", async () => {
     parentUpdate.mockResolvedValue({ affected: 0 });
     await expect(service.saveHostResponse(user, "r1", { message: "Thanks" }, "draft"))
       .rejects.toMatchObject({ statusCode: 409 });
     expect(responses.save).not.toHaveBeenCalled();
+    expect(parentUpdate).toHaveBeenCalledWith(
+      { id: "r1", status: "PUBLISHED", publication_status: "PUBLISHED", updated_at: 1500 },
+      { updated_at: 1501 });
   });
   test("publishes normalized literal text linked to the trusted actor and review", async () => {
     const saved = await service.saveHostResponse(user, "r1", { message: " <b>Thanks</b>\r\nagain " }, "publish");
     expect(saved).toMatchObject({ status: "published", message: "<b>Thanks</b>\nagain", createdAt: 1000, publishedAt: 1000 });
     expect(responses.save).toHaveBeenCalledWith(expect.objectContaining({ reviewId: "r1", authorId: "host-sub", updatedAt: 1000 }));
     expect(query.getQuery()).toContain('"property"."hostid" = :username OR "member"."id" IS NOT NULL');
-    expect(query.getQuery().split(" WHERE ")[1]).not.toContain("verification_status");
     for (const field of ["publication_status", "status", "review_type"]) {
       expect(query.getQuery()).toContain(`"review"."${field}" = :`);
     }
+    expect(query.getQuery()).toContain('"review"."verification_status" IN (:...verificationStatuses)');
     expect(query.getParameters()).toMatchObject({ username: "host-1", active: "active", role: "Property Operations Manager",
-      reviewId: "r1", propertyStatus: "ACTIVE", status: "PUBLISHED", publicationStatus: "PUBLISHED", reviewType: "GUEST_TO_PROPERTY" });
+      reviewId: "r1", propertyStatus: "ACTIVE", status: "PUBLISHED", publicationStatus: "PUBLISHED", verificationStatuses: ["VERIFIED", "VERIFIED_STAY"], reviewType: "GUEST_TO_PROPERTY" });
   });
   test("edits the existing response without changing its original timestamps or ID", async () => {
     responses.findOne.mockResolvedValue({ id: "response-1", status: "published", createdAt: 100, publishedAt: 200 });
@@ -105,6 +131,7 @@ describe("host response", () => {
     responses.findOne.mockResolvedValue({ id: "response-1", authorId, status: "published" });
     await service.deleteReviewResponse(actor, "r1");
     expect(query.getQuery()).toContain('"property"."hostid" = :username OR "member"."id" IS NOT NULL');
+    expect(query.getQuery()).toContain('"review"."verification_status" IN (:...verificationStatuses)');
     expect(query.getParameters()).toMatchObject({ username: actor.username, active: "active",
       role: "Property Operations Manager", propertyStatus: "ACTIVE", reviewId: "r1" });
     expect(responses.update).toHaveBeenCalledWith(
@@ -155,7 +182,6 @@ describe("host response", () => {
 
 });
 
-import { attachPublicDetails } from "../../functions/ReviewSystem/data/reviewRepositoryShared.js";
 test.each([false, true])("draft retrieval requires explicit host scope: %s", async (includeDrafts) => {
   const find = jest.fn().mockResolvedValue([]);
   await attachPublicDetails({ getRepository: () => ({ find }) }, [{ id: "r1" }], includeDrafts);

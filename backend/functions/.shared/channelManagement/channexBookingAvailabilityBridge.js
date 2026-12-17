@@ -255,6 +255,33 @@ const withSkip = (evidence, reason, extra = {}) => ({
 });
 
 export class ChannexBookingAvailabilityRepository {
+  // Per booking_source: the listing's active bookings that have not ended yet (design note D5), and when the newest
+  // booking arrived, for "Last booking received" on the Sync status card (#4294). One pass over the listing's rows,
+  // so ended and cancelled bookings still count for the date.
+  async listBookingActivityBySource(propertyId, nowMs) {
+    const client = await Database.getInstance();
+    const statuses = Array.from(ACTIVE_BOOKING_STATUSES);
+    const statusPlaceholders = statuses.map((_, index) => `$${index + 3}`).join(", ");
+    const rows = await client.query(
+      `
+        SELECT booking_source,
+               SUM(CASE WHEN departuredate > $2 AND LOWER(status) IN (${statusPlaceholders}) THEN 1 ELSE 0 END)
+                 AS upcoming_count,
+               MAX(createdat) AS last_received_at
+        FROM ${qualifyTableName(client, "booking")}
+        WHERE property_id = $1
+          AND booking_source IS NOT NULL
+        GROUP BY booking_source
+      `,
+      [propertyId, Math.trunc(Number(nowMs)), ...statuses]
+    );
+    return (Array.isArray(rows) ? rows : []).map((row) => ({
+      bookingSource: requireStr(row?.booking_source),
+      upcomingCount: Number(row?.upcoming_count) || 0,
+      lastReceivedAt: Number(row?.last_received_at) || null,
+    }));
+  }
+
   async listActiveBookingsOverlappingRange(propertyId, fromMs, toMs, excludeBookingId = null) {
     const normalizedPropertyId = requireStr(propertyId);
     if (!normalizedPropertyId || !Number.isFinite(Number(fromMs)) || !Number.isFinite(Number(toMs))) return [];

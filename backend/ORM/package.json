@@ -10,6 +10,11 @@
   "description": "",
   "exports": {
     ".": "./index.js",
-    "./models/*": "./models/*.js"
+    "./models/*": "./models/*.js",
+    "./money": "./money/currencyAmount.js",
+    "./util/*": "./util/*.js",
+    "./finance": "./finance/domainModel.js",
+    "./finance/ledger": "./finance/doubleEntryLedger.js",
+    "./finance/chart-of-accounts": "./finance/chartOfAccounts.js"
   }
 }

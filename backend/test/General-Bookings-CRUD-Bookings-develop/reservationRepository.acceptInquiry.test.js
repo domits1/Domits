@@ -60,12 +60,12 @@ describe("ReservationRepository accept-inquiry transaction", () => {
     expect(selectBuilder.setLock).toHaveBeenCalledWith("pessimistic_write");
     expect(selectBuilder.where).toHaveBeenCalledWith("booking.property_id = :propertyId", { propertyId: "property-1" });
     expect(selectBuilder.andWhere).toHaveBeenCalledWith("booking.status NOT IN (:...excludedStatuses)", {
-      excludedStatuses: ["Failed", "Declined", "Cancelled", "Canceled"],
+      excludedStatuses: ["Failed", "Declined", "Cancelled", "Canceled", "Expired"],
     });
     expect(selectBuilder.andWhere).toHaveBeenCalledWith("booking.arrivaldate < :departureDateMs", { departureDateMs: 2000 });
     expect(selectBuilder.andWhere).toHaveBeenCalledWith("booking.departuredate > :arrivalDateMs", { arrivalDateMs: 1000 });
 
-    expect(targetUpdate.set).toHaveBeenCalledWith({ status: "Awaiting Payment" });
+    expect(targetUpdate.set).toHaveBeenCalledWith({ status: "Awaiting Payment", awaiting_payment_since: expect.any(Number) });
     expect(targetUpdate.where).toHaveBeenCalledWith("id = :id", { id: "booking-1" });
     expect(declineOverlap1.set).toHaveBeenCalledWith({ status: "Declined" });
     expect(declineOverlap1.where).toHaveBeenCalledWith("id = :id", { id: "overlap-1" });

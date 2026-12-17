@@ -33,7 +33,7 @@ const setup = (options = {}) => {
   const client = { options: { schema: "main" }, query: jest.fn().mockResolvedValue([]) };
   Database.getInstance.mockResolvedValue(client);
   const repository = new ChannexExternalBookingImportRepository({
-    channexAriOutboxWriter: { enqueueChannexAriChange: jest.fn() },
+    ariChangeFanout: { enqueueAriChange: jest.fn() },
     ...options,
   });
   repository.getBookingById = jest.fn().mockResolvedValue({ id: "booking-1" });

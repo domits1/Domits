@@ -148,6 +148,8 @@ const buildQuoteFlow = ({ site = null, planRow = PAID_ELITE_ROW } = {}) => {
   };
 };
 
+const HOUSE_RULES_IN_TOKEN = new Map([[MAIN, { requiresHouseRules: true, houseRulesFingerprint: "bb80e6f6" }]]);
+
 const expectedQuoteBody = (quoteId, propertyId) => {
   const { roomRate, cleaning, minimumStay } = LIVE_RATES[propertyId];
   const nightlyBaseTotal = roomRate * 100 * 4;
@@ -162,7 +164,16 @@ const expectedQuoteBody = (quoteId, propertyId) => {
   };
   const expiresAt = new Date(NOW + 30 * 60 * 1000).toISOString();
   const quoteToken = signWebsiteQuoteToken(
-    { v: 1, quoteId, siteId: EXISTING_SITE.id, propertyId, ...STAY, priceBreakdown, expiresAt },
+    {
+      v: 1,
+      quoteId,
+      siteId: EXISTING_SITE.id,
+      propertyId,
+      ...STAY,
+      priceBreakdown,
+      expiresAt,
+      ...HOUSE_RULES_IN_TOKEN.get(propertyId),
+    },
     SECRET
   );
   return JSON.stringify({
@@ -295,6 +306,19 @@ const publishedFlow = async (options) => {
 const expectRefused = (flow, response) => {
   expect(response.statusCode).toBe(404);
   expect(JSON.parse(response.body)).toEqual(NOT_FOUND);
+  expect(flow.quoteReads()).toEqual([]);
+  expect(flow.recordedEvents()).toEqual([]);
+};
+
+const expectUnavailable = (flow, response) => {
+  expect(response.statusCode).toBe(503);
+  expect(JSON.parse(response.body)).toEqual({
+    error: {
+      code: "pricing_service_unavailable",
+      message: "Live pricing and availability could not be checked. Please try again.",
+      requestId: "req-1",
+    },
+  });
   expect(flow.quoteReads()).toEqual([]);
   expect(flow.recordedEvents()).toEqual([]);
 };
@@ -448,9 +472,10 @@ describe("quoting another property of an Elite website", () => {
 
     const served = await flow.controller
       .getWebsiteSitePropertySnapshots()
-      .listServedOtherPropertyIds({ site: flow.store.site, propertyIds: [MAIN, CABIN] });
+      .listServedOtherProperties({ site: flow.store.site, propertyIds: [MAIN, CABIN] });
 
-    expect(served).toEqual(new Set([OWN]));
+    expect([...served.keys()]).toEqual([OWN]);
+    expect(served.get(OWN).property).toMatchObject({ id: OWN, title: "Beach house" });
   });
 
   it.each([
@@ -459,12 +484,12 @@ describe("quoting another property of an Elite website", () => {
       "the snapshot read",
       (flow) => flow.controller.directBookingWebsiteSiteRepository.getPublishedSitePropertySnapshots,
     ],
-  ])("refuses a listed property when %s fails, and logs it", async (_label, read) => {
+  ])("answers a listed property as unavailable, not missing, when %s fails, and logs it", async (_label, read) => {
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const flow = await publishedFlow();
     read(flow).mockRejectedValue(new Error("connection timed out"));
 
-    expectRefused(flow, await flow.quote({ propertyId: OWN }));
+    expectUnavailable(flow, await flow.quote({ propertyId: OWN }));
     expect(consoleError).toHaveBeenCalledTimes(1);
     await expectMainStillQuotes(flow);
   });
@@ -476,7 +501,7 @@ describe("quoting another property of an Elite website", () => {
       (flow) => flow.controller.directBookingWebsiteSiteRepository.getPublishedSitePropertySnapshots,
       SITE_PROPERTY_READ_TIMEOUT_MS,
     ],
-  ])("refuses a listed property when %s does not answer in time", async (_label, read, limitMs) => {
+  ])("answers a listed property as unavailable when %s does not answer in time", async (_label, read, limitMs) => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const flow = await publishedFlow();
     read(flow).mockReturnValue(new Promise(() => undefined));
@@ -485,7 +510,7 @@ describe("quoting another property of an Elite website", () => {
     const pending = flow.quote({ propertyId: OWN });
     await jest.advanceTimersByTimeAsync(limitMs);
 
-    expectRefused(flow, await pending);
+    expectUnavailable(flow, await pending);
   });
 
   it.each([
@@ -635,19 +660,27 @@ describe("quoting several properties of a website in one request", () => {
     expect(conflicts.map(({ payload }) => [payload.propertyId, payload.code])).toEqual([[OWN, "unavailable_dates"]]);
   });
 
-  it("refuses the other properties and still quotes the main one when the plan cannot be read", async () => {
-    jest.spyOn(console, "error").mockImplementation(() => undefined);
+  it.each([
+    ["the plan", (flow) => flow.ratePlanRepository.findCurrentByAccountId],
+    [
+      "the published properties",
+      (flow) => flow.controller.directBookingWebsiteSiteRepository.getPublishedSitePropertySnapshots,
+    ],
+  ])("answers the other properties as unavailable, not missing, when %s cannot be read", async (_label, read) => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const flow = await publishedThree();
-    flow.ratePlanRepository.findCurrentByAccountId.mockRejectedValue(new Error("connection timed out"));
+    read(flow).mockRejectedValue(new Error("connection timed out"));
 
-    const response = await flow.quote({ propertyIds: [OWN, MAIN, CABIN] });
+    const response = await flow.quote({ propertyIds: [OWN, MAIN, CABIN, "property-not-listed"] });
 
     expect(outcomesOf(response)).toEqual([
-      [OWN, "property_not_found"],
+      [OWN, "pricing_service_unavailable"],
       [MAIN, "quoted"],
-      [CABIN, "property_not_found"],
+      [CABIN, "pricing_service_unavailable"],
+      ["property-not-listed", "property_not_found"],
     ]);
-    expect(flow.ratePlanRepository.findCurrentByAccountId).toHaveBeenCalledTimes(1);
+    expect(read(flow)).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalledTimes(1);
   });
 
   it("quotes at most four properties at the same time, and answers one that never finishes as unavailable", async () => {
@@ -703,5 +736,91 @@ describe("quoting several properties of a website in one request", () => {
       },
     });
     expect(flow.controller.directBookingWebsiteSiteRepository.getSiteById).not.toHaveBeenCalled();
+  });
+});
+
+describe("asking the guest to accept the house rules the website shows", () => {
+  const PETS_BANNED = Object.freeze([{ rule: "PetsAllowed", value: false }]);
+  const tokenOf = (quote) => verifyWebsiteQuoteToken(quote.quoteToken, SECRET, { now: NOW });
+  const STAY_TIMES_ONLY = Object.freeze({
+    checkIn: { from: "15:00", till: "20:00" },
+    checkOut: { from: "", till: "11:00" },
+  });
+  const withPublishedRules = (rules, checkIn) => ({
+    ...EXISTING_SITE,
+    publishedPropertySnapshot: { ...EXISTING_SITE.publishedPropertySnapshot, rules, checkIn },
+  });
+  const withoutStayTimesOnMain = (flow) =>
+    replaceRead(flow, "getFullPropertyAttributesWithFullLocation", async (id, read) => ({
+      ...(await read(id)),
+      checkIn: null,
+    }));
+  const giveListingRules = (flow, propertyId, rules) =>
+    replaceRead(flow, "getFullPropertyAttributes", async (id, read) =>
+      id === propertyId ? { ...(await read(id)), rules } : read(id)
+    );
+
+  it.each([
+    ["a ban", PETS_BANNED, undefined, true],
+    ["only check-in and check-out times", [], STAY_TIMES_ONLY, true],
+    ["only what the guest may do", [{ rule: "PetsAllowed", value: true }], undefined, undefined],
+    ["no house rules", [{ rule: "SmokeDetector", value: true }], { checkIn: {}, checkOut: {} }, undefined],
+  ])(
+    "signs in the quote of the site's own property whether its published listing has %s",
+    async (_, rules, checkIn, requires) => {
+      const flow = buildQuoteFlow({ site: withPublishedRules(rules, checkIn) });
+
+      const quote = JSON.parse((await flow.quote()).body);
+
+      expect(tokenOf(quote).requiresHouseRules).toBe(requires);
+    }
+  );
+
+  it("signs a fingerprint of the exact list: the rule names and values the page shows and the times", async () => {
+    const rules = [
+      { rule: " PetsAllowed ", value: "FALSE" },
+      { rule: "SmokeDetector", value: true },
+    ];
+    const flow = buildQuoteFlow({ site: withPublishedRules(rules, STAY_TIMES_ONLY) });
+
+    const token = tokenOf(JSON.parse((await flow.quote()).body));
+
+    expect(token).toMatchObject({ requiresHouseRules: true, houseRulesFingerprint: "1d27328a" });
+  });
+
+  it("takes the house rules of another property from its published listing, not from its live data", async () => {
+    const flow = buildQuoteFlow();
+    withoutStayTimesOnMain(flow);
+    giveListingRules(flow, OWN, PETS_BANNED);
+    await flow.publishList(LIST_OF_THREE);
+    giveListingRules(flow, OWN, []);
+    giveListingRules(flow, CABIN, PETS_BANNED);
+
+    const own = JSON.parse((await flow.quote({ propertyId: OWN })).body);
+    const cabin = JSON.parse((await flow.quote({ propertyId: CABIN })).body);
+    const main = JSON.parse((await flow.quote()).body);
+
+    expect([own, cabin, main].map((quote) => tokenOf(quote).requiresHouseRules)).toEqual([true, undefined, undefined]);
+  });
+
+  it("signs the house rules of each property in a batch from the published listings read once", async () => {
+    const flow = buildQuoteFlow();
+    withoutStayTimesOnMain(flow);
+    giveListingRules(flow, CABIN, PETS_BANNED);
+    replaceRead(flow, "getFullPropertyAttributes", async (id, read) =>
+      id === OWN ? { ...(await read(id)), rules: [], checkIn: STAY_TIMES_ONLY } : read(id)
+    );
+    await flow.publishList(LIST_OF_THREE);
+
+    const entries = entriesOf(await flow.quote({ propertyIds: [CABIN, MAIN, OWN] }));
+
+    expect(entries.map(({ propertyId, quote }) => [propertyId, tokenOf(quote).requiresHouseRules])).toEqual([
+      [CABIN, true],
+      [MAIN, undefined],
+      [OWN, true],
+    ]);
+    expect(flow.controller.directBookingWebsiteSiteRepository.getPublishedSitePropertySnapshots).toHaveBeenCalledTimes(
+      1
+    );
   });
 });

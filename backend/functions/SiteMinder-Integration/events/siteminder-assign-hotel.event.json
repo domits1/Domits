@@ -1,0 +1,5 @@
+{
+  "task": "assign-hotel",
+  "userId": "<the Cognito user id of the host>",
+  "hotelCode": "<the hotel code SiteMinder sent for this property>"
+}
