@@ -1,6 +1,6 @@
 # feat(host-calendar): block recurring weekdays from the calendar (#2299)
 
-Pull request: #4312
+Pull request: #4321
 Issue: #2299
 Reviewed commit: 86a934c16
 Result: no blocking findings
