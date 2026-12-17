@@ -27,6 +27,21 @@ describe("bookingActivityByOta", () => {
     });
   });
 
+  // #4322: the ota_name of these platforms is not listed in the Channex docs, so the likely spellings are matched.
+  test.each([
+    ["Expedia", "Expedia"],
+    ["Agoda", "Agoda"],
+    ["Ctrip", "TripCom"],
+    ["Trip.com", "TripCom"],
+    ["HopperHomes", "HopperHomes"],
+    ["Hopper Homes", "HopperHomes"],
+    ["Hopper", "HopperHomes"],
+  ])("counts a booking from %p for the platform %p", (bookingSource, otaCode) => {
+    expect(bookingActivityByOta([{ bookingSource, upcomingCount: 1, lastReceivedAt: 1000 }])).toEqual({
+      [otaCode]: { upcomingCount: 1, lastReceivedAt: 1000 },
+    });
+  });
+
   test("ignores sources that are no platform", () => {
     expect(
       bookingActivityByOta([
