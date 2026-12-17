@@ -80,8 +80,7 @@ rule precision. Public email content excludes private review data.
 Seven targeted suites passed: 198 tests covering API validation, storage-backed cursor/status
 changes, delivery/retry claims, ORM, real-Node packaging and Gateway configuration.
 `git diff --check` passed. Tests stub external AWS/database I/O except the SQLite-backed
-generated-SQL checks and fresh-Node runtime import preflight. PR #3908 title was updated
-on GitHub; code, migration and infrastructure changes remain local until committed/pushed.
+generated-SQL checks and fresh-Node runtime import preflight. The code, migration, and infrastructure changes were merged in PR #3908.
 
 ## DSQL migration and response follow-up
 

@@ -100,7 +100,7 @@ test.each(["getAlertsForRecipient", "countUnreadForRecipient", "updateStatusForR
   jest.spyOn(console, "error").mockImplementation(() => {});
   repository[method].mockRejectedValue(new Error("database credentials"));
   const event = ["getAlertsForRecipient", "countUnreadForRecipient"].includes(method) ? request() :
-    patch({ resource: `/reviews/alerts/{id}/${method === "dismissAlert" ? "dismiss" : "read"}` });
+    patch({ resource: "/reviews/alerts/{id}/read" });
   const response = await controller.manageReviewAlerts(event);
   expect(response.statusCode).toBe(500);
   expect(response.body).not.toContain("database credentials");
