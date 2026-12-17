@@ -16,7 +16,7 @@ host turns a platform on ─▶ Channex screen (channels=BDC,ABB,VRB,EXP,AGO,CTP
 Channex channel list ─▶ OTA_CODE_BY_CHANNEX_CODE ─▶ Expedia | Agoda | TripCom | HopperHomes
                         unknown code ─▶ dropped, CHANNEX_UNKNOWN_CHANNEL_CODE logged
 booking_source ─▶ OTA_CODE_BY_SOURCE ─▶ bookings per platform on the Sync status card
-just connected ─▶ WITHOUT_IMPORT (Vrbo, Agoda, HopperHomes) ─▶ "Add yourself"
+just connected ─▶ PLATFORMS_WITHOUT_BOOKING_IMPORT (Vrbo, Agoda, HopperHomes) ─▶ "Add yourself"
 ```
 
 ## Commits
@@ -25,6 +25,7 @@ just connected ─▶ WITHOUT_IMPORT (Vrbo, Agoda, HopperHomes) ─▶ "Add your
 2. `feat(channex): offer Expedia, Agoda, Trip.com and Hopper Homes in the connect screen (#4322)`
 3. `feat(channex): count bookings of the new platforms and ask hosts to add Agoda and Hopper Homes bookings (#4322)`
 4. `docs(channex): review record for the new platforms backend (#4322)`
+5. `refactor(channex): group the platform lists per platform with plain comments (#4322)`: no behaviour change
 
 ## Decisions
 
@@ -42,7 +43,7 @@ just connected ─▶ WITHOUT_IMPORT (Vrbo, Agoda, HopperHomes) ─▶ "Add your
 | P3 | design note | Hopper Homes' adapter code looked missing from the docs. | Found in the Channex channel API example (`HopperHomes`); open point removed (Enes). |
 | P3 | design note, Hopper Homes guide | A host who turns Hopper Homes on again and clicks Create instead of Activate gets stuck: Hopper does not reconnect an old account. | Guide step added: activate the existing channel, do not create a new one (Enes). |
 | P2 | `channexIframeUrl.js` `SUPPORTED_CHANNELS` | Backend changes are live for www.domits.com as soon as they merge into acceptance, the tiles only with the release to main. In between, a host could connect a new platform that has no tile, so it cannot be seen or turned off. | Backend PR, frontend PR and the release to main happen on the same day (Enes). |
-| P3 | `listingSyncStatus.js` `WITHOUT_IMPORT` | A fixed list next to the import service, which reads Channex's actions live. If Channex removed the import for a platform, the card would still say Imported. | Accepted: the list matches the Channex docs and the frontend's connect notes; a change is one line (Enes). |
+| P3 | `listingSyncStatus.js` `PLATFORMS_WITHOUT_BOOKING_IMPORT` | A fixed list next to the import service, which reads Channex's actions live. If Channex removed the import for a platform, the card would still say Imported. | Accepted: the list matches the Channex docs and the frontend's connect notes; a change is one line (Enes). |
 
 ## Tests
 

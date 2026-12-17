@@ -29,8 +29,8 @@ const WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_PROBLEMS = 5;
 // Kept on the channel row when the existing bookings could not be imported (channexDistributionListingsService).
 const IMPORT_REFUSED = "CHANNEX_IMPORT_REFUSED";
-// Channex has no import for these platforms, so the host adds existing bookings in Domits (#4322).
-const WITHOUT_IMPORT = new Set(["Vrbo", "Agoda", "HopperHomes"]);
+// Platforms whose existing bookings Channex cannot copy into Domits, so the host adds them (#4322).
+const PLATFORMS_WITHOUT_BOOKING_IMPORT = new Set(["Vrbo", "Agoda", "HopperHomes"]);
 const CONNECTED_LABELS = new Set(["LIVE", "SYNCING"]);
 const NOT_SENT_REASONS = new Set([
   "MAX_ATTEMPTS_EXCEEDED",
@@ -92,7 +92,7 @@ const fullSyncCheck = (fullSyncRows, changeType) => {
 const worseCheck = (a, b) => (CHECK_SEVERITY.indexOf(a) >= CHECK_SEVERITY.indexOf(b) ? a : b);
 
 const bookingsImportedOf = (channelRow) => {
-  if (WITHOUT_IMPORT.has(channelRow.otaCode)) return CHECK.ADD_YOURSELF;
+  if (PLATFORMS_WITHOUT_BOOKING_IMPORT.has(channelRow.otaCode)) return CHECK.ADD_YOURSELF;
   return channelRow.lastErrorCode === IMPORT_REFUSED ? CHECK.REFUSED : CHECK.DONE;
 };
 
