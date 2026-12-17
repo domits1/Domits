@@ -22,7 +22,7 @@ function PropertyRateView() {
   const builder = useBuilder();
   const { prevPath, nextPath } = useOnboardingFlow();
   const { type: accommodationType } = useParams();
-  const { pricing, updatePricing, calculateServiceFee } = usePricing();
+  const { pricing, updatePricing, calculateServiceFee, setBookingType } = usePricing();
 
   useEffect(() => {
     calculateServiceFee();
@@ -94,6 +94,18 @@ function PropertyRateView() {
         <div className="pricing-earn-row">
           <span className="pricing-earn-icon" aria-hidden="true">✓</span>
           <span>You earn {formatCurrency(totalEarnings)}</span>
+        </div>
+
+        <div className="pricing-booking-type">
+          <label htmlFor="booking-type">Booking type</label>
+          <select
+            id="booking-type"
+            value={pricing.bookingType}
+            onChange={(event) => setBookingType(event.target.value)}
+          >
+            <option value="inquiry">Request first (host reviews before payment)</option>
+            <option value="direct">Book Instantly (guest pays immediately)</option>
+          </select>
         </div>
 
         <p className="pricing-note">You can change this later.</p>

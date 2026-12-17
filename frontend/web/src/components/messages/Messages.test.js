@@ -4,8 +4,8 @@
 
 import React from "react";
 import "@testing-library/jest-dom";
-import { act, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import Messages from "./Messages";
 import { getIdToken } from "../../services/getAccessToken";
 import { markThreadRead } from "../../features/hostdashboard/hostmessages/services/messagingService";
@@ -116,7 +116,15 @@ jest.mock("./ContactList", () => {
 jest.mock("./ChatScreen", () => {
   const PropTypes = require("prop-types");
 
-  function MockChatScreen({ contactId, threadId, bookingId, propertyId, bookingInDetailsPanel }) {
+  function MockChatScreen({
+    contactId,
+    threadId,
+    bookingId,
+    propertyId,
+    bookingInDetailsPanel,
+    isWhatsAppConnected,
+    onCreateTask,
+  }) {
     return (
       <div
         data-testid="chat-screen"
@@ -125,7 +133,19 @@ jest.mock("./ChatScreen", () => {
         data-booking-id={bookingId || ""}
         data-property-id={propertyId || ""}
         data-booking-in-details-panel={String(Boolean(bookingInDetailsPanel))}
-      />
+        data-whatsapp-connected={String(isWhatsAppConnected)}
+      >
+        {onCreateTask ? (
+          <button
+            type="button"
+            onClick={() =>
+              onCreateTask({ text: "Need a cot", guestId: contactId, bookingId, propertyId })
+            }
+          >
+            Create task
+          </button>
+        ) : null}
+      </div>
     );
   }
 
@@ -135,6 +155,8 @@ jest.mock("./ChatScreen", () => {
     bookingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     propertyId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     bookingInDetailsPanel: PropTypes.bool,
+    isWhatsAppConnected: PropTypes.bool,
+    onCreateTask: PropTypes.func,
   };
 
   return MockChatScreen;
@@ -376,6 +398,37 @@ describe("Messages integrations request", () => {
   });
 
   test.each([
+    ["true when it is healthy", mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "HEALTHY" }]), "true"],
+    [
+      "true when the token expires soon",
+      mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "TOKEN_EXPIRING_SOON" }]),
+      "true",
+    ],
+    [
+      "false when it needs a reconnect",
+      mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "RECONNECT_REQUIRED" }]),
+      "false",
+    ],
+    [
+      "unknown when the status is unknown",
+      mockJsonResponse([{ ...CONNECTED_WHATSAPP[0], status: "UNKNOWN" }]),
+      "null",
+    ],
+    ["false when there is no WhatsApp account", mockJsonResponse([]), "false"],
+    ["unknown when the request fails", mockJsonResponse([], false), "null"],
+  ])("tells the chat whether a reply can go on WhatsApp: %s", async (_label, response, expected) => {
+    getIdToken.mockResolvedValue("id-token-1");
+    globalThis.fetch.mockResolvedValue(response);
+
+    render(hostMessages());
+    expect(screen.getByTestId("chat-screen")).toHaveAttribute("data-whatsapp-connected", "null");
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    await flushPromises();
+
+    expect(screen.getByTestId("chat-screen")).toHaveAttribute("data-whatsapp-connected", expected);
+  });
+
+  test.each([
     ["the session cannot be loaded", () => getIdToken.mockRejectedValue(new Error("No current user"))],
     ["the session has no ID token", () => getIdToken.mockResolvedValue("")],
   ])("sends no request and shows the failed load state when %s", async (_label, arrangeSession) => {
@@ -458,5 +511,67 @@ describe("Messages integrations request", () => {
     await flushPromises();
 
     expect(screen.queryByText(WHATSAPP_BANNER)).not.toBeInTheDocument();
+  });
+});
+
+describe("Messages create task from a guest message", () => {
+  const originalFetch = globalThis.fetch;
+
+  const TasksPage = () => {
+    const { state } = useLocation();
+    return <div data-testid="tasks-page">{JSON.stringify(state?.guestRequest || null)}</div>;
+  };
+
+  const renderHostWithTasksPage = () =>
+    render(
+      <MemoryRouter initialEntries={["/hostdashboard/messages"]}>
+        <Routes>
+          <Route path="/hostdashboard/messages" element={<Messages dashboardType="host" />} />
+          <Route path="/hostdashboard/tasks" element={<TasksPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+  beforeEach(() => {
+    mockAuthState = { userId: "host-1", accessToken: null };
+    mockSetContacts = jest.fn();
+    getIdToken.mockReset();
+    globalThis.fetch = jest.fn().mockResolvedValue(mockJsonResponse([]));
+    mockContacts = [
+      {
+        partnerId: "guest-9",
+        givenName: "Guest Nine",
+        threadId: "thread-1",
+        propertyId: "property-1",
+        bookingId: "booking-7",
+        propertyTitle: "Villa",
+      },
+    ];
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  test("opens the tasks page with the message, the guest, the booking and the property", async () => {
+    renderHostWithTasksPage();
+    fireEvent.click(await screen.findByText("Guest Nine"));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create task" }));
+
+    expect(JSON.parse(screen.getByTestId("tasks-page").textContent)).toEqual({
+      text: "Need a cot",
+      guestId: "guest-9",
+      bookingId: "booking-7",
+      propertyId: "property-1",
+    });
+  });
+
+  test("gives the guest dashboard no way to create a task", async () => {
+    mockAuthState = { userId: "guest-1", accessToken: null };
+    renderMessages("/guestdashboard/messages?bookingId=booking-7");
+
+    await screen.findByTestId("chat-screen");
+    expect(screen.queryByRole("button", { name: "Create task" })).not.toBeInTheDocument();
   });
 });

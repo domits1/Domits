@@ -1,4 +1,3 @@
-// Cognito group membership must be administered exclusively by Domits staff.
 export const canReadDomitsFeedbackAsStaff = (event) => {
   const requiredGroup = process.env.DOMITS_FEEDBACK_STAFF_GROUP?.trim();
   const claims = event?.requestContext?.authorizer?.claims;

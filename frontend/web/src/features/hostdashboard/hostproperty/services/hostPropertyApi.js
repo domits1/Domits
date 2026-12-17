@@ -1,4 +1,6 @@
 import { getAccessToken } from "../../../../services/getAccessToken";
+import { getStoredPoint } from "../utils/hostLocationMap";
+import { getHouseNumberError } from "../../../../utils/houseNumber";
 import {
   MAX_PROPERTY_IMAGES,
   POLICY_RULE_CONFIG,
@@ -16,6 +18,7 @@ import {
   getPhotoSaveSuccessMessage,
   getSaveSuccessMessage,
   mapPropertyImagesToState,
+  normalizeBooleanLike,
   normalizeCheckInDetails,
   normalizePhotoSaveInput,
   normalizePolicyAvailabilitySettings,
@@ -41,16 +44,21 @@ const CHECK_IN_RULE_NAMES = Object.freeze({
   }),
 });
 
-const sleep = (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs));
-
-const normalizeBooleanLike = (value) => {
-  if (typeof value === "string") {
-    const normalizedValue = value.trim().toLowerCase();
-    if (normalizedValue === "true") return true;
-    if (normalizedValue === "false") return false;
-  }
-  return Boolean(value);
+const getSelectedCancellationPolicy = (rulesPayload = []) => {
+  const activePolicyRule = rulesPayload.find(
+    (rule) => rule?.rule?.startsWith("CancellationPolicy:") && Boolean(rule.value)
+  );
+  return activePolicyRule
+    ? activePolicyRule.rule
+        .replace("CancellationPolicy:", "")
+        .trim()
+        .toLowerCase()
+        .replaceAll(/\s+/g, "-")
+        .replaceAll("_", "-")
+    : undefined;
 };
+
+const sleep = (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs));
 
 const getRestrictionValueWithFallbacks = (restrictionValueMap, restrictionName) => {
   if (restrictionValueMap.has(restrictionName)) {
@@ -81,9 +89,7 @@ const fetchHostPropertyOptions = async (url) => {
 export const fetchPropertyAndListings = async (propertyId, managedHostId = null) => {
   const hostPropertiesUrls = [`${PROPERTY_API_BASE}/hostDashboard/all`];
   if (managedHostId) {
-    hostPropertiesUrls.push(
-      `${PROPERTY_API_BASE}/hostDashboard/byHostId?hostId=${encodeURIComponent(managedHostId)}`
-    );
+    hostPropertiesUrls.push(`${PROPERTY_API_BASE}/hostDashboard/byHostId?hostId=${encodeURIComponent(managedHostId)}`);
   }
 
   const [response, ...hostPropertiesResults] = await Promise.all([
@@ -118,6 +124,18 @@ const fetchPropertySnapshot = async (propertyId) => {
   }
 
   return response.json();
+};
+
+// A complete address sends the location and the backend geocodes it again, so the stored point can change on a save.
+// A failure gives null: the old point next to a changed address would be wrong, and the note says to save again.
+export const fetchStoredLocationPoint = async (propertyId) => {
+  try {
+    const data = await fetchPropertySnapshot(propertyId);
+    return getStoredPoint(data?.location);
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
 };
 
 const buildRulesValueMap = (rules) =>
@@ -298,6 +316,13 @@ export const savePropertyChanges = async ({
     throw new Error("Title and description cannot be empty.");
   }
 
+  // A complete address sends the location, so a house number that cannot be stored stops the save from any tab.
+  // Without this the location would be left out of the request and the rest would save as if all was well.
+  const houseNumberError = getHouseNumberError(address.houseNumber);
+  if (houseNumberError) {
+    throw new Error(houseNumberError);
+  }
+
   const normalizedPricingForm = normalizePricingForm(pricingForm);
   const normalizedCheckInDetails = normalizeCheckInDetails(checkInDetails);
   const normalizedPolicyAvailabilitySettings = normalizePolicyAvailabilitySettings(policyAvailabilitySettings);
@@ -319,6 +344,7 @@ export const savePropertyChanges = async ({
       }))
     : undefined;
   const checkInPayload = isSavingPolicies ? normalizedCheckInDetails : undefined;
+  const cancellationPolicyPayload = isSavingPolicies ? getSelectedCancellationPolicy(rulesPayload) : undefined;
 
   const response = await fetch(`${PROPERTY_API_BASE}/overview`, {
     method: "PATCH",
@@ -342,6 +368,7 @@ export const savePropertyChanges = async ({
       location: getLocationPayload(address),
       amenities: amenitiesPayload,
       rules: rulesPayload,
+      cancellationPolicy: cancellationPolicyPayload,
       checkIn: checkInPayload,
       pricing: pricingPayload,
       availabilityRestrictions: availabilityRestrictionsPayload,

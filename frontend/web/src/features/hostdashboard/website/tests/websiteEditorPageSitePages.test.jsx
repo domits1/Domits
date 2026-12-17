@@ -316,3 +316,48 @@ describe("website editor for an Elite host", () => {
     expect(discard).toBeDisabled();
   });
 });
+
+describe("the calendar text in the website editor", () => {
+  const GUEST_TEXT = "Select your dates to see availability and the price of your stay.";
+  const OLD_DEVELOPER_TEXT =
+    "Imported external bookings and PMS blocked or booked dates are shown below. Live quote requests still validate current availability before a guest can continue.";
+
+  const openCalendarWith = async (calendarDescription) => {
+    fetchWebsiteDraftByPropertyId.mockResolvedValue(
+      buildDraft({ ...renderPayload.contentOverrides, calendarDescription })
+    );
+    getWebsiteEntitlements.mockImplementation(() => Promise.resolve(ESSENTIALS));
+    render(
+      <MemoryRouter initialEntries={[`/editor/${PROPERTY_ID}`]}>
+        <Routes>
+          <Route path="/editor/:propertyId" element={<WebsiteEditorPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await screen.findByRole("button", { name: /^Calendar/ });
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: /^Calendar/ }));
+  };
+
+  it("shows the guest text instead of a saved old developer text", async () => {
+    await openCalendarWith(OLD_DEVELOPER_TEXT);
+
+    expect(screen.getByDisplayValue(GUEST_TEXT)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(OLD_DEVELOPER_TEXT)).toBeNull();
+  });
+
+  it("shows the guest text instead of a saved old developer text while the listing still loads", async () => {
+    fetchWebsitePropertyDetails.mockReturnValue(new Promise(() => {}));
+
+    await openCalendarWith(OLD_DEVELOPER_TEXT);
+
+    expect(screen.getByDisplayValue(GUEST_TEXT)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(OLD_DEVELOPER_TEXT)).toBeNull();
+  });
+
+  it("keeps the calendar text the host wrote", async () => {
+    await openCalendarWith("Book early for the summer weeks.");
+
+    expect(screen.getByDisplayValue("Book early for the summer weeks.")).toBeInTheDocument();
+  });
+});

@@ -3,9 +3,12 @@ import { PROPERTY_API_BASE } from "../../hostproperty/constants";
 const PUBLIC_WEBSITE_QUOTE_URL = `${PROPERTY_API_BASE}/website/public/quote`;
 const QUOTE_SESSION_SOURCE = "standalone_site";
 const QUOTE_CURRENCY = "EUR";
+export const WEBSITE_QUOTE_BATCH_SIZE = 12;
+export const WEBSITE_QUOTE_PARALLEL_REQUESTS = 3;
 
 export const WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES = Object.freeze({
   NETWORK_ERROR: "network_error",
+  PROPERTY_NOT_FOUND: "property_not_found",
   RATE_LIMITED: "rate_limited",
   UNEXPECTED_RESPONSE: "unexpected_response",
 });
@@ -68,7 +71,10 @@ const normalizePublicWebsiteQuote = (payload) => {
   };
 };
 
-export const requestPublicWebsiteQuote = async ({ siteId, checkIn, checkOut, guests, sessionId, signal }) => {
+const postPublicWebsiteQuote = async (
+  { propertyId = "", propertyIds, siteId, checkIn, checkOut, guests, sessionId, signal },
+  readAnswer
+) => {
   let response;
   try {
     response = await fetch(PUBLIC_WEBSITE_QUOTE_URL, {
@@ -78,6 +84,8 @@ export const requestPublicWebsiteQuote = async ({ siteId, checkIn, checkOut, gue
       signal,
       body: JSON.stringify({
         siteId,
+        ...(propertyId ? { propertyId } : {}),
+        propertyIds,
         checkIn,
         checkOut,
         guests,
@@ -121,8 +129,8 @@ export const requestPublicWebsiteQuote = async ({ siteId, checkIn, checkOut, gue
     });
   }
 
-  const quote = normalizePublicWebsiteQuote(payload);
-  if (!quote) {
+  const answer = readAnswer(payload, response);
+  if (!answer) {
     throw new WebsitePublicQuoteError({
       code: WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.UNEXPECTED_RESPONSE,
       message: "The quote service returned an unexpected response.",
@@ -130,5 +138,97 @@ export const requestPublicWebsiteQuote = async ({ siteId, checkIn, checkOut, gue
     });
   }
 
+  return answer;
+};
+
+const readSingleQuote = (propertyId) => (payload, response) => {
+  const quote = normalizePublicWebsiteQuote(payload);
+  if (quote && propertyId && quote.propertyId !== propertyId) {
+    throw new WebsitePublicQuoteError({
+      code: WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.PROPERTY_NOT_FOUND,
+      message: "The quote service did not quote this property.",
+      status: response.status,
+    });
+  }
   return quote;
+};
+
+export const requestPublicWebsiteQuote = (request) =>
+  postPublicWebsiteQuote(request, readSingleQuote(request.propertyId));
+
+const readText = (value) => (typeof value === "string" ? value : "");
+
+const readQuoteAnswer = (entry, propertyId) => {
+  const quote = normalizePublicWebsiteQuote(entry.quote);
+  const isQuoteOfProperty = quote?.propertyId === propertyId && quote.priceBreakdown.currency === QUOTE_CURRENCY;
+  if (isQuoteOfProperty && Number.isInteger(entry.quote.priceBreakdown.total)) {
+    return { quote };
+  }
+
+  const code = readText(entry.error?.code) || WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.UNEXPECTED_RESPONSE;
+  return { error: { code, message: readText(entry.error?.message) } };
+};
+
+const readQuoteAnswers = (payload, siteId) => {
+  if (payload?.siteId !== siteId || !Array.isArray(payload.quotes)) {
+    return null;
+  }
+
+  const answers = new Map();
+  payload.quotes.forEach((entry) => {
+    const propertyId = readText(entry?.propertyId);
+    if (propertyId && !answers.has(propertyId)) {
+      answers.set(propertyId, readQuoteAnswer(entry, propertyId));
+    }
+  });
+  return answers;
+};
+
+const requestQuoteBatch = async (request) => {
+  const answers = await postPublicWebsiteQuote(request, (payload) => readQuoteAnswers(payload, request.siteId));
+  return [...answers].filter(([propertyId]) => request.propertyIds.includes(propertyId));
+};
+
+const toFailedAnswers = (propertyIds, error) =>
+  propertyIds.map((propertyId) => [
+    propertyId,
+    {
+      error: {
+        code: readText(error?.code) || WEBSITE_PUBLIC_QUOTE_CLIENT_ERROR_CODES.UNEXPECTED_RESPONSE,
+        message: readText(error?.message),
+      },
+    },
+  ]);
+
+export const requestPublicWebsiteQuotes = async ({ propertyIds, ...request }) => {
+  const batches = [];
+  for (let start = 0; start < propertyIds.length; start += WEBSITE_QUOTE_BATCH_SIZE) {
+    batches.push(propertyIds.slice(start, start + WEBSITE_QUOTE_BATCH_SIZE));
+  }
+
+  const outcomes = [];
+  let nextIndex = 0;
+  const requestWaitingBatches = async () => {
+    while (nextIndex < batches.length) {
+      const batchIds = batches[nextIndex];
+      nextIndex += 1;
+      try {
+        outcomes.push({ answers: await requestQuoteBatch({ ...request, propertyIds: batchIds }) });
+      } catch (error) {
+        if (error?.name === "AbortError") {
+          throw error;
+        }
+        outcomes.push({ error, answers: toFailedAnswers(batchIds, error) });
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(WEBSITE_QUOTE_PARALLEL_REQUESTS, batches.length) }, requestWaitingBatches)
+  );
+
+  const failures = outcomes.filter((outcome) => outcome.error);
+  if (failures.length > 0 && failures.length === outcomes.length) {
+    throw failures[0].error;
+  }
+  return new Map(outcomes.flatMap((outcome) => outcome.answers));
 };

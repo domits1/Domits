@@ -23,6 +23,7 @@ import {
   getDefaultWebsiteCalendarDescription,
   getDefaultWebsiteCalendarTitle,
   normalizeWebsiteCalendarPanelColorOverride,
+  resolveWebsiteSiteLocale,
 } from "../config/websiteCalendarSectionConfig";
 import {
   getDefaultWebsiteGalleryPanelColor,
@@ -34,8 +35,9 @@ import {
 } from "../config/websiteAmenitiesConfig";
 import { DEFAULT_WEBSITE_HERO_CONTENT_ALIGNMENT } from "../config/websiteHeroSectionConfig";
 import { normalizeWebsiteImageRotationSettings } from "./websiteImageSlotUtils";
+import { readSiteCheckOutText, readSiteStayTimes } from "./siteStayTimes";
+import { formatSiteMoney } from "./formatSiteMoney";
 
-const DEFAULT_LOCALE = "en";
 const MAX_FEATURED_POLICIES = 3;
 const MAX_FEATURED_GALLERY_IMAGES = 6;
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -126,7 +128,7 @@ const formatNightlyRateLabel = (nightlyRate) => {
     return "";
   }
 
-  return `EUR ${normalizedNightlyRate} / night`;
+  return `${formatSiteMoney(normalizedNightlyRate * 100)} / night`;
 };
 
 const buildRestrictionValueMap = (availabilityRestrictions) =>
@@ -312,15 +314,15 @@ const joinListWithAnd = (items) => {
   return `${safeItems.slice(0, -1).join(", ")}, and ${safeItems[safeItems.length - 1]}`;
 };
 
-const buildArrivalSummary = (checkInLabel, checkOutLabel) => {
+const buildArrivalSummary = (checkInTime, checkOutTime) => {
   const arrivalParts = [];
 
-  if (checkInLabel) {
-    arrivalParts.push(`check-in ${checkInLabel}`);
+  if (checkInTime) {
+    arrivalParts.push(`check-in ${checkInTime}`);
   }
 
-  if (checkOutLabel) {
-    arrivalParts.push(`check-out ${checkOutLabel}`);
+  if (checkOutTime) {
+    arrivalParts.push(`check-out ${checkOutTime}`);
   }
 
   return joinListWithAnd(arrivalParts);
@@ -344,15 +346,15 @@ const buildTrustCards = ({
   guestsLabel,
   bedroomsLabel,
   bathroomsLabel,
-  checkInLabel,
-  checkOutLabel,
+  checkInTime,
+  checkOutTime,
   nightlyRateLabel,
   minimumStayLabel,
   policyHighlights,
   locationLabel,
 }) => {
   const staySummary = joinListWithAnd([guestsLabel, bedroomsLabel, bathroomsLabel]);
-  const arrivalSummary = buildArrivalSummary(checkInLabel, checkOutLabel);
+  const arrivalSummary = buildArrivalSummary(checkInTime, checkOutTime);
   const bookingSummary = buildBookingSummary(nightlyRateLabel, minimumStayLabel);
 
   return [
@@ -383,8 +385,8 @@ const buildTrustCards = ({
 };
 
 const buildJourneyStops = ({
-  checkInLabel,
-  checkOutLabel,
+  checkInTime,
+  checkOutTime,
   guestsLabel,
   bedroomsLabel,
   featuredAmenities,
@@ -392,7 +394,7 @@ const buildJourneyStops = ({
   nightlyRateLabel,
   minimumStayLabel,
 }) => {
-  const arrivalSummary = buildArrivalSummary(checkInLabel, checkOutLabel);
+  const arrivalSummary = buildArrivalSummary(checkInTime, checkOutTime);
   const staySummary = joinListWithAnd([guestsLabel, bedroomsLabel]);
   const amenitySummary = joinListWithAnd(featuredAmenities.slice(0, 3).map((amenity) => amenity.label.toLowerCase()));
   const bookingSummary = buildBookingSummary(nightlyRateLabel, minimumStayLabel);
@@ -503,14 +505,15 @@ const buildCalendarAvailability = (calendarAvailability) => {
     lastSyncLabel,
     nextBlockedDate,
     nextBlockedLabel,
-    callout:
-      hasExternalCalendarSync || allBlockedDates.length > 0
-        ? "Imported external bookings and PMS blocked or booked dates are shown below. Live quote requests still validate current availability before a guest can continue."
-        : "No external bookings or PMS blocked or booked dates have been imported yet. Live quote requests still validate current availability before a guest can continue.",
   };
 };
 
-export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = null, imageVariant = "web" }) => {
+export const buildWebsiteTemplateModel = ({
+  propertyDetails,
+  summaryProperty = null,
+  imageVariant = "web",
+  locale = "en",
+}) => {
   const property = propertyDetails?.property || {};
   const generalDetails = Array.isArray(propertyDetails?.generalDetails) ? propertyDetails.generalDetails : [];
   const availabilityRestrictions = buildRestrictionValueMap(propertyDetails?.availabilityRestrictions);
@@ -542,7 +545,8 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
 
   const normalizedCheckIn = propertyDetails?.checkIn || { checkIn: {}, checkOut: {} };
   const checkInLabel = cleanText(normalizedCheckIn?.checkIn?.from);
-  const checkOutLabel = cleanText(normalizedCheckIn?.checkOut?.till || normalizedCheckIn?.checkOut?.from);
+  const checkOutLabel = readSiteCheckOutText(normalizedCheckIn);
+  const { checkInTime, checkOutTime } = readSiteStayTimes(normalizedCheckIn);
 
   const importedAmenities = buildAmenityItems(propertyDetails?.amenities);
   const amenities = importedAmenities.slice(0, MAX_WEBSITE_CONFIGURABLE_AMENITIES);
@@ -554,7 +558,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
     source: {
       propertyId: cleanText(property.id || summaryProperty?.value),
       status: cleanText(property.status || summaryProperty?.status || "INACTIVE"),
-      locale: DEFAULT_LOCALE,
+      locale: resolveWebsiteSiteLocale(locale),
     },
     host,
     site: {
@@ -573,6 +577,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
         buildAccommodationImageAssetFromUrl(placeholderImage),
       galleryImages,
       galleryImageAssets,
+      listingGalleryImages: galleryImages,
       imageRotation: normalizeWebsiteImageRotationSettings(),
       previewImages,
       featuredGalleryImages,
@@ -608,6 +613,8 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
       minimumStayLabel,
       checkInLabel,
       checkOutLabel,
+      checkInTime,
+      checkOutTime,
       stats: buildStatItems({
         guestsLabel,
         bedroomsLabel,
@@ -639,6 +646,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
       featured: policyHighlights.slice(0, MAX_FEATURED_POLICIES),
       all: policyHighlights,
       summary: policyHighlights.slice(0, MAX_FEATURED_POLICIES).join(", "),
+      rules: Array.isArray(propertyDetails?.rules) ? propertyDetails.rules : [],
     },
     availability: availabilitySnapshot,
     gallery: {
@@ -658,16 +666,16 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
       guestsLabel,
       bedroomsLabel,
       bathroomsLabel,
-      checkInLabel,
-      checkOutLabel,
+      checkInTime,
+      checkOutTime,
       nightlyRateLabel,
       minimumStayLabel,
       policyHighlights,
       locationLabel,
     }),
     journeyStops: buildJourneyStops({
-      checkInLabel,
-      checkOutLabel,
+      checkInTime,
+      checkOutTime,
       guestsLabel,
       bedroomsLabel,
       featuredAmenities,
@@ -687,9 +695,7 @@ export const buildWebsiteTemplateModel = ({ propertyDetails, summaryProperty = n
     },
     calendarSection: {
       title: getDefaultWebsiteCalendarTitle(),
-      description: getDefaultWebsiteCalendarDescription({
-        availabilityCallout: availabilitySnapshot?.callout,
-      }),
+      description: getDefaultWebsiteCalendarDescription({ locale }),
       showPanel: true,
       panelColor: normalizeWebsiteCalendarPanelColorOverride(""),
     },

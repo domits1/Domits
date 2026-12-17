@@ -34,6 +34,7 @@ const receipt = {
   total: 300,
   paymentStatusLabel: "Collected by the channel",
   paymentMethod: "Paid via BookingCom",
+  paymentDate: Date.UTC(2026, 9, 13, 12),
   houseRules: [],
 };
 
@@ -74,6 +75,11 @@ describe("downloadReservationReceiptPdf payment section", () => {
     expect(writtenTexts).toContain(expected);
   });
 
+  test("writes a dash, not EUR 0.00, for a total it does not know", async () => {
+    await downloadReservationReceiptPdf({ ...receipt, total: null, showPriceBreakdown: false });
+    expect(writtenTexts[writtenTexts.indexOf("Total:") + 1]).toBe("-");
+  });
+
   test("keeps the price breakdown for a Domits booking", async () => {
     await downloadReservationReceiptPdf(receipt);
 
@@ -103,6 +109,14 @@ describe("downloadReservationReceiptPdf payment section", () => {
     await downloadReservationReceiptPdf(receipt);
 
     expect(writtenTexts).not.toContain("Refund status:");
+  });
+
+  test("leaves out the payment date and method rows of a receipt that has neither", async () => {
+    await downloadReservationReceiptPdf({ ...receipt, paymentDate: null, paymentMethod: null });
+
+    expect(writtenTexts).toContain("Payment status:");
+    expect(writtenTexts).not.toContain("Payment date:");
+    expect(writtenTexts).not.toContain("Payment method:");
   });
 
   test("falls back to the payment date label", async () => {

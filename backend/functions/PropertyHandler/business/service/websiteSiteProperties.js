@@ -1,5 +1,5 @@
 export const SITE_PROPERTIES_OVERRIDE_KEY = "siteProperties";
-export const MAX_SITE_PROPERTIES = 12;
+export const MAX_SITE_PROPERTIES = 100;
 export const MAX_SITE_PROPERTY_SLUG_LENGTH = 60;
 
 const SITE_PROPERTY_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -73,6 +73,24 @@ export const listOtherSitePropertyIds = (overrides, mainPropertyId) => {
   return normalizeSiteProperties(overrides[SITE_PROPERTIES_OVERRIDE_KEY], mainPropertyId)
     .map((entry) => entry.propertyId)
     .filter((propertyId) => propertyId !== cleanText(mainPropertyId));
+};
+
+export const listsOtherSiteProperty = (overrides, mainPropertyId, propertyId) => {
+  const storedList = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
+  return (
+    propertyId !== mainPropertyId &&
+    Array.isArray(storedList) &&
+    storedList.some((entry) => entry?.propertyId === propertyId)
+  );
+};
+
+export const findMainSitePropertySlug = (overrides, mainPropertyId) => {
+  const storedList = isPlainObject(overrides) ? overrides[SITE_PROPERTIES_OVERRIDE_KEY] : undefined;
+  const mainEntry = (Array.isArray(storedList) ? storedList : []).find(
+    (entry) => isPlainObject(entry) && cleanText(entry.propertyId) === cleanText(mainPropertyId)
+  );
+  const slug = cleanText(mainEntry?.slug).toLowerCase();
+  return slug.length <= MAX_SITE_PROPERTY_SLUG_LENGTH && SITE_PROPERTY_SLUG_PATTERN.test(slug) ? slug : "";
 };
 
 const readStoredSitePropertyIds = (overrides) => {
