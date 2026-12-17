@@ -840,14 +840,15 @@ export default function HostCalendar() {
   };
 
   const openCalendarSync = () => setSidebarMode("calendar-sync");
+  const todayKey = new Date().toISOString().slice(0, 10);
   const calendarConflicts = useMemo(
     () =>
       getCalendarConflicts({
         bookedDateKeys: bookedDateKeysByPropertyId[selectedPropertyId],
         externalBlockedDates,
-        todayKey: new Date().toISOString().slice(0, 10),
+        todayKey,
       }),
-    [bookedDateKeysByPropertyId, selectedPropertyId, externalBlockedDates]
+    [bookedDateKeysByPropertyId, selectedPropertyId, externalBlockedDates, todayKey]
   );
   const handleCalendarSyncBack = () => setSidebarMode("summary");
 
