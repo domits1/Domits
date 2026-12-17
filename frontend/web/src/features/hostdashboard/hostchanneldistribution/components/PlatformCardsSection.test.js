@@ -68,13 +68,13 @@ describe("PlatformCardsSection", () => {
     expect(toolbar.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  test("shows the three platforms side by side in one row of tiles", async () => {
+  test("shows all platforms as tiles in one grid", async () => {
     render(<PlatformCardsSection />);
     await screen.findByText("Booking.com");
 
     const grid = cardFor("Booking.com").parentElement;
     expect(grid).toHaveClass("chdist-tile-grid");
-    expect(grid.querySelectorAll(".chdist-card")).toHaveLength(3);
+    expect(grid.querySelectorAll(".chdist-card")).toHaveLength(8);
   });
 
   // #4294: the Sync status card of the listing in the picker, under the tiles.
@@ -148,7 +148,7 @@ describe("PlatformCardsSection", () => {
     expect(toolbar.compareDocumentPosition(cardFor("Booking.com")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  test("shows a loading sentence, then the three OTA cards in a fixed order", async () => {
+  test("shows a loading sentence, then the platform cards in a fixed order", async () => {
     const pending = deferred();
     getHostListings.mockReturnValue(pending.promise);
 
@@ -160,7 +160,16 @@ describe("PlatformCardsSection", () => {
 
     expect(screen.queryByText("Loading your listings…")).not.toBeInTheDocument();
     const names = screen.getAllByRole("switch").map((control) => control.getAttribute("aria-label"));
-    expect(names).toEqual(["Booking.com distribution", "Airbnb distribution", "Vrbo distribution"]);
+    expect(names).toEqual([
+      "Booking.com distribution",
+      "Airbnb distribution",
+      "Vrbo distribution",
+      "Expedia distribution",
+      "Agoda distribution",
+      "Trip.com distribution",
+      "Hopper Homes distribution",
+      "Google Vacation Rentals distribution",
+    ]);
   });
 
   test("shows each card's own state", async () => {

@@ -4,10 +4,17 @@
 // The backend sends a `label` per channel (Enes's contract). This file maps it
 // to what the host sees and never recomputes it from anything else.
 
+// The platform tiles, in the order the page shows them (#4322).
+// available: false shows the tile with "Not available yet" and a switch that cannot be turned on.
 export const PLATFORMS = [
   { otaCode: "BookingCom", name: "Booking.com" },
   { otaCode: "Airbnb", name: "Airbnb" },
   { otaCode: "Vrbo", name: "Vrbo" },
+  { otaCode: "Expedia", name: "Expedia" },
+  { otaCode: "Agoda", name: "Agoda" },
+  { otaCode: "TripCom", name: "Trip.com" },
+  { otaCode: "HopperHomes", name: "Hopper Homes" },
+  { otaCode: "GoogleVacationRentals", name: "Google Vacation Rentals", available: false },
 ];
 
 export const LISTING_VIEW = {
@@ -37,6 +44,14 @@ const MISSING_ITEMS = {
 const GENERIC_MISSING_ITEM = { text: "Complete your listing first", page: EDITOR };
 
 const NOT_CONNECTED = { label: "Not connected", tone: "neutral", switchOn: false, switchDisabled: false };
+const NOT_AVAILABLE = {
+  label: "Not available yet",
+  tone: "neutral",
+  switchOn: false,
+  switchDisabled: true,
+  note: null,
+  description: null,
+};
 
 // Keyed by the channel's label. A switch that is on means "connected or being connected".
 // DISCONNECTING reads as off and locked: the host just asked for it, and a second click must not
@@ -104,7 +119,10 @@ const describeTurningOff = (otaCode, platformName) =>
   otaCode === "Airbnb" ? AIRBNB_TURNING_OFF : `Closing your dates on ${platformName} before disconnecting.`;
 
 export function describePlatformCard(listing, otaCode, { turningOff = false } = {}) {
-  const platformName = PLATFORMS.find((platform) => platform.otaCode === otaCode)?.name ?? otaCode;
+  const platform = PLATFORMS.find((candidate) => candidate.otaCode === otaCode);
+  if (platform?.available === false) return NOT_AVAILABLE;
+
+  const platformName = platform?.name ?? otaCode;
 
   if (turningOff) return { ...TURNING_OFF, note: null, description: describeTurningOff(otaCode, platformName) };
 

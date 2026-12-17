@@ -38,7 +38,10 @@ function SyncFigures({ syncStatus, now }) {
   );
 }
 
-// Every platform gets a row, so the host also sees which one is not connected.
+// Every platform a host can connect gets a row, so the host also sees which one is not connected.
+// A platform that is not available yet (Google Vacation Rentals) has no bookings, so it gets no row.
+const CONNECTABLE_PLATFORMS = PLATFORMS.filter((platform) => platform.available !== false);
+
 function BookingsTable({ platforms, now }) {
   const byOtaCode = new Map(platforms.map((platform) => [platform.otaCode, platform]));
   return (
@@ -52,7 +55,7 @@ function BookingsTable({ platforms, now }) {
         </tr>
       </thead>
       <tbody>
-        {PLATFORMS.map(({ otaCode, name }) => {
+        {CONNECTABLE_PLATFORMS.map(({ otaCode, name }) => {
           const connected = byOtaCode.get(otaCode);
           return (
             <tr key={otaCode} className={connected ? undefined : "chdist-sync__row--off"}>

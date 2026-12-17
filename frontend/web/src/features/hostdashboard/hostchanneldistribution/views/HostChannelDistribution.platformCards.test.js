@@ -49,7 +49,7 @@ describe("HostChannelDistribution with MOCK_HOST_DISTRIBUTION_ENABLED", () => {
     render(<HostChannelDistribution />);
 
     expect(await screen.findByText("Booking.com")).toBeInTheDocument();
-    expect(screen.getAllByRole("switch")).toHaveLength(3);
+    expect(screen.getAllByRole("switch")).toHaveLength(8);
     expect(screen.queryByText("No channel connected yet")).not.toBeInTheDocument();
   });
 
