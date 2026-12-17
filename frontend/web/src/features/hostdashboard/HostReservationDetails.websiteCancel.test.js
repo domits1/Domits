@@ -139,6 +139,9 @@ describe("cancelling a website booking from the host's reservation page", () => 
   test.each([
     ["a paid marketplace booking", { booking_source: null }],
     ["a website request", { status: "Inquiry" }],
+    ["an already cancelled booking", { status: "Cancelled" }],
+    ["a stay the host checked out", { checked_out_at: Date.UTC(2027, 4, 12, 10) }],
+    ["a website booking whose payment failed", { status: "Failed" }],
   ])("offers no cancel button for %s", async (_case, change) => {
     await renderDetailsFor({ ...PAID_WEBSITE_BOOKING, ...change });
 
