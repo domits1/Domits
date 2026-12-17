@@ -10,7 +10,7 @@ export const getCalendarConflicts = ({ bookedDateKeys, externalBlockedDates, tod
 
   const ranges = [];
   keys.forEach((key) => {
-    const last = ranges[ranges.length - 1];
+    const last = ranges.at(-1);
     if (last && keyToTime(key) - keyToTime(last.toKey) === DAY_MS) {
       last.toKey = key;
       last.nights += 1;
