@@ -102,6 +102,7 @@ const HostOwnerStatements=()=>{
   const [period,setPeriod]=useState(defaultPeriod);
   const [previewState,setPreviewState]=useState({status:"idle"});
   const [onlyBookingsToReview,setOnlyBookingsToReview]=useState(false);
+  const [bookingSearchQuery,setBookingSearchQuery]=useState("");
   const [loadingMore,setLoadingMore]=useState(false);
   const [loadMoreError,setLoadMoreError]=useState("");
   const [isExportingSourceCsv,setIsExportingSourceCsv]=useState(false);
@@ -141,6 +142,7 @@ const HostOwnerStatements=()=>{
     setIsExportingSourceCsv(false);
     setExportSourceCsvError("");
     setOnlyBookingsToReview(false);
+    setBookingSearchQuery("");
     setOnlyInvoicesToReview(false);
     setInvoiceSearchQuery("");
   };
@@ -155,6 +157,7 @@ const HostOwnerStatements=()=>{
     setIsExportingSourceCsv(false);
     setExportSourceCsvError("");
     setOnlyBookingsToReview(false);
+    setBookingSearchQuery("");
     setOnlyInvoicesToReview(false);
     setInvoiceSearchQuery("");
     const start=dateInputToUtcMidnight(period.startDate);
@@ -279,6 +282,8 @@ const HostOwnerStatements=()=>{
           readinessByBookingId={readinessByBookingId}
           onlyBookingsToReview={onlyBookingsToReview}
           onOnlyBookingsToReviewChange={setOnlyBookingsToReview}
+          bookingSearchQuery={bookingSearchQuery}
+          onBookingSearchQueryChange={setBookingSearchQuery}
           language={activeLanguage}
           pagination={data.pagination}
           loadingMore={loadingMore}

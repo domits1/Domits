@@ -1,4 +1,5 @@
 import SiteCheckoutNotifier, {
+  hostCancelledEmail,
   paymentExpiredEmail,
   paymentLinkEmail,
   paymentReceivedEmails,
@@ -58,6 +59,29 @@ describe("website checkout emails", () => {
     expect(email.toEmail).toBe("guest@example.test");
     expect(email.body).toContain("DBW-ABCDEFGHJK");
     expect(email.body).toContain("send a new request");
+  });
+
+  test.each([
+    [{ paid: true, refunded: true }, "The full amount of EUR 2450.00 is refunded"],
+    [{ paid: true, refunded: false }, "Domits support arranges the refund of EUR 2450.00"],
+    [{ paid: false, refunded: false }, "nothing was charged"],
+  ])("tells the guest in plain text that the host cancelled the stay (%o)", (outcome, line) => {
+    const email = hostCancelledEmail(booking, { propertyName: "Al Monumento", ...outcome });
+
+    expect(email.toEmail).toBe("guest@example.test");
+    expect(email.subject).toBe("Your stay at Al Monumento is cancelled");
+    expect(email.body).toContain("The host has cancelled your stay");
+    expect(email.body).toContain(line);
+    expect(email.body).toContain("DBW-ABCDEFGHJK");
+    expect(email).not.toHaveProperty("htmlBody");
+  });
+
+  test("sends the cancellation only to the guest", async () => {
+    const send = jest.fn(async () => ({}));
+
+    await buildNotifier({ send }).cancelledByHost(booking, { paid: true, refunded: true });
+
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   test("sends each email through EmailNotificationService", async () => {

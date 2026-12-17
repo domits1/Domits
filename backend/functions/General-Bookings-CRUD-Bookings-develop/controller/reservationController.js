@@ -14,6 +14,7 @@ import SiteCheckoutReconcileService from "../business/siteCheckoutReconcileServi
 import SiteCheckoutNotifier from "../business/siteCheckoutEmails.js";
 import ReservationRepository from "../data/reservationRepository.js";
 import SiteCheckoutRepository from "../data/siteCheckoutRepository.js";
+import SiteBookingHostCancelService from "../business/siteBookingHostCancelService.js";
 import { STANDALONE_SITE_BOOKING_SOURCE } from "../util/siteCheckout.js";
 
 import responsejson from "../util/const/responseheader.json" with { type: "json" };
@@ -38,6 +39,7 @@ const resolveRefundedAmount = (status, amount) => {
 };
 const CHANNEX_ACTIVE_CANCELLATION_STATUSES = new Set(["awaiting payment", "paid"]);
 const PUBLIC_SITE_BOOKINGS_PATH_PATTERN = /\/public\/sites\/([^/]+)\/bookings\/?$/;
+const HOST_CANCEL_FAILED_MESSAGE = "The booking could not be cancelled. Nothing changed; please try again.";
 const PUBLIC_BOOKING_INTERNAL_ERROR_MESSAGE = "Something went wrong while sending your booking request. Please try again.";
 
 const readHeader = (headers, name) => {
@@ -127,6 +129,7 @@ class ReservationController {
       siteCheckoutRepository: new SiteCheckoutRepository(),
       notifier: new SiteCheckoutNotifier(),
     }),
+    siteBookingHostCancelService = null,
   } = {}) {
     this.siteCheckoutReconcileService = siteCheckoutReconcileService;
     this.bookingService = bookingService;
@@ -134,6 +137,16 @@ class ReservationController {
     this.publicSiteBookingRequestService = publicSiteBookingRequestService;
     this.financeNotificationSender = financeNotificationSender;
     this.systemManagerRepository = new SystemManagerRepository();
+    this.siteBookingHostCancelService =
+      siteBookingHostCancelService ??
+      new SiteBookingHostCancelService({
+        authManager: bookingService.authManager,
+        reservationRepository: bookingService.reservationRepository,
+        siteCheckoutRepository: new SiteCheckoutRepository(),
+        notifier: new SiteCheckoutNotifier(),
+        priceLabsBookingNotifier: bookingService.priceLabsBookingNotifier,
+        refund: (booking, amountCents) => this.createCancellationRefund(booking, amountCents),
+      });
   }
 
   async reconcileSiteCheckouts() {
@@ -296,7 +309,29 @@ class ReservationController {
       return await this.handleUpdateSpecialRequestAction(body, authToken);
     }
 
+    if (body?.action === "cancel-website-booking") {
+      return await this.cancelWebsiteBookingByHost(body?.bookingId, authToken);
+    }
+
     return null;
+  }
+
+  async cancelWebsiteBookingByHost(bookingId, authToken) {
+    try {
+      if (!authToken) throw new Unauthorized("Missing Authorization header.");
+      if (!bookingId) throw new BadRequestException("Missing bookingId.");
+      const result = await this.siteBookingHostCancelService.cancel(bookingId, authToken);
+      return { statusCode: 200, headers: responseHeaderJSON, response: result };
+    } catch (error) {
+      if (!error?.statusCode) {
+        console.error("Website booking: a host cancellation failed.", { bookingId, message: error?.message });
+      }
+      return {
+        statusCode: error?.statusCode || 500,
+        headers: responseHeaderJSON,
+        response: { message: error?.statusCode ? error.message : HOST_CANCEL_FAILED_MESSAGE },
+      };
+    }
   }
 
   async createPublicSiteBookingRequest(event) {

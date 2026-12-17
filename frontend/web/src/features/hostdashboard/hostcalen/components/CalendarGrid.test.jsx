@@ -63,7 +63,7 @@ describe("CalendarGrid views", () => {
   test("a week over the end of a month shows no day of it as outside the month", () => {
     renderGrid("week", new Date(Date.UTC(2026, 11, 28)));
 
-    expect(screen.getByRole("heading", { name: "Dec 28 - Jan 3, 2027" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Dec 28, 2026 - Jan 3, 2027" })).toBeInTheDocument();
     dayButtons().forEach((day) => expect(day).not.toHaveClass("hc-cell--outside"));
   });
 
