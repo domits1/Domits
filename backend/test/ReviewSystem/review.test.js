@@ -30,6 +30,23 @@ describe("Merged review query and edit routes", () => {
     controller = new Controller({ service });
   });
 
+  it("loads active form categories through the authenticated route", async () => {
+    repository.findActiveCategories = jest.fn().mockResolvedValue([{ key: "live", label: "Live" }]);
+    const result = await controller.getReviews(event("GET", { scope: "active-categories" }));
+    expect(result.statusCode).toBe(200);
+    expect(JSON.parse(result.body)).toEqual([{ key: "live", label: "Live" }]);
+    expect(repository.findActiveCategories).toHaveBeenCalledWith("GUEST_TO_PROPERTY");
+  });
+  it("recovers only the authenticated guest's booking review", async () => {
+    repository.findGuestReviewForBooking = jest.fn().mockResolvedValue(null);
+    const result = await controller.getReviews(event("GET", { scope: "booking-review", bookingId: "booking-1", guestId: "spoof" }));
+    expect(result.statusCode).toBe(200);
+    expect(JSON.parse(result.body)).toBeNull();
+    expect(repository.findGuestReviewForBooking).toHaveBeenCalledWith("booking-1", "guest");
+    const missing = await controller.getReviews(event("GET", { scope: "booking-review" }));
+    expect(missing.statusCode).toBe(400);
+  });
+
   it("dispatches managed-property scopes using the verified subject", async () => {
     for (const scope of ["property-score", "property-categories"]) {
       expect((await controller.getReviews(event("GET", { scope, propertyId: "p1", username: "spoof" }))).statusCode).toBe(200);
@@ -247,7 +264,7 @@ describe('Review creation and existing operations', () => {
       reviewee_user_id: booking.hostid,
       review_type: "GUEST_TO_PROPERTY",
       publication_status: "UNPUBLISHED",
-      verification_status: "UNVERIFIED",
+      verification_status: "VERIFIED_STAY",
       status: "DRAFT",
     }), {});
   });
@@ -680,14 +697,14 @@ describe('Review workflows', () => {
       ["allowlisted staff with an authorized role", "staff", "admin", true, 200],
       ["allowlisted staff without an authorized role", "staff", "admin", false, 403],
       ["staff with a role who are not allowlisted", "staff", "outsider", true, 403],
-      ["the review's author", "guest", "guest-name", false, 403],
-      ["the review's author with no username claim", "guest", undefined, false, 403],
+      ["the review's author", "guest", "guest-name", false, 200],
+      ["the review's author with no username claim", "guest", undefined, false, 200],
     ])("for %s", async (_label, sub, username, hasRole, expectedStatus) => {
       repository.hasActiveReviewApproverRole = jest.fn().mockResolvedValue(hasRole);
 
       expect((await controller.publishReview(request(sub, username))).statusCode).toBe(expectedStatus);
 
-      if (expectedStatus === 403) expect(repository.publishDraft).not.toHaveBeenCalled();
+      if (expectedStatus === 403 || sub === "guest") expect(repository.publishDraft).not.toHaveBeenCalled();
       else expect(repository.publishDraft).toHaveBeenCalledWith(expect.objectContaining({ from: "APPROVED", to: "PUBLISHED" }));
     });
 
@@ -812,6 +829,16 @@ describe('Review workflows', () => {
     expect(JSON.parse(response.body).verification_status).toBe("UNVERIFIED");
     const args = repository.publishDraft.mock.calls[0][0];
     expect(await args.authorize(draft)).toBe(true);
+  });
+
+  it.each(["Cancelled", "Refunded"])("preserves verified-stay evidence when a booking becomes %s", async (status) => {
+    service.canPublishReview = async () => true;
+    repository.findById.mockResolvedValue({ ...draft, verification_status: "VERIFIED_STAY" });
+    repository.findBookingById.mockResolvedValue({ guestid: "guest", hostid: "host", property_id: "p1",
+      status, departuredate: now - 100 });
+    expect((await controller.publishReview(event())).statusCode).toBe(200);
+    expect(repository.findBookingById).not.toHaveBeenCalled();
+    expect(repository.publishDraft).toHaveBeenCalled();
   });
 
   it("rechecks eligibility before publishing and reports concurrent changes", async () => {

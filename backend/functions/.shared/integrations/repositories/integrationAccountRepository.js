@@ -113,6 +113,19 @@ class IntegrationAccountRepository {
     return result.affected > 0;
   }
 
+  async reassignUserIfCurrent(id, expectedUserId, userId) {
+    const client = await Database.getInstance();
+
+    const result = await client
+      .createQueryBuilder()
+      .update(ChannelIntegrationAccount)
+      .set({ userId, updatedAt: Date.now() })
+      .where("id = :id AND userId = :expectedUserId", { id, expectedUserId })
+      .execute();
+
+    return result.affected > 0;
+  }
+
   async disconnect(id) {
     const client = await Database.getInstance();
 

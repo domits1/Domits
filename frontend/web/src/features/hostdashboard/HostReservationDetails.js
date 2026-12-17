@@ -41,8 +41,15 @@ import { updateInquiryStatus } from "./services/reservationService.js";
 import hostReservationDetailsTranslations from "./translations/hostReservationDetailsTranslations.js";
 import { fetchPropertySummaries } from "../guestdashboard/services/propertySummaryService";
 import { OTA_DISPLAY_NAMES } from "../../utils/otaDisplayName.js";
-import { isChannexBooking, resolveChannexBookingTotal } from "./utils/reservationCalculations.js";
-import { bookingCurrencyCode, bookingCurrencyPrefix } from "./utils/bookingCurrency.js";
+import {
+  isChannexBooking,
+  isWebsiteBooking,
+  resolveChannexBookingTotal,
+  resolveWebsiteBookingTotal,
+} from "./utils/reservationCalculations.js";
+import { bookingCurrencyCode, formatBookingAmount } from "./utils/bookingCurrency.js";
+import GuestScreeningCard from "./hostreservations/components/GuestScreeningCard";
+import { describeUpdateFailure, notifyAccepted } from "./utils/requestOutcomeToasts.jsx";
 
 const STATUS_CLASS = {
   PAID: styles.statusPaid,
@@ -51,6 +58,8 @@ const STATUS_CLASS = {
   DECLINED: styles.statusFailed,
   CANCELLED: styles.statusFailed,
   INQUIRY: styles.statusAwaiting,
+  EXPIRED: styles.statusFailed,
+  CLOSED: styles.statusPaid,
 };
 
 const PAYMENT_BOX_CLASS = {
@@ -60,30 +69,37 @@ const PAYMENT_BOX_CLASS = {
   DECLINED: styles.paymentBoxFailed,
   CANCELLED: styles.paymentBoxFailed,
   INQUIRY: styles.paymentBoxAwaiting,
+  EXPIRED: styles.paymentBoxFailed,
 };
 
 const RECEIPT_STATUS_LABELS = {
   PAID: "Confirmed",
-  AWAITING_PAYMENT: "Awaiting payment",
+  CLOSED: "Closed",
+  AWAITING_PAYMENT: "Reserved",
   FAILED: "Failed",
   DECLINED: "Declined",
   CANCELLED: "Cancelled",
   INQUIRY: "Request",
+  EXPIRED: "Expired",
 };
 
 const RECEIPT_PAYMENT_STATUS_LABELS = {
   PAID: "Payment received",
   AWAITING_PAYMENT: "Awaiting payment",
   FAILED: "Payment failed",
-  DECLINED: "Payment declined",
+  DECLINED: "Request declined",
   CANCELLED: "Reservation cancelled",
   INQUIRY: "Pending request",
+  EXPIRED: "Payment not received in time",
 };
 
 const DEFAULT_CHANNEL = "Direct";
+const WEBSITE_CHANNEL = "Your website";
 const DEFAULT_PAYMENT_METHOD = "Card";
 const CHANNEL_PAYMENT_STATUS_TEXT = "Collected by the channel";
 const DEFAULT_LAST4 = "****";
+const TOTAL_LABEL_KEYS = { PAID: "totalPaid", AWAITING_PAYMENT: "totalToPay" };
+const UNPAID_STATUSES = new Set(["INQUIRY", "AWAITING_PAYMENT", "DECLINED", "FAILED", "EXPIRED"]);
 
 const getStatusConfig = (t) => ({
   PAID: { label: t.status.PAID, icon: <FiCheckCircle /> },
@@ -92,7 +108,12 @@ const getStatusConfig = (t) => ({
   DECLINED: { label: t.status.DECLINED, icon: <FiAlertCircle /> },
   CANCELLED: { label: t.status.CANCELLED, icon: <FiAlertCircle /> },
   INQUIRY: { label: t.status.INQUIRY, icon: <FiClock /> },
+  EXPIRED: { label: t.status.EXPIRED, icon: <FiAlertCircle /> },
+  CLOSED: { label: t.status.CLOSED, icon: <FiCheckCircle /> },
 });
+
+const toDisplayStatus = (reservation) =>
+  reservation.status === "PAID" && reservation.checked_out_at ? "CLOSED" : reservation.status;
 
 const getPaymentStatusConfig = (t) => ({
   PAID: {
@@ -124,6 +145,11 @@ const getPaymentStatusConfig = (t) => ({
     label: t.paymentStatus.INQUIRY.label,
     text: t.paymentStatus.INQUIRY.text,
     className: styles.awaiting,
+  },
+  EXPIRED: {
+    label: t.paymentStatus.EXPIRED.label,
+    text: t.paymentStatus.EXPIRED.text,
+    className: styles.failed,
   },
 });
 
@@ -273,6 +299,10 @@ const getGuestId = (booking) =>
   normalizeStringValue(firstDefined(booking?.guestid, booking?.guestId, booking?.guest_id, booking?.GuestID));
 
 const buildChannelLabel = (booking) => {
+  if (isWebsiteBooking(booking)) {
+    return WEBSITE_CHANNEL;
+  }
+
   const rawChannel = normalizeStringValue(
     firstDefined(booking?.channel, booking?.bookingtype, booking?.bookingType, DEFAULT_CHANNEL)
   );
@@ -342,26 +372,30 @@ const resolveGuestProfileImage = ({ booking, guestProfile }) => {
   return imageCandidate ? normalizeImageUrl(imageCandidate) : "";
 };
 
+const toClockTime = (value) => {
+  const time = normalizeStringValue(value);
+  const match = /^(\d{1,2}):(\d{2})(:\d{2})?$/.exec(time);
+  return match ? `${match[1].padStart(2, "0")}:${match[2]}` : time;
+};
+
 const buildCheckInInstructions = ({ booking, propertyDetails }) => {
   const checkInData = propertyDetails?.checkIn || booking?.checkIn || {};
   const checkInWindow = checkInData?.checkIn || {};
-  const from = normalizeStringValue(
+  const from = toClockTime(
     firstDefined(checkInWindow?.from, checkInData?.from, booking?.checkinFrom, booking?.checkin_from)
   );
-  const till = normalizeStringValue(
+  const till = toClockTime(
     firstDefined(checkInWindow?.till, checkInData?.till, booking?.checkinTill, booking?.checkin_till)
   );
 
-  if (from && till) {
+  if (from && till && from !== till) {
     return `${from} - ${till}`;
   }
 
-  if (from || till) {
-    return from || till;
-  }
-
-  return "";
+  return from || till;
 };
+
+const buildCheckOutTime = (propertyDetails) => toClockTime(propertyDetails?.checkIn?.checkOut?.from);
 
 const buildHouseRuleLabels = (propertyDetails) => {
   const parsedRules = parseHouseRules(propertyDetails?.rules || [], propertyDetails?.property || {});
@@ -418,7 +452,7 @@ const resolveActiveCancellationPolicy = ({ booking, propertyDetails }) => {
 
   const parsedBookingPolicy = bookingPolicyCandidate ? parseCancellationPolicyString(bookingPolicyCandidate) : null;
 
-  const activePolicy = parsedPropertyPolicy || parsedBookingPolicy;
+  const activePolicy = parsedBookingPolicy || parsedPropertyPolicy;
 
   return {
     type: normalizeStringValue(activePolicy?.type),
@@ -444,22 +478,6 @@ const fetchHostPropertyDetails = async (propertyId, token) => {
 
   return response.json();
 };
-
-const hasCheckInInstructionsData = ({ booking, propertyDetails }) =>
-  Boolean(
-    normalizeStringValue(
-      firstDefined(
-        propertyDetails?.checkIn?.checkIn?.from,
-        propertyDetails?.checkIn?.from,
-        booking?.checkinFrom,
-        booking?.checkin_from,
-        propertyDetails?.checkIn?.checkIn?.till,
-        propertyDetails?.checkIn?.till,
-        booking?.checkinTill,
-        booking?.checkin_till
-      )
-    )
-  );
 
 const resolvePropertyLocation = (propertyDetails, bookingProperty, booking) => {
   const location =
@@ -498,7 +516,6 @@ const buildReservationDetailsModel = ({ booking, propertyDetails, guestProfile }
     booking,
     propertyDetails,
   });
-  const checkInAvailable = hasCheckInInstructionsData({ booking, propertyDetails });
   const bookingGuestEmail = firstDefined(booking?.guestemail, booking?.guestEmail, booking?.guest_email);
   const bookingGuestPhone = firstDefined(booking?.guestphone, booking?.guestPhone);
   const isGuestProfilePending = guestProfile === null;
@@ -541,14 +558,22 @@ const buildReservationDetailsModel = ({ booking, propertyDetails, guestProfile }
           0
         )
       ) || 0,
+    hasNightlyRate:
+      firstDefined(
+        booking?.pricePerNight,
+        booking?.rate,
+        propertyDetails?.pricing?.roomRate,
+        propertyDetails?.pricing?.roomrate
+      ) !== undefined,
     cleaningFee: Number(firstDefined(booking?.cleaningFee, propertyDetails?.pricing?.cleaning, 0)) || 0,
     paymentMethod: buildPaymentMethod(booking),
     isChannelBooking: isChannexBooking(booking),
-    channelTotal: resolveChannexBookingTotal(booking),
+    channelTotal: resolveChannexBookingTotal(booking) ?? resolveWebsiteBookingTotal(booking),
     last4: normalizeStringValue(firstDefined(booking?.last4, booking?.payment?.last4)) || DEFAULT_LAST4,
     reservationId,
-    confirmationCode: reservationId ? reservationId.slice(0, 6) : "",
-    checkinInstructions: checkInAvailable ? buildCheckInInstructions({ booking, propertyDetails }) : "",
+    confirmationCode: normalizeStringValue(booking?.public_booking_ref) || reservationId.slice(0, 6),
+    checkinInstructions: buildCheckInInstructions({ booking, propertyDetails }),
+    checkoutTime: buildCheckOutTime(propertyDetails),
     houseRules: resolveHouseRules(booking, propertyDetails),
     cancellationPolicy: cancellationPolicy.summary,
     cancellationType: cancellationPolicy.type,
@@ -583,19 +608,11 @@ const EMPTY_RESERVATION_DETAILS = Object.freeze({
   reservationId: "",
   confirmationCode: "",
   checkinInstructions: "",
+  checkoutTime: "",
   houseRules: [],
   cancellationPolicy: "",
   cancellationType: "",
 });
-
-const formatCurrency = (value) => {
-  const numericValue = Number(value);
-  if (!Number.isFinite(numericValue)) {
-    return "0.00";
-  }
-
-  return numericValue.toFixed(2);
-};
 
 const formatShortDate = (dateValue) => {
   if (!dateValue) return "";
@@ -644,6 +661,14 @@ const formatTemplate = (template, values) =>
 
 const hasDisplayValue = (value) => normalizeStringValue(value) !== "";
 
+const buildStayTimeLines = (reservation, t) =>
+  [
+    hasDisplayValue(reservation.checkinInstructions) ? `${t.labels.checkIn}: ${reservation.checkinInstructions}` : "",
+    hasDisplayValue(reservation.checkoutTime)
+      ? `${t.labels.checkOut}: ${t.labels.checkOutBy} ${reservation.checkoutTime}`
+      : "",
+  ].filter(Boolean);
+
 const buildLoadingAwareText = (value, isLoading, loadingValue, emptyValue) => {
   if (hasDisplayValue(value)) {
     return value;
@@ -667,15 +692,22 @@ const buildBookedOnText = (bookedOn, isShellLoading, t) => {
   return `${t.labels.bookedOn} ${value}`;
 };
 
+const hasPaymentDetails = (reservation) => Boolean(reservation.status) && !UNPAID_STATUSES.has(reservation.status);
+
 // Next to "Reservation cancelled" the date must be the cancel date. Cancellations from
 // before the cancel time was stored have none; the booking date there would be wrong (#3585).
-const resolvePaymentDate = (reservation) =>
-  reservation.status === "CANCELLED" ? reservation.cancelledAt : reservation.bookedOn;
+const resolvePaymentDate = (reservation) => {
+  if (reservation.status === "CANCELLED") {
+    return reservation.cancelledAt;
+  }
+
+  return hasPaymentDetails(reservation) && !isWebsiteBooking(reservation) ? reservation.bookedOn : null;
+};
 const resolvePaymentDateLabel = (reservation, t) =>
   reservation.status === "CANCELLED" ? t.labels.cancelledOn : t.labels.paymentDate;
 
 const buildPaymentDateText = (reservation, isShellLoading, t) => {
-  if (reservation.status === "CANCELLED") {
+  if (reservation.status !== "PAID" || isWebsiteBooking(reservation)) {
     return formatShortDate(resolvePaymentDate(reservation));
   }
 
@@ -687,12 +719,18 @@ const buildPaymentDateText = (reservation, isShellLoading, t) => {
   );
 };
 
-const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoading, t }) => {
+const hasPriceBreakdown = (reservation) => (reservation.channelTotal ?? null) === null && reservation.hasNightlyRate;
+
+const resolveReservationTotal = (reservation, nights) =>
+  reservation.channelTotal ??
+  (reservation.hasNightlyRate ? reservation.pricePerNight * nights + reservation.cleaningFee : null);
+
+const buildReservationViewModel = ({ reservation, isShellLoading, t }) => {
   const statusConfig = getStatusConfig(t);
   const paymentStatusConfig = getPaymentStatusConfig(t);
   const nights = calculateReservationNights(reservation.arrivaldate, reservation.departuredate);
-  const total = reservation.channelTotal ?? reservation.pricePerNight * nights + reservation.cleaningFee;
-  const statusMeta = statusConfig[reservation.status] || {
+  const total = resolveReservationTotal(reservation, nights);
+  const statusMeta = statusConfig[toDisplayStatus(reservation)] || {
     label: isShellLoading ? t.loading.status : t.empty.reservation,
     icon: null,
   };
@@ -715,6 +753,7 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
     guestName,
     nights,
     total,
+    totalLabel: t.labels[TOTAL_LABEL_KEYS[reservation.status] || "total"],
     statusMeta,
     paymentMeta,
     refundStatusText,
@@ -734,7 +773,7 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
     ),
     bookedOnText: buildBookedOnText(reservation.bookedOn, isShellLoading, t),
     paymentDateText: buildPaymentDateText(reservation, isShellLoading, t),
-    paymentMethodLabel: hasReservationData ? buildMaskedPaymentMethodLabel(reservation) : t.labels.loadingValue,
+    paymentMethodLabel: hasPaymentDetails(reservation) ? buildMaskedPaymentMethodLabel(reservation) : "",
     reservationIdText: buildLoadingAwareText(
       reservation.reservationId,
       isShellLoading,
@@ -747,8 +786,11 @@ const buildReservationViewModel = ({ reservation, hasReservationData, isShellLoa
       t.labels.loadingValue,
       t.labels.unavailable
     ),
-    nightCountText: buildCountLabel(nights, t.labels.night, t.labels.nights),
-    guestCountText: buildCountLabel(reservation.guests, t.labels.guest, t.labels.guests),
+    nightCountText: isShellLoading ? t.labels.loadingValue : buildCountLabel(nights, t.labels.night, t.labels.nights),
+    guestCountText: isShellLoading
+      ? t.labels.loadingValue
+      : buildCountLabel(reservation.guests, t.labels.guest, t.labels.guests),
+    showsGuestPhone: !isWebsiteBooking(reservation) || hasDisplayValue(reservation.guestphone),
   };
 };
 
@@ -775,15 +817,14 @@ const buildMessageContext = (reservation) => ({
 const buildReservationReceiptPayload = (reservation, t) => {
   const nights = calculateReservationNights(reservation.arrivaldate, reservation.departuredate);
   const refundStatus = resolveRefundStatus(reservation);
-  const total =
-    reservation.channelTotal ?? nights * Number(reservation.pricePerNight || 0) + Number(reservation.cleaningFee || 0);
+  const total = resolveReservationTotal(reservation, nights);
   const isPaidOnChannel = reservation.isChannelBooking && reservation.status === "PAID";
 
   return {
     bookingId: getBookingId(reservation),
     reservationId: reservation.reservationId || "unavailable",
     confirmationCode: reservation.confirmationCode || "unavailable",
-    statusLabel: RECEIPT_STATUS_LABELS[reservation.status] || "Reservation",
+    statusLabel: RECEIPT_STATUS_LABELS[toDisplayStatus(reservation)] || "Reservation",
     channel: reservation.channel || DEFAULT_CHANNEL,
     bookedOn: reservation.bookedOn,
     title: reservation.title || "Listing",
@@ -792,7 +833,7 @@ const buildReservationReceiptPayload = (reservation, t) => {
     arrivalDate: reservation.arrivaldate,
     departureDate: reservation.departuredate,
     guestCountLabel: buildCountLabel(reservation.guests, "guest", "guests"),
-    checkinInstructions: reservation.checkinInstructions || "No check-in instructions",
+    checkinInstructions: buildStayTimeLines(reservation, t).join(", ") || "No check-in instructions",
     guestName: reservation.guestname || "Guest",
     guestEmail: reservation.guestemail || "unavailable",
     guestPhone: reservation.guestphone || "unavailable",
@@ -804,7 +845,7 @@ const buildReservationReceiptPayload = (reservation, t) => {
     // The code of the total, so the receipt does not print a booking paid in pounds as euros (#3583).
     currency: bookingCurrencyCode(reservation),
     // The OTA sends only its total; a Domits nightly rate next to it would not add up.
-    showPriceBreakdown: (reservation.channelTotal ?? null) === null,
+    showPriceBreakdown: hasPriceBreakdown(reservation),
     paymentStatusLabel: isPaidOnChannel
       ? CHANNEL_PAYMENT_STATUS_TEXT
       : RECEIPT_PAYMENT_STATUS_LABELS[reservation.status] || "Payment status unavailable",
@@ -812,7 +853,7 @@ const buildReservationReceiptPayload = (reservation, t) => {
     paymentDateLabel: resolvePaymentDateLabel(reservation, t),
     refundStatusLabel: refundStatus ? t.refundStatus.label : null,
     refundStatusText: refundStatus ? t.refundStatus[refundStatus] : null,
-    paymentMethod: buildMaskedPaymentMethodLabel(reservation),
+    paymentMethod: hasPaymentDetails(reservation) ? buildMaskedPaymentMethodLabel(reservation) : null,
     cancellationType: reservation.cancellationType || "Not specified",
     cancellationPolicy: reservation.cancellationPolicy || "No cancellation policy selected.",
     houseRules: reservation.houseRules?.length > 0 ? reservation.houseRules : ["No house rules specified"],
@@ -848,13 +889,17 @@ const reservationTranslationShape = PropTypes.shape({
     bookedVia: PropTypes.string.isRequired,
     collectedByChannel: PropTypes.string.isRequired,
     checkIn: PropTypes.string.isRequired,
+    checkOut: PropTypes.string.isRequired,
+    checkOutBy: PropTypes.string.isRequired,
     bookedOn: PropTypes.string.isRequired,
     paymentDate: PropTypes.string.isRequired,
     cancelledOn: PropTypes.string.isRequired,
     reservationId: PropTypes.string.isRequired,
     confirmation: PropTypes.string.isRequired,
     cleaningFee: PropTypes.string.isRequired,
+    total: PropTypes.string.isRequired,
     totalPaid: PropTypes.string.isRequired,
+    totalToPay: PropTypes.string.isRequired,
     method: PropTypes.string.isRequired,
     propertyImageAlt: PropTypes.string.isRequired,
     guestFallbackName: PropTypes.string.isRequired,
@@ -879,6 +924,7 @@ const reservationTranslationShape = PropTypes.shape({
     cancellationPolicy: PropTypes.string.isRequired,
     payment: PropTypes.string.isRequired,
     paymentStatus: PropTypes.string.isRequired,
+    amount: PropTypes.string.isRequired,
   }).isRequired,
   empty: PropTypes.shape({
     noCheckInInstructions: PropTypes.string.isRequired,
@@ -917,6 +963,7 @@ const reservationTranslationShape = PropTypes.shape({
 const reservationShape = PropTypes.shape({
   image: PropTypes.string,
   checkinInstructions: PropTypes.string,
+  checkoutTime: PropTypes.string,
   houseRules: PropTypes.arrayOf(PropTypes.string),
   cancellationType: PropTypes.string,
   cancellationPolicy: PropTypes.string,
@@ -925,6 +972,7 @@ const reservationShape = PropTypes.shape({
   guestphone: PropTypes.string,
   specialRequest: PropTypes.string,
   pricePerNight: PropTypes.number,
+  hasNightlyRate: PropTypes.bool,
   cleaningFee: PropTypes.number,
   status: PropTypes.string,
   reservationId: PropTypes.string,
@@ -941,6 +989,7 @@ const viewModelShape = PropTypes.shape({
   nights: PropTypes.number.isRequired,
   nightCountText: PropTypes.string.isRequired,
   guestCountText: PropTypes.string.isRequired,
+  showsGuestPhone: PropTypes.bool,
   bookedOnText: PropTypes.string.isRequired,
   paymentDateText: PropTypes.string.isRequired,
   refundStatusText: PropTypes.string,
@@ -948,7 +997,8 @@ const viewModelShape = PropTypes.shape({
   reservationIdText: PropTypes.string.isRequired,
   confirmationText: PropTypes.string.isRequired,
   guestName: PropTypes.string.isRequired,
-  total: PropTypes.number.isRequired,
+  total: PropTypes.number,
+  totalLabel: PropTypes.string.isRequired,
   channelText: PropTypes.string.isRequired,
   statusMeta: PropTypes.shape({
     icon: PropTypes.node,
@@ -962,7 +1012,7 @@ const viewModelShape = PropTypes.shape({
 });
 
 const findReservationBooking = async ({ reservationId, initialBooking, authToken }) => {
-  if (initialBooking) {
+  if (!authToken && initialBooking) {
     return initialBooking;
   }
 
@@ -1074,8 +1124,6 @@ const useReservationDetailsData = (reservationId, initialBooking) => {
           authToken,
         });
 
-        booking = await attemptBookingEnrichment(booking);
-
         const propertyId = getPropertyId(booking);
         const guestId = getGuestId(booking);
         const baseReservationModel = buildReservationDetailsModel({
@@ -1093,6 +1141,10 @@ const useReservationDetailsData = (reservationId, initialBooking) => {
           propertyId,
           guestId,
         });
+
+        if (!propertyDetails && !isWebsiteBooking(booking)) {
+          booking = await attemptBookingEnrichment(booking);
+        }
 
         if (!isMounted) {
           return;
@@ -1161,13 +1213,10 @@ InlineTextOrLoader.propTypes = {
   emptyText: PropTypes.oneOfType([PropTypes.string, PropTypes.node]).isRequired,
 };
 
-const PropertyCheckInSummary = ({ checkinInstructions, isLoading, t }) => {
-  if (hasDisplayValue(checkinInstructions)) {
-    return (
-      <p>
-        {t.labels.checkIn}: {checkinInstructions}
-      </p>
-    );
+const PropertyCheckInSummary = ({ reservation, isLoading, t }) => {
+  const stayTimeLines = buildStayTimeLines(reservation, t);
+  if (stayTimeLines.length > 0) {
+    return stayTimeLines.map((line) => <p key={line}>{line}</p>);
   }
 
   if (isLoading) {
@@ -1178,7 +1227,7 @@ const PropertyCheckInSummary = ({ checkinInstructions, isLoading, t }) => {
 };
 
 PropertyCheckInSummary.propTypes = {
-  checkinInstructions: PropTypes.string,
+  reservation: reservationShape.isRequired,
   isLoading: PropTypes.bool.isRequired,
   t: reservationTranslationShape.isRequired,
 };
@@ -1272,7 +1321,7 @@ const PropertyCard = ({ reservation, viewModel, loading, t }) => (
           {viewModel.arrivalLabel} {"\u2192"} {viewModel.departureLabel}
         </p>
 
-        <PropertyCheckInSummary checkinInstructions={reservation.checkinInstructions} isLoading={loading} t={t} />
+        <PropertyCheckInSummary reservation={reservation} isLoading={loading} t={t} />
 
         <div className={styles.metaLine}>
           <span>{viewModel.nightCountText}</span>
@@ -1339,13 +1388,15 @@ const GuestCard = ({ reservation, viewModel, loading, hasReservationData, t, onM
           emptyText={t.labels.unavailable}
         />
 
-        <GuestContactLine
-          icon={<FiPhone />}
-          value={reservation.guestphone}
-          isLoading={loading}
-          loadingMessage={t.loading.guestPhone}
-          emptyText={t.labels.unavailable}
-        />
+        {viewModel.showsGuestPhone ? (
+          <GuestContactLine
+            icon={<FiPhone />}
+            value={reservation.guestphone}
+            isLoading={loading}
+            loadingMessage={t.loading.guestPhone}
+            emptyText={t.labels.unavailable}
+          />
+        ) : null}
       </div>
 
       {hasDisplayValue(reservation.specialRequest) ? (
@@ -1367,7 +1418,47 @@ GuestCard.propTypes = {
   onMessageGuest: PropTypes.func.isRequired,
 };
 
-const PaymentCard = ({ reservation, viewModel, t }) => (
+const PaymentAmounts = ({ reservation, viewModel, isLoading, t }) => {
+  if (isLoading) {
+    return <InlineLoader message={t.loading.amount} />;
+  }
+
+  return (
+    <>
+      {hasPriceBreakdown(reservation) ? (
+        <>
+          <div className={styles.row}>
+            <span>
+              {formatBookingAmount(reservation, reservation.pricePerNight)} x {viewModel.nightCountText}
+            </span>
+            <span>{formatBookingAmount(reservation, reservation.pricePerNight * viewModel.nights)}</span>
+          </div>
+
+          <div className={styles.row}>
+            <span>{t.labels.cleaningFee}</span>
+            <span>{formatBookingAmount(reservation, reservation.cleaningFee)}</span>
+          </div>
+
+          <div className={styles.divider}></div>
+        </>
+      ) : null}
+
+      <div className={`${styles.row} ${styles.total}`}>
+        <span>{viewModel.totalLabel}</span>
+        <span>{formatBookingAmount(reservation, viewModel.total)}</span>
+      </div>
+    </>
+  );
+};
+
+PaymentAmounts.propTypes = {
+  reservation: reservationShape.isRequired,
+  viewModel: viewModelShape.isRequired,
+  isLoading: PropTypes.bool.isRequired,
+  t: reservationTranslationShape.isRequired,
+};
+
+const PaymentCard = ({ reservation, viewModel, isLoading, t }) => (
   <div className={styles.card}>
     <div className={styles.blockHeader}>
       <span>{t.headings.payment}</span>
@@ -1375,39 +1466,7 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
 
     <div className={styles.paymentWrapper}>
       <div className={styles.payment}>
-        {/* The OTA sends only its total; the Domits nightly price and cleaning fee would not add up to it. */}
-        {reservation.channelTotal === null ? (
-          <>
-            <div className={styles.row}>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.pricePerNight)} x {viewModel.nightCountText}
-              </span>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.pricePerNight * viewModel.nights)}
-              </span>
-            </div>
-
-            <div className={styles.row}>
-              <span>{t.labels.cleaningFee}</span>
-              <span>
-                {"\u20AC"}
-                {formatCurrency(reservation.cleaningFee)}
-              </span>
-            </div>
-
-            <div className={styles.divider}></div>
-          </>
-        ) : null}
-
-        <div className={`${styles.row} ${styles.total}`}>
-          <span>{t.labels.totalPaid}</span>
-          <span>
-            {bookingCurrencyPrefix(reservation)}
-            {formatCurrency(viewModel.total)}
-          </span>
-        </div>
+        <PaymentAmounts reservation={reservation} viewModel={viewModel} isLoading={isLoading} t={t} />
       </div>
 
       <div className={`${styles.paymentBox} ${PAYMENT_BOX_CLASS[reservation.status] || ""}`}>
@@ -1428,10 +1487,12 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
           </div>
         ) : null}
 
-        <div className={styles.paymentMethod}>
-          <span className={viewModel.paymentMeta.className}>{t.labels.method}</span>
-          <span className={styles.date}>{viewModel.paymentMethodLabel}</span>
-        </div>
+        {viewModel.paymentMethodLabel ? (
+          <div className={styles.paymentMethod}>
+            <span className={viewModel.paymentMeta.className}>{t.labels.method}</span>
+            <span className={styles.date}>{viewModel.paymentMethodLabel}</span>
+          </div>
+        ) : null}
       </div>
     </div>
   </div>
@@ -1440,6 +1501,7 @@ const PaymentCard = ({ reservation, viewModel, t }) => (
 PaymentCard.propTypes = {
   reservation: reservationShape.isRequired,
   viewModel: viewModelShape.isRequired,
+  isLoading: PropTypes.bool.isRequired,
   t: reservationTranslationShape.isRequired,
 };
 
@@ -1556,7 +1618,7 @@ const ReservationInfoCard = ({ reservation, loading, t }) => (
 
       <div className={styles.grayBox}>
         <InlineTextOrLoader
-          value={reservation.checkinInstructions}
+          value={buildStayTimeLines(reservation, t).join(", ")}
           isLoading={loading}
           loadingMessage={t.loading.checkInInstructions}
           emptyText={t.empty.noCheckInInstructions}
@@ -1648,12 +1710,14 @@ const HostReservationDetails = () => {
   const hasReservationData = Boolean(reservationData);
   const viewModel = buildReservationViewModel({
     reservation,
-    hasReservationData,
     isShellLoading,
     t,
   });
   const showRequestActions = reservation.status === "INQUIRY";
-  const showCheckOutAction = reservation.status === "PAID" && !reservation.checked_out_at;
+  const showCheckOutAction =
+    reservation.status === "PAID" &&
+    !reservation.checked_out_at &&
+    Date.now() >= new Date(reservation.arrivaldate).getTime();
 
   const handleViewInCalendar = () => {
     if (!hasReservationData) {
@@ -1720,7 +1784,9 @@ const HostReservationDetails = () => {
       });
 
       if (action === "accept-inquiry") {
-        if (declinedCount > 0) {
+        if (result?.paymentLink) {
+          notifyAccepted(result);
+        } else if (declinedCount > 0) {
           toast.success(
             formatTemplate(t.requestActions.acceptedWithOverlap, {
               count: declinedCount,
@@ -1734,7 +1800,14 @@ const HostReservationDetails = () => {
       }
     } catch (updateError) {
       console.error("Failed to update request status:", updateError);
-      toast.error(t.requestActions.updateFailed);
+      if (action === "accept-inquiry" && updateError?.status === 502 && updateError?.response?.paymentSetupFailed) {
+        setReservationData((currentReservation) =>
+          currentReservation ? { ...currentReservation, status: "AWAITING_PAYMENT" } : currentReservation
+        );
+        toast.warning(updateError.message);
+      } else {
+        toast.error(describeUpdateFailure(updateError, t.requestActions.updateFailed));
+      }
     } finally {
       setIsUpdatingInquiry(false);
     }
@@ -1861,7 +1934,7 @@ const HostReservationDetails = () => {
       <h1 className={styles.title}>{viewModel.title}</h1>
 
       <div className={styles.meta}>
-        <span className={`${styles.status} ${STATUS_CLASS[reservation.status] || ""}`}>
+        <span className={`${styles.status} ${STATUS_CLASS[toDisplayStatus(reservation)] || ""}`}>
           {viewModel.statusMeta.icon}
           {viewModel.statusMeta.label}
         </span>
@@ -1886,7 +1959,8 @@ const HostReservationDetails = () => {
             t={t}
             onMessageGuest={handleMessageGuest}
           />
-          <PaymentCard reservation={reservation} viewModel={viewModel} t={t} />
+          <GuestScreeningCard screening={reservation.guestScreening} />
+          <PaymentCard reservation={reservation} viewModel={viewModel} isLoading={isShellLoading} t={t} />
         </div>
 
         <div className={styles.right}>

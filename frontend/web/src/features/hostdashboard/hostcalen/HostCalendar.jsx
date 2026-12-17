@@ -18,10 +18,13 @@ import CalendarSyncCard from "./components/Sidebar/CalendarSyncCard";
 import SelectionCard from "./components/Sidebar/SelectionCard";
 
 import {
+  addDaysUTC,
   addMonthsUTC,
   getMonthMatrix,
+  getWeekRow,
+  resolveWeekFocus,
+  startOfDayUTC,
   startOfMonthUTC,
-  subMonthsUTC,
 } from "./utils/date";
 import { createInitialPricingForm } from "../hostproperty/constants";
 import {
@@ -602,6 +605,14 @@ HostCalendarSidebar.propTypes = {
   openCalendarSync: PropTypes.func.isRequired,
 };
 
+// A week moves 7 days; a month or a year moves whole months, to the first of the month.
+const shiftCursor = (cursor, view, direction) => {
+  if (view === "week") {
+    return addDaysUTC(cursor, 7 * direction);
+  }
+  return addMonthsUTC(cursor, (view === "year" ? 12 : 1) * direction);
+};
+
 export default function HostCalendar() {
   const location = useLocation();
   const hostUserId = String(getCognitoUserId() || "").trim();
@@ -719,7 +730,8 @@ export default function HostCalendar() {
     calendarSaveError,
   } = useCalendarSelection({
     cursor,
-    monthGrid,
+    monthGrid: view === "week" ? [getWeekRow(monthGrid, cursor)] : monthGrid,
+    selectWholeGrid: view === "week",
     selectedPropertyId,
     pricingSnapshot,
     availabilityRanges,
@@ -761,11 +773,16 @@ export default function HostCalendar() {
     pricingSnapshot,
   });
 
-  const prev = () =>
-    setCursor((currentCursor) => subMonthsUTC(currentCursor, view === "year" ? 12 : 1));
-  const next = () =>
-    setCursor((currentCursor) => addMonthsUTC(currentCursor, view === "year" ? 12 : 1));
-  const today = () => setCursor(startOfMonthUTC(new Date()));
+  const prev = () => setCursor((currentCursor) => shiftCursor(currentCursor, view, -1));
+  const next = () => setCursor((currentCursor) => shiftCursor(currentCursor, view, 1));
+  const today = () =>
+    setCursor(view === "week" ? startOfDayUTC(new Date()) : startOfMonthUTC(new Date()));
+  const changeView = (nextView) => {
+    setView(nextView);
+    if (nextView === "week") {
+      setCursor((currentCursor) => resolveWeekFocus(currentCursor));
+    }
+  };
 
   useEffect(() => {
     const persistedFocusContext = focusedArrivalDate
@@ -854,7 +871,7 @@ export default function HostCalendar() {
         <div className="hc-main">
           <Toolbar
             view={view}
-            onViewChange={setView}
+            onViewChange={changeView}
             onToday={today}
             listingOptions={listingOptions}
             selectedPropertyId={selectedPropertyId}

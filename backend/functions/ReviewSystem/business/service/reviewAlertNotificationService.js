@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { ReviewAlertRepository } from "../../data/reviewAlertRepository.js";
 import { ReviewAlertRecipientRepository } from "../../data/reviewAlertRecipientRepository.js";
-import { ReviewRequestNotifier } from "./reviewRequestNotifier.js";
+import { ReviewNotificationRepository } from "../../data/reviewNotificationRepository.js";
 import { ALERT_TYPES, ADMIN_ALERT_TYPES, GUEST_ALERT_TYPES } from "../model/reviewAlertRules.js";
 import { ReviewAlertPreferencesRepository } from "../../data/reviewAlertPreferencesRepository.js";
 
@@ -12,10 +12,28 @@ const PREFERENCE_KEYS = {
 const validId = value => typeof value === "string" && value.length <= 255 && /^[^\s\x00-\x1f\x7f]+$/.test(value);
 const rating = value => typeof value === "number" && Number.isFinite(value) && value >= 1 && value <= 5;
 
+function alertEmail(content) {
+  const messages = {
+    NEW_REVIEW: ["New guest review for your property", "Your property has received a new guest review."],
+    LOW_RATING: ["Low guest rating for your property", "Your property has received a low-rated guest review."],
+    DECLINING_RATING: ["Your property's review rating is declining", "Your property's average guest review rating has declined."],
+    RESPONSE_OVERDUE: ["A guest review is waiting for your response", "A guest review has passed the response deadline and is still waiting for a host response."],
+  };
+  if (!messages[content.alertType]) return { subject: `Domits review alert: ${content.alertType}`, body: JSON.stringify(content, null, 2) };
+  const [subject, summary] = messages[content.alertType];
+  const scores = content.alertType === ALERT_TYPES.DECLINING_RATING
+    ? [["Previous average rating", content.previousRating], ["Current average rating", content.currentRating]]
+    : [["Guest rating", content.overallRating]];
+  const details = scores.filter(([, value]) => rating(value))
+    .map(([label, value]) => `${label}: ${content.alertType === ALERT_TYPES.DECLINING_RATING ? value.toFixed(1) : value}/5`).join("\n");
+  return { subject, body: [summary, details, `View your reviews:\n${content.destination}`]
+    .filter(Boolean).join("\n\n") };
+}
+
 // Internal delivery boundary for ReviewAlertRules candidates; no publication hooks.
 export class ReviewAlertNotificationService {
   constructor({ repository = new ReviewAlertRepository(), recipients = new ReviewAlertRecipientRepository(),
-    preferences = new ReviewAlertPreferencesRepository(), notifier = new ReviewRequestNotifier(),
+    preferences = new ReviewAlertPreferencesRepository(), notifier = new ReviewNotificationRepository(),
     logger = console } = {}) {
     Object.assign(this, { repository, recipients, preferences, notifier, logger });
   }
@@ -43,29 +61,40 @@ export class ReviewAlertNotificationService {
         eventTimestamp: new Date(event.eventTimestamp).toISOString(),
       };
       const results = [];
-      for (const recipient of new Set(await this.recipients.resolve(event))) {
+      const resolved = await this.recipients.resolve(event);
+      const unique = new Map(resolved.map(recipient => [recipient.userId, recipient]));
+      for (const { userId: recipient, role } of unique.values()) {
         try {
           if (!(await isEligible())) { results.push({ recipient, status: "INELIGIBLE" }); continue; }
-          const created = await this.repository.createAlertIfMissing({ recipient_user_id: recipient,
-            property_id: event.propertyId, review_id: event.reviewId ?? null,
-            alert_type: event.type, event_key: eventKey });
-          if (!created) { results.push({ recipient, status: "DUPLICATE" }); continue; }
-          // Persisted alert is also the durable, at-most-once email attempt claim.
-          // Never retry an existing alert after lookup, transport or acknowledgement failure.
+          // Resolve preferences before persistence so in-app opt-outs remain hidden.
           const record = await this.preferences.findByUserId(recipient);
           const settings = JSON.parse(record?.preferences || "{}");
-          const keys = [PREFERENCE_KEYS[event.type],
-            ...(["LOW_RATING", "DECLINING_RATING"].includes(event.type) ? ["owner_negative_review"] : [])].filter(Boolean);
-          // Existing preferences accept both legacy booleans and per-channel objects.
-          if (keys.some(key => settings[key] === false || settings[key]?.email === false)) {
+          const key = role === "owner"
+            ? (["LOW_RATING", "DECLINING_RATING"].includes(event.type) ? "owner_negative_review" : undefined)
+            : PREFERENCE_KEYS[event.type];
+          const setting = key ? settings[key] : undefined;
+          const emailDisabled = setting === false || setting?.email === false;
+          await this.repository.createAlertIfMissing({ recipient_user_id: recipient,
+            property_id: event.propertyId, review_id: event.reviewId ?? null,
+            alert_type: event.type, event_key: eventKey,
+            status: setting === false || setting?.inApp === false ? "DISMISSED" : "UNREAD",
+            email_pending: !emailDisabled });
+          if (emailDisabled) {
+            // Cancel older pending lookups too: opting back in must not send this old event.
+            await this.repository.claimEmailForAlert(recipient, eventKey);
             results.push({ recipient, status: "EMAIL_DISABLED" }); continue;
           }
+          // In-app persistence is independent of email address availability.
           const body = await this.notifier.invoke("GetUserInfo", { UserId: recipient });
           const users = typeof body === "string" ? JSON.parse(body) : body;
           const email = users?.[0]?.Attributes?.find(attribute => attribute.Name === "email")?.Value;
           if (!email) { results.push({ recipient, status: "EMAIL_UNAVAILABLE" }); continue; }
+          if (!await this.repository.claimEmailForAlert(recipient, eventKey)) {
+            results.push({ recipient, status: "DUPLICATE" }); continue;
+          }
+          // Claim remains after ambiguous send failures to prevent duplicate email.
           await this.notifier.invoke("EmailNotificationService", { body: {
-            toEmail: email, subject: `Domits review alert: ${event.type}`, body: JSON.stringify(content, null, 2),
+            toEmail: email, ...alertEmail(content),
           } });
           results.push({ recipient, status: "SENT" });
         } catch (error) {
@@ -76,7 +105,7 @@ export class ReviewAlertNotificationService {
       return results;
     } catch (error) {
       this.logFailure(Object.values(SUPPORTED_TYPES).includes(event?.type) ? event.type : "INVALID", error);
-      return [];
+      return [{ status: "FAILED" }];
     }
   }
 

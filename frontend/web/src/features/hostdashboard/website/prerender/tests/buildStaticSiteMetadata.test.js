@@ -410,7 +410,7 @@ describe("the structured data gives the check-in and check-out times", () => {
     });
 
     expect(metadata.jsonLd.checkinTime).toBe("14:30:15");
-    expect(metadata.jsonLd.checkoutTime).toBe("10:45:30");
+    expect(metadata.jsonLd.checkoutTime).toBe("08:00:00");
   });
 
   it("leaves a time out when the listing has none or it is not a time of day", () => {

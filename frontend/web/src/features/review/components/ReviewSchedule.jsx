@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { reviewSchedule } from "../services/reviewAPI";
-import styles from "../../hostdashboard/HostProperty.module.css";
+import styles from "./ReviewSchedule.module.css";
 export default function ReviewSchedule({ propertyId }) {
   const [settings, setSettings] = useState(null), [error, setError] = useState("");
   const [saving, setSaving] = useState(false), [saved, setSaved] = useState(false), [attempt, setAttempt] = useState(0);
@@ -19,7 +19,7 @@ export default function ReviewSchedule({ propertyId }) {
     finally { setSaving(false); }
   };
   return <section aria-label="Review request preferences">
-    <h2>Review requests</h2><p>Choose when invitations are sent after checkout.</p>
+    <h2>Review requests</h2><p>Choose when invitations are sent after checkout. Save these preferences separately from other property policies.</p>
     {error && <p role="alert">{error}</p>}
     {!settings ? error ? <button onClick={() => { setError(""); setAttempt(value => value + 1); }}>Retry</button>
       : <p role="status">Loading preferences...</p> : <form onSubmit={save}>

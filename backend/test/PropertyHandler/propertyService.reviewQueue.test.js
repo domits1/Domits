@@ -324,6 +324,7 @@ const STUBBED_READS = {
   getImages: [],
   getLocation: {},
   getFullLocation: {},
+  getExactLocationCoordinates: { latitude: null, longitude: null },
   getPricing: {},
   getRules: [],
   getPropertyTestStatus: {},

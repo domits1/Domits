@@ -48,8 +48,11 @@ beforeEach(() => {
   const repo = new ReviewRepository();
   jest.spyOn(repo, "assertPublicationAllowed").mockResolvedValue(); jest.spyOn(repo, "completeReviewRequest").mockResolvedValue();
   jest.spyOn(repo, "hasActiveReviewApproverRole").mockResolvedValue(true); repo.findBookingById = async () => ({});
-  claims = new Set(); repository = { createAlertIfMissing: jest.fn(async row => {
+  const emailClaims = new Set(); claims = new Set(); repository = { createAlertIfMissing: jest.fn(async row => {
     const key = JSON.stringify([row.recipient_user_id, row.event_key]); if (claims.has(key)) return false; claims.add(key); return true;
+  }), claimEmailForAlert: jest.fn(async (recipient, eventKey) => {
+    const key = JSON.stringify([recipient, eventKey]);
+    return claims.has(key) && (!emailClaims.has(key) && !!emailClaims.add(key));
   }) };
   invoke = jest.fn(async name => name === "GetUserInfo" ? [{ Attributes: [{ Name: "email", Value: "guest@example.com" }] }] : undefined);
   worker = new ReviewAlertProcessingService({ repository: { find: async id => state.work.get(id), advance: jest.fn(),

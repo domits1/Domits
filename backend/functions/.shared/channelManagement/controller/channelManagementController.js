@@ -41,6 +41,21 @@ const summarizeErrorStack = (error) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
+const HOST_LISTING_PATH = /\/integrations\/channex\/host\/listings\/([^/]+)\//;
+const HOST_CHANNEL_PATH = /\/integrations\/channex\/host\/listings\/[^/]+\/channels\/([^/]+)\/disconnect$/;
+// An id that cannot be decoded is no id: the service then answers 404 instead of a 500.
+const idFromPath = (pattern, path) => {
+  const match = pattern.exec(String(path || ""));
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+};
+const listingIdFromHostPath = (path) => idFromPath(HOST_LISTING_PATH, path);
+const channelIdFromHostPath = (path) => idFromPath(HOST_CHANNEL_PATH, path);
+
 export default class ChannelManagementController {
   constructor({
     channelManagementApiService = new ChannelManagementApiService(),
@@ -255,6 +270,45 @@ export default class ChannelManagementController {
     return this.channelManagementApiService.pollLatestChannexBookings(
       event?.detail || event || {}
     );
+  }
+
+  // The listing comes from the path; the user is the signed-in host the handler put in the query.
+  async turnOnDistribution(event) {
+    return this.channelManagementApiService.turnOnDistribution({
+      userId: event.queryStringParameters?.userId || null,
+      domitsPropertyId: listingIdFromHostPath(event.path),
+      chosenTimezone: safeJson(event.body)?.chosenTimezone || null,
+    });
+  }
+
+  // Nothing from the body: the Channex property is taken from the listing's own mapping (design note D1).
+  async createDistributionConnectSession(event) {
+    return this.channelManagementApiService.createDistributionConnectSession({
+      userId: event.queryStringParameters?.userId || null,
+      domitsPropertyId: listingIdFromHostPath(event.path),
+    });
+  }
+
+  async listDistributionListings(event) {
+    return this.channelManagementApiService.listDistributionListings({
+      userId: event.queryStringParameters?.userId || null,
+    });
+  }
+
+  async refreshDistributionListing(event) {
+    return this.channelManagementApiService.refreshDistributionListing({
+      userId: event.queryStringParameters?.userId || null,
+      domitsPropertyId: listingIdFromHostPath(event.path),
+    });
+  }
+
+  // Nothing from the body: both ids come from the path, and the service checks the channel is on this listing.
+  async disconnectDistributionChannel(event) {
+    return this.channelManagementApiService.disconnectDistributionChannel({
+      userId: event.queryStringParameters?.userId || null,
+      domitsPropertyId: listingIdFromHostPath(event.path),
+      channexChannelId: channelIdFromHostPath(event.path),
+    });
   }
 
   async getChannexHealth() {

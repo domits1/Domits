@@ -60,10 +60,11 @@ test("rechecks replies immediately before persistence", async () => {
   ] });
   await service.process(job("overdue")); expect(sent).toEqual([]);
 });
-test("replays and concurrent executions use the real delivery insert claim", async () => {
-  const keys = new Set(), invoke = jest.fn(async () => [{ Attributes: [{ Name: "email", Value: "h@example.com" }] }]);
-  service.delivery = new ReviewAlertNotificationService({ recipients: { resolve: async () => ["h1"] },
-    repository: { createAlertIfMissing: async row => { if (keys.has(row.event_key)) return false; keys.add(row.event_key); return true; } },
+test("replays and concurrent executions use the real delivery email claim", async () => {
+  const keys = new Set(), claims = new Set(), invoke = jest.fn(async () => [{ Attributes: [{ Name: "email", Value: "h@example.com" }] }]);
+  service.delivery = new ReviewAlertNotificationService({ recipients: { resolve: async () => [{ userId: "h1", role: "owner" }] },
+    repository: { createAlertIfMissing: async row => { if (keys.has(row.event_key)) return false; keys.add(row.event_key); return true; },
+      claimEmailForAlert: async (_recipient, key) => { if (!keys.has(key) || claims.has(key)) return false; claims.add(key); return true; } },
     preferences: { findByUserId: async () => null }, notifier: { invoke } });
   await Promise.all([service.process(job("publication")), service.process(job("publication"))]);
   await service.process(job("publication")); expect(keys.size).toBe(2);

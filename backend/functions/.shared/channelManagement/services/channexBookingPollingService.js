@@ -6,12 +6,15 @@ import {
   CHANNEL_CHANNEX,
   CHANNEX_BOOKING_POLL_ACTION,
   CHANNEX_BOOKING_POLL_SYNC_TYPE,
+  CHANNEX_BOOKING_POLL_REVISION_DEADLINE_MS,
+  CHANNEX_BOOKING_POLL_TIME_BUDGET_MS,
   allowlistIncludes,
   applyChannexBookingPollPropertyResult,
   buildChannexBookingPollConfig,
   buildChannexBookingPollPropertySummary,
   createEmptyChannexBookingPollResponse,
   isActiveChannexPropertyMapping,
+  orderMappingsForPoll,
 } from "../utils/channexBookingPollUtils.js";
 import { buildChannexPullIssue } from "../utils/channexBookingRevisionUtils.js";
 
@@ -134,6 +137,7 @@ export default class ChannexBookingPollingService {
     startedAt,
     aggregate,
     accountResult,
+    revisionDeadlineMs = null,
   }) {
     const domitsPropertyId = requireStr(propertyMapping?.domitsPropertyId);
     const lock = await this.acquirePollLock(integration, domitsPropertyId, config.lockStaleMs);
@@ -174,6 +178,7 @@ export default class ChannexBookingPollingService {
         syncType: CHANNEX_BOOKING_POLL_SYNC_TYPE,
         action: CHANNEX_BOOKING_POLL_ACTION,
         trigger: config.trigger,
+        revisionDeadlineMs,
       });
       const propertyResponse = pullResult?.response || {};
       const propertySummary = buildChannexBookingPollPropertySummary({
@@ -263,7 +268,43 @@ export default class ChannexBookingPollingService {
     }
   }
 
-  async pollAccount({ integration, config, startedAt, aggregate }) {
+  // Last poll time per listing of this account, from the listings' own poll lock rows. The poll is
+  // the backup for missed bookings, so a failed read only loses the order (an empty Map), never the run.
+  async readLastPolledAt(accountId) {
+    if (typeof this.sync?.listStatesBySyncTypePrefix !== "function") return new Map();
+    const prefix = `${CHANNEX_BOOKING_POLL_SYNC_TYPE}:`;
+    let states;
+    try {
+      states = await this.sync.listStatesBySyncTypePrefix(accountId, prefix);
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          event: "CHANNEX_BOOKING_POLL_ORDER_UNAVAILABLE",
+          integrationAccountId: accountId,
+          message: error?.message || "Unknown error",
+        })
+      );
+      return new Map();
+    }
+    return new Map(
+      (Array.isArray(states) ? states : [])
+        .filter((state) => state?.lastSyncedAt !== null && state?.lastSyncedAt !== undefined)
+        .map((state) => [String(state.syncType).slice(prefix.length), Number(state.lastSyncedAt)])
+    );
+  }
+
+  async listActiveMappings(accountId, config) {
+    const propertyMappings = await this.props.listByAccountId(accountId);
+    return (Array.isArray(propertyMappings) ? propertyMappings : []).filter(
+      (mapping) =>
+        isActiveChannexPropertyMapping(mapping) &&
+        requireStr(mapping?.domitsPropertyId) &&
+        requireStr(mapping?.externalPropertyId) &&
+        allowlistIncludes(config.domitsPropertyIds, mapping.domitsPropertyId)
+    );
+  }
+
+  async pollAccount({ integration, config, startedAt, aggregate, deadlineMs, revisionDeadlineMs }) {
     const accountId = requireStr(integration?.id);
     if (!allowlistIncludes(config.accountIds, accountId)) return;
 
@@ -301,6 +342,16 @@ export default class ChannexBookingPollingService {
       return;
     }
 
+    // Budget already spent: count this account's listings as deferred without reading its secret.
+    if (nowMs() >= deadlineMs) {
+      const deferred = (await this.listActiveMappings(accountId, config)).length;
+      accountResult.propertiesChecked = deferred;
+      aggregate.propertiesChecked += deferred;
+      aggregate.stoppedEarly = deferred > 0 || aggregate.stoppedEarly;
+      aggregate.propertiesDeferredCount += deferred;
+      return;
+    }
+
     const secretResult = await this.readPollSecret(integration);
     if (!secretResult.ok) {
       accountResult.result = "skipped";
@@ -309,18 +360,17 @@ export default class ChannexBookingPollingService {
       return;
     }
 
-    const propertyMappings = await this.props.listByAccountId(accountId);
-    const activeMappings = (Array.isArray(propertyMappings) ? propertyMappings : []).filter(
-      (mapping) =>
-        isActiveChannexPropertyMapping(mapping) &&
-        requireStr(mapping?.domitsPropertyId) &&
-        requireStr(mapping?.externalPropertyId) &&
-        allowlistIncludes(config.domitsPropertyIds, mapping.domitsPropertyId)
-    );
+    const activeMappings = await this.listActiveMappings(accountId, config);
 
     accountResult.propertiesChecked = activeMappings.length;
     aggregate.propertiesChecked += activeMappings.length;
-    for (const propertyMapping of activeMappings) {
+    const ordered = orderMappingsForPoll(activeMappings, await this.readLastPolledAt(accountId));
+    for (const [index, propertyMapping] of ordered.entries()) {
+      if (nowMs() >= deadlineMs) {
+        aggregate.stoppedEarly = true;
+        aggregate.propertiesDeferredCount += ordered.length - index;
+        break;
+      }
       await this.pollProperty({
         integration,
         propertyMapping,
@@ -329,12 +379,15 @@ export default class ChannexBookingPollingService {
         startedAt,
         aggregate,
         accountResult,
+        revisionDeadlineMs,
       });
     }
   }
 
   async pollLatestChannexBookings(options = {}) {
     const startedAt = nowMs();
+    const deadlineMs = startedAt + CHANNEX_BOOKING_POLL_TIME_BUDGET_MS;
+    const revisionDeadlineMs = startedAt + CHANNEX_BOOKING_POLL_REVISION_DEADLINE_MS;
     const config = buildChannexBookingPollConfig(options);
     const aggregate = createEmptyChannexBookingPollResponse({
       enabled: config.enabled,
@@ -357,7 +410,18 @@ export default class ChannexBookingPollingService {
           config,
           startedAt,
           aggregate,
+          deadlineMs,
+          revisionDeadlineMs,
         });
+      }
+      // The poll response is not stored; this line makes a run that stopped in time visible in CloudWatch.
+      if (aggregate.stoppedEarly) {
+        console.warn(
+          JSON.stringify({
+            event: "CHANNEX_BOOKING_POLL_STOPPED_EARLY",
+            propertiesDeferredCount: aggregate.propertiesDeferredCount,
+          })
+        );
       }
       aggregate.overallSuccess =
         aggregate.errors.length === 0 &&

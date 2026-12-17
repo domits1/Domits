@@ -11,7 +11,7 @@ export class ReviewAlertRecipientRepository {
     if (Object.values(GUEST_ALERT_TYPES).includes(event.type)) {
       const candidates = await new ReviewGuestAlertCandidateService().evaluate(event);
       return candidates.filter(candidate => ["recipientUserId", "propertyId", "eventKey", "eventTimestamp"]
-        .every(key => candidate[key] === event[key])).map(candidate => candidate.recipientUserId);
+        .every(key => candidate[key] === event[key])).map(candidate => ({ userId: candidate.recipientUserId, role: "guest" }));
     }
     if (Object.values(ADMIN_ALERT_TYPES).includes(event.type)) {
       const candidates = await new ReviewAdminAlertCandidateService().evaluate({
@@ -19,7 +19,7 @@ export class ReviewAlertRecipientRepository {
       });
       return candidates.filter(candidate => candidate.recipientUserId === event.recipientUserId
         && candidate.propertyId === event.propertyId && candidate.eventKey === event.eventKey
-        && candidate.eventTimestamp === event.eventTimestamp).map(candidate => candidate.recipientUserId);
+        && candidate.eventTimestamp === event.eventTimestamp).map(candidate => ({ userId: candidate.recipientUserId, role: "admin" }));
     }
     const database = await Database.getInstance();
     const property = await database.getRepository(Property).findOne({ where: { id: event.propertyId } });
@@ -35,6 +35,10 @@ export class ReviewAlertRecipientRepository {
     const managers = await database.getRepository(Team_Member).find({ where: {
       host_id: property.hostid, status: "active", role: "Property Operations Manager",
     } });
-    return [...new Set([property.hostid, ...managers.map(member => member.member_user_id)].filter(Boolean))];
+    return [
+      { userId: property.hostid, role: "owner" },
+      ...[...new Set(managers.map(member => member.member_user_id).filter(id => id && id !== property.hostid))]
+        .map(userId => ({ userId, role: "manager" })),
+    ];
   }
 }
