@@ -1,58 +1,18 @@
 .auth-loading-screen {
-  position: relative;
-  isolation: isolate;
   display: grid;
   place-items: center;
   box-sizing: border-box;
   width: 100%;
   min-height: clamp(27rem, 58svh, 42rem);
   padding: 3.5rem 1.5rem;
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 18% 22%, rgba(13, 152, 19, 0.08), transparent 25rem),
-    linear-gradient(135deg, #f8fcf8 0%, #ffffff 52%, #f0f8f0 100%);
+  background: linear-gradient(135deg, #f8fcf8 0%, #ffffff 52%, #f0f8f0 100%);
 }
 
-.auth-loading-screen__decoration {
-  position: absolute;
-  z-index: -1;
-  top: 50%;
-  left: 50%;
-  width: min(42rem, 90vw);
-  aspect-ratio: 1;
-  border: 1px solid rgba(13, 152, 19, 0.07);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.auth-loading-screen__decoration::before,
-.auth-loading-screen__decoration::after {
-  position: absolute;
-  border: 1px solid rgba(13, 152, 19, 0.06);
-  border-radius: 50%;
-  content: "";
-}
-
-.auth-loading-screen__decoration::before {
-  inset: 2rem;
-}
-
-.auth-loading-screen__decoration::after {
-  inset: 4rem;
-}
-
-.auth-loading-screen__card {
+.auth-loading-screen__content {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(100%, 23rem);
-  box-sizing: border-box;
-  padding: 3.25rem 2rem 2.75rem;
-  border: 1px solid rgba(13, 92, 18, 0.08);
-  border-radius: 1.5rem;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 1.25rem 3.5rem rgba(20, 72, 25, 0.08);
+  width: min(100%, 24rem);
   text-align: center;
 }
 
@@ -60,7 +20,23 @@
   display: block;
   width: min(12.5rem, 72%);
   height: auto;
-  margin: 0 0 2.25rem;
+  margin: 0 0 2rem;
+}
+
+.auth-loading-screen__title {
+  margin: 0 0 0.35rem;
+  color: #173d1a;
+  font-family: "Kanit", sans-serif;
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.auth-loading-screen__message {
+  margin: 0;
+  color: #718071;
+  font-size: 0.9rem;
+  line-height: 1.5;
 }
 
 .auth-loading-screen__progress {
@@ -68,6 +44,7 @@
   display: block;
   width: 7.5rem;
   height: 0.3rem;
+  margin-top: 1.6rem;
   overflow: hidden;
   border-radius: 999px;
   background: #e5f1e5;
@@ -82,22 +59,6 @@
   border-radius: inherit;
   background: linear-gradient(90deg, #0d9813, #79c77c);
   animation: auth-loading-sweep 1.45s ease-in-out infinite;
-}
-
-.auth-loading-screen__title {
-  margin: 1.35rem 0 0.2rem;
-  color: #173d1a;
-  font-family: "Kanit", sans-serif;
-  font-size: 1.25rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-}
-
-.auth-loading-screen__message {
-  margin: 0;
-  color: #718071;
-  font-size: 0.9rem;
-  line-height: 1.5;
 }
 
 @keyframes auth-loading-sweep {
@@ -116,12 +77,8 @@
     padding: 2.5rem 1.125rem;
   }
 
-  .auth-loading-screen__card {
-    padding: 2.75rem 1.5rem 2.25rem;
-  }
-
   .auth-loading-screen__logo {
-    margin-bottom: 1.9rem;
+    margin-bottom: 1.75rem;
   }
 }
 
