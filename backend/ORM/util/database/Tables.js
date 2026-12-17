@@ -74,6 +74,7 @@ import { PriceLabs_Connection } from "../../models/PriceLabs_Connection.js";
 import { Team_Member } from "../../models/Team_Member.js";
 import { Property_Owner } from "../../models/Property_Owner.js";
 import { Property_Owner_Property } from "../../models/Property_Owner_Property.js";
+import { Owner_Statement_Snapshot } from "../../models/Owner_Statement_Snapshot.js";
 import { Document } from "../../models/Document.js";
 import { Document_Version } from "../../models/Document_Version.js";
 import { Document_Relationship } from "../../models/Document_Relationship.js";
@@ -165,6 +166,7 @@ export const Tables = [
   Team_Member,
   Property_Owner,
   Property_Owner_Property,
+  Owner_Statement_Snapshot,
   Document,
   Document_Version,
   Document_Relationship,
