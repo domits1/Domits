@@ -14,6 +14,7 @@ import SiteCheckoutReconcileService from "../business/siteCheckoutReconcileServi
 import SiteCheckoutNotifier from "../business/siteCheckoutEmails.js";
 import ReservationRepository from "../data/reservationRepository.js";
 import SiteCheckoutRepository from "../data/siteCheckoutRepository.js";
+import { STANDALONE_SITE_BOOKING_SOURCE } from "../util/siteCheckout.js";
 
 import responsejson from "../util/const/responseheader.json" with { type: "json" };
 import { bookingAvailabilityChange } from "../.shared/channelManagement/utils/channexBookingChange.js";
@@ -21,11 +22,15 @@ import { ARI_CHANGE_SOURCE } from "../.shared/channelManagement/utils/ariChangeC
 const responseHeaderJSON = responsejson;
 const REFUND_CURRENCY = "eur";
 const STRIPE_REFUND_REASON = "requested_by_customer";
+const HOST_TRANSFER_REVERSAL = Object.freeze({ reverse_transfer: true, refund_application_fee: true });
 const REFUND_STATUS = Object.freeze({
   REFUNDED: "refunded",
   NOT_REFUNDED: "not_refunded",
   UNKNOWN: "unknown",
 });
+const isWebsiteBooking = (booking) => booking.booking_source === STANDALONE_SITE_BOOKING_SOURCE;
+const isHostTransferOf = (paymentIntent, booking) =>
+  Boolean(paymentIntent?.transfer_data?.destination) && paymentIntent?.metadata?.bookingId === booking.id;
 const resolveRefundedAmount = (status, amount) => {
   if (status === REFUND_STATUS.REFUNDED) return amount;
   if (status === REFUND_STATUS.NOT_REFUNDED) return 0;
@@ -521,7 +526,7 @@ class ReservationController {
       };
     }
 
-    const refund = await this.createStripeRefund(booking.paymentid, refundAmountCents);
+    const refund = await this.createStripeRefund(booking, refundAmountCents);
     let refundStatus = resolveStripeRefundStatus(refund?.status);
     if (
       refundStatus === REFUND_STATUS.REFUNDED &&
@@ -692,7 +697,8 @@ class ReservationController {
     };
   }
 
-  async createStripeRefund(paymentIntentId, amountCents) {
+  async createStripeRefund(booking, amountCents) {
+    const paymentIntentId = booking.paymentid;
     const stripeInstance = await this.getStripeInstance();
     if (!stripeInstance) throw new Error("Stripe is not configured.");
 
@@ -711,14 +717,28 @@ class ReservationController {
       );
     }
 
+    if (isWebsiteBooking(booking) && !isHostTransferOf(paymentIntent, booking)) {
+      throw new Error(
+        `Payment ${paymentIntentId} is not the transfer to the host of website booking ${booking.id}; refund it in Stripe.`
+      );
+    }
+
+    if (isWebsiteBooking(booking)) {
+      const earlierRefunds = await stripeInstance.refunds.list({ payment_intent: paymentIntentId, limit: 1 });
+      if (earlierRefunds?.data?.[0]) return earlierRefunds.data[0];
+    }
+
     return await stripeInstance.refunds.create(
       {
         payment_intent: paymentIntentId,
         amount: amountCents,
         reason: STRIPE_REFUND_REASON,
+        ...(isWebsiteBooking(booking) ? HOST_TRANSFER_REVERSAL : {}),
       },
       {
-        idempotencyKey: `refund-${paymentIntentId}-${amountCents}`,
+        idempotencyKey: isWebsiteBooking(booking)
+          ? `refund-${paymentIntentId}`
+          : `refund-${paymentIntentId}-${amountCents}`,
       }
     );
   }
