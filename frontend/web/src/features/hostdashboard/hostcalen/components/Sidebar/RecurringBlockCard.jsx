@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { MAX_WEEKDAY_RANGE_DAYS, toKey } from "../../utils/date";
 
@@ -30,11 +30,17 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
   const [weekdays, setWeekdays] = useState([]);
   const [untilKey, setUntilKey] = useState(lastKey);
   const [blockedCount, setBlockedCount] = useState(null);
+  const latestRequestRef = useRef(0);
 
   const canBlock = weekdays.length > 0 && untilKey >= todayKey && untilKey <= lastKey;
 
-  const toggleWeekday = (index) => {
+  const resetResult = () => {
+    latestRequestRef.current += 1;
     setBlockedCount(null);
+  };
+
+  const toggleWeekday = (index) => {
+    resetResult();
     setWeekdays((current) =>
       current.includes(index) ? current.filter((day) => day !== index) : [...current, index]
     );
@@ -52,8 +58,14 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
         noValidate
         onSubmit={async (event) => {
           event.preventDefault();
-          if (canBlock) {
-            setBlockedCount((await onBlockWeekdays?.({ weekdays, fromKey: todayKey, untilKey })) ?? null);
+          if (!canBlock) {
+            return;
+          }
+          latestRequestRef.current += 1;
+          const requestId = latestRequestRef.current;
+          const count = (await onBlockWeekdays?.({ weekdays, fromKey: todayKey, untilKey })) ?? null;
+          if (requestId === latestRequestRef.current) {
+            setBlockedCount(count);
           }
         }}
       >
@@ -85,7 +97,7 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
             max={lastKey}
             value={untilKey}
             onChange={(event) => {
-              setBlockedCount(null);
+              resetResult();
               setUntilKey(event.target.value);
             }}
           />
