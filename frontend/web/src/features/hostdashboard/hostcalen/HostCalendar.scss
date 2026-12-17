@@ -2410,3 +2410,42 @@ $accent: #2f6fed;
   background: #f3f4f6;
   color: #111827;
 }
+
+.hc-occupancy-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.hc-occupancy-row {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+
+.hc-occupancy-month {
+  font-weight: 600;
+}
+
+.hc-occupancy-track {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: $background;
+  overflow: hidden;
+}
+
+.hc-occupancy-fill {
+  display: block;
+  height: 100%;
+  background: $accent;
+}
+
+.hc-occupancy-value {
+  grid-column: 2;
+  color: $muted;
+}
