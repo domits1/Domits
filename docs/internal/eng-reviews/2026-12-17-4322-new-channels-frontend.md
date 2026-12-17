@@ -1,6 +1,6 @@
 # feat(distribution): new platforms, Domits cards and marketplace cards (#4322)
 
-Pull request: (number after opening)
+Pull request: #4338
 Issue: #4322 (under #506); backend in #4329
 Design: `docs/partner/integrations/channel_manager/channex/channex_new_channels_design.md` (approved by Enes 16 Dec; Domits and marketplace cards added 17 Dec)
 Reviewed: each part before its commit (self-review: no second reviewer was run)
