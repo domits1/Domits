@@ -11,7 +11,6 @@ const DETAIL_SEPARATOR = " · ";
 
 const STATUS_CLASS_NAMES = Object.freeze({
   [DOCUMENT_DISPLAY_STATUSES.ACTIVE]: "active",
-  [DOCUMENT_DISPLAY_STATUSES.EXPIRING_SOON]: "expiring-soon",
   [DOCUMENT_DISPLAY_STATUSES.EXPIRED]: "expired",
 });
 

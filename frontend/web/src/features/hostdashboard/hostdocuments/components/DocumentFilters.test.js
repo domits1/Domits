@@ -7,7 +7,7 @@ import DocumentFilters, { DOCUMENT_TAB_PANEL_ID } from "./DocumentFilters";
 const t = en.hostDocuments;
 
 const FILTERS = { search: "", category: "", ownerId: "", propertyId: "", tab: "all" };
-const COUNTS = { all: 4, active: 2, expiringSoon: 1, expired: 1 };
+const COUNTS = { all: 4, active: 3, expired: 1 };
 const OWNERS = [
   { id: "owner-anna", first_name: "Anna", last_name: "de Vries" },
   { id: "owner-bram", first_name: "Bram", last_name: "Jansen" },
@@ -82,13 +82,13 @@ describe("DocumentFilters", () => {
     expect(screen.getByRole("combobox", { name: t.ownerFilter }).value).toBe("owner-anna");
   });
 
-  test("shows the four tabs with their counts and marks the open one", () => {
-    renderFilters({ ...FILTERS, tab: "expiringSoon" });
+  test("shows the three tabs with their counts and marks the open one", () => {
+    renderFilters({ ...FILTERS, tab: "active" });
 
     const tabs = within(screen.getByRole("tablist", { name: t.tabsLabel })).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["All 4", "Active 2", "Expiring soon 1", "Expired 1"]);
-    expect(tabs.map((tab) => tab.getAttribute("aria-selected"))).toEqual(["false", "false", "true", "false"]);
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, -1, 0, -1]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["All 4", "Active 3", "Expired 1"]);
+    expect(tabs.map((tab) => tab.getAttribute("aria-selected"))).toEqual(["false", "true", "false"]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
     expect(tabs.every((tab) => tab.getAttribute("aria-controls") === DOCUMENT_TAB_PANEL_ID)).toBe(true);
   });
 

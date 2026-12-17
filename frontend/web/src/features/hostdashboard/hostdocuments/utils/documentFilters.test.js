@@ -122,8 +122,7 @@ describe("filterDocuments", () => {
 
   test.each([
     ["all", ["lease", "policy", "permit", "notes"]],
-    ["active", ["permit", "notes"]],
-    ["expiringSoon", ["lease"]],
+    ["active", ["lease", "permit", "notes"]],
     ["expired", ["policy"]],
   ])("keeps the documents of the tab %s", (tab, expected) => {
     expect(filtered({ tab })).toEqual(expected);
@@ -138,8 +137,7 @@ describe("countDocumentsByTab", () => {
   test("counts each document under all and under exactly one status", () => {
     expect(countDocumentsByTab(DOCUMENTS, {}, LOOKUPS, NOW)).toEqual({
       all: 4,
-      active: 2,
-      expiringSoon: 1,
+      active: 3,
       expired: 1,
     });
   });
@@ -147,14 +145,13 @@ describe("countDocumentsByTab", () => {
   test("counts only the documents that match the other filters, whatever tab is open", () => {
     expect(countDocumentsByTab(DOCUMENTS, { propertyId: VILLA, tab: "expired" }, LOOKUPS, NOW)).toEqual({
       all: 2,
-      active: 1,
-      expiringSoon: 1,
+      active: 2,
       expired: 0,
     });
   });
 
   test("counts zero for every tab without documents", () => {
-    expect(countDocumentsByTab([], {}, LOOKUPS, NOW)).toEqual({ all: 0, active: 0, expiringSoon: 0, expired: 0 });
+    expect(countDocumentsByTab([], {}, LOOKUPS, NOW)).toEqual({ all: 0, active: 0, expired: 0 });
   });
 });
 
