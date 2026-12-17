@@ -112,12 +112,20 @@ select.chdist-modal__input {
 .chdist-card__name { margin: 0; font-size: 1rem; font-weight: 600; color: var(--chdist-dark); }
 .chdist-card__description { margin: .5rem 0 0; font-size: .9rem; line-height: 1.5; color: #666; }
 
-/* Three tiles side by side; each at least ~15rem wide, so on a narrow screen they wrap to one per row. */
-.chdist-tile-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+/* At most three tiles side by side (#4322), each at least ~15rem wide, so a narrower screen shows two, then one per row.
+   The max() keeps a fourth column from fitting on a wide screen. */
+.chdist-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(15rem, calc((100% - 2rem) / 3)), 1fr));
+  gap: 1rem;
+}
 .chdist-card--tile { display: flex; flex-direction: column; min-height: 13rem; }
 .chdist-card--tile .chdist-card__row { margin-bottom: 1rem; }
 /* margin-top: auto pushes the switch to the bottom right, whatever the length of the text above it. */
 .chdist-card__switch { align-self: flex-end; margin-top: auto; }
+/* The Domits cards (#4322) have a link where the platform cards have a switch. */
+.chdist-card__link { align-self: flex-start; margin-top: auto; padding-top: .75rem; font-size: .9rem; font-weight: 600; color: var(--chdist-primary-hover); }
+.chdist-card__link:hover { text-decoration: underline; }
 .chdist-card__reason { margin: .5rem 0 0; font-size: .85rem; color: var(--chdist-error-text); }
 .chdist-card__meta { margin: .5rem 0 0; font-size: .85rem; color: #888; }
 
@@ -336,6 +344,7 @@ select.chdist-modal__input {
 
 .chdist-platform__identity { display: flex; align-items: center; gap: .75rem; }
 .chdist-platform__logo { width: 32px; height: 32px; object-fit: contain; }
+svg.chdist-platform__logo { color: var(--chdist-primary-hover); }
 .chdist-platform__controls { display: flex; align-items: center; gap: .75rem; }
 
 .chdist-switch { position: relative; display: inline-block; width: 44px; height: 24px; }

@@ -18,6 +18,7 @@ import { describeListingTitle } from "../utils/listingTitle";
 import { NotReadyNotice, SettingUpNotice } from "./DistributionNotices";
 import RefreshIcon from "./RefreshIcon";
 import SyncStatusCard from "./SyncStatusCard";
+import DomitsChannelCards from "./DomitsChannelCards";
 
 const LOADING_MESSAGE = "Loading your listings…";
 const NO_LISTINGS_MESSAGE = "You have no listings yet.";
@@ -154,22 +155,21 @@ function PlatformCardsSection() {
         <SettingUpNotice onRetry={() => connectFlow.retry({ listing: selected })} busy={connectFlow.isActive} />
       )}
 
-      {showCards && (
-        <>
-          <div className="chdist-tile-grid">
-            {PLATFORMS.map((platform) => (
-              <PlatformCard
-                key={platform.otaCode}
-                platform={platform}
-                state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
-                onToggle={canToggle ? handleToggle : undefined}
-                turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channexChannelId)}
-              />
-            ))}
-          </div>
-          <SyncStatusCard listing={selected} />
-        </>
-      )}
+      {/* The Domits cards always come first (#4322); the platform tiles follow once the listing is ready. */}
+      <div className="chdist-tile-grid">
+        <DomitsChannelCards listing={selected} />
+        {showCards &&
+          PLATFORMS.map((platform) => (
+            <PlatformCard
+              key={platform.otaCode}
+              platform={platform}
+              state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
+              onToggle={canToggle ? handleToggle : undefined}
+              turnOffEnabled={DISCONNECT_AVAILABLE && Boolean(channelOf(platform.otaCode)?.channexChannelId)}
+            />
+          ))}
+      </div>
+      {showCards && <SyncStatusCard listing={selected} />}
 
       <DisconnectFlowLayer disconnectFlow={disconnectFlow} />
       <ConnectFlowLayer

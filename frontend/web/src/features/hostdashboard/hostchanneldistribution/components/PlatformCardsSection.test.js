@@ -12,7 +12,10 @@ import {
   refreshChannels,
 } from "../services/hostDistributionApi";
 
+import { fetchWebsiteSiteByPropertyId } from "../../website/services/websiteSiteService";
+
 jest.mock("../services/hostDistributionApi");
+jest.mock("../../website/services/websiteSiteService");
 
 // The not-ready notice links to other dashboard pages, and a link needs a router around it.
 const render = (ui) => renderWithoutRouter(ui, { wrapper: MemoryRouter });
@@ -48,6 +51,58 @@ describe("PlatformCardsSection", () => {
     jest.resetAllMocks();
     jest.spyOn(console, "error").mockImplementation(() => {});
     getHostListings.mockResolvedValue({ listings: [LIVE_LISTING] });
+    fetchWebsiteSiteByPropertyId.mockResolvedValue(null);
+  });
+
+  describe("the two Domits cards (#4322)", () => {
+    const tileNames = () =>
+      [...document.querySelectorAll(".chdist-tile-grid .chdist-card__name")].map((name) => name.textContent);
+
+    test("come first, before Booking.com, in one grid with the platforms", async () => {
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+
+      expect(tileNames().slice(0, 3)).toEqual(["Domits OTA Booking Channel", "Domits Direct Bookings", "Booking.com"]);
+      expect(tileNames()).toHaveLength(10);
+    });
+
+    test("have no switch", async () => {
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+
+      expect(within(cardFor("Domits OTA Booking Channel")).queryByRole("switch")).not.toBeInTheDocument();
+      expect(within(cardFor("Domits Direct Bookings")).queryByRole("switch")).not.toBeInTheDocument();
+    });
+
+    test("the website card says Live when the listing's website is published", async () => {
+      fetchWebsiteSiteByPropertyId.mockResolvedValue({ site: { status: "PUBLISHED" } });
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+
+      expect(await within(cardFor("Domits Direct Bookings")).findByText("Live")).toBeInTheDocument();
+      expect(fetchWebsiteSiteByPropertyId).toHaveBeenCalledWith("p1");
+    });
+
+    test("the website card links to the Website page when there is no published website", async () => {
+      fetchWebsiteSiteByPropertyId.mockResolvedValue({ site: { status: "DRAFT" } });
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+
+      const link = await within(cardFor("Domits Direct Bookings")).findByRole("link", { name: "Build your website" });
+      expect(link).toHaveAttribute("href", "/hostdashboard/website");
+    });
+
+    test("an unpublished listing shows the notice and only the two Domits cards", async () => {
+      getHostListings.mockResolvedValue({
+        listings: [listing("p0", "Draft", { distribution: { status: "NOT_ENABLED", missing: ["NOT_PUBLISHED"] } })],
+      });
+      render(<PlatformCardsSection />);
+
+      expect(await screen.findByText("Publish your listing first")).toBeInTheDocument();
+      expect(tileNames()).toEqual(["Domits OTA Booking Channel", "Domits Direct Bookings"]);
+      const publish = within(cardFor("Domits OTA Booking Channel")).getByRole("link", { name: "Publish your listing" });
+      expect(publish).toHaveAttribute("href", "/hostdashboard/listings");
+    });
   });
 
   test("no card carries the Vrbo bookings note: it shows in the Vrbo connect popup instead", async () => {
@@ -68,13 +123,13 @@ describe("PlatformCardsSection", () => {
     expect(toolbar.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  test("shows all platforms as tiles in one grid", async () => {
+  test("shows the Domits cards and all platforms as tiles in one grid", async () => {
     render(<PlatformCardsSection />);
     await screen.findByText("Booking.com");
 
     const grid = cardFor("Booking.com").parentElement;
     expect(grid).toHaveClass("chdist-tile-grid");
-    expect(grid.querySelectorAll(".chdist-card")).toHaveLength(8);
+    expect(grid.querySelectorAll(".chdist-card")).toHaveLength(10);
   });
 
   // #4294: the Sync status card of the listing in the picker, under the tiles.
