@@ -69,10 +69,10 @@ The switch stays off and disabled whatever the channel data says.
 |---|---|
 | `utils/platformLogos.js` | Logos for the five (icon-expedia, icon-agoda, icon-tripcom, icon-hopper, icon-google in `src/images/`) |
 | `utils/connectChecklist.js` | Checklist lines and connect notes below |
-| `utils/connectGuides.js` | Four text-only guides (below), slugs `expedia`, `agoda`, `trip-com`, `hopper-homes` |
+| `utils/connectGuides.js` | Four guides (below), with pictures where Channex has them, slugs `expedia`, `agoda`, `trip-com`, `hopper-homes` |
 | `utils/disconnectConfirm.js` | `REOPEN_PLACE`: Expedia "in Expedia Partner Central", Agoda "in Agoda YCS", Trip.com "in Trip.com eBooking"; Hopper Homes uses the default "on Hopper Homes" |
 | `components/SyncStatusCard.js` | The bookings table leaves out platforms with `available: false` |
-| `styles/HostChannelDistribution.css` | The tile grid shows at most 3 per row, so 8 tiles fill rows of 3, 3 and 2 on a desktop instead of 4, 4 and 1; it still wraps to 2 and 1 on narrow screens |
+| `styles/HostChannelDistribution.css` | The tile grid shows at most 3 per row; with the two Domits cards that is 10 tiles in rows of 3, 3, 3 and 1 (Google alone) on a desktop; it still wraps to 2 and 1 on narrow screens |
 
 ### Checklist lines (host text)
 
@@ -120,6 +120,39 @@ only. The Activate step reuses the existing Activate picture.
   Actions and click Activate on your existing Hopper Homes channel. Do not create a new one: Hopper does not allow
   an old account to reconnect.
 
+### The two Domits cards (asked by Stefan, 17 Dec 2026)
+
+The first two tiles, before Booking.com, in the same tile look, with no switch: "Domits OTA Booking Channel" and
+"Domits Direct Bookings". Each says Live or Not live for the selected listing and, when not live, links to the page
+that makes it live.
+
+| Card | Live when | Not live |
+|---|---|---|
+| Domits OTA Booking Channel | the listing is published (`NOT_PUBLISHED` is not among its missing items) | "Publish your listing" → Listings page |
+| Domits Direct Bookings | the Website feature returns a site with status `PUBLISHED` for the listing | "Build your website" → Website page |
+
+- The Domits cards show in every state of the listing. When the listing is not ready, the tab shows the existing
+  notice and only the two Domits cards; the platform tiles follow once it is ready.
+- The website status comes from the Website feature's own call (`fetchWebsiteSiteByPropertyId`), per listing.
+  While it loads the card says "Checking…"; when it fails, "Status unknown" with "We couldn't check your website.
+  Reload the page to try again." (never "Not live").
+- The page subtitle becomes "Show your listings on domits.com, your own website and other booking platforms."
+- Files: `utils/domitsChannels.js` (rules), `hooks/useWebsiteCheck.js`, `components/DomitsChannelCard.js`,
+  `components/DomitsChannelCards.js`, `components/PlatformCardsSection.js` (wiring).
+
+### Marketplace cards (asked by Stefan, 17 Dec 2026)
+
+The integration marketplace (`hostintegrations/utils/integrationCatalog.js`) gets seven cards, with a description in
+English, Dutch, German and Spanish:
+
+| Card | Status | Leads to |
+|---|---|---|
+| Domits OTA Booking Channel, Domits Direct Bookings | Available, also without Distribution access | Distribution page; without access straight to Listings / Website |
+| Expedia, Agoda, Trip.com, Hopper Homes | Available | Distribution page, like Booking.com (without access: On request, Sales) |
+| Google Vacation Rentals | In development | Sales, like SiteMinder |
+
+The button keeps the marketplace's shared label "Connect" (Enes, 17 Dec).
+
 ## Backend (.shared/channelManagement)
 
 | File | Change |
@@ -144,6 +177,7 @@ The import service needs no change: it reads the channel's actions and makes no 
 | A booking's `ota_name` is spelled differently than expected | Booking is stored and blocks the dates as usual | The booking is missing from that platform's row in the Sync status card; fixed by adding the spelling |
 | Agoda or Hopper Homes bookings from before the connect | Connect note and guide step | "Block those dates in your Domits calendar" before connecting, "Add yourself" in the post-connect checks |
 | The Google switch is clicked | Switch is disabled | Nothing happens; the badge says Not available yet |
+| The website check fails or is slow | `usePropertyScopedRequest` error state | Direct Bookings card says "Checking…", then "Status unknown" with what to do; never "Not live" |
 
 ## Tests (test-first)
 
@@ -152,6 +186,10 @@ The import service needs no change: it reads the channel's actions and makes no 
 - `connectChecklist`, `connectGuides`, `disconnectConfirm`: table tests for the new platforms, `connectGuidePath`
   for the four slugs, no guide for Google.
 - `SyncStatusCard`: the table has no Google row.
+- `domitsChannels`: Live, Not live with its link, Checking and Status unknown per card; `PlatformCardsSection`: the
+  Domits cards come first, have no switch, and show alone with the notice for an unpublished listing.
+- Marketplace catalog: the seven cards, their status and link, with and without Distribution access, texts in four
+  languages.
 - `channexIframeUrl`: the channels filter includes EXP, AGO, CTP and HPH and not GHA.
 - `providerClient` channel listing: each new adapter and short code maps to its otaCode.
 - `upcomingOtaBookings`: each new source spelling maps to its otaCode.
@@ -159,8 +197,9 @@ The import service needs no change: it reads the channel's actions and makes no 
 
 ## Delivery
 
-Two PRs, backend first: the backend change makes the Channex screen offer the new platforms, so it must be live
-before the tiles can be switched on. Then the frontend PR with the tiles, popups, guides and grid.
+Two PRs: backend (#4329) and frontend. Backend changes are live for www.domits.com as soon as they merge into
+acceptance, the tiles only with the release to main, so both PRs are merged and released to main on the same day.
+Otherwise a host could connect a platform in the Channex screen that has no tile yet.
 
 ## Open points
 
