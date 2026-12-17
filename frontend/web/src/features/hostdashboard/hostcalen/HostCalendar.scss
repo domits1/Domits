@@ -2410,3 +2410,23 @@ $accent: #2f6fed;
   background: #f3f4f6;
   color: #111827;
 }
+
+.hc-conflicts-copy {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: $muted;
+}
+
+.hc-conflicts-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  display: grid;
+  gap: 4px;
+}
+
+.hc-conflicts-more {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: $muted;
+}
