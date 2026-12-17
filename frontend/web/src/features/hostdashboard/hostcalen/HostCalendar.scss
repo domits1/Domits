@@ -1398,6 +1398,50 @@ $accent: #2f6fed;
   cursor: not-allowed;
 }
 
+.hc-recurring-block-card {
+  margin-top: 12px;
+}
+
+.hc-recurring-block-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.hc-recurring-block-day {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid $border;
+  border-radius: 8px;
+  background: $surface;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.hc-recurring-block-day.is-on {
+  border-color: #15803d;
+  background: #f0fdf4;
+}
+
+.hc-recurring-block-until {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.hc-recurring-block-status {
+  display: block;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
 .hc-sync-card {
   background: $surface;
   border: 1px solid $border;

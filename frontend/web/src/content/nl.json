@@ -2354,7 +2354,15 @@
     "unknownSourceLimitation": "Er is een aanvullende beperking in de brongegevens die gecontroleerd moet worden.",
     "onlyBookingsToReview": "Toon alleen boekingen die gecontroleerd moeten worden",
     "noBookingsNeedReview": "Er zijn geen boekingen die gecontroleerd moeten worden.",
-    "noLoadedBookingsNeedReview": "Er zijn geen geladen boekingen die gecontroleerd moeten worden. Na het laden van de resterende pagina's kunnen er nog boekingen bijkomen die gecontroleerd moeten worden."
+    "noLoadedBookingsNeedReview": "Er zijn geen geladen boekingen die gecontroleerd moeten worden. Na het laden van de resterende pagina's kunnen er nog boekingen bijkomen die gecontroleerd moeten worden.",
+    "exportSourceData": "Alle brongegevens exporteren (CSV)",
+    "exportSourceDataNote": "Voor de export worden eerst alle resterende boekingspagina's geladen. Het bestand bevat alleen brongegevens en is geen definitieve eigenaarsafrekening.",
+    "exportingSourceData": "Resterende pagina's laden…",
+    "exportSourceDataError": "We konden niet alle brongegevens voor de export laden. Probeer het opnieuw.",
+    "searchLoadedBookings": "Geladen boekingen zoeken",
+    "searchLoadedBookingsPlaceholder": "Boeking, accommodatie, status of bron",
+    "searchLoadedBookingsNote": "Zoeken werkt alleen voor boekingen die al in dit overzicht zijn geladen. Laad meer om extra boekingen mee te nemen.",
+    "noBookingSearchResults": "Geen geladen boekingen komen overeen met je zoekopdracht."
   },
   "hostDocuments": {
     "title": "Documenten",

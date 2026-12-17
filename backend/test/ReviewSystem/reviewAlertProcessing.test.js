@@ -90,21 +90,61 @@ test("failures preserve durable work and publication success", async () => {
   await expect(reviews.changePublicationState({ ...review, status: "APPROVED", publication_status: "UNPUBLISHED", verification_status: "VERIFIED" }, "APPROVED", "PUBLISHED", async () => true)).resolves.toMatchObject({ status: "PUBLISHED" });
   expect(alerts.afterPublication).toHaveBeenCalledWith(published);
 });
-test("persisted failures stop scheduling the work after three attempts", async () => {
-  let work = job("publication");
+test.each(["publication", "overdue"])("persisted %s failures back off and exhaust the phase", async phase => {
+  let work = job(phase);
   delivery.deliver.mockResolvedValue([{ status: "FAILED" }]);
   repository.advance.mockImplementation(async (previous, payload, due_at) => {
     work = { ...previous, version: previous.version + 1, payload: JSON.stringify(payload), due_at };
     return { affected: 1 };
   });
-  for (const attempts of [1, 2, 3]) {
+  for (const [index, delay] of [60_000, 300_000, 1_800_000].entries()) {
     await service.process(work);
-    expect(JSON.parse(work.payload)).toMatchObject({ phase: "publication", attempts });
-    expect(work.due_at).toBe(attempts < 3 ? now + 60_000 : null);
+    expect(JSON.parse(work.payload)).toMatchObject({ phase, attempts: index + 1 });
+    expect(work.due_at).toBe(now + delay);
   }
+  await service.process(work);
+  expect(work.due_at).toBe(phase === "publication" ? now + 1 : null);
+  expect(JSON.parse(work.payload)).toEqual({ reviewId: "r1", publishedAt, phase: "overdue",
+    ...(phase === "overdue" ? { attempts: 4 } : {}) });
   expect(JSON.parse(console.error.mock.calls.at(-1)[0])).toMatchObject({
-    event: "REVIEW_ALERT_WORK_EXHAUSTED", workId: work.id, attempts: 3, requiresReconciliation: true,
+    event: "REVIEW_ALERT_WORK_EXHAUSTED", workId: work.id, attempts: 4, requiresReconciliation: true,
   });
+});
+
+test.each(["publication", "overdue"])("scheduled %s work retries when a recipient gains an email address", async phase => {
+  const pending = new Map();
+  let email;
+  const invoke = jest.fn(async () => [{ Attributes: email ? [{ Name: "email", Value: email }] : [] }]);
+  service.delivery = new ReviewAlertNotificationService({
+    recipients: { resolve: async () => [{ userId: "h1", role: "owner" }] },
+    repository: {
+      createAlertIfMissing: async row => {
+        if (!pending.has(row.event_key)) pending.set(row.event_key, row.email_pending);
+      },
+      claimEmailForAlert: async (_, key) => {
+        if (!pending.get(key)) return false;
+        pending.set(key, false);
+        return true;
+      },
+    },
+    preferences: { findByUserId: async () => null }, notifier: { invoke },
+  });
+  const work = job(phase);
+  await service.process(work);
+  const expectedEmails = phase === "publication" ? 2 : 1;
+  expect([...pending.values()]).toEqual(Array(expectedEmails).fill(true));
+  expect(invoke.mock.calls.every(([name]) => name === "GetUserInfo")).toBe(true);
+  const [, retry, dueAt] = repository.advance.mock.lastCall;
+  expect(retry).toMatchObject({ phase, attempts: 1 });
+  expect(dueAt).toBe(now + 60_000);
+
+  email = "h@example.com";
+  service.now = () => dueAt;
+  repository.due.mockResolvedValue([{ ...work, version: 1, payload: JSON.stringify(retry) }]);
+  await service.run();
+  expect(invoke.mock.calls.filter(([name]) => name === "EmailNotificationService")).toHaveLength(expectedEmails);
+  expect([...pending.values()]).toEqual(Array(expectedEmails).fill(false));
+  expect(repository.advance.mock.lastCall[2]).toBe(phase === "publication" ? dueAt + 1 : null);
 });
 
 test("no recipients completes publication and resets the retry budget for overdue alerts", async () => {
@@ -135,7 +175,10 @@ test("alert schedule is separate from invitations and processes a bounded reposi
   const run = jest.spyOn(ReviewAlertProcessingService.prototype, "run").mockResolvedValue({ processed: 0 });
   const invites = jest.spyOn(ReviewService.prototype, "processReviewRequests").mockResolvedValue([]);
   const event = name => ({ source: "aws.events", "detail-type": "Scheduled Event", resources: [`arn:aws:events:eu-north-1:123:rule/${name}`] });
-  expect((await handler(event("domits-review-alerts"))).statusCode).toBe(200); expect(run).toHaveBeenCalledTimes(1); expect(invites).not.toHaveBeenCalled();
+  await expect(handler(event("domits-review-alerts"))).resolves.toEqual({ processed: 0 });
+  expect(run).toHaveBeenCalledTimes(1); expect(invites).not.toHaveBeenCalled();
+  run.mockRejectedValueOnce(new Error("worker failed"));
+  await expect(handler(event("domits-review-alerts"))).rejects.toThrow("worker failed");
   await handler(event("domits-review-requests")); expect(invites).toHaveBeenCalledTimes(1);
 });
 test("queue bounds reads and advances only the version it evaluated", async () => {
@@ -169,8 +212,23 @@ test("the scan skips a failed property and still advances past a failed page bou
 });
 
 test("migration waits for DSQL index readiness in both schemas", async () => {
-  const query = jest.fn(async sql => sql.includes("CREATE INDEX") ? [{ job_id: "job" }] : [{ ready: true }]);
-  await new CreateReviewAlertWork20261115().up({ connection: { options: { host: "db.dsql.example" } }, query });
+  const query = jest.fn(async sql => {
+    if (sql.startsWith("CREATE INDEX ASYNC")) return [{ job_id: "job" }];
+    if (sql === "CALL sys.wait_for_job($1)") return [{ succeeded: true }];
+    if (!sql.startsWith("CREATE TABLE")) throw new Error(`Unexpected SQL: ${sql}`);
+  });
+  const migration = new CreateReviewAlertWork20261115();
+  const runner = { connection: { options: { host: "db.dsql.example" } }, query };
+  await migration.up(runner);
   expect(query.mock.calls.filter(([sql]) => sql.includes("CREATE TABLE"))).toHaveLength(2);
-  expect(query).toHaveBeenCalledWith("SELECT sys.wait_for_job($1) AS ready", ["job"]);
+  expect(query.mock.calls.filter(([sql]) => sql.startsWith("CALL"))).toEqual([
+    ["CALL sys.wait_for_job($1)", ["job"]],
+    ["CALL sys.wait_for_job($1)", ["job"]],
+  ]);
+  expect(migration.transaction).toBe(false);
+  query.mockClear();
+  const activeRunner = { ...runner, isTransactionActive: true };
+  await expect(migration.up(activeRunner)).rejects.toThrow("requires autocommit");
+  await expect(migration.down(activeRunner)).rejects.toThrow("requires autocommit");
+  expect(query).not.toHaveBeenCalled();
 });
