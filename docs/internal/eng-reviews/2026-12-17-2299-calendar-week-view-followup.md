@@ -1,6 +1,6 @@
 # fix(host-calendar): follow-up to the Week view, clear a hidden selection and name both years (#2299)
 
-Pull request: #
+Pull request: #4326
 Issue: #2299
 Reviewed commit: 161d041a4
 Result: no blocking findings
