@@ -49,4 +49,17 @@ describe("useCalendarSelection when the shown days change", () => {
 
     expect(result.current.selectedDateKeys).toEqual(["2026-12-16"]);
   });
+
+  it("resets the price the host typed together with the selection", async () => {
+    const { result, rerender } = renderHook((props) => useCalendarSelection(props), { initialProps: hookProps });
+    await selectDay(result, "2026-12-16");
+    act(() => result.current.handleSelectionPriceChange("150"));
+    expect(result.current.selectionPriceInput).toBe("150");
+    expect(result.current.selectionPriceDirty).toBe(true);
+
+    rerender({ ...hookProps, cursor: utc(2026, 12, 21), monthGrid: weekOf(21) });
+
+    expect(result.current.selectionPriceInput).toBe("");
+    expect(result.current.selectionPriceDirty).toBe(false);
+  });
 });

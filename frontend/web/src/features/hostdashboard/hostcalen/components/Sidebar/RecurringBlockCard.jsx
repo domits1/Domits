@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { MAX_WEEKDAY_RANGE_DAYS, toKey } from "../../utils/date";
 
@@ -30,11 +30,18 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
   const [weekdays, setWeekdays] = useState([]);
   const [untilKey, setUntilKey] = useState(lastKey);
   const [blockedCount, setBlockedCount] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const latestRequestRef = useRef(0);
 
   const canBlock = weekdays.length > 0 && untilKey >= todayKey && untilKey <= lastKey;
 
-  const toggleWeekday = (index) => {
+  const resetResult = () => {
+    latestRequestRef.current += 1;
     setBlockedCount(null);
+  };
+
+  const toggleWeekday = (index) => {
+    resetResult();
     setWeekdays((current) =>
       current.includes(index) ? current.filter((day) => day !== index) : [...current, index]
     );
@@ -50,10 +57,21 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
 
       <form
         noValidate
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
-          if (canBlock) {
-            setBlockedCount(onBlockWeekdays?.({ weekdays, fromKey: todayKey, untilKey }) ?? 0);
+          if (!canBlock || isSaving) {
+            return;
+          }
+          latestRequestRef.current += 1;
+          const requestId = latestRequestRef.current;
+          setIsSaving(true);
+          try {
+            const count = (await onBlockWeekdays?.({ weekdays, fromKey: todayKey, untilKey })) ?? null;
+            if (requestId === latestRequestRef.current) {
+              setBlockedCount(count);
+            }
+          } finally {
+            setIsSaving(false);
           }
         }}
       >
@@ -85,13 +103,13 @@ export default function RecurringBlockCard({ onBlockWeekdays }) {
             max={lastKey}
             value={untilKey}
             onChange={(event) => {
-              setBlockedCount(null);
+              resetResult();
               setUntilKey(event.target.value);
             }}
           />
         </label>
 
-        <button type="submit" className="hc-availability-settings-save-btn" disabled={!canBlock}>
+        <button type="submit" className="hc-availability-settings-save-btn" disabled={!canBlock || isSaving}>
           Block these days
         </button>
         <output className="hc-recurring-block-status">
