@@ -25,7 +25,11 @@ const build = ({ hostListings, hostAccount = account, mappings = {} } = {}) => {
     listings: { findListingsByHost: jest.fn().mockResolvedValue(hostListings) },
     accounts: { findByUserIdAndChannel: jest.fn().mockResolvedValue(hostAccount) },
     props: { findInUseByAccountAndListing: jest.fn(async (_accountId, propertyId) => mappings[propertyId] ?? null) },
-    outbox: { hasWaitingRows: jest.fn().mockResolvedValue(false) },
+    outbox: {
+      syncSummary: jest.fn().mockResolvedValue({ lastSentAt: null, waitingCount: 0 }),
+      listRecentOutcomes: jest.fn().mockResolvedValue([]),
+      listFullSyncRows: jest.fn().mockResolvedValue([]),
+    },
     channex,
     credentialStore: { readSecretOrNull: jest.fn().mockResolvedValue({ apiKey: "key-1" }) },
     channelRows: {
@@ -36,7 +40,7 @@ const build = ({ hostListings, hostAccount = account, mappings = {} } = {}) => {
     importBookings: jest.fn().mockResolvedValue({ done: true }),
     roomTypes: { listByAccountId: jest.fn().mockResolvedValue([]) },
     ratePlans: { listByAccountId: jest.fn().mockResolvedValue([]) },
-    bookings: { countUpcomingBookingsBySource: jest.fn().mockResolvedValue([]) },
+    bookings: { listBookingActivityBySource: jest.fn().mockResolvedValue([]) },
   });
   return { service, channex };
 };

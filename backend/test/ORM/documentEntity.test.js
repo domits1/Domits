@@ -4,6 +4,7 @@ import { Document } from "database/models/Document";
 import { Document_Version } from "database/models/Document_Version";
 import { Tables } from "../../ORM/util/database/Tables.js";
 import { Document20261124 } from "../../ORM/migrations/20261124_document.js";
+import { ACTIVE_DOCUMENT_STATUS } from "../../functions/documents/util/constant/documentConstants.js";
 import {
   columnDefinitions,
   columnLines,
@@ -127,6 +128,21 @@ describe("Document entity", () => {
     const metadata = await loadMetadata(Document);
     const defaults = ["status", "visibility"].map((column) => metadata.findColumnWithDatabaseName(column).default);
     expect(defaults).toEqual(["active", "internal"]);
+  });
+});
+
+describe("the active status of the documents Lambda", () => {
+  const SOURCE_SCHEMAS = SOURCES.flatMap(([label, loadSql]) => SCHEMAS.map(({ schema }) => [label, schema, loadSql]));
+
+  it.each(SOURCE_SCHEMAS)("is the status default of %s in %s", async (_label, schema, loadSql) => {
+    expect(columnLines(await loadSql(), `${schema}.document`)).toContain(
+      `status VARCHAR(20) NOT NULL DEFAULT '${ACTIVE_DOCUMENT_STATUS}'`
+    );
+  });
+
+  it("is the status default of the Document entity", async () => {
+    const metadata = await loadMetadata(Document);
+    expect(metadata.findColumnWithDatabaseName("status").default).toBe(ACTIVE_DOCUMENT_STATUS);
   });
 });
 

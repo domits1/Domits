@@ -78,9 +78,11 @@ describe("buildChannexIframeUrl", () => {
     expect(url.searchParams.get("property_id")).toBe("property-1");
   });
 
-  // Only the three OTAs Domits supports can be connected (D6); Channex hides the rest.
-  test("offers only Booking.com, Airbnb and Vrbo, in English", () => {
-    expect(url.searchParams.get("channels")).toBe("BDC,ABB,VRB");
+  // Only the OTAs Domits has a tile for can be connected (D6, #4322); Channex hides the rest. Google Vacation Rentals
+  // (GHA) has a tile, but its switch cannot be turned on, so it is not offered. Hopper Homes is HOPH in the connect
+  // screen today (Channex support, 17 Dec); HPH is kept for when Channex fixes it.
+  test("offers only the platforms Domits supports, in English", () => {
+    expect(url.searchParams.get("channels")).toBe("BDC,ABB,VRB,EXP,AGO,CTP,HOPH,HPH");
     expect(url.searchParams.get("lng")).toBe("en");
   });
 });

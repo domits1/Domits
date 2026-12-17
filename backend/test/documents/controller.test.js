@@ -41,13 +41,26 @@ const createEvent = ({ headers = { Authorization: "access-token-1" }, body = JSO
   body,
 });
 
-const controllerFor = ({ role = "Host", getUser, createUploadUrl, createDocument, listDocuments, getViewUrl } = {}) => {
+const CHANGED = Object.freeze({ document: { id: DOCUMENT_ID, status: "archived", links: [] } });
+
+const controllerFor = ({
+  role = "Host",
+  getUser,
+  createUploadUrl,
+  createDocument,
+  listDocuments,
+  getViewUrl,
+  stateChange = {},
+} = {}) => {
   const authManager = { getUser: getUser ?? jest.fn().mockResolvedValue({ userId: TOKEN_USER, role }) };
   const uploadService = { createUploadUrl: createUploadUrl ?? jest.fn().mockResolvedValue(UPLOAD) };
   const documentService = {
     createDocument: createDocument ?? jest.fn().mockResolvedValue(SAVED),
     listDocuments: listDocuments ?? jest.fn().mockResolvedValue(LISTED),
     getViewUrl: getViewUrl ?? jest.fn().mockResolvedValue(VIEW_URL),
+    archiveDocument: stateChange.archiveDocument ?? jest.fn().mockResolvedValue(CHANGED),
+    unarchiveDocument: stateChange.unarchiveDocument ?? jest.fn().mockResolvedValue(CHANGED),
+    deleteDocument: stateChange.deleteDocument ?? jest.fn().mockResolvedValue(CHANGED),
   };
   const controller = new Controller({ authManager, uploadService, documentService });
   return { controller, authManager, uploadService, documentService };
@@ -376,5 +389,87 @@ describe("GET view-url", () => {
 
     expect(response.statusCode).toBe(500);
     expect(bodyOf(response)).toEqual(GENERIC_ERROR);
+  });
+});
+
+describe.each([
+  ["archive", "archiveDocument"],
+  ["unarchive", "unarchiveDocument"],
+  ["delete", "deleteDocument"],
+])("POST %s", (action, method) => {
+  const stateEvent = ({ headers = { Authorization: "access-token-1" }, query = {} } = {}) => ({
+    httpMethod: "POST",
+    headers,
+    queryStringParameters: { action, id: DOCUMENT_ID, ...query },
+  });
+
+  const rejectingWith = (error) => ({ [method]: jest.fn().mockRejectedValue(error) });
+
+  test.each(["Host", "Admin"])("changes a %s's own document and answers 200 with it", async (role) => {
+    const { controller, documentService } = controllerFor({ role });
+
+    const response = await controller[method](stateEvent());
+
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toEqual(CHANGED);
+    expect(documentService[method]).toHaveBeenCalledWith(TOKEN_USER, { action, id: DOCUMENT_ID });
+  });
+
+  it("takes the host from the token and hands the query as sent to the service", async () => {
+    const { controller, documentService } = controllerFor();
+
+    await controller[method](stateEvent({ query: { hostId: "other-host" } }));
+
+    expect(documentService[method]).toHaveBeenCalledWith(TOKEN_USER, {
+      action,
+      id: DOCUMENT_ID,
+      hostId: "other-host",
+    });
+  });
+
+  it("answers 401 and changes nothing when the token is refused", async () => {
+    const getUser = jest.fn().mockRejectedValue(new UnauthorizedException("No authorization token provided."));
+    const { controller, documentService } = controllerFor({ getUser });
+
+    const response = await controller[method](stateEvent({ headers: {} }));
+
+    expect(response.statusCode).toBe(401);
+    expect(bodyOf(response)).toEqual({ message: "No authorization token provided." });
+    expect(documentService[method]).not.toHaveBeenCalled();
+  });
+
+  test.each(["Guest", "host", null])("answers 403 to the group %p and changes nothing", async (role) => {
+    const { controller, documentService } = controllerFor({ role });
+
+    const response = await controller[method](stateEvent());
+
+    expect(response.statusCode).toBe(403);
+    expect(bodyOf(response)).toEqual({ message: "You must be a Host or Admin to manage documents." });
+    expect(documentService[method]).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [400, new BadRequestException("id must be the id of a document, in lower case.")],
+    [404, new NotFoundException("The document was not found.")],
+    [409, new ConflictException("This document could not be saved because something changed at the same time.")],
+  ])("passes a %i from the service on with its reason", async (statusCode, error) => {
+    const { controller } = controllerFor({ stateChange: rejectingWith(error) });
+
+    const response = await controller[method](stateEvent());
+
+    expect(response.statusCode).toBe(statusCode);
+    expect(bodyOf(response)).toEqual({ message: error.message });
+  });
+
+  it("logs an unexpected failure and answers only the generic message", async () => {
+    const failure = new Error("connection terminated unexpectedly");
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    const { controller } = controllerFor({ stateChange: rejectingWith(failure) });
+
+    const response = await controller[method](stateEvent());
+
+    expect(response.statusCode).toBe(500);
+    expect(bodyOf(response)).toEqual(GENERIC_ERROR);
+    expect(log).toHaveBeenCalledWith(failure);
   });
 });

@@ -1,7 +1,5 @@
 @use "../../../../styles/sass/variables" as *;
-
-$host-owners-error: #c0392b;
-$host-owners-error-bg: #fff5f5;
+@use "./hostOwnersColors" as *;
 
 .host-owners {
   display: flex;

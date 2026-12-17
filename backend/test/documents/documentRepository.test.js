@@ -313,7 +313,25 @@ describe("DocumentRepository.findDocuments", () => {
     return { findOf, entityFilterCalls, linkCalls };
   };
 
-  const listRequest = (overrides = {}) => ({ hostId: HOST, category: null, entity: null, ...overrides });
+  const listRequest = (overrides = {}) => ({
+    hostId: HOST,
+    category: null,
+    entity: null,
+    archived: false,
+    ...overrides,
+  });
+
+  it("reads only the caller's archived documents that are not deleted when archived is asked", async () => {
+    const { Not } = require("typeorm");
+    const { findOf } = createReadSource();
+
+    await new DocumentRepository().findDocuments(listRequest({ archived: true, category: "insurance" }));
+
+    expect(findOf(Document)).toHaveBeenCalledWith({
+      where: { host_id: HOST, archived_at: Not(IsNull()), deleted_at: IsNull(), category: "insurance" },
+      order: DOCUMENT_ORDER,
+    });
+  });
 
   it("reads the caller's documents that are neither archived nor deleted, newest first", async () => {
     const { findOf, entityFilterCalls } = createReadSource();
@@ -493,7 +511,7 @@ describe("DocumentRepository.findDocumentWithCurrentVersion", () => {
 
   const viewRequest = { hostId: HOST, documentId: DOCUMENT_ID };
 
-  it("reads the caller's open document by id, then its current version of the same host", async () => {
+  it("reads the caller's document that is not deleted, archived or not, then its current version", async () => {
     const { findOneOf } = createViewSource();
 
     await expect(new DocumentRepository().findDocumentWithCurrentVersion(viewRequest)).resolves.toEqual({
@@ -501,7 +519,7 @@ describe("DocumentRepository.findDocumentWithCurrentVersion", () => {
       version: CURRENT_VERSION,
     });
     expect(findOneOf(Document)).toHaveBeenCalledWith({
-      where: { id: DOCUMENT_ID, host_id: HOST, archived_at: IsNull(), deleted_at: IsNull() },
+      where: { id: DOCUMENT_ID, host_id: HOST, deleted_at: IsNull() },
     });
     expect(findOneOf(Document_Version)).toHaveBeenCalledWith({
       where: { id: VERSION_ID, document_id: DOCUMENT_ID, host_id: HOST },
@@ -536,5 +554,195 @@ describe("DocumentRepository.findDocumentWithCurrentVersion", () => {
       document: OPEN_DOCUMENT,
       version: null,
     });
+  });
+});
+
+describe("DocumentRepository.changeDocumentState", () => {
+  const { IsNull } = require("typeorm");
+  const LOCKED_DOCUMENT = Object.freeze({
+    id: DOCUMENT_ID,
+    host_id: HOST,
+    status: "active",
+    current_version_id: VERSION_ID,
+    updated_at: NOW - 1,
+    archived_at: null,
+    deleted_at: null,
+  });
+  const CURRENT_VERSIONS = Object.freeze([{ id: VERSION_ID, document_id: DOCUMENT_ID }]);
+  const DOCUMENT_LINKS = Object.freeze([{ document_id: DOCUMENT_ID, entity_type: "owner", entity_id: OWNER_ID }]);
+  const CHANGES = Object.freeze({ status: "archived", archived_at: NOW, updated_at: NOW });
+  const ARCHIVED_ACTIVITY = Object.freeze({
+    document_id: DOCUMENT_ID,
+    host_id: HOST,
+    actor_id: HOST,
+    action: "DOCUMENT_ARCHIVED",
+    details: null,
+    created_at: NOW,
+  });
+  const LINK_ORDER = { created_at: "ASC", id: "ASC" };
+
+  const createChangeSource = ({ document = LOCKED_DOCUMENT, failures = [] } = {}) => {
+    const calls = [];
+    const recorder = (name, answer) =>
+      jest.fn(async () => {
+        calls.push(name);
+        return answer;
+      });
+    const repositories = new Map([
+      [
+        Document,
+        { findOne: recorder("lock document", document), update: recorder("update document", { affected: 1 }) },
+      ],
+      [Document_Activity, { insert: recorder("insert activity", { generatedMaps: [{ id: "activity-1" }] }) }],
+      [Document_Version, { find: recorder("read versions", CURRENT_VERSIONS) }],
+      [Document_Relationship, { find: recorder("read links", DOCUMENT_LINKS) }],
+    ]);
+    const manager = { getRepository: jest.fn((entity) => repositories.get(entity)) };
+    const pendingFailures = [...failures];
+    const transaction = jest.fn(async (work) => {
+      calls.push("begin");
+      const result = await work(manager);
+      const failure = pendingFailures.shift();
+      if (failure) {
+        throw failure;
+      }
+      calls.push("commit");
+      return result;
+    });
+    Database.getInstance.mockResolvedValue({ transaction });
+    return { calls, transaction, repositoryOf: (entity) => repositories.get(entity) };
+  };
+
+  const changeRequest = (transition = jest.fn(() => ({ changes: CHANGES, activity: ARCHIVED_ACTIVITY }))) => ({
+    hostId: HOST,
+    documentId: DOCUMENT_ID,
+    transition,
+  });
+
+  it("locks the caller's document that is not deleted, by id and host", async () => {
+    const { repositoryOf } = createChangeSource();
+
+    await new DocumentRepository().changeDocumentState(changeRequest());
+
+    expect(repositoryOf(Document).findOne).toHaveBeenCalledWith({
+      where: { id: DOCUMENT_ID, host_id: HOST, deleted_at: IsNull() },
+      lock: { mode: "pessimistic_write" },
+    });
+  });
+
+  it("hands the locked document to the transition", async () => {
+    createChangeSource();
+    const transition = jest.fn(() => null);
+
+    await new DocumentRepository().changeDocumentState(changeRequest(transition));
+
+    expect(transition).toHaveBeenCalledWith(LOCKED_DOCUMENT);
+  });
+
+  it("writes the change and its activity in one transaction, then reads the version and links", async () => {
+    const { calls, transaction, repositoryOf } = createChangeSource();
+
+    await new DocumentRepository().changeDocumentState(changeRequest());
+
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([
+      "begin",
+      "lock document",
+      "update document",
+      "insert activity",
+      "read versions",
+      "read links",
+      "commit",
+    ]);
+    expect(repositoryOf(Document).update).toHaveBeenCalledWith({ id: DOCUMENT_ID, host_id: HOST }, CHANGES);
+    expect(repositoryOf(Document_Activity).insert).toHaveBeenCalledWith([ARCHIVED_ACTIVITY]);
+  });
+
+  it("returns the changed document with its current version and links, read for the caller's host", async () => {
+    const { repositoryOf } = createChangeSource();
+
+    await expect(new DocumentRepository().changeDocumentState(changeRequest())).resolves.toEqual({
+      documents: [{ ...LOCKED_DOCUMENT, ...CHANGES }],
+      versions: CURRENT_VERSIONS,
+      links: DOCUMENT_LINKS,
+    });
+    expect(repositoryOf(Document_Version).find).toHaveBeenCalledWith({
+      where: { host_id: HOST, id: In([VERSION_ID]) },
+    });
+    expect(repositoryOf(Document_Relationship).find).toHaveBeenCalledWith({
+      where: { host_id: HOST, document_id: In([DOCUMENT_ID]) },
+      order: LINK_ORDER,
+    });
+  });
+
+  it("writes nothing when the transition has nothing to change, and returns the document as it is", async () => {
+    const { calls, repositoryOf } = createChangeSource();
+
+    await expect(new DocumentRepository().changeDocumentState(changeRequest(jest.fn(() => null)))).resolves.toEqual({
+      documents: [LOCKED_DOCUMENT],
+      versions: CURRENT_VERSIONS,
+      links: DOCUMENT_LINKS,
+    });
+    expect(repositoryOf(Document).update).not.toHaveBeenCalled();
+    expect(repositoryOf(Document_Activity).insert).not.toHaveBeenCalled();
+    expect(calls).toEqual(["begin", "lock document", "read versions", "read links", "commit"]);
+  });
+
+  it("returns null and writes nothing when the caller has no such document that is not deleted", async () => {
+    const { calls, repositoryOf } = createChangeSource({ document: null });
+    const transition = jest.fn();
+
+    await expect(new DocumentRepository().changeDocumentState(changeRequest(transition))).resolves.toBeNull();
+    expect(transition).not.toHaveBeenCalled();
+    expect(repositoryOf(Document).update).not.toHaveBeenCalled();
+    expect(repositoryOf(Document_Activity).insert).not.toHaveBeenCalled();
+    expect(calls).toEqual(["begin", "lock document", "commit"]);
+  });
+
+  it("reads no versions for a document without a current version", async () => {
+    const { repositoryOf } = createChangeSource({ document: { ...LOCKED_DOCUMENT, current_version_id: null } });
+
+    const { versions } = await new DocumentRepository().changeDocumentState(changeRequest());
+
+    expect(versions).toEqual([]);
+    expect(repositoryOf(Document_Version).find).not.toHaveBeenCalled();
+  });
+
+  it("runs the transaction again after a DSQL conflict and returns the changed document", async () => {
+    const { transaction } = createChangeSource({ failures: [conflict()] });
+
+    await expect(new DocumentRepository().changeDocumentState(changeRequest())).resolves.toMatchObject({
+      documents: [{ id: DOCUMENT_ID, status: "archived" }],
+    });
+    expect(transaction).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers 409 for a concurrent change when every attempt conflicts", async () => {
+    const { transaction } = createChangeSource({ failures: [conflict(), conflict(), conflict()] });
+
+    const outcome = new DocumentRepository().changeDocumentState(changeRequest());
+
+    await expect(outcome).rejects.toBeInstanceOf(ConflictException);
+    await expect(outcome).rejects.toMatchObject({ statusCode: 409, message: CONCURRENT_CHANGE });
+    expect(transaction).toHaveBeenCalledTimes(3);
+  });
+
+  it("passes any other database error on without retrying", async () => {
+    const failure = new Error("connection terminated unexpectedly");
+    const { transaction, repositoryOf } = createChangeSource();
+    repositoryOf(Document).update.mockRejectedValueOnce(failure);
+
+    await expect(new DocumentRepository().changeDocumentState(changeRequest())).rejects.toBe(failure);
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes an error of the activity insert on without retrying or committing", async () => {
+    const failure = new Error("value too long for type character varying(50)");
+    const { calls, transaction, repositoryOf } = createChangeSource();
+    repositoryOf(Document_Activity).insert.mockRejectedValueOnce(failure);
+
+    await expect(new DocumentRepository().changeDocumentState(changeRequest())).rejects.toBe(failure);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["begin", "lock document", "update document"]);
   });
 });

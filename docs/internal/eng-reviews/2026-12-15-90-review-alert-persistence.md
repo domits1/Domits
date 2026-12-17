@@ -10,7 +10,7 @@ Scope: `Review_Alert`, registration in `Tables`, alert migration/repository/test
 
 | Severity | Where and evidence | Finding | Decision |
 |---|---|---|---|
-| P1 (10/10) | `20261113_create_review_alert.js`, former `SELECT sys.wait_for_job($1) AS ready` | Migration assumed a SELECT result contract; the mock accepted that assumption. | Removed waiting. The DSQL branch submits six `CREATE INDEX ASYNC IF NOT EXISTS` statements, consistent with the review-flag migration. Strict test rejects any other statement. |
+| P1 (10/10) | `20261113_create_review_alert.js`, former `SELECT sys.wait_for_job($1) AS ready` | Migration assumed a SELECT result contract; the mock accepted that assumption. | Removed waiting. The migration always submits six `CREATE INDEX ASYNC IF NOT EXISTS` statements, consistent with the review-flag migration. Strict test rejects any other statement. |
 | P2 (10/10) | `reviewAlertRepository.js:23`, `return withDsqlRetry(...)` | Repository repeated the shared conflict retry implementation without its wait. | Reuse `.shared/dsqlRetry.js`. Tests cover 40001, OC001, exhaustion and unrelated failures. |
 | P2 (10/10) | `reviewAlertRules.js:30`, `eventKey: createHash("sha256")` | JSON identities with valid 255-character IDs exceeded the storage column limit. | Hash the complete structured identity into 64 hex characters. Test all four candidates with maximum-length IDs; publication, recipient and period changes still change identity. No delivery callers exist, so no deployed alert-key conversion is needed in this PR. |
 | P2 (10/10) | `test/ORM/reviewEntities.test.js`, initial migration comparison | CI compared the new publication column to the original CREATE TABLE migration. | Exclude later-added columns from that historical comparison, test the publication migration separately, and include the new transformer in numeric/null checks. |
@@ -36,7 +36,8 @@ Pagination is bounded to 100 rows. Ordering uses `created_at` and `id` for deter
 There is no pre-insert lookup or N+1 query. Conflict retries are bounded and use shared jitter.
 IDs and event keys are validated before storage. Rules hash JSON arrays, preserving unambiguous
 identity while bounding indexed key size. Offset pagination can become costly at large offsets;
-no retention or cursor-pagination policy is introduced before a consumer exists.
+Filtered offset pages can skip an alert if another alert changes status between pages.
+A `(created_at, id)` cursor is required before exposing an alert-list endpoint.
 
 ## Failure modes
 
@@ -85,3 +86,12 @@ from `data/reviewAlertRepository.js`, use `../.shared/dsqlRetry.js`. The former
 `../../.shared/dsqlRetry.js` resolved in the source tree but escaped the deployed package.
 Jest's shared-helper mapper hid this in the focused repository tests; the existing
 `lambdaImportBoundary.test.js` catches it without changing its assertions.
+
+## Delivery-branch follow-up
+
+The previous persistence PR is merged. On `feat/review-alert-delivery`, index creation now
+always uses ASYNC, independent of host metadata; tests cover missing host, localhost and DSQL.
+The [rollout instructions](../../../backend/infrastructure/review-alerts/README.md) require the
+publication-column migration and database verification before model deployment (before merge
+if merge deploys automatically). Live migration status is unverified. No alert-list endpoint
+exists; cursor paging is recorded as a prerequisite for that endpoint.

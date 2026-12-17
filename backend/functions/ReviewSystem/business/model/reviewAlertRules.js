@@ -39,14 +39,14 @@ export class ReviewAlertRules {
   static newReview({ review, previousReview, publishedAt } = {}) {
     if (!eligible(review) || !timestamp(publishedAt)
       || (previousReview && isPublished(previousReview))) return null;
-    return candidate(ALERT_TYPES.NEW_REVIEW, review.host_id, review.property_id,
-      review.id, publishedAt, [publishedAt]);
+    return { overallRating: review.overall_rating, ...candidate(ALERT_TYPES.NEW_REVIEW, review.host_id, review.property_id,
+      review.id, publishedAt, [publishedAt]) };
   }
 
   static lowRating({ review, publishedAt } = {}) {
     if (!eligible(review) || !timestamp(publishedAt) || review.overall_rating > 2) return null;
-    return candidate(ALERT_TYPES.LOW_RATING, review.host_id, review.property_id,
-      review.id, publishedAt, [publishedAt]);
+    return { overallRating: review.overall_rating, ...candidate(ALERT_TYPES.LOW_RATING, review.host_id, review.property_id,
+      review.id, publishedAt, [publishedAt]) };
   }
 
   static responseOverdue({ review, responses, publishedAt, now, overdueHours } = {}) {
@@ -57,8 +57,8 @@ export class ReviewAlertRules {
     const answered = responses.some((response) => response?.reviewId === review.id
       && response.authorRole === "host" && response.status === "published"
       && response.deletedAt == null && timestamp(response.publishedAt) && response.publishedAt <= now);
-    return answered ? null : candidate(ALERT_TYPES.RESPONSE_OVERDUE, review.host_id,
-      review.property_id, review.id, deadline, [publishedAt]);
+    return answered ? null : { overallRating: review.overall_rating, ...candidate(ALERT_TYPES.RESPONSE_OVERDUE, review.host_id,
+      review.property_id, review.id, deadline, [publishedAt]) };
   }
 
   // Consume the existing getPropertyRatingTrendPage result; its SQL applies the
@@ -71,8 +71,9 @@ export class ReviewAlertRules {
     const date = new Date(endExclusive);
     if (!Number.isFinite(date.getTime())) return null;
     const period = date.toISOString().slice(0, 7);
-    return candidate(ALERT_TYPES.DECLINING_RATING, recipientUserId, trend.property_id,
-      undefined, endExclusive, [period]);
+    return { previousRating: trend.previous_average_rating, currentRating: trend.current_average_rating,
+      ...candidate(ALERT_TYPES.DECLINING_RATING, recipientUserId, trend.property_id,
+      undefined, endExclusive, [period]) };
   }
 
   static evaluateReview(input) {

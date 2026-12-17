@@ -4,7 +4,7 @@ Back to the [Documents API](./documents.md).
 
 Status: **In Development.** The route is `Controller.getViewUrl`, which calls `DocumentService.getViewUrl`; the database reads are `DocumentRepository.findDocumentWithCurrentVersion`, and the link is signed by `StorageRepository.createViewUrl`.
 
-Gives a five-minute link to open or download the current file of one of the caller's documents. The link is a signed S3 `GET` of the stored file; S3 answers it with a `Content-Disposition` header that carries the file name as it was saved.
+Gives a five-minute link to open or download the current file of one of the caller's documents, archived or not. A deleted document has no link. The link is a signed S3 `GET` of the stored file; S3 answers it with a `Content-Disposition` header that carries the file name as it was saved.
 
 ## Request
 
@@ -32,15 +32,17 @@ The checks run in this order. The first that fails answers.
 | 2 | Only the parameters above are given | 400 `Unknown query parameters: <parameters>.` |
 | 3 | `id` is a lower-case UUID | 400 `id must be the id of a document, in lower case.` |
 | 4 | `disposition`, when given, is `inline` or `attachment` | 400 `disposition must be inline or attachment.` |
-| 5 | The document is the caller's, and neither archived nor deleted | 404 `The document was not found.` |
+| 5 | The document is the caller's and is not deleted. An archived document passes | 404 `The document was not found.` |
 | 6 | The document has a current version, and that version row exists for the caller's host | 404 `This document has no file to open.` |
 | 7 | `DOCUMENTS_BUCKET` is set | 500 `Something went wrong, please contact support.` |
 
 Rows 2 to 4 are `validateViewUrlQuery` in `business/validation/documentQueryValidator.js`. It also refuses an `action` other than `view-url` (`action must be view-url.`), which the router never lets through.
 
-Row 5 gives the same answer for a document that does not exist, one of another host, and one that is archived or deleted, so the answer does not reveal whether an id exists.
+Row 5 gives the same answer for a document that does not exist, one of another host, and one that is deleted, so the answer does not reveal whether an id exists.
 
-Rows 5 and 6 do not check that the file is still in storage. If it is not, the link opens an S3 error page; nothing in the API deletes files yet.
+Archived documents can be opened and downloaded, decided on 2026-12-15 pending product confirmation: archiving puts a document aside, it does not take the file away. Until 2026-12-15 an archived document answered `404`.
+
+Rows 5 and 6 do not check that the file is still in storage. If it is not, the link opens an S3 error page. Nothing in the API deletes files: a [delete](./documents_archive_delete_format.md) is soft and keeps the file.
 
 ## Response
 

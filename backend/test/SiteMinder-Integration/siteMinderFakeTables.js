@@ -22,6 +22,7 @@ export function fakeTables() {
     rows: { accounts, props, roomTypes, ratePlans },
     accounts: {
       create: async (row) => (accounts.push(row), row),
+      listByUserId: async (userId) => accounts.filter((row) => row.userId === userId),
       getById: async (accountId) => accounts.find((row) => row.id === accountId) ?? null,
       findByUserIdAndChannel: async (userId, channel) => accounts.find((row) => row.userId === userId && row.channel === channel) ?? null,
       findByChannelAndExternalAccountId: async (channel, code) =>

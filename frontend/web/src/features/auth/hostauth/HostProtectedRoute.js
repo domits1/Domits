@@ -4,8 +4,8 @@ import { matchPath, Navigate, useLocation } from "react-router-dom";
 import { useUser } from "../UserContext";
 import { HOST_ROLES } from "../roles";
 import { hasReviewApprovalAccess } from "../../review/services/reviewAPI";
-
 import { REVIEW_APPROVAL_ADMIN_PATH } from "../../review/navigation/reviewApprovalRoute";
+import AuthLoadingScreen from "../AuthLoadingScreen";
 
 const HostProtectedRoute = ({ children }) => {
   const { user, role, isPOM, isLoading } = useUser();
@@ -30,7 +30,7 @@ const HostProtectedRoute = ({ children }) => {
   }, [needsApprovalCheck, userKey, retryCount]);
 
   if (isLoading || (needsApprovalCheck && approvalAccess?.userKey !== userKey)) {
-    return <div>Loading...</div>;
+    return <AuthLoadingScreen />;
   }
 
   const isReviewApprover = needsApprovalCheck && approvalAccess?.allowed === true;

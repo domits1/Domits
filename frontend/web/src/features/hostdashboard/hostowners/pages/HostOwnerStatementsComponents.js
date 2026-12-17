@@ -202,6 +202,10 @@ export const OwnerStatementsPreviewSummary = ({
   bookingsToReview,
   invoicesToReview,
   t,
+  onExportSourceData,
+  isExportingSourceCsv,
+  isLoadingMore,
+  exportSourceCsvError,
 }) => (
   <>
     <section className="host-owner-statements-preview-note">
@@ -232,6 +236,18 @@ export const OwnerStatementsPreviewSummary = ({
         <strong>{invoicesToReview}</strong>
       </div>
     </section>
+    <div className="host-owner-statements-more">
+      {exportSourceCsvError ? <p role="alert">{exportSourceCsvError}</p> : null}
+      <button
+        type="button"
+        className="host-owner-statements-button-secondary"
+        onClick={onExportSourceData}
+        disabled={isExportingSourceCsv||isLoadingMore}
+      >
+        {isExportingSourceCsv?t.exportingSourceData:t.exportSourceData}
+      </button>
+      <p className="host-owner-statements-section-note">{t.exportSourceDataNote}</p>
+    </div>
   </>
 );
 
@@ -342,76 +358,132 @@ export const OwnershipAssignmentsTable = ({ assignments, language, t }) => (
   />
 );
 
+export const bookingNeedsReview=(booking,readinessByBookingId)=>{
+  const check=readinessByBookingId.get(booking.bookingId);
+  return !check||check.blockers?.length>0||check.refundReviewRequired;
+};
+
+const bookingEmptyMessage=({normalizedSearch,onlyBookingsToReview,pagination,t})=>{
+  if(normalizedSearch)return t.noBookingSearchResults;
+  if(!onlyBookingsToReview)return t.noBookingCandidates;
+  if(pagination.hasMore)return t.noLoadedBookingsNeedReview;
+  return t.noBookingsNeedReview;
+};
+
 export const BookingCandidatesTable = ({
   bookings,
   readinessByBookingId,
+  onlyBookingsToReview,
+  onOnlyBookingsToReviewChange,
+  bookingSearchQuery,
+  onBookingSearchQueryChange,
   language,
   pagination,
   loadingMore,
+  isExportingSourceCsv,
   loadMoreError,
   t,
   onLoadMore,
-}) => (
-  <SourceDataTable
-    title={t.bookingCandidatesTitle}
-    columns={[
-      { key: "booking", label: t.bookingIdLabel },
-      { key: "property", label: t.propertyLabel },
-      { key: "status", label: t.bookingStatusLabel },
-      { key: "type", label: t.bookingTypeLabel },
-      { key: "dates", label: t.stayDatesLabel },
-      { key: "amount", label: t.sourceAmountLabel },
-      { key: "readiness", label: t.sourceReadinessLabel },
-    ]}
-    rows={bookings}
-    rowKey={(booking) => booking.bookingId}
-    emptyMessage={t.noBookingCandidates}
-    renderCells={(booking) => {
-      const check = readinessByBookingId.get(booking.bookingId);
+}) => {
+  const normalizedSearch = bookingSearchQuery.trim().toLocaleLowerCase();
+  const visibleBookings = bookings.filter((booking) => {
+    const matchesReviewFilter = !onlyBookingsToReview || bookingNeedsReview(booking,readinessByBookingId);
+    const matchesSearch = !normalizedSearch || [
+      booking.bookingId,
+      booking.propertyId,
+      booking.propertyTitle,
+      booking.status,
+      booking.bookingType,
+      booking.bookingSource,
+    ].some((value) => typeof value === "string" && value.toLocaleLowerCase().includes(normalizedSearch));
+    return matchesReviewFilter && matchesSearch;
+  });
 
-      return [
-        booking.bookingId,
-        <PropertyContext propertyTitle={booking.propertyTitle} propertyId={booking.propertyId} t={t}/>,
-        booking.status || t.notProvided,
-        booking.bookingType || booking.bookingSource || t.notProvided,
-        <>
-          {formatDate(booking.arrivalDateMs, language, t.notProvided)}
-          {" – "}
-          {formatDate(booking.departureDateMs, language, t.notProvided)}
-        </>,
-        <SourceAmount
-          amount={booking.rawTotalPrice}
-          minorAmount={booking.rawTotalPriceMinor}
-          currency={booking.currency}
-          t={t}
-        />,
-        <>
-          <BookingReadinessStatus check={check} t={t} />
-          {check?.refundReviewRequired ? (
-            <span className="host-owner-statements-status host-owner-statements-status--warning">
-              {t.refundReview}
-            </span>
-          ) : null}
-        </>,
-      ];
-    }}
-    footer={
-      pagination.hasMore ? (
-        <div className="host-owner-statements-more">
-          {loadMoreError ? <p role="alert">{loadMoreError}</p> : null}
-          <button
-            type="button"
-            className="host-owner-statements-button-secondary"
-            onClick={onLoadMore}
-            disabled={loadingMore}
-          >
-            {loadingMore ? t.loadingMore : t.loadMore}
-          </button>
+  return (
+    <SourceDataTable
+      title={t.bookingCandidatesTitle}
+      headingClassName="host-owner-statements-table-controls"
+      controls={
+        <div className="host-owner-statements-booking-controls">
+          <label className="host-owner-statements-search">
+            <span>{t.searchLoadedBookings}</span>
+            <input
+              type="search"
+              value={bookingSearchQuery}
+              onChange={(event) => onBookingSearchQueryChange(event.target.value)}
+              placeholder={t.searchLoadedBookingsPlaceholder}
+            />
+          </label>
+          <label className="host-owner-statements-review-filter">
+            <input
+              type="checkbox"
+              checked={onlyBookingsToReview}
+              onChange={(event) => onOnlyBookingsToReviewChange(event.target.checked)}
+            />
+            <span>{t.onlyBookingsToReview}</span>
+          </label>
         </div>
-      ) : null
-    }
-  />
-);
+      }
+      description={t.searchLoadedBookingsNote}
+      columns={[
+        { key: "booking", label: t.bookingIdLabel },
+        { key: "property", label: t.propertyLabel },
+        { key: "status", label: t.bookingStatusLabel },
+        { key: "type", label: t.bookingTypeLabel },
+        { key: "dates", label: t.stayDatesLabel },
+        { key: "amount", label: t.sourceAmountLabel },
+        { key: "readiness", label: t.sourceReadinessLabel },
+      ]}
+      rows={visibleBookings}
+      rowKey={(booking) => booking.bookingId}
+      emptyMessage={bookingEmptyMessage({normalizedSearch,onlyBookingsToReview,pagination,t})}
+      renderCells={(booking) => {
+        const check = readinessByBookingId.get(booking.bookingId);
+
+        return [
+          booking.bookingId,
+          <PropertyContext propertyTitle={booking.propertyTitle} propertyId={booking.propertyId} t={t}/>,
+          booking.status || t.notProvided,
+          booking.bookingType || booking.bookingSource || t.notProvided,
+          <>
+            {formatDate(booking.arrivalDateMs, language, t.notProvided)}
+            {" – "}
+            {formatDate(booking.departureDateMs, language, t.notProvided)}
+          </>,
+          <SourceAmount
+            amount={booking.rawTotalPrice}
+            minorAmount={booking.rawTotalPriceMinor}
+            currency={booking.currency}
+            t={t}
+          />,
+          <>
+            <BookingReadinessStatus check={check} t={t} />
+            {check?.refundReviewRequired ? (
+              <span className="host-owner-statements-status host-owner-statements-status--warning">
+                {t.refundReview}
+              </span>
+            ) : null}
+          </>,
+        ];
+      }}
+      footer={
+        pagination.hasMore ? (
+          <div className="host-owner-statements-more">
+            {loadMoreError ? <p role="alert">{loadMoreError}</p> : null}
+            <button
+              type="button"
+              className="host-owner-statements-button-secondary"
+              onClick={onLoadMore}
+              disabled={loadingMore||isExportingSourceCsv}
+            >
+              {loadingMore ? t.loadingMore : t.loadMore}
+            </button>
+          </div>
+        ) : null
+      }
+    />
+  );
+};
 
 export const InvoiceSnapshotsTable = ({
   invoices,
@@ -441,7 +513,7 @@ export const InvoiceSnapshotsTable = ({
   return (
     <SourceDataTable
       title={t.invoiceSnapshotsTitle}
-      headingClassName="host-owner-statements-invoice-controls"
+      headingClassName="host-owner-statements-table-controls"
       controls={
         <>
           <label className="host-owner-statements-invoice-search">

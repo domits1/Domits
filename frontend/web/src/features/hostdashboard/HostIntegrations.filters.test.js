@@ -56,11 +56,11 @@ describe("HostIntegrations search and filters", () => {
     loadChannexAccess.mockReset().mockResolvedValue(true);
   });
 
-  test("shows all nine integrations and their count before anything is filtered", async () => {
+  test("shows all integrations and their count before anything is filtered", async () => {
     await renderPage();
 
-    expect(shownNames()).toHaveLength(9);
-    expect(screen.getByRole("status")).toHaveTextContent("9 integrations");
+    expect(shownNames()).toHaveLength(16);
+    expect(screen.getByRole("status")).toHaveTextContent("16 integrations");
   });
 
   test("searches by name while the host types", async () => {
@@ -77,7 +77,20 @@ describe("HostIntegrations search and filters", () => {
 
     fireEvent.change(categoryFilter(), { target: { value: "channel_management" } });
 
-    expect(shownNames()).toEqual(["Channex", "SiteMinder", "Airbnb", "Booking.com", "Vrbo"]);
+    expect(shownNames()).toEqual([
+      "Channex",
+      "SiteMinder",
+      "Domits OTA Booking Channel",
+      "Domits Direct Bookings",
+      "Airbnb",
+      "Booking.com",
+      "Vrbo",
+      "Expedia",
+      "Agoda",
+      "Trip.com",
+      "Hopper Homes",
+      "Google Vacation Rentals",
+    ]);
   });
 
   test("filters by status, offering only the statuses in use", async () => {
@@ -90,7 +103,20 @@ describe("HostIntegrations search and filters", () => {
 
     fireEvent.change(statusFilter(), { target: { value: "available" } });
 
-    expect(shownNames()).toEqual(["PriceLabs", "Channex", "Airbnb", "Booking.com", "Vrbo", "WhatsApp"]);
+    expect(shownNames()).toEqual([
+      "PriceLabs",
+      "Channex",
+      "Domits OTA Booking Channel",
+      "Domits Direct Bookings",
+      "Airbnb",
+      "Booking.com",
+      "Vrbo",
+      "Expedia",
+      "Agoda",
+      "Trip.com",
+      "Hopper Homes",
+      "WhatsApp",
+    ]);
   });
 
   test("combines the search with both filters", async () => {
@@ -98,7 +124,7 @@ describe("HostIntegrations search and filters", () => {
 
     fireEvent.change(categoryFilter(), { target: { value: "channel_management" } });
     fireEvent.change(statusFilter(), { target: { value: "in_development" } });
-    expect(shownNames()).toEqual(["SiteMinder"]);
+    expect(shownNames()).toEqual(["SiteMinder", "Google Vacation Rentals"]);
 
     fireEvent.change(search(), { target: { value: "chan" } });
     expect(shownNames()).toEqual([]);
@@ -115,7 +141,7 @@ describe("HostIntegrations search and filters", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 
-    expect(shownNames()).toHaveLength(9);
+    expect(shownNames()).toHaveLength(16);
     expect(search()).toHaveValue("");
     expect(statusFilter()).toHaveValue("all");
     expect(search()).toHaveFocus();

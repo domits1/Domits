@@ -10,6 +10,10 @@ describe("describeDisconnectConfirm", () => {
   test.each([
     ["BookingCom", "Booking.com", "in the Booking.com extranet"],
     ["Vrbo", "Vrbo", "in your Vrbo calendar"],
+    ["Expedia", "Expedia", "in Expedia Partner Central"],
+    ["Agoda", "Agoda", "in Agoda YCS"],
+    ["TripCom", "Trip.com", "in Trip.com eBooking"],
+    ["HopperHomes", "Hopper Homes", "on Hopper Homes"],
   ])(
     "%s: the title, what happens, where to reopen the dates, and that it can be turned on again, with no checkbox",
     (otaCode, name, place) => {
@@ -83,11 +87,11 @@ describe("describeDisconnectConfirm", () => {
     expect(lines.join(" ")).not.toContain("upcoming");
   });
 
-  test("an OTA without its own entry still gets a complete text, with its plain name", () => {
-    const { title, lines } = describeDisconnectConfirm({ otaCode: "Expedia", upcomingBookingCount: 0 });
+  test("an OTA Domits does not know still gets a complete text, with its code as name", () => {
+    const { title, lines } = describeDisconnectConfirm({ otaCode: "Holidu", upcomingBookingCount: 0 });
 
-    expect(title).toBe("Turn off Expedia?");
-    expect(lines).toContain("To keep selling on Expedia yourself, reopen your dates on Expedia.");
+    expect(title).toBe("Turn off Holidu?");
+    expect(lines).toContain("To keep selling on Holidu yourself, reopen your dates on Holidu.");
   });
 
   describe("a channel switched off outside Domits", () => {

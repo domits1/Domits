@@ -1,5 +1,7 @@
 import { CreateReviewCategories20261005 } from "../../ORM/migrations/20261005_create_review_categories.js";
 import { ReviewService } from "../../functions/ReviewSystem/business/service/reviewService.js";
+jest.mock("../../functions/ReviewSystem/business/service/reviewAlertProcessingService.js", () => ({ ReviewAlertProcessingService: jest.fn(() => ({ afterPublication: jest.fn() })) }));
+import { Review_Alert_Work } from "../../ORM/models/Review_Alert_Work.js";
 import { Property } from "../../ORM/models/Property.js";
 // Mock database access; metadata and SQL generation below use TypeORM without a live connection.
 jest.mock("database", () => ({ __esModule: true, default: { getInstance: jest.fn() } }));
@@ -17,26 +19,39 @@ import { Review_Flag } from "../../ORM/models/Review_Flag.js";
 import { CreateReviewResponse20261014 } from "../../ORM/migrations/20261014_create_review_response.js";
 import { assertReviewResponseSchema } from "../../functions/ReviewSystem/util/assertReviewResponseSchema.js";
 import { execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 describe("ReviewSystem runtime and deployment preflight", () => {
-  it("loads the real handler and shared ORM in a fresh Node process without database mocks", () => {
-    const handlerUrl = pathToFileURL(require.resolve("../../functions/ReviewSystem/index.js")).href;
-    const tablesUrl = pathToFileURL(require.resolve("../../ORM/util/database/Tables.js")).href;
-    const script = `
-      const { handler } = await import(${JSON.stringify(handlerUrl)});
-      const { Tables } = await import(${JSON.stringify(tablesUrl)});
-      const names = Tables.map((table) => table.options.name);
-      for (const name of ["Review_Response", "Review_Flag", "DirectBookingWebsiteRatePlan"]) {
-        if (!names.includes(name)) throw new Error("Missing entity: " + name);
-      }
-      const response = await handler({ httpMethod: "GET", resource: "/reviews" });
-      if (response.statusCode !== 401) throw new Error("Unexpected unauthenticated response");
-      console.log("Runtime import passed");
-    `;
-    expect(execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
-      encoding: "utf8", timeout: 20000,
-    })).toContain("Runtime import passed");
+  it("loads the packaged handler and shared ORM in a fresh Node process without database mocks", () => {
+    // Deployment copies shared helpers into the Lambda root. Stage that layout
+    // under backend so Node can resolve the installed dependencies from its parent.
+    const backendDirectory = resolve(__dirname, "../..");
+    const packageDirectory = mkdtempSync(join(backendDirectory, ".review-runtime-"));
+    try {
+      cpSync(join(backendDirectory, "functions/ReviewSystem"), packageDirectory, { recursive: true });
+      cpSync(join(backendDirectory, "functions/.shared"), join(packageDirectory, ".shared"), { recursive: true });
+      const handlerUrl = pathToFileURL(join(packageDirectory, "index.js")).href;
+      const tablesUrl = pathToFileURL(require.resolve("../../ORM/util/database/Tables.js")).href;
+      const script = `
+        const { handler } = await import(${JSON.stringify(handlerUrl)});
+        const { Tables } = await import(${JSON.stringify(tablesUrl)});
+        const names = Tables.map((table) => table.options.name);
+        for (const name of ["Review_Response", "Review_Flag", "DirectBookingWebsiteRatePlan"]) {
+          if (!names.includes(name)) throw new Error("Missing entity: " + name);
+        }
+        const response = await handler({ httpMethod: "GET", resource: "/reviews" });
+        if (response.statusCode !== 401) throw new Error("Unexpected unauthenticated response");
+        console.log("Runtime import passed");
+      `;
+      expect(execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
+        encoding: "utf8", timeout: 20000,
+      })).toContain("Runtime import passed");
+    } finally {
+      if (dirname(resolve(packageDirectory)) !== backendDirectory) throw new Error("Unsafe runtime fixture path");
+      rmSync(packageDirectory, { recursive: true, force: true });
+    }
   });
 
   const columns = [
@@ -317,6 +332,7 @@ describe('Review transactional writes', () => {
         status: "OPEN", nextSendAt: now + 100, claimedAt: now - 100 }]],
       [Review_Response, []],
       [Review_Flag, []],
+      [Review_Alert_Work, []],
     ]);
     active = committed;
     repositories = new Map([...committed.keys()].map((entity) => [entity, {
@@ -337,6 +353,12 @@ describe('Review transactional writes', () => {
         return records;
       }),
     }]));
+    repositories.get(Review_Alert_Work).createQueryBuilder = () => {
+      let record;
+      const query = { insert: () => query, values: value => { record = value; return query; }, onConflict: () => query,
+        execute: async () => { if (!active.get(Review_Alert_Work).some(row => row.id === record.id)) active.get(Review_Alert_Work).push(record); } };
+      return query;
+    };
     repositories.get(Review_Flag).insert = jest.fn(async (flag) => {
       const flags = active.get(Review_Flag);
       if (flags.some((row) => row.review_id === flag.review_id && row.status === "PENDING")) {
@@ -586,6 +608,7 @@ describe('Review transactional writes', () => {
       expect(await repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: version,
         updatedAt: now, from, to, authorize: async () => true })).toBeNull();
       expect(committed.get(Review_Request)[0].status).toBe(to === "PUBLISHED" ? "COMPLETED" : "OPEN");
+      expect(committed.get(Review_Alert_Work)).toHaveLength(to === "PUBLISHED" ? 1 : 0);
       current = committed.get(Review)[0];
     }
   });
@@ -642,6 +665,7 @@ describe('Review transactional writes', () => {
     await expect(repository.publishDraft({ reviewId: "r1", expectedUpdatedAt: draft.updated_at,
       updatedAt: now, authorize: async () => true })).rejects.toThrow("Request failure");
     expect(committed.get(Review)[0].status).toBe("APPROVED");
+    expect(committed.get(Review_Alert_Work)).toEqual([]);
   });
 
   it("loads ratings and visible responses through a public allowlist", async () => {

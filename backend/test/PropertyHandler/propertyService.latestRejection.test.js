@@ -9,6 +9,7 @@ const buildService = ({ status, rejection = null }) => {
   service.getFullPropertyAttributesWithFullLocation = jest.fn(async () => ({
     property: { id: "property-1", status },
   }));
+  service.getExactLocationCoordinates = jest.fn(async () => ({ latitude: null, longitude: null }));
   service.propertyRepository = { getLatestRejection: jest.fn(async () => rejection) };
   return service;
 };

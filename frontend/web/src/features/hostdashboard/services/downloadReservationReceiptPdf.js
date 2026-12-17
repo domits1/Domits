@@ -23,7 +23,8 @@ const formatDate = (value) => {
 };
 
 // No currency is a Domits booking or one from before #3583, which are in euros.
-const formatMoney = (amount, currency) => `${currency || "EUR"} ${Number(amount || 0).toFixed(2)}`;
+const formatMoney = (amount, currency) =>
+  amount === null || amount === undefined ? "-" : `${currency || "EUR"} ${Number(amount || 0).toFixed(2)}`;
 
 const normalizeText = (value, fallback = "unavailable") => {
   const normalized = String(value || "").trim();
@@ -303,8 +304,12 @@ export async function downloadReservationReceiptPdf(receipt) {
   if (receipt.refundStatusText) {
     writeWrappedValue(doc, cursor, receipt.refundStatusLabel || "Refund status", receipt.refundStatusText);
   }
-  writeWrappedValue(doc, cursor, receipt.paymentDateLabel || "Payment date", formatDate(receipt.paymentDate));
-  writeWrappedValue(doc, cursor, "Payment method", receipt.paymentMethod);
+  if (receipt.paymentDate) {
+    writeWrappedValue(doc, cursor, receipt.paymentDateLabel || "Payment date", formatDate(receipt.paymentDate));
+  }
+  if (receipt.paymentMethod) {
+    writeWrappedValue(doc, cursor, "Payment method", receipt.paymentMethod);
+  }
 
   writeSectionHeader(doc, cursor, "Policies");
   writeWrappedValue(doc, cursor, "Cancellation type", receipt.cancellationType);

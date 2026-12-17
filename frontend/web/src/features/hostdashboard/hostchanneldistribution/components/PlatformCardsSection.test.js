@@ -12,7 +12,10 @@ import {
   refreshChannels,
 } from "../services/hostDistributionApi";
 
+import { fetchWebsiteSiteByPropertyId } from "../../website/services/websiteSiteService";
+
 jest.mock("../services/hostDistributionApi");
+jest.mock("../../website/services/websiteSiteService");
 
 // The not-ready notice links to other dashboard pages, and a link needs a router around it.
 const render = (ui) => renderWithoutRouter(ui, { wrapper: MemoryRouter });
@@ -48,6 +51,58 @@ describe("PlatformCardsSection", () => {
     jest.resetAllMocks();
     jest.spyOn(console, "error").mockImplementation(() => {});
     getHostListings.mockResolvedValue({ listings: [LIVE_LISTING] });
+    fetchWebsiteSiteByPropertyId.mockResolvedValue(null);
+  });
+
+  describe("the two Domits cards (#4322)", () => {
+    const tileNames = () =>
+      [...document.querySelectorAll(".chdist-tile-grid .chdist-card__name")].map((name) => name.textContent);
+
+    test("come first, before Booking.com, in one grid with the platforms", async () => {
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+
+      expect(tileNames().slice(0, 3)).toEqual(["Domits OTA Booking Channel", "Domits Direct Bookings", "Booking.com"]);
+      expect(tileNames()).toHaveLength(10);
+    });
+
+    test("have no switch", async () => {
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+
+      expect(within(cardFor("Domits OTA Booking Channel")).queryByRole("switch")).not.toBeInTheDocument();
+      expect(within(cardFor("Domits Direct Bookings")).queryByRole("switch")).not.toBeInTheDocument();
+    });
+
+    test("the website card says Live when the listing's website is published", async () => {
+      fetchWebsiteSiteByPropertyId.mockResolvedValue({ site: { status: "PUBLISHED" } });
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+
+      expect(await within(cardFor("Domits Direct Bookings")).findByText("Live")).toBeInTheDocument();
+      expect(fetchWebsiteSiteByPropertyId).toHaveBeenCalledWith("p1");
+    });
+
+    test("the website card links to the Website page when there is no published website", async () => {
+      fetchWebsiteSiteByPropertyId.mockResolvedValue({ site: { status: "DRAFT" } });
+      render(<PlatformCardsSection />);
+      await screen.findByText("Booking.com");
+
+      const link = await within(cardFor("Domits Direct Bookings")).findByRole("link", { name: "Build your website" });
+      expect(link).toHaveAttribute("href", "/hostdashboard/website");
+    });
+
+    test("an unpublished listing shows the notice and only the two Domits cards", async () => {
+      getHostListings.mockResolvedValue({
+        listings: [listing("p0", "Draft", { distribution: { status: "NOT_ENABLED", missing: ["NOT_PUBLISHED"] } })],
+      });
+      render(<PlatformCardsSection />);
+
+      expect(await screen.findByText("Publish your listing first")).toBeInTheDocument();
+      expect(tileNames()).toEqual(["Domits OTA Booking Channel", "Domits Direct Bookings"]);
+      const publish = within(cardFor("Domits OTA Booking Channel")).getByRole("link", { name: "Publish your listing" });
+      expect(publish).toHaveAttribute("href", "/hostdashboard/listings");
+    });
   });
 
   test("no card carries the Vrbo bookings note: it shows in the Vrbo connect popup instead", async () => {
@@ -68,25 +123,38 @@ describe("PlatformCardsSection", () => {
     expect(toolbar.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  test("shows the three platforms side by side in one row of tiles", async () => {
+  test("shows the Domits cards and all platforms as tiles in one grid", async () => {
     render(<PlatformCardsSection />);
     await screen.findByText("Booking.com");
 
     const grid = cardFor("Booking.com").parentElement;
     expect(grid).toHaveClass("chdist-tile-grid");
-    expect(grid.querySelectorAll(".chdist-card")).toHaveLength(3);
+    expect(grid.querySelectorAll(".chdist-card")).toHaveLength(10);
   });
 
-  test("under the tiles, says that the sync status is coming soon", async () => {
+  // #4294: the Sync status card of the listing in the picker, under the tiles.
+  test("under the tiles, shows the sync status of the selected listing", async () => {
+    const syncStatus = {
+      state: "IN_SYNC",
+      lastSentAt: null,
+      waitingCount: 0,
+      upcomingBookingCount: 0,
+      platforms: [],
+      problems: [],
+      problemCount: 0,
+      postConnect: [],
+    };
+    getHostListings.mockResolvedValue({ listings: [{ ...LIVE_LISTING, syncStatus }] });
     render(<PlatformCardsSection />);
-    await screen.findByText("Booking.com");
 
-    const soon = screen.getByRole("heading", { name: "Sync status" }).closest(".chdist-card");
-    expect(within(soon).getByText("See when your calendar was last updated on each platform.")).toBeInTheDocument();
-    expect(within(soon).getByText("Coming soon")).toBeInTheDocument();
+    const card = (await screen.findByRole("heading", { name: "Sync status" })).closest(".chdist-card");
+    expect(within(card).getByText("All in sync")).toBeInTheDocument();
+    expect(screen.getByText("Booking.com", { selector: ".chdist-card__name" }).compareDocumentPosition(card) &
+      Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
   });
 
-  test("a listing that is not ready shows no coming-soon card", async () => {
+  test("a listing that is not ready shows no sync status card", async () => {
     getHostListings.mockResolvedValue({
       listings: [listing("p2", "Draft", { distribution: { status: "NOT_ENABLED", missing: ["MISSING_PRICE"] } })],
     });
@@ -135,7 +203,7 @@ describe("PlatformCardsSection", () => {
     expect(toolbar.compareDocumentPosition(cardFor("Booking.com")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  test("shows a loading sentence, then the three OTA cards in a fixed order", async () => {
+  test("shows a loading sentence, then the platform cards in a fixed order", async () => {
     const pending = deferred();
     getHostListings.mockReturnValue(pending.promise);
 
@@ -147,7 +215,16 @@ describe("PlatformCardsSection", () => {
 
     expect(screen.queryByText("Loading your listings…")).not.toBeInTheDocument();
     const names = screen.getAllByRole("switch").map((control) => control.getAttribute("aria-label"));
-    expect(names).toEqual(["Booking.com distribution", "Airbnb distribution", "Vrbo distribution"]);
+    expect(names).toEqual([
+      "Booking.com distribution",
+      "Airbnb distribution",
+      "Vrbo distribution",
+      "Expedia distribution",
+      "Agoda distribution",
+      "Trip.com distribution",
+      "Hopper Homes distribution",
+      "Google Vacation Rentals distribution",
+    ]);
   });
 
   test("shows each card's own state", async () => {
@@ -741,8 +818,9 @@ describe("PlatformCardsSection", () => {
       await renderListings([listing("p1", "Canal House", { channels: [noId, channel("Airbnb", "SYNCING")] })]);
 
       expect(switchOf("Booking.com")).toBeDisabled();
-      expect(screen.getByText("We couldn't identify this connection. Click Refresh to try again.")).toBeInTheDocument();
-      expect(screen.queryByText("Turning off isn't available yet.")).not.toBeInTheDocument();
+      expect(
+        within(cardFor("Booking.com")).getByText("We couldn't identify this connection. Click Refresh to try again.")
+      ).toBeInTheDocument();
       await user.click(switchOf("Booking.com"));
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

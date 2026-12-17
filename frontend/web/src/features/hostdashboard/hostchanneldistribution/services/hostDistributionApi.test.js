@@ -62,7 +62,10 @@ describe("hostDistributionApi (mock)", () => {
     const { listings } = await getHostListings();
 
     listings.forEach((listing) => {
-      expect(Object.keys(listing).sort()).toEqual(["channels", "distribution", "propertyId", "title"]);
+      // syncStatus is only for READY listings (#4294).
+      const contractKeys = Object.keys(listing).filter((key) => key !== "syncStatus");
+      expect(contractKeys.sort()).toEqual(["channels", "distribution", "propertyId", "title"]);
+      if (listing.syncStatus) expect(listing.distribution.status).toBe("READY");
       expect(Object.keys(listing.distribution).sort()).toEqual(["missing", "status", "timezone"]);
     });
   });
@@ -82,7 +85,7 @@ describe("hostDistributionApi (mock)", () => {
     const answer = await refreshChannels({ propertyId: "mock-listing-live" });
 
     expect(Object.keys(answer)).toEqual(["listing"]);
-    expect(Object.keys(answer.listing).sort()).toEqual(["channels", "distribution", "propertyId", "title"]);
+    expect(Object.keys(answer.listing).sort()).toEqual(["channels", "distribution", "propertyId", "syncStatus", "title"]);
     expect(answer.listing.propertyId).toBe("mock-listing-live");
     expect(answer.listing.channels.map((c) => [c.otaCode, c.label])).toEqual([
       ["BookingCom", "LIVE"],
