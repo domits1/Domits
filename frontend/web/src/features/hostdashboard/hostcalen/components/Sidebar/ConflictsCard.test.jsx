@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import ConflictsCard from "./ConflictsCard";
 
 const range = (fromKey, toKey, nights) => ({ fromKey, toKey, nights });
@@ -25,7 +25,7 @@ describe("ConflictsCard", () => {
     expect(screen.getByText("Jan 5, 2027 (1 night)")).toBeInTheDocument();
   });
 
-  test("shows the first five runs and counts the others", () => {
+  test("shows the first five runs and a button for the others", () => {
     const conflicts = ["01", "02", "03", "04", "05", "06", "07"].map((month) =>
       range(`2027-${month}-10`, `2027-${month}-10`, 1)
     );
@@ -33,6 +33,25 @@ describe("ConflictsCard", () => {
     render(<ConflictsCard conflicts={conflicts} />);
 
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
-    expect(screen.getByText("and 2 more")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show 2 more" })).toBeInTheDocument();
+  });
+
+  test("shows all runs after Show more and goes back after Show fewer", () => {
+    const conflicts = ["01", "02", "03", "04", "05", "06", "07"].map((month) =>
+      range(`2027-${month}-10`, `2027-${month}-10`, 1)
+    );
+    render(<ConflictsCard conflicts={conflicts} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
+
+    expect(screen.getAllByRole("listitem")).toHaveLength(7);
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+  });
+
+  test("has no button when five runs or fewer fit", () => {
+    render(<ConflictsCard conflicts={[range("2027-01-10", "2027-01-10", 1)]} />);
+
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });
