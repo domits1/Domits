@@ -116,12 +116,13 @@ function PostConnect({ entries, now, texts }) {
   return (
     <section className="chdist-sync__section">
       {entries.map((entry) => {
-        const title = describeConnectedAgo(platformNameOf(entry.otaCode), entry.connectedAt, now, texts);
+        const platformName = platformNameOf(entry.otaCode);
+        const title = describeConnectedAgo(platformName, entry.connectedAt, now, texts);
         const titleId = `chdist-sync-connected-${entry.otaCode}`;
         const checks = [
           describeCheck("prices", entry.pricesSent, texts),
           describeCheck("availability", entry.availabilitySent, texts),
-          describeCheck("bookings", entry.bookingsImported, texts),
+          describeCheck("bookings", entry.bookingsImported, texts, platformName),
         ];
         return (
           <div key={entry.otaCode} className="chdist-sync__connected">

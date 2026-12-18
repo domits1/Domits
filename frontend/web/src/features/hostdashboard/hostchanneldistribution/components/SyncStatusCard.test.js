@@ -125,6 +125,24 @@ describe("SyncStatusCard", () => {
     expect(screen.getByText("Shown for the first 7 days after a platform is connected.")).toBeInTheDocument();
   });
 
+  test("names the platform that was connected in the add-yourself check, not always Vrbo", () => {
+    show({
+      syncStatus: syncStatus({
+        postConnect: [
+          {
+            otaCode: "Agoda",
+            connectedAt: new Date("2026-12-13T10:00:00").getTime(),
+            pricesSent: "DONE",
+            availabilitySent: "DONE",
+            bookingsImported: "ADD_YOURSELF",
+          },
+        ],
+      }),
+    });
+
+    expect(screen.getByText("Add your existing Agoda bookings yourself")).toBeInTheDocument();
+  });
+
   test("a sync status that could not be read tells the host to refresh", () => {
     show({ syncStatusUnavailable: true });
 

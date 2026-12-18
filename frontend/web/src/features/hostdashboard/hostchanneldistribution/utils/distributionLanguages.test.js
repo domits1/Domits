@@ -34,6 +34,17 @@ describe.each(Object.keys(LANGUAGES))("the %s texts", (language) => {
     pathsOf(texts).forEach((path) => expect(String(valueAt(texts, path)).trim()).not.toBe(""));
   });
 
+  // A placeholder such as {platform} must be filled in every language, or a sentence shows it as it is.
+  test("use the same placeholders as English in every text", () => {
+    const placeholdersOf = (text) => (String(text).match(/\{\w+\}/g) ?? []).sort();
+    pathsOf(en.hostDistribution).forEach((path) =>
+      expect([path, placeholdersOf(valueAt(texts, path))]).toEqual([
+        path,
+        placeholdersOf(valueAt(en.hostDistribution, path)),
+      ])
+    );
+  });
+
   test("never change a platform name", () => {
     const card = describePlatformCard({ channels: [] }, "TripCom", {}, texts);
     expect(card.description).toContain("Trip.com");

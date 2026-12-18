@@ -2751,7 +2751,7 @@
         "availabilityFAILED": "Availability not sent yet",
         "bookingsDONE": "Existing bookings imported",
         "bookingsREFUSED": "Existing bookings not imported yet. Our team has been notified.",
-        "bookingsADD_YOURSELF": "Add your existing Vrbo bookings yourself"
+        "bookingsADD_YOURSELF": "Add your existing {platform} bookings yourself"
       },
       "connectedToday": "{platform}, connected today",
       "connectedYesterday": "{platform}, connected yesterday",

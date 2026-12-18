@@ -80,11 +80,12 @@ const SENT_TONES = { DONE: "done", SENDING: "pending", FAILED: "failed" };
 // ADD_YOURSELF: no import through the channel manager for that platform.
 const BOOKING_TONES = { DONE: "done", REFUSED: "failed", ADD_YOURSELF: "info" };
 
-export const describeCheck = (check, value, texts = ENGLISH_TEXTS) => {
+// platformName is the platform that was connected: the add-yourself check names it (Vrbo, Agoda, Hopper Homes).
+export const describeCheck = (check, value, texts = ENGLISH_TEXTS, platformName = "") => {
   const labels = texts.sync.checks;
   if (check === "bookings") {
     const key = Object.hasOwn(BOOKING_TONES, value) ? value : "DONE";
-    return { label: labels[`bookings${key}`], tone: BOOKING_TONES[key] };
+    return { label: fillIn(labels[`bookings${key}`], { platform: platformName }), tone: BOOKING_TONES[key] };
   }
   const key = Object.hasOwn(SENT_TONES, value) ? value : "SENDING";
   return { label: labels[`${check}${key}`], tone: Object.hasOwn(SENT_TONES, value) ? SENT_TONES[value] : "pending" };
