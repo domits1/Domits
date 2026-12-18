@@ -27,12 +27,16 @@ export class SiteMinderHotelOverview {
       inSiteMinder: true,
     }));
     const listedCodes = new Set(listed.map((room) => room.roomTypeCode));
-    const vanished = roomsError
-      ? []
-      : [...links]
-          .filter(([roomTypeCode]) => !listedCodes.has(roomTypeCode))
-          .map(([roomTypeCode, { name, villas }]) => ({ roomTypeCode, roomTypeName: name, domitsPropertyIds: villas, inSiteMinder: false }));
-    return { hotelCode, rooms: [...listed, ...vanished], roomsError };
+    const siteMinderAnswered = roomsError === null;
+    const linkedOnly = [...links]
+      .filter(([roomTypeCode]) => !listedCodes.has(roomTypeCode))
+      .map(([roomTypeCode, { name, villas }]) => ({
+        roomTypeCode,
+        roomTypeName: name,
+        domitsPropertyIds: villas,
+        inSiteMinder: !siteMinderAnswered,
+      }));
+    return { hotelCode, rooms: [...listed, ...linkedOnly], roomsError };
   }
 
   async #links(accountId, hotelCode) {
