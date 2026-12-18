@@ -1,4 +1,6 @@
-export const TIMEOUT_MESSAGE = "This is taking longer than expected. Try again.";
+import { ENGLISH_TEXTS } from "./distributionTexts";
+
+export const TIMEOUT_MESSAGE = ENGLISH_TEXTS.errors.timeout;
 
 const TIMEOUT_CODE = "CLIENT_TIMEOUT";
 

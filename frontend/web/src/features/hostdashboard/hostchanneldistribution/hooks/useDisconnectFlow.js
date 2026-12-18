@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { disconnectChannel } from "../services/hostDistributionApi";
 import { classifyDisconnectError } from "../utils/disconnectErrors";
+import { useDistributionTexts } from "./useDistributionTexts";
 
 export const DISCONNECT_STEP = {
   IDLE: "idle",
@@ -11,6 +12,10 @@ export const DISCONNECT_STEP = {
 const IDLE_FLOW = { step: DISCONNECT_STEP.IDLE, platform: null, channel: null, propertyId: null };
 
 export function useDisconnectFlow({ refresh }) {
+  const texts = useDistributionTexts();
+  // Read inside the async callback, so a language switch does not rebuild it.
+  const textsRef = useRef(texts);
+  textsRef.current = texts;
   const [flow, setFlow] = useState(IDLE_FLOW);
   const [errorMessage, setErrorMessage] = useState("");
   const stepRef = useRef(DISCONNECT_STEP.IDLE);
@@ -54,7 +59,7 @@ export function useDisconnectFlow({ refresh }) {
     } catch (err) {
       console.error("Failed to turn off a channel:", err);
       if (!isCurrent()) return;
-      const { refresh: shouldRefresh, message } = classifyDisconnectError(err);
+      const { refresh: shouldRefresh, message } = classifyDisconnectError(err, textsRef.current);
       setErrorMessage(message);
       moveTo(IDLE_FLOW);
       if (shouldRefresh) refresh(propertyId);

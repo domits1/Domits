@@ -4,11 +4,10 @@ import { CONNECT_STEP } from "../hooks/useConnectFlow";
 import ConnectChecklistModal from "./ConnectChecklistModal";
 import TimezoneModal from "./TimezoneModal";
 import ChannexIframeModal from "./ChannexIframeModal";
-import { SETTING_UP_MESSAGE } from "./DistributionNotices";
-
-const CONNECTING_MESSAGE = "Connecting…";
+import { useDistributionTexts } from "../hooks/useDistributionTexts";
 
 function ConnectFlowLayer({ connectFlow, listingId, showError = true, showEnabling = true }) {
+  const texts = useDistributionTexts();
   const errorBelongsHere = connectFlow.errorPropertyId === listingId;
   return (
     <>
@@ -18,10 +17,10 @@ function ConnectFlowLayer({ connectFlow, listingId, showError = true, showEnabli
         </p>
       )}
       {showEnabling && connectFlow.step === CONNECT_STEP.ENABLING && (
-        <output className="host-chdist__empty-text">{SETTING_UP_MESSAGE}</output>
+        <output className="host-chdist__empty-text">{texts.page.settingUp}</output>
       )}
       {connectFlow.step === CONNECT_STEP.CONNECTING && (
-        <output className="host-chdist__empty-text">{CONNECTING_MESSAGE}</output>
+        <output className="host-chdist__empty-text">{texts.connect.connecting}</output>
       )}
       {connectFlow.step === CONNECT_STEP.CHECKLIST && (
         <ConnectChecklistModal

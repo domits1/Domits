@@ -1,11 +1,14 @@
 import React from "react";
 import PropTypes from "prop-types";
 import { PLATFORM_LOGOS } from "../utils/platformLogos";
+import { useDistributionTexts } from "../hooks/useDistributionTexts";
+import { fillIn } from "../utils/distributionTexts";
 
 // One OTA card: name, badge, switch. `state` comes from describePlatformCard (utils/distributionStates.js).
 // Without onToggle the switch stays disabled, so it never looks usable while it does nothing. A switch
 // that is on also stays disabled until turnOffEnabled: turning off is a disconnect.
 function PlatformCard({ platform, state, onToggle, turnOffEnabled = false }) {
+  const texts = useDistributionTexts();
   const switchLocked = state.switchDisabled || !onToggle || (state.switchOn && !turnOffEnabled);
   const note = state.note;
   const noteClassName = state.tone === "error" ? "chdist-card__reason" : "chdist-card__meta";
@@ -25,7 +28,7 @@ function PlatformCard({ platform, state, onToggle, turnOffEnabled = false }) {
         <input
           type="checkbox"
           role="switch"
-          aria-label={`${platform.name} distribution`}
+          aria-label={fillIn(texts.card.switchLabel, { platform: platform.name })}
           checked={state.switchOn}
           disabled={switchLocked}
           onChange={() => onToggle?.({ otaCode: platform.otaCode, turnOn: !state.switchOn })}
