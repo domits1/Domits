@@ -1,5 +1,5 @@
 import React from "react";
-import {act,fireEvent,render,screen,within} from "@testing-library/react";
+import {act,fireEvent,render,screen,waitFor,within} from "@testing-library/react";
 import {MemoryRouter,Route,Routes} from "react-router-dom";
 import {LanguageContext} from "../../../../context/LanguageContext";
 import en from "../../../../content/en.json";
@@ -7,7 +7,7 @@ import nl from "../../../../content/nl.json";
 import {getFinancialSourceData,listOwners} from "../services/ownerService";
 import {downloadOwnerStatementSourceCsv} from "../utils/ownerStatementSourceCsv";
 import OwnerManagementLayout from "./OwnerManagementLayout";
-import HostOwnerStatements from "./HostOwnerStatements";
+import HostOwnerStatements from "./HostOwnerStatementsSourcePreview";
 
 jest.mock("../services/ownerService",()=>({getFinancialSourceData:jest.fn(),listOwners:jest.fn()}));
 jest.mock("../utils/ownerStatementSourceCsv",()=>({downloadOwnerStatementSourceCsv:jest.fn()}));
@@ -91,6 +91,18 @@ describe("HostOwnerStatements",()=>{
     expect(await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel})).toBeTruthy();
     expect(screen.getByText(en.hostOwnerStatements.previewPromptTitle)).toBeTruthy();
     expect(listOwners).toHaveBeenCalledTimes(1);
+  });
+
+  test("shows a retry action when the standalone source preview cannot load owners",async()=>{
+    listOwners.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderAt();
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    const retry=screen.getByRole("button",{name:en.hostOwnerStatements.retry});
+    listOwners.mockResolvedValueOnce([owner]);
+    fireEvent.click(retry);
+
+    expect(await screen.findByRole("combobox",{name:en.hostOwnerStatements.ownerLabel})).toBeTruthy();
   });
 
   test("requests an owner preview with an end-exclusive date range and shows source warnings",async()=>{
@@ -221,7 +233,7 @@ describe("HostOwnerStatements",()=>{
     expect(screen.queryByRole("alert")).toBeNull();
 
     fireEvent.click(screen.getByRole("button",{name:en.hostOwnerStatements.exportSourceData}));
-    expect(downloadOwnerStatementSourceCsv).toHaveBeenCalledTimes(1);
+    await waitFor(()=>expect(downloadOwnerStatementSourceCsv).toHaveBeenCalledTimes(1));
   });
 
   test("ignores an immediate second export click",async()=>{
@@ -234,7 +246,7 @@ describe("HostOwnerStatements",()=>{
     fireEvent.click(exportButton);
     fireEvent.click(exportButton);
 
-    expect(downloadOwnerStatementSourceCsv).toHaveBeenCalledTimes(1);
+    await waitFor(()=>expect(downloadOwnerStatementSourceCsv).toHaveBeenCalledTimes(1));
   });
 
   test("does not export a partial CSV when loading a remaining booking page fails",async()=>{
