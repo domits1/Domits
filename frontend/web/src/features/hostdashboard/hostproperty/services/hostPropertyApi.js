@@ -127,14 +127,15 @@ const fetchPropertySnapshot = async (propertyId) => {
 };
 
 // A complete address sends the location and the backend geocodes it again, so the stored point can change on a save.
-// A failure gives null: the old point next to a changed address would be wrong, and the note says to save again.
+// null means no point is stored. { failed: true } means the read itself failed, which is not the same thing.
+// A failure must not hand back the old point: it would sit next to a changed address and be wrong.
 export const fetchStoredLocationPoint = async (propertyId) => {
   try {
     const data = await fetchPropertySnapshot(propertyId);
     return getStoredPoint(data?.location);
   } catch (error) {
     console.error(error);
-    return null;
+    return { failed: true };
   }
 };
 

@@ -46,6 +46,7 @@ import {
   extractFetchedPropertyData,
   getCheckInOutTimeValidationError,
   getLateCheckInOutTimeValidationErrors,
+  getLocationPayload,
   normalizeAmenityIds,
   normalizeCapacityValue,
   resolveDeletePhotoErrorMessage,
@@ -132,6 +133,7 @@ export default function HostProperty() {
     country: "",
   });
   const [locationPoint, setLocationPoint] = useState(null);
+  const [locationLoadFailed, setLocationLoadFailed] = useState(false);
   const [existingPhotos, setExistingPhotos] = useState([]);
   const [pendingPhotos, setPendingPhotos] = useState([]);
   const [isPhotoDragOver, setIsPhotoDragOver] = useState(false);
@@ -148,6 +150,7 @@ export default function HostProperty() {
   const [selectedDeletePropertyReasonIds, setSelectedDeletePropertyReasonIds] = useState([]);
   const savedOverviewSnapshotRef = useRef(null);
   const savedAddressRef = useRef(null);
+  const openPropertyIdRef = useRef(propertyId);
   const savedAmenityIdsRef = useRef([]);
   const savedPolicyRulesRef = useRef(
     buildPolicyEditorSnapshot(
@@ -268,6 +271,7 @@ export default function HostProperty() {
         setCapacity(fetchedPropertyData.capacity);
         setAddress(fetchedPropertyData.address);
         setLocationPoint(fetchedPropertyData.locationPoint);
+        setLocationLoadFailed(false);
         savedAddressRef.current = fetchedPropertyData.address;
         setSelectedAmenityIds(fetchedPropertyData.selectedAmenityIds);
         setPolicyRules(fetchedPropertyData.policyRules);
@@ -313,6 +317,10 @@ export default function HostProperty() {
       isMounted = false;
     };
   }, [propertyId, managedHostId]);
+
+  useEffect(() => {
+    openPropertyIdRef.current = propertyId;
+  }, [propertyId]);
 
   const updateField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -520,7 +528,10 @@ export default function HostProperty() {
     normalizedPolicyAvailabilitySettings
   ) => {
     savedOverviewSnapshotRef.current = buildOverviewSnapshot(normalizedForm, capacity, address);
-    savedAddressRef.current = address;
+    // An incomplete address is saved without a location, so the stored pin still belongs to the earlier address.
+    if (getLocationPayload(address) !== undefined) {
+      savedAddressRef.current = address;
+    }
     if (selectedTab === "Amenities") {
       savedAmenityIdsRef.current = normalizeAmenityIds(selectedAmenityIds);
     }
@@ -611,8 +622,15 @@ export default function HostProperty() {
         normalizedPolicyAvailabilitySettings
       );
       toast.success(successMessage);
-      // The backend geocodes the saved address again, so the pin is read again. Any save can change it.
-      setLocationPoint(await fetchStoredLocationPoint(propertyId));
+      // A complete address is sent with the save and geocoded again, so the pin is read again. An incomplete
+      // address sends no location and keeps the old pin. The Photos tab returns above and never gets here.
+      const storedPoint = await fetchStoredLocationPoint(propertyId);
+      // The host may have opened another listing while this was read. The answer is for the one they left.
+      if (openPropertyIdRef.current !== propertyId) {
+        return;
+      }
+      setLocationLoadFailed(Boolean(storedPoint?.failed));
+      setLocationPoint(storedPoint?.failed ? null : storedPoint);
     } catch (err) {
       console.error(err);
       const resolvedErrorMessage = resolveSaveErrorMessage(err, isDevelopment);
@@ -932,6 +950,7 @@ export default function HostProperty() {
             updateCapacityField={updateCapacityField}
             address={address}
             locationPoint={locationPoint}
+            locationLoadFailed={locationLoadFailed}
             addressChanged={!isSameAddress(savedAddressRef.current, address)}
             updateAddressField={updateAddressField}
             displayedPhotos={displayedPhotos}

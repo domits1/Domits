@@ -1,5 +1,6 @@
 import {
   ADDRESS_CHANGED_HINT,
+  LOAD_FAILED_NOTE,
   MISSING_POINT_NOTE,
   STORED_POINT_NOTE,
   buildCityMapUrl,
@@ -82,6 +83,15 @@ describe("getHostMap", () => {
       "The pin is the location stored for your property. Only you and your co-hosts see this exact point. Guests see an approximate area until their booking is confirmed."
     );
     expect(STORED_POINT_NOTE).toBe(map.note);
+  });
+
+  test("says the stored location could not be loaded, and still shows the city, when the read failed", () => {
+    const map = getHostMap(null, ADDRESS, { loadFailed: true });
+
+    expect(map.kind).toBe("city");
+    expect(map.note).toBe("We couldn't load the stored location. Reload the page to see it.");
+    expect(LOAD_FAILED_NOTE).toBe(map.note);
+    expect(new URL(map.url).searchParams.get("q")).toBe("Amsterdam, Netherlands");
   });
 
   test("never builds the url from the address when there is a point", () => {

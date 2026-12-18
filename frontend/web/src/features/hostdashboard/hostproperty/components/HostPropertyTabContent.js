@@ -341,12 +341,13 @@ export function HostPropertyOverviewTab(props) {
     updateCapacityField,
     address,
     locationPoint = null,
+    locationLoadFailed = false,
     addressChanged = false,
     updateAddressField,
     bookingType,
     onBookingTypeChange,
   } = props;
-  const hostMap = getHostMap(locationPoint, address, { addressChanged });
+  const hostMap = getHostMap(locationPoint, address, { addressChanged, loadFailed: locationLoadFailed });
   const renderCapacityCounter = ({ key, label }) => (
     <div key={key} className={styles.counterItem}>
       <span className={styles.counterLabel}>{label}</span>
@@ -2068,6 +2069,7 @@ const overviewTabPropTypes = {
   updateCapacityField: PropTypes.func.isRequired,
   address: propertyAddressShape.isRequired,
   locationPoint: PropTypes.shape({ latitude: PropTypes.number, longitude: PropTypes.number }),
+  locationLoadFailed: PropTypes.bool,
   addressChanged: PropTypes.bool,
   updateAddressField: PropTypes.func.isRequired,
   bookingType: PropTypes.string,
