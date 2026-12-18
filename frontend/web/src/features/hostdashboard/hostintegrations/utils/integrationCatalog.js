@@ -14,6 +14,8 @@ export const INTEGRATION_CATEGORY = Object.freeze({
 
 export const TALK_TO_SALES_PATH = "/contact";
 export const DISTRIBUTION_PATH = "/hostdashboard/distribution";
+export const INTEGRATIONS_PATH = "/hostdashboard/integrations-marketplace";
+export const SITEMINDER_PATH = `${INTEGRATIONS_PATH}/siteminder`;
 
 const integration = ({ id, name, category, status, link = TALK_TO_SALES_PATH }) =>
   Object.freeze({ id, name, category, status, logo: null, link });
@@ -43,6 +45,11 @@ export const withDistributionAccess = (catalog, hasAccess) =>
         if (entry.pageWithoutDistribution) return Object.freeze({ ...entry, link: entry.pageWithoutDistribution });
         return Object.freeze({ ...entry, status: INTEGRATION_STATUS.ON_REQUEST, link: TALK_TO_SALES_PATH });
       });
+
+export const withSiteMinderSetup = (catalog, isEnabled) =>
+  isEnabled
+    ? catalog.map((entry) => (entry.id === "siteminder" ? Object.freeze({ ...entry, link: SITEMINDER_PATH }) : entry))
+    : catalog;
 
 export const INTEGRATION_CATALOG = Object.freeze([
   integration({

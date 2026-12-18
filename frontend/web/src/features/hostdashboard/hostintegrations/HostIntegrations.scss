@@ -1428,3 +1428,75 @@ button.host-integrations-market-action {
     grid-template-columns: 1fr;
   }
 }
+
+.siteminder-hotel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+  margin-top: 16px;
+  justify-items: start;
+
+  h2 {
+    margin: 0;
+    font-size: 20px;
+  }
+}
+
+.siteminder-hotel-notice {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.siteminder-rooms {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.siteminder-room {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid #e5e7eb;
+
+  p {
+    margin: 0;
+  }
+}
+
+.siteminder-room-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+
+  span {
+    color: #6b7280;
+    font-size: 13px;
+  }
+}
+
+.siteminder-link-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+
+  select {
+    width: min(320px, 100%);
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    background: #ffffff;
+  }
+}
+
+.siteminder-success {
+  color: #166534;
+}

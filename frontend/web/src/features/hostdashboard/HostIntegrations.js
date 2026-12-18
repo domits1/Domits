@@ -5,7 +5,12 @@ import { LanguageContext } from "../../context/LanguageContext";
 import WhatsAppConnection from "./hostintegrations/components/WhatsAppConnection";
 import { WHATSAPP_CONNECTION_ID } from "./hostintegrations/components/IntegrationCard";
 import IntegrationMarketplace from "./hostintegrations/components/IntegrationMarketplace";
-import { INTEGRATION_CATALOG, withDistributionAccess } from "./hostintegrations/utils/integrationCatalog";
+import {
+  INTEGRATION_CATALOG,
+  withDistributionAccess,
+  withSiteMinderSetup,
+} from "./hostintegrations/utils/integrationCatalog";
+import { isSiteMinderEnabled } from "./hostintegrations/siteminder/siteMinderApi";
 import { loadChannexAccess } from "./channexadmin/channexCertificationAccess";
 import { resolveIntegrationContent } from "./hostintegrations/utils/integrationContent";
 import "./hostintegrations/HostIntegrations.scss";
@@ -33,7 +38,7 @@ function HostIntegrationsInner() {
   }, []);
 
   const integrations = useMemo(
-    () => withDistributionAccess(INTEGRATION_CATALOG, hasDistributionAccess),
+    () => withSiteMinderSetup(withDistributionAccess(INTEGRATION_CATALOG, hasDistributionAccess), isSiteMinderEnabled()),
     [hasDistributionAccess]
   );
 
