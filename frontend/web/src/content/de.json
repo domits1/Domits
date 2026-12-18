@@ -2259,7 +2259,14 @@
       "whatsapp": "Kommuniziere mit Gästen über WhatsApp als Teil der Verwaltung deiner Unterkunft.",
       "airbnb": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Airbnb über deine Domits-Kanalverbindung.",
       "bookingcom": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Booking.com über deine Domits-Kanalverbindung.",
-      "vrbo": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Vrbo über deine Domits-Kanalverbindung."
+      "vrbo": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Vrbo über deine Domits-Kanalverbindung.",
+      "domits-ota": "Mache deine Unterkunft auf domits.com buchbar, der Buchungsseite von Domits.",
+      "domits-direct": "Lass Gäste deine Unterkunft direkt auf deiner eigenen Domits-Buchungswebsite buchen.",
+      "expedia": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Expedia über deine Domits-Kanalverbindung.",
+      "agoda": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Agoda über deine Domits-Kanalverbindung.",
+      "tripcom": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Trip.com über deine Domits-Kanalverbindung.",
+      "hopperhomes": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Hopper Homes über deine Domits-Kanalverbindung.",
+      "google-vacation-rentals": "Zeige deine Unterkunft in den Ferienunterkunft-Ergebnissen der Google Suche und von Google Maps."
     }
   },
   "ownerManagementNavigation": {
@@ -2354,7 +2361,15 @@
     "unknownSourceLimitation": "Eine weitere Einschränkung der Quelldaten muss geprüft werden.",
     "onlyBookingsToReview": "Nur Buchungen anzeigen, die geprüft werden müssen",
     "noBookingsNeedReview": "Keine Buchungen müssen geprüft werden.",
-    "noLoadedBookingsNeedReview": "Keine der geladenen Buchungen muss geprüft werden. Nach dem Laden der übrigen Seiten können weitere prüfpflichtige Buchungen hinzukommen."
+    "noLoadedBookingsNeedReview": "Keine der geladenen Buchungen muss geprüft werden. Nach dem Laden der übrigen Seiten können weitere prüfpflichtige Buchungen hinzukommen.",
+    "exportSourceData": "Alle Quelldaten exportieren (CSV)",
+    "exportSourceDataNote": "Vor dem Export werden alle verbleibenden Buchungsseiten geladen. Die Datei enthält nur Quelldaten und ist keine endgültige Eigentümerabrechnung.",
+    "exportingSourceData": "Weitere Seiten werden geladen…",
+    "exportSourceDataError": "Die Quelldaten konnten nicht vollständig für den Export geladen werden. Bitte versuchen Sie es erneut.",
+    "searchLoadedBookings": "Geladene Buchungen durchsuchen",
+    "searchLoadedBookingsPlaceholder": "Buchung, Unterkunft, Status oder Quelle",
+    "searchLoadedBookingsNote": "Die Suche umfasst nur Buchungen, die bereits in dieser Vorschau geladen wurden. Laden Sie weitere, um zusätzliche Buchungen einzubeziehen.",
+    "noBookingSearchResults": "Keine geladenen Buchungen entsprechen Ihrer Suche."
   },
   "hostDocuments": {
     "title": "Dokumente",
@@ -2380,12 +2395,10 @@
     "tabs": {
       "all": "Alle",
       "active": "Aktiv",
-      "expiringSoon": "Läuft bald ab",
       "expired": "Abgelaufen"
     },
     "statuses": {
       "active": "Aktiv",
-      "expiringSoon": "Läuft bald ab",
       "expired": "Abgelaufen"
     },
     "categories": {

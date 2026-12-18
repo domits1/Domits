@@ -69,7 +69,11 @@ describe("ConnectChecklistModal", () => {
 
   test("a platform without a guide shows no guide link", () => {
     render(
-      <ConnectChecklistModal platform={{ otaCode: "Expedia", name: "Expedia" }} onContinue={jest.fn()} onClose={jest.fn()} />
+      <ConnectChecklistModal
+        platform={{ otaCode: "GoogleVacationRentals", name: "Google Vacation Rentals" }}
+        onContinue={jest.fn()}
+        onClose={jest.fn()}
+      />
     );
 
     expect(screen.queryByRole("link", { name: "How do I do this?" })).not.toBeInTheDocument();

@@ -79,7 +79,7 @@ describe("ConnectGuidePage", () => {
   });
 
   test("an unknown platform says there is no guide and links back to Distribution", () => {
-    renderGuide("/hostdashboard/distribution/guide/expedia");
+    renderGuide("/hostdashboard/distribution/guide/google-vacation-rentals");
 
     expect(screen.getByText("We don't have a guide for this platform yet.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to Distribution" })).toHaveAttribute(

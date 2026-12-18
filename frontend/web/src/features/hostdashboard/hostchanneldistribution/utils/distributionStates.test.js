@@ -5,6 +5,7 @@ import {
   describePlatformCard,
   describeMissingItems,
 } from "./distributionStates";
+import { PLATFORM_LOGOS } from "./platformLogos";
 
 const channel = (otaCode, label) => ({ channexChannelId: `c-${otaCode}`, otaCode, label });
 const listing = (overrides = {}) => ({
@@ -227,6 +228,15 @@ describe("describePlatformCard", () => {
       );
     });
 
+    test("a new platform starts as Not connected, with its own name (#4322)", () => {
+      expect(describePlatformCard(listing(), "TripCom")).toMatchObject({
+        label: "Not connected",
+        switchOn: false,
+        switchDisabled: false,
+        description: "Turn on to sync prices, availability and bookings with Trip.com.",
+      });
+    });
+
     test.each(["NEEDS_ATTENTION", "DISCONNECTING", "UNKNOWN"])(
       "%s has none: its note already explains it, and two sentences would repeat each other",
       (label) => {
@@ -316,8 +326,63 @@ describe("describeMissingItems", () => {
 });
 
 describe("PLATFORMS", () => {
-  test("lists the three first-version OTAs in a fixed order", () => {
-    expect(PLATFORMS.map((platform) => platform.otaCode)).toEqual(["BookingCom", "Airbnb", "Vrbo"]);
-    expect(PLATFORMS.map((platform) => platform.name)).toEqual(["Booking.com", "Airbnb", "Vrbo"]);
+  test("lists the platforms in a fixed order, the first three first (#4322)", () => {
+    expect(PLATFORMS.map((platform) => platform.name)).toEqual([
+      "Booking.com",
+      "Airbnb",
+      "Vrbo",
+      "Expedia",
+      "Agoda",
+      "Trip.com",
+      "Hopper Homes",
+      "Google Vacation Rentals",
+    ]);
+    expect(PLATFORMS.map((platform) => platform.otaCode)).toEqual([
+      "BookingCom",
+      "Airbnb",
+      "Vrbo",
+      "Expedia",
+      "Agoda",
+      "TripCom",
+      "HopperHomes",
+      "GoogleVacationRentals",
+    ]);
+  });
+
+  test("every platform has a logo", () => {
+    expect(PLATFORMS.filter((platform) => !PLATFORM_LOGOS[platform.otaCode])).toEqual([]);
+  });
+});
+
+// Hopper Homes is connectable again: the connect screen offers it under HOPH (Channex support, 17 Dec).
+test("Hopper Homes starts as Not connected and can be turned on", () => {
+  expect(describePlatformCard(listing(), "HopperHomes")).toMatchObject({
+    label: "Not connected",
+    switchOn: false,
+    switchDisabled: false,
+  });
+});
+
+describe("a platform that is not available yet (Google Vacation Rentals, #4322)", () => {
+  const google = (input) => describePlatformCard(input, "GoogleVacationRentals");
+  const NOT_AVAILABLE = {
+    label: "Not available yet",
+    tone: "neutral",
+    switchOn: false,
+    switchDisabled: true,
+    note: null,
+    description: null,
+  };
+
+  test("shows Not available yet with its switch off and locked", () => {
+    expect(google(listing())).toEqual(NOT_AVAILABLE);
+  });
+
+  test("stays the same whatever channel data comes in", () => {
+    expect(google(listing({ channels: [channel("GoogleVacationRentals", "LIVE")] }))).toEqual(NOT_AVAILABLE);
+  });
+
+  test("stays the same while another platform is being turned off", () => {
+    expect(describePlatformCard(listing(), "GoogleVacationRentals", { turningOff: true })).toEqual(NOT_AVAILABLE);
   });
 });

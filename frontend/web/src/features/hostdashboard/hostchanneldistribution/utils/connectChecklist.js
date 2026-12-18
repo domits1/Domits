@@ -12,12 +12,26 @@ const OTA_PREREQUISITES = {
     "My Vrbo account is not linked to another property management system",
     "I removed all iCal links from this Vrbo listing",
   ],
+  // #4322: these name Channex, because the host picks it by that name on the platform.
+  Expedia: ["In Expedia Partner Central, I chose Channex for rates, availability and reservations"],
+  Agoda: ["In Agoda YCS, I turned on channel manager mode and chose Channex"],
+  TripCom: ["In Trip.com eBooking, I chose Channex in Connectivity Settings"],
+  HopperHomes: [
+    "I signed up for Hopper Homes and chose Channex as my software",
+    "No other channel manager is connected to this listing",
+  ],
 };
 
-// Channex cannot import existing Vrbo bookings, so those dates look free in Domits and could be sold on the
-// other OTAs. Shown once, where the host decides to connect, instead of on the card for good.
+// Channex cannot import existing Vrbo, Agoda and Hopper Homes bookings, so those dates look free in Domits and
+// could be sold on the other platforms. Shown once, where the host decides to connect, instead of on the card for good.
+const blockExistingBookings = (platformName) =>
+  `Existing ${platformName} bookings are not copied to Domits. Block those dates in your Domits calendar before you connect.`;
+
 const CONNECT_NOTES = {
-  Vrbo: "Existing Vrbo bookings are not copied to Domits. Block those dates in your Domits calendar before you connect.",
+  Vrbo: blockExistingBookings("Vrbo"),
+  Agoda: blockExistingBookings("Agoda"),
+  // Hopper Homes only works in US dollars.
+  HopperHomes: `Hopper Homes shows prices in US dollars, so other currencies are converted. ${blockExistingBookings("Hopper Homes")}`,
 };
 
 export function describeConnectNote(otaCode) {

@@ -1,8 +1,12 @@
 import { PLATFORMS } from "./distributionStates";
 
+// Where the host reopens their dates after a turn-off. A platform without a place here gets "on {platform}".
 const REOPEN_PLACE = {
   BookingCom: "in the Booking.com extranet",
   Vrbo: "in your Vrbo calendar",
+  Expedia: "in Expedia Partner Central",
+  Agoda: "in Agoda YCS",
+  TripCom: "in Trip.com eBooking",
 };
 
 const AIRBNB = "Airbnb";

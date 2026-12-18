@@ -1,20 +1,29 @@
 # Host dashboard review notification UI
 
-Pull request: not supplied
-Issue: not supplied
+Pull request: [#3910](https://github.com/domits1/Domits/pull/3910)
+Issue: [#90](https://github.com/domits1/Domits/issues/90)
 Reviewed commit: e2aa319f9
 Review base: origin/feat/review-alert-triggers (149be59fb), confirmed by user.
 Result: one responsive defect reproduced and fixed; no remaining blocking findings.
 
-## Scope decision
+## Follow-up after merging acceptance
+
+The host Header shows the bell and loads a preview through the authenticated
+review alerts API. It uses the API's total unread count and shows an empty
+state only after a successful response with no alerts. Header tests exercise
+loading, error, and successful responses. Bell text and date formatting follow the
+selected language, and invalid timestamps are omitted. The bell uses shared
+style tokens where they match the design.
+
+## Original scope decision
 
 Context: comparison with local origin/acceptance includes 90 files (+5022/-675),
 including inherited backend changes, violating this frontend PR's scope.
 Options: use the parent feature branch, or isolate this commit onto acceptance.
 Decision: user selected feat/review-alert-triggers as the review base.
-Consequence: the PR must use that base to retain the reviewed four-file scope
-(211 additions, one deletion before this review record).
-No remote PR base was changed by this review.
+The original review used that base to isolate the four frontend files. After
+the alert backend merged into acceptance, merging acceptance into this branch
+removed the inherited backend changes from the PR diff.
 
 ## Findings
 
@@ -32,8 +41,8 @@ Fix is in the working tree following reviewed commit e2aa319f9.
 
 ## Four passes
 
-- Architecture: props-only data boundary; no new API or backend coupling.
-  Shared Header imports the feature component and mounts it only on host routes.
+- Architecture: the shared Header mounts the feature component only on host
+  routes. The feature uses the existing alerts endpoint and passes its data to the bell.
 - Code quality: isolated CSS, explicit alert types, React text escaping,
   listener cleanup and route-key reset. No verified blocking defect found.
 - Tests: five focused tests cover previews/counts, mouse and keyboard dismissal,
@@ -57,12 +66,12 @@ Host routes remain unchanged; existing menus close when the notification opens.
 | Escape / outside click / focus leaves | Yes | Closes; Escape restores bell focus |
 | Route changes | No integration test | Header key remounts bell closed |
 | Count changes / exceeds 99 | Yes | Updated accessible count; capped badge |
-| Invalid timestamp | No | Invalid Date text; ISO input is caller contract |
+| Invalid timestamp | Yes | Timestamp omitted |
 | Narrow full header | Browser preview | Clipping reproduced at 320px and corrected |
 
 ## Data and state flow
 
-    Header notificationAlerts prop
+    Host Header → authenticated review alerts API
                   ▼
     NotificationBell (unread count, open state)
                   ▼
@@ -72,8 +81,7 @@ Host routes remain unchanged; existing menus close when the notification opens.
 
 ## Not in scope
 
-- API, persistence and mark-read actions: explicitly excluded from this PR.
-- Backend alert contracts: future adapter translates to the documented UI shape.
+- Backend API changes, persistence and mark-read actions.
 - Dashboard redesign: only header integration is authorized.
 - Full-feed virtualization: no evidence of a large list requirement.
 

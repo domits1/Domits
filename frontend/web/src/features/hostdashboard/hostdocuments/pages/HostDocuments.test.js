@@ -181,14 +181,17 @@ describe("HostDocuments", () => {
       screen.getByRole("tab", { selected: true }).id
     );
 
+    expect(
+      within(screen.getByRole("tablist"))
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent)
+    ).toEqual(["All 3", "Active 2", "Expired 1"]);
+
     fireEvent.click(screen.getByRole("tab", { name: "Expired 1" }));
     expect(cardTitles()).toEqual(["Fire insurance"]);
 
-    fireEvent.click(screen.getByRole("tab", { name: "Expiring soon 1" }));
-    expect(cardTitles()).toEqual(["Lease 2026"]);
-
-    fireEvent.click(screen.getByRole("tab", { name: "Active 1" }));
-    expect(cardTitles()).toEqual(["House notes"]);
+    fireEvent.click(screen.getByRole("tab", { name: "Active 2" }));
+    expect(cardTitles()).toEqual(["Lease 2026", "House notes"]);
   });
 
   test("narrows the cards and the counts by search and filters", async () => {
@@ -300,7 +303,7 @@ describe("HostDocuments", () => {
 
     expect(await screen.findByRole("tablist", { name: nl.hostDocuments.tabsLabel })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: nl.hostDocuments.title })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Verloopt binnenkort 1" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Actief 2" })).toBeTruthy();
     expect(screen.getAllByText(/^Geüpload op .+ · v1$/)).toHaveLength(3);
   });
 

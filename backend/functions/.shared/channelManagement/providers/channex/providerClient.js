@@ -356,19 +356,35 @@ const createChannexObject = async ({ credentials, endpointPath, requestBody, req
   return { success: true, externalId, outcomeUnknown: false };
 };
 
-// Channex adapter codes of the OTAs Domits supports (design note D6), translated to the otaCode of D7.
-// The Channels API returns adapter codes ("BookingCom", "AirBNB", checked on Channex staging 7 Dec); the iframe uses
-// short codes (BDC, ABB, VRB). Vrbo is not offered on staging, so its likely adapter names are accepted too, and an
-// unknown code is logged where it is dropped.
+// Which Domits platform a Channex channel belongs to (design note D6, #4322).
+// Channex names a platform in two ways: a long name in its API and a short code in its connect screen,
+// so both are listed. A name that is not here is skipped and logged as CHANNEX_UNKNOWN_CHANNEL_CODE.
 const OTA_CODE_BY_CHANNEX_CODE = Object.freeze({
+  // Booking.com
   BookingCom: "BookingCom",
+  BDC: "BookingCom",
+  // Airbnb
   AirBNB: "Airbnb",
+  ABB: "Airbnb",
+  // Vrbo: Channex staging has no Vrbo to check, so every likely name is accepted
   VRBO: "Vrbo",
   Vrbo: "Vrbo",
   HomeAway: "Vrbo",
-  BDC: "BookingCom",
-  ABB: "Airbnb",
   VRB: "Vrbo",
+  // Expedia
+  Expedia: "Expedia",
+  EXP: "Expedia",
+  // Agoda
+  Agoda: "Agoda",
+  AGO: "Agoda",
+  // Trip.com: Channex calls it CTrip
+  CTrip: "TripCom",
+  Ctrip: "TripCom",
+  CTP: "TripCom",
+  // Hopper Homes (not "Hopper": that is Hopper's hotel channel, which Domits does not offer)
+  HopperHomes: "HopperHomes",
+  HOPH: "HopperHomes",
+  HPH: "HopperHomes",
 });
 
 const getChannexWithTimeout = async ({ apiKey, url, requestTimeoutMs }) => {

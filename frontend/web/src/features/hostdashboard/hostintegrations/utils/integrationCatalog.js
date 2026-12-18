@@ -28,16 +28,21 @@ const bookingChannel = ({ id, name }) =>
     link: DISTRIBUTION_PATH,
   });
 
+// The Domits channels (#4322) are shown on the Distribution page too, but every host has them: without Distribution
+// access the card goes straight to the page where the host sets it up, and stays Available.
+const domitsChannel = ({ id, name, pageWithoutDistribution }) =>
+  Object.freeze({ ...bookingChannel({ id, name }), pageWithoutDistribution });
+
 // Distribution is only open to accounts with Channex access (menu entry and route guard). A host without it is sent to
 // Sales and the card does not say "Available", so nobody lands on "Distribution isn't available for this account."
 export const withDistributionAccess = (catalog, hasAccess) =>
   hasAccess
     ? catalog
-    : catalog.map((entry) =>
-        entry.link === DISTRIBUTION_PATH
-          ? Object.freeze({ ...entry, status: INTEGRATION_STATUS.ON_REQUEST, link: TALK_TO_SALES_PATH })
-          : entry
-      );
+    : catalog.map((entry) => {
+        if (entry.link !== DISTRIBUTION_PATH) return entry;
+        if (entry.pageWithoutDistribution) return Object.freeze({ ...entry, link: entry.pageWithoutDistribution });
+        return Object.freeze({ ...entry, status: INTEGRATION_STATUS.ON_REQUEST, link: TALK_TO_SALES_PATH });
+      });
 
 export const INTEGRATION_CATALOG = Object.freeze([
   integration({
@@ -58,9 +63,30 @@ export const INTEGRATION_CATALOG = Object.freeze([
     category: INTEGRATION_CATEGORY.CHANNEL_MANAGEMENT,
     status: INTEGRATION_STATUS.IN_DEVELOPMENT,
   }),
+  domitsChannel({
+    id: "domits-ota",
+    name: "Domits OTA Booking Channel",
+    pageWithoutDistribution: "/hostdashboard/listings",
+  }),
+  domitsChannel({
+    id: "domits-direct",
+    name: "Domits Direct Bookings",
+    pageWithoutDistribution: "/hostdashboard/website",
+  }),
   bookingChannel({ id: "airbnb", name: "Airbnb" }),
   bookingChannel({ id: "bookingcom", name: "Booking.com" }),
   bookingChannel({ id: "vrbo", name: "Vrbo" }),
+  bookingChannel({ id: "expedia", name: "Expedia" }),
+  bookingChannel({ id: "agoda", name: "Agoda" }),
+  bookingChannel({ id: "tripcom", name: "Trip.com" }),
+  bookingChannel({ id: "hopperhomes", name: "Hopper Homes" }),
+  // Shown on the Distribution page as "Not available yet"; until then the card goes to Sales.
+  integration({
+    id: "google-vacation-rentals",
+    name: "Google Vacation Rentals",
+    category: INTEGRATION_CATEGORY.CHANNEL_MANAGEMENT,
+    status: INTEGRATION_STATUS.IN_DEVELOPMENT,
+  }),
   integration({
     id: "truvi",
     name: "Truvi",

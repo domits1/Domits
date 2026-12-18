@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { notificationTypes } from "./NotificationBell";
-import alertStyles from "./Notifications.module.css";
+import { notificationIcons } from "./NotificationBell";
+import { notificationCopy } from "./notificationCopy";
+import alertStyles from "./Notifications.module.scss";
 import reviewStyles from "../../review/styles/HostReviews.module.css";
 import styles from "./ReviewNotifications.module.css";
 
@@ -53,13 +54,14 @@ export default function ReviewNotifications({ alerts = [], loading = false, erro
           <>
             <ul ref={list} className={styles.list} aria-label="Review alerts">
               {visible.map((alert) => {
-                const { label, Icon } = notificationTypes[alert.type] || notificationTypes.review;
+                const type = Object.hasOwn(notificationIcons, alert.type) ? alert.type : "review";
+                const Icon = notificationIcons[type];
                 const validDate = Number.isFinite(Date.parse(alert.timestamp));
                 return (
                   <li key={alert.id} className={styles.row}>
-                    <span aria-hidden="true" className={`${alertStyles.icon} ${alertStyles[alert.type] || alertStyles.review}`}><Icon /></span>
+                    <span aria-hidden="true" className={`${alertStyles.icon} ${alertStyles[type]}`}><Icon /></span>
                     <div className={styles.description}>
-                      <strong>{label}</strong><span>{alert.property}</span><p>{alert.message}</p>
+                      <strong>{notificationCopy.en[type]}</strong><span>{alert.property}</span><p>{alert.message}</p>
                     </div>
                     <div className={styles.rating}>
                       {Number.isFinite(alert.rating) ? <>

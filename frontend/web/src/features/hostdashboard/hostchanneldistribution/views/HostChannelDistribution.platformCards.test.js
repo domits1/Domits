@@ -49,7 +49,7 @@ describe("HostChannelDistribution with MOCK_HOST_DISTRIBUTION_ENABLED", () => {
     render(<HostChannelDistribution />);
 
     expect(await screen.findByText("Booking.com")).toBeInTheDocument();
-    expect(screen.getAllByRole("switch")).toHaveLength(3);
+    expect(screen.getAllByRole("switch")).toHaveLength(8);
     expect(screen.queryByText("No channel connected yet")).not.toBeInTheDocument();
   });
 
@@ -79,7 +79,7 @@ describe("HostChannelDistribution with MOCK_HOST_DISTRIBUTION_ENABLED", () => {
 
     render(<HostChannelDistribution />);
 
-    expect(await screen.findByText("Show your listings on Booking.com, Airbnb and Vrbo.")).toBeInTheDocument();
+    expect(await screen.findByText("Show your listings on domits.com, your own website and other booking platforms.")).toBeInTheDocument();
   });
 
   test("with the flag off, the old view gets no new sentence", async () => {
@@ -88,7 +88,7 @@ describe("HostChannelDistribution with MOCK_HOST_DISTRIBUTION_ENABLED", () => {
     render(<HostChannelDistribution />);
 
     expect(await screen.findByText("No channel connected yet")).toBeInTheDocument();
-    expect(screen.queryByText("Show your listings on Booking.com, Airbnb and Vrbo.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Show your listings on domits.com, your own website and other booking platforms.")).not.toBeInTheDocument();
   });
 
   test("with the flag off, the + Add channel button stays", async () => {

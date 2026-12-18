@@ -21,13 +21,13 @@ import { motion } from "framer-motion";
 import { fadeUp, staggerContainer } from "../../pages/landingpage/utils/animations.js";
 import { FiGlobe, FiZap, FiCompass, FiCheckSquare, FiHelpCircle, FiMail } from "react-icons/fi";
 import DestinationsMenu from "../../features/destinations/components/DestinationsMenu";
-import NotificationBell from "../../features/hostdashboard/notifications/NotificationBell";
-import notificationStyles from "../../features/hostdashboard/notifications/Notifications.module.css";
+import HostNotificationBell from "../../features/hostdashboard/notifications/HostNotificationBell";
+import notificationStyles from "../../features/hostdashboard/notifications/Notifications.module.scss";
 import { useDestinationMenu } from "../../features/destinations/hooks/useDestinationMenu";
 
 const contentByLanguage = { en, nl, de, es };
 
-function Header({ setSearchResults, setLoading, notificationAlerts = [] }) {
+function Header({ setSearchResults, setLoading }) {
   const navigate = useNavigate();
   const location = useLocation();
   const isHostDashboard = location.pathname === "/hostdashboard" || location.pathname.startsWith("/hostdashboard/");
@@ -469,7 +469,7 @@ function Header({ setSearchResults, setLoading, notificationAlerts = [] }) {
             )}
 
             {isHostDashboard && (
-              <NotificationBell key={location.pathname} alerts={notificationAlerts} onOpen={() => {
+              <HostNotificationBell pathname={location.pathname} language={language} onOpen={() => {
                 setDropdownVisible(false);
                 setAppsMenuOpen(false);
               }} />
@@ -531,14 +531,6 @@ function Header({ setSearchResults, setLoading, notificationAlerts = [] }) {
 }
 
 Header.propTypes = {
-  notificationAlerts: PropTypes.arrayOf(PropTypes.shape({
-    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-    type: PropTypes.oneOf(["review", "low", "declining", "overdue"]).isRequired,
-    property: PropTypes.string.isRequired,
-    message: PropTypes.string.isRequired,
-    timestamp: PropTypes.string.isRequired,
-    read: PropTypes.bool.isRequired,
-  })),
   setSearchResults: PropTypes.func.isRequired,
   setLoading: PropTypes.func.isRequired,
 };

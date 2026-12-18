@@ -199,6 +199,11 @@ describe("post-connect checks", () => {
     ["BookingCom", null, CHECK.DONE],
     ["BookingCom", "CHANNEX_IMPORT_REFUSED", CHECK.REFUSED],
     ["Vrbo", null, CHECK.ADD_YOURSELF],
+    // #4322: Channex has no import for Agoda and Hopper Homes; Expedia and Trip.com import like Booking.com.
+    ["Agoda", null, CHECK.ADD_YOURSELF],
+    ["HopperHomes", null, CHECK.ADD_YOURSELF],
+    ["Expedia", null, CHECK.DONE],
+    ["TripCom", "CHANNEX_IMPORT_REFUSED", CHECK.REFUSED],
   ])("bookings imported for %p with error %p is %p", (otaCode, lastErrorCode, check) => {
     const result = build({ channels: [live(otaCode)], channelRows: [channelRow(otaCode, NOW - DAY, lastErrorCode)] });
 

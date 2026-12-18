@@ -202,6 +202,10 @@ export const OwnerStatementsPreviewSummary = ({
   bookingsToReview,
   invoicesToReview,
   t,
+  onExportSourceData,
+  isExportingSourceCsv,
+  isLoadingMore,
+  exportSourceCsvError,
 }) => (
   <>
     <section className="host-owner-statements-preview-note">
@@ -232,6 +236,18 @@ export const OwnerStatementsPreviewSummary = ({
         <strong>{invoicesToReview}</strong>
       </div>
     </section>
+    <div className="host-owner-statements-more">
+      {exportSourceCsvError ? <p role="alert">{exportSourceCsvError}</p> : null}
+      <button
+        type="button"
+        className="host-owner-statements-button-secondary"
+        onClick={onExportSourceData}
+        disabled={isExportingSourceCsv||isLoadingMore}
+      >
+        {isExportingSourceCsv?t.exportingSourceData:t.exportSourceData}
+      </button>
+      <p className="host-owner-statements-section-note">{t.exportSourceDataNote}</p>
+    </div>
   </>
 );
 
@@ -347,7 +363,8 @@ export const bookingNeedsReview=(booking,readinessByBookingId)=>{
   return !check||check.blockers?.length>0||check.refundReviewRequired;
 };
 
-const bookingReviewEmptyMessage=({onlyBookingsToReview,pagination,t})=>{
+const bookingEmptyMessage=({normalizedSearch,onlyBookingsToReview,pagination,t})=>{
+  if(normalizedSearch)return t.noBookingSearchResults;
   if(!onlyBookingsToReview)return t.noBookingCandidates;
   if(pagination.hasMore)return t.noLoadedBookingsNeedReview;
   return t.noBookingsNeedReview;
@@ -358,31 +375,56 @@ export const BookingCandidatesTable = ({
   readinessByBookingId,
   onlyBookingsToReview,
   onOnlyBookingsToReviewChange,
+  bookingSearchQuery,
+  onBookingSearchQueryChange,
   language,
   pagination,
   loadingMore,
+  isExportingSourceCsv,
   loadMoreError,
   t,
   onLoadMore,
 }) => {
-  const visibleBookings = onlyBookingsToReview
-    ? bookings.filter((booking) => bookingNeedsReview(booking,readinessByBookingId))
-    : bookings;
+  const normalizedSearch = bookingSearchQuery.trim().toLocaleLowerCase();
+  const visibleBookings = bookings.filter((booking) => {
+    const matchesReviewFilter = !onlyBookingsToReview || bookingNeedsReview(booking,readinessByBookingId);
+    const matchesSearch = !normalizedSearch || [
+      booking.bookingId,
+      booking.propertyId,
+      booking.propertyTitle,
+      booking.status,
+      booking.bookingType,
+      booking.bookingSource,
+    ].some((value) => typeof value === "string" && value.toLocaleLowerCase().includes(normalizedSearch));
+    return matchesReviewFilter && matchesSearch;
+  });
 
   return (
     <SourceDataTable
       title={t.bookingCandidatesTitle}
       headingClassName="host-owner-statements-table-controls"
       controls={
-        <label className="host-owner-statements-review-filter">
-          <input
-            type="checkbox"
-            checked={onlyBookingsToReview}
-            onChange={(event) => onOnlyBookingsToReviewChange(event.target.checked)}
-          />
-          <span>{t.onlyBookingsToReview}</span>
-        </label>
+        <div className="host-owner-statements-booking-controls">
+          <label className="host-owner-statements-search">
+            <span>{t.searchLoadedBookings}</span>
+            <input
+              type="search"
+              value={bookingSearchQuery}
+              onChange={(event) => onBookingSearchQueryChange(event.target.value)}
+              placeholder={t.searchLoadedBookingsPlaceholder}
+            />
+          </label>
+          <label className="host-owner-statements-review-filter">
+            <input
+              type="checkbox"
+              checked={onlyBookingsToReview}
+              onChange={(event) => onOnlyBookingsToReviewChange(event.target.checked)}
+            />
+            <span>{t.onlyBookingsToReview}</span>
+          </label>
+        </div>
       }
+      description={t.searchLoadedBookingsNote}
       columns={[
         { key: "booking", label: t.bookingIdLabel },
         { key: "property", label: t.propertyLabel },
@@ -394,7 +436,7 @@ export const BookingCandidatesTable = ({
       ]}
       rows={visibleBookings}
       rowKey={(booking) => booking.bookingId}
-      emptyMessage={bookingReviewEmptyMessage({onlyBookingsToReview,pagination,t})}
+      emptyMessage={bookingEmptyMessage({normalizedSearch,onlyBookingsToReview,pagination,t})}
       renderCells={(booking) => {
         const check = readinessByBookingId.get(booking.bookingId);
 
@@ -432,7 +474,7 @@ export const BookingCandidatesTable = ({
               type="button"
               className="host-owner-statements-button-secondary"
               onClick={onLoadMore}
-              disabled={loadingMore}
+              disabled={loadingMore||isExportingSourceCsv}
             >
               {loadingMore ? t.loadingMore : t.loadMore}
             </button>

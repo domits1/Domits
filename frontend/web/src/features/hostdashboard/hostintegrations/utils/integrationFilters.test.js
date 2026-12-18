@@ -30,12 +30,38 @@ describe("filterIntegrations", () => {
       ...NO_FILTERS,
       category: INTEGRATION_CATEGORY.CHANNEL_MANAGEMENT,
     });
-    expect(idsOf(result)).toEqual(["channex", "siteminder", "airbnb", "bookingcom", "vrbo"]);
+    expect(idsOf(result)).toEqual([
+      "channex",
+      "siteminder",
+      "domits-ota",
+      "domits-direct",
+      "airbnb",
+      "bookingcom",
+      "vrbo",
+      "expedia",
+      "agoda",
+      "tripcom",
+      "hopperhomes",
+      "google-vacation-rentals",
+    ]);
   });
 
   test("filters on one public status", () => {
     const result = filterIntegrations(INTEGRATION_CATALOG, { ...NO_FILTERS, status: INTEGRATION_STATUS.AVAILABLE });
-    expect(idsOf(result)).toEqual(["pricelabs", "channex", "airbnb", "bookingcom", "vrbo", "whatsapp"]);
+    expect(idsOf(result)).toEqual([
+      "pricelabs",
+      "channex",
+      "domits-ota",
+      "domits-direct",
+      "airbnb",
+      "bookingcom",
+      "vrbo",
+      "expedia",
+      "agoda",
+      "tripcom",
+      "hopperhomes",
+      "whatsapp",
+    ]);
   });
 
   test("combines search, category and status, so an integration must match all three", () => {
@@ -46,9 +72,15 @@ describe("filterIntegrations", () => {
     };
     expect(idsOf(filterIntegrations(INTEGRATION_CATALOG, channelAndAvailable))).toEqual([
       "channex",
+      "domits-ota",
+      "domits-direct",
       "airbnb",
       "bookingcom",
       "vrbo",
+      "expedia",
+      "agoda",
+      "tripcom",
+      "hopperhomes",
     ]);
     expect(filterIntegrations(INTEGRATION_CATALOG, { ...channelAndAvailable, query: "site" })).toEqual([]);
   });

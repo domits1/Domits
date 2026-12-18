@@ -26,14 +26,47 @@ describe("describeConnectGuide", () => {
     expect(inDomits.steps.map((step) => step.text).join(" ")).toMatch(/Hotel ID/);
   });
 
-  test.each(["booking-com", "airbnb", "vrbo"])("%s: every step has text, and every picture has alt text", (slug) => {
-    const steps = describeConnectGuide(slug).sections.flatMap((section) => section.steps);
+  test.each(["booking-com", "airbnb", "vrbo", "expedia", "agoda", "trip-com", "hopper-homes"])(
+    "%s: every step has text, and every picture has alt text",
+    (slug) => {
+      const steps = describeConnectGuide(slug).sections.flatMap((section) => section.steps);
 
-    expect(steps.length).toBeGreaterThan(0);
-    steps.forEach((step) => {
-      expect(step.text).toBeTruthy();
-      if (step.image) expect(step.alt).toBeTruthy();
-    });
+      expect(steps.length).toBeGreaterThan(0);
+      steps.forEach((step) => {
+        expect(step.text).toBeTruthy();
+        if (step.image) expect(step.alt).toBeTruthy();
+      });
+    }
+  );
+
+  // #4322: pictures from the Channex help articles where they exist; Hopper Homes has none, so only the shared
+  // Activate picture.
+  test.each([
+    ["expedia", "Expedia", 5],
+    ["agoda", "Agoda", 3],
+    ["trip-com", "Trip.com", 3],
+    ["hopper-homes", "Hopper Homes", 1],
+  ])("%s: a part on %s and a part in Domits, with %i pictures", (slug, platformName, pictures) => {
+    const guide = describeConnectGuide(slug);
+
+    expect(guide.platformName).toBe(platformName);
+    expect(guide.sections.map((section) => section.title)).toEqual([`On ${platformName}`, "In Domits"]);
+    const steps = guide.sections.flatMap((section) => section.steps);
+    expect(steps.filter((step) => step.image)).toHaveLength(pictures);
+  });
+
+  test.each(["agoda", "hopper-homes"])("%s tells the host to block the dates of existing bookings", (slug) => {
+    const [onPlatform] = describeConnectGuide(slug).sections;
+
+    expect(onPlatform.steps.map((step) => step.text).join(" ")).toMatch(/Block the dates of your existing/);
+  });
+
+  test("Hopper Homes says to activate the existing channel when turning it on again, never to create a new one", () => {
+    const [, inDomits] = describeConnectGuide("hopper-homes").sections;
+    const lastStep = inDomits.steps[inDomits.steps.length - 1].text;
+
+    expect(lastStep).toMatch(/Activate on your existing Hopper Homes channel/);
+    expect(lastStep).toMatch(/Do not create a new one/);
   });
 
   test.each([
@@ -49,13 +82,16 @@ describe("describeConnectGuide", () => {
   test.each([
     ["airbnb", 0, 4],
     ["vrbo", 1, 3],
-  ])("%s: %i picture(s) on the platform part and %i in the Domits part", (slug, onPlatformPictures, inDomitsPictures) => {
-    const [onPlatform, inDomits] = describeConnectGuide(slug).sections;
-    const pictures = (section) => section.steps.filter((step) => step.image).length;
+  ])(
+    "%s: %i picture(s) on the platform part and %i in the Domits part",
+    (slug, onPlatformPictures, inDomitsPictures) => {
+      const [onPlatform, inDomits] = describeConnectGuide(slug).sections;
+      const pictures = (section) => section.steps.filter((step) => step.image).length;
 
-    expect(pictures(onPlatform)).toBe(onPlatformPictures);
-    expect(pictures(inDomits)).toBe(inDomitsPictures);
-  });
+      expect(pictures(onPlatform)).toBe(onPlatformPictures);
+      expect(pictures(inDomits)).toBe(inDomitsPictures);
+    }
+  );
 
   test.each([
     ["booking-com", "bookingcom", "Booking.com"],
@@ -85,7 +121,7 @@ describe("describeConnectGuide", () => {
     expect(text).toMatch(/code/);
   });
 
-  test.each(["expedia", "Booking-com", "", "constructor", undefined])("%p has no guide", (slug) => {
+  test.each(["google-vacation-rentals", "Booking-com", "", "constructor", undefined])("%p has no guide", (slug) => {
     expect(describeConnectGuide(slug)).toBeNull();
   });
 });
@@ -95,6 +131,10 @@ describe("connectGuidePath", () => {
     ["BookingCom", "/hostdashboard/distribution/guide/booking-com"],
     ["Airbnb", "/hostdashboard/distribution/guide/airbnb"],
     ["Vrbo", "/hostdashboard/distribution/guide/vrbo"],
+    ["Expedia", "/hostdashboard/distribution/guide/expedia"],
+    ["Agoda", "/hostdashboard/distribution/guide/agoda"],
+    ["TripCom", "/hostdashboard/distribution/guide/trip-com"],
+    ["HopperHomes", "/hostdashboard/distribution/guide/hopper-homes"],
   ])("%s → %s", (otaCode, path) => {
     expect(connectGuidePath(otaCode)).toBe(path);
   });
@@ -104,6 +144,6 @@ describe("connectGuidePath", () => {
   });
 
   test("a platform without a guide has no path", () => {
-    expect(connectGuidePath("Expedia")).toBeNull();
+    expect(connectGuidePath("GoogleVacationRentals")).toBeNull();
   });
 });

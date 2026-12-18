@@ -15,6 +15,9 @@ deployment, complete this database step before merge.
    if the alert tables/indexes have not been provisioned. Index creation always uses
    `CREATE INDEX ASYNC IF NOT EXISTS`, matching review_flag; no host detection or wait query.
    Verify the asynchronous index builds completed successfully before enabling a consumer.
+4. Apply [20261115_create_review_alert_work.js](../../ORM/migrations/20261115_create_review_alert_work.js)
+   before deploying the publication hook, which writes to the work table in the same
+   transaction as publication. Verify the work table and due index in both schemas.
 
 ```sql
 SELECT table_schema, table_name, column_name, data_type, is_nullable
@@ -33,8 +36,8 @@ Do not drop `published_at` during rollback while any deployed code still selects
 The delivery service sends readable subjects and plain text for all four alert types,
 with validated ratings when available and a fixed dashboard link. Missing or invalid
 ratings are omitted. Review text, private feedback and internal event keys are excluded.
-External delivery remains mocked in tests; no publication hook or scheduled consumer
-has been enabled by this change.
+External delivery remains mocked in tests. The publication hook runs when the worker
+code is deployed; scheduled processing is enabled separately as described below.
 
 ## Alert API and cursor pagination
 
@@ -109,15 +112,28 @@ row between pages, tied creation times and a newly inserted alert.
 ## Scheduled alert processing
 
 ReviewSystem dispatches scheduled EventBridge events whose rule ARN ends in
-`/domits-review-alerts` to the alert worker. This repository does not provision that
-rule or define its rate. The retry delay is 60 seconds. A retry runs when the rule next
-invokes the worker after the job becomes due.
+`/domits-review-alerts` to the alert worker. The review alerts CloudFormation stack
+creates this rule at `rate(1 minute)`, targets the supplied ReviewSystem Lambda, and
+grants invocation to that rule. The release operator deploys the stack with the rule
+disabled by default, then updates `ReviewAlertScheduleState=ENABLED` after applying the
+migrations and deploying ReviewSystem. Before enabling the rule, set the Lambda's
+`REVIEW_DECLINE_THRESHOLD` (greater than 0 and at most 4) and `REVIEW_TREND_MIN_REVIEWS`
+(a positive integer) to the target environment's trend policy. Verify the scheduled invocation and worker
+logs in the target environment. Only one stack per account and region can own this
+fixed rule name; reconcile any existing rule before deploying the stack.
 
-The worker stops scheduling a job after three failed attempts and logs
-`REVIEW_ALERT_WORK_EXHAUSTED` with its work ID for reconciliation. A trend scan
-logs `REVIEW_ALERT_SCAN_PROPERTY_SKIPPED` for a failed property and continues
-through the page. Resolving zero recipients is a successful no-op. A recipient
-lookup exception is a delivery failure.
+Publication and overdue jobs retry incomplete alert work, with delays of 1, 5 and
+30 minutes after failed attempts. A retry runs on a worker tick after it becomes due,
+subject to the batch limit. Missing addresses leave the in-app alert intact and the
+email unclaimed. Once an email send is claimed, a later attempt skips that email even
+if the send failed. After four unsuccessful work attempts the worker
+logs `REVIEW_ALERT_WORK_EXHAUSTED` with the work ID for reconciliation. Exhausting
+publication retries still schedules the overdue check with a fresh budget.
+
+Trend scans log `REVIEW_ALERT_SCAN_PROPERTY_SKIPPED` for a failed property and continue
+through the page. A missing address during a trend scan leaves an in-app alert and
+does not schedule a dedicated retry for that property. Resolving zero recipients
+is a successful no-op. A recipient lookup exception is a delivery failure.
 
 ## Review records
 

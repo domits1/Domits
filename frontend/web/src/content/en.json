@@ -2258,7 +2258,14 @@
       "whatsapp": "Communicate with guests through WhatsApp as part of your property management workflow.",
       "airbnb": "Sync availability, rates and reservations with Airbnb through your Domits channel connection.",
       "bookingcom": "Sync availability, rates and reservations with Booking.com through your Domits channel connection.",
-      "vrbo": "Sync availability, rates and reservations with Vrbo through your Domits channel connection."
+      "vrbo": "Sync availability, rates and reservations with Vrbo through your Domits channel connection.",
+      "domits-ota": "Make your listing bookable on domits.com, the Domits booking site.",
+      "domits-direct": "Let guests book your listing directly on your own Domits booking website.",
+      "expedia": "Sync availability, rates and reservations with Expedia through your Domits channel connection.",
+      "agoda": "Sync availability, rates and reservations with Agoda through your Domits channel connection.",
+      "tripcom": "Sync availability, rates and reservations with Trip.com through your Domits channel connection.",
+      "hopperhomes": "Sync availability, rates and reservations with Hopper Homes through your Domits channel connection.",
+      "google-vacation-rentals": "Show your listing in the vacation rental results of Google Search and Google Maps."
     }
   },
   "ownerManagementNavigation": {
@@ -2353,7 +2360,15 @@
     "unknownSourceLimitation": "An additional source-data limitation needs review.",
     "onlyBookingsToReview": "Show only bookings needing review",
     "noBookingsNeedReview": "No bookings need review.",
-    "noLoadedBookingsNeedReview": "No loaded bookings need review. More bookings may need review after you load the remaining pages."
+    "noLoadedBookingsNeedReview": "No loaded bookings need review. More bookings may need review after you load the remaining pages.",
+    "exportSourceData": "Export complete source data (CSV)",
+    "exportSourceDataNote": "The export loads all remaining booking pages first. It contains source data only, not a final owner statement.",
+    "exportingSourceData": "Loading remaining pages…",
+    "exportSourceDataError": "We could not load all source records for the export. Please try again.",
+    "searchLoadedBookings": "Search loaded bookings",
+    "searchLoadedBookingsPlaceholder": "Booking, property, status or source",
+    "searchLoadedBookingsNote": "Search applies only to bookings already loaded in this preview. Load more to include additional candidates.",
+    "noBookingSearchResults": "No loaded bookings match your search."
   },
   "hostDocuments": {
     "title": "Documents",
@@ -2379,12 +2394,10 @@
     "tabs": {
       "all": "All",
       "active": "Active",
-      "expiringSoon": "Expiring soon",
       "expired": "Expired"
     },
     "statuses": {
       "active": "Active",
-      "expiringSoon": "Expiring soon",
       "expired": "Expired"
     },
     "categories": {
