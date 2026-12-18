@@ -151,6 +151,26 @@ const DEFAULT_RESERVATION_DETAILS_TRANSLATION = Object.freeze({
     success: "Booking marked as checked out.",
     failed: "Failed to mark booking as checked out.",
   },
+  websiteCancel: {
+    title: "Cancel booking",
+    subtitlePaid: "The guest booked and paid on your website. If you cancel, the guest gets the full amount back.",
+    subtitleUnpaid: "The guest has a payment link for this booking. If you cancel, the link stops working.",
+    button: "Cancel booking",
+    cancelling: "Cancelling...",
+    confirmTitle: "Cancel this booking?",
+    confirmPaid: "The guest gets a full refund of {amount}. This cannot be undone.",
+    confirmUnpaid: "The guest's payment link stops working and nothing is charged. This cannot be undone.",
+    keep: "Keep booking",
+    failed: "The booking was not cancelled. Please try again.",
+    unconfirmed:
+      "We could not confirm the cancellation. Reload the page to see whether the booking is cancelled before you try again.",
+    signedOut: "You are signed out. Sign in again, then cancel the booking.",
+    cancelledTitle: "Booking cancelled",
+    cancelledPaid: "The guest gets a full refund of {amount}.",
+    cancelledUnpaid: "Nothing was charged, and the guest's payment link no longer works.",
+    refundPending:
+      "The refund of {amount} is not confirmed yet, so Domits support arranges it with the guest. You do not need to do anything.",
+  },
   states: {
     failedToLoad: "Failed to load reservation details.",
     noReservationFound: "No reservation found.",
@@ -224,6 +244,10 @@ const mergeReservationDetailsTranslation = (translation = {}, locale = "en") => 
   checkOutAction: {
     ...DEFAULT_RESERVATION_DETAILS_TRANSLATION.checkOutAction,
     ...translation?.checkOutAction,
+  },
+  websiteCancel: {
+    ...DEFAULT_RESERVATION_DETAILS_TRANSLATION.websiteCancel,
+    ...translation?.websiteCancel,
   },
   states: {
     ...DEFAULT_RESERVATION_DETAILS_TRANSLATION.states,
