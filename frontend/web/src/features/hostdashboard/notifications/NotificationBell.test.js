@@ -1,7 +1,10 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render as renderWithProviders, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import NotificationBell from "./NotificationBell";
+
+const render = (ui) => renderWithProviders(ui, { wrapper: MemoryRouter });
 
 const alerts = ["review", "low", "declining", "overdue"].map((type, id) => ({
   id, type, property: `Property ${id}`, message: `Guest feedback ${id}`,

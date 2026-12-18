@@ -1,10 +1,11 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Auth } from "aws-amplify";
 import { LanguageContext } from "../../context/LanguageContext";
 import FlowContext from "../../services/FlowContext";
 import Header from "./Header";
+import ReviewNotificationsRoute from "../../features/hostdashboard/notifications/ReviewNotificationsRoute";
 
 jest.mock("aws-amplify", () => ({
   Auth: { currentAuthenticatedUser: jest.fn(), currentSession: jest.fn() },
@@ -23,6 +24,11 @@ const header = (path = "/hostdashboard") => (
     <FlowContext.Provider value={{ setFlowState: jest.fn() }}>
       <LanguageContext.Provider value={{ language: "nl", setLanguage: jest.fn() }}>
         <Header setSearchResults={jest.fn()} setLoading={jest.fn()} />
+        <Routes>
+          <Route path="/hostdashboard" element={null} />
+          <Route path="/hostdashboard/review-notifications" element={<ReviewNotificationsRoute />} />
+          <Route path="/" element={null} />
+        </Routes>
       </LanguageContext.Provider>
     </FlowContext.Provider>
   </MemoryRouter>
@@ -75,4 +81,22 @@ test("guest routes do not show the bell or fetch alerts", async () => {
   await act(async () => { render(header("/")); });
   expect(screen.queryByRole("button", { name: /Beoordelingsmeldingen/ })).not.toBeInTheDocument();
   expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+test("the bell link opens the list and loads authenticated alerts across API pages", async () => {
+  const page = (alerts, next_cursor = null) =>
+    ({ ok: true, json: async () => ({ alerts, unread_count: 1, next_cursor }) });
+  globalThis.fetch.mockResolvedValueOnce(page([alert]))
+    .mockResolvedValueOnce(page([alert], "page-two"))
+    .mockResolvedValueOnce(page([{
+      ...alert, id: "alert-2", property_id: "property-2", status: "READ", alert_type: "LOW_RATING",
+    }]));
+  render(header());
+  fireEvent.click(await screen.findByRole("button", { name: "Beoordelingsmeldingen, 1 ongelezen" }));
+  fireEvent.click(screen.getByRole("link", { name: "Alle meldingen bekijken" }));
+  expect(await screen.findByRole("heading", { name: "Review Notifications" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "View property for property-2" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "All notifications (2)" })).toBeInTheDocument();
+  expect(globalThis.fetch).toHaveBeenLastCalledWith(expect.stringContaining("/reviews/alerts?limit=100&cursor=page-two"),
+    expect.objectContaining({ headers: { Authorization: "host-token" } }));
 });

@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { FiBell, FiStar, FiTrendingDown, FiClock } from "react-icons/fi";
 import styles from "./Notifications.module.scss";
 import { notificationCopy } from "./notificationCopy";
@@ -43,7 +44,7 @@ export function NotificationDropdown({ id, alerts, loading, error, panelRef, lan
             })}
           </ul>
         )}
-      <a className={styles.viewAll} href="/hostdashboard/review-notifications">{copy.viewAll}</a>
+      <Link className={styles.viewAll} to="/hostdashboard/review-notifications">{copy.viewAll}</Link>
     </section>
   );
 }
