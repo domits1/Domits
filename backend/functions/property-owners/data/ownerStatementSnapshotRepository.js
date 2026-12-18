@@ -7,6 +7,7 @@ import { Property_Owner_Property } from "database/models/Property_Owner_Property
 import { IsNull, LessThan, MoreThan, Like } from "typeorm";
 import { withDsqlRetry } from "../.shared/dsqlRetry.js";
 import { ConflictException } from "../util/exception/conflictException.js";
+import { BadRequestException } from "../util/exception/badRequestException.js";
 import { NotFoundException } from "../util/exception/notFoundException.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -236,15 +237,6 @@ export class OwnerStatementSnapshotRepository {
     return records.map(toSnapshotRecord);
   }
 
-  async findSnapshotByIdempotencyKey({ idempotencyKey, hostId }) {
-    requireNonEmptyString(hostId, "hostId", 255);
-    requireNonEmptyString(idempotencyKey, "idempotencyKey", 255);
-    const dataSource = await Database.getInstance();
-    const record = await dataSource.getRepository(Owner_Statement_Snapshot).findOne({
-      where: { host_id: hostId, idempotency_key: idempotencyKey },
-    });
-    return record ? toSnapshotRecord(record) : null;
-  }
 
   async listSnapshotsByHost({ hostId, limit = 100, offset = 0 }) {
     requireNonEmptyString(hostId, "hostId", 255);
@@ -288,7 +280,7 @@ export class OwnerStatementSnapshotRepository {
   async findSnapshotById({ snapshotId, hostId }) {
     requireNonEmptyString(hostId, "hostId", 255);
     if (typeof snapshotId !== "string" || !UUID_PATTERN.test(snapshotId)) {
-      throw new TypeError("snapshotId must be a UUID.");
+      throw new BadRequestException("A valid statement id is required.");
     }
     const dataSource = await Database.getInstance();
     const record = await dataSource

@@ -27,6 +27,8 @@ const activeSharesForNight = (assignments, propertyId, nightStartMs) => {
     assignment.effective_from <= nightStartMs &&
     (assignment.effective_to === null || assignment.effective_to === undefined || assignment.effective_to > nightStartMs)
   );
+  if (active.length === 0) return [];
+
   const seenOwners = new Set();
   let totalBasisPoints = 0;
   const ownershipShares = active.map((assignment) => {
@@ -98,6 +100,33 @@ const validateBookingPeriod = (booking, periodStartMs, periodEndMs) => {
   }
   return { arrival, departure };
 };
+
+export const hasOwnerShareForBooking = ({
+  booking,
+  ownerId,
+  periodStartMs,
+  periodEndMs,
+  ownershipAssignments,
+}) => {
+  if (!booking || !Array.isArray(ownershipAssignments)) return false;
+  const arrival = booking.arrivalDateMs;
+  const departure = booking.departureDateMs;
+  if (!isIntegerTimestamp(arrival) || !isIntegerTimestamp(departure) || departure <= arrival) return false;
+
+  for (let nightStartMs = arrival; nightStartMs < departure; nightStartMs += DAY_MS) {
+    if (nightStartMs < periodStartMs || nightStartMs >= periodEndMs) continue;
+    const ownerHasNight = ownershipAssignments.some((assignment) =>
+      assignment.property_id === booking.propertyId &&
+      assignment.owner_id === ownerId &&
+      assignment.effective_from <= nightStartMs &&
+      (assignment.effective_to === null || assignment.effective_to === undefined || assignment.effective_to > nightStartMs)
+    );
+    if (ownerHasNight) return true;
+  }
+  return false;
+};
+
+
 
 const invoiceLinkIssue = (booking, linkedInvoices) => {
   if (linkedInvoices.length === 1) return null;
@@ -189,8 +218,8 @@ const resolveBookingAmounts = (booking, invoice) => {
       return { blocker: { code: "refund_exceeds_invoice_gross", sourceId: booking.bookingId } };
     }
   }
-  const hasUnconfirmedRefundData = booking.rawRefundRequestedAmount ||
-    booking.rawRefundedAmount || booking.refundStatus || booking.stripeRefundId;
+  const hasUnconfirmedRefundData = Number(booking.rawRefundRequestedAmount) > 0 ||
+    Number(booking.rawRefundedAmount) > 0 || booking.refundStatus || booking.stripeRefundId;
   const warning = !hasConfirmedRefund && hasUnconfirmedRefundData
     ? { code: "refund_not_confirmed_excluded", sourceId: booking.bookingId }
     : null;
@@ -244,6 +273,14 @@ const processBooking = ({
 }) => {
   const period = validateBookingPeriod(booking, periodStartMs, periodEndMs);
   if (period.skip || period.blocker || period.warning) return period;
+  const hasOwnerNight = hasOwnerShareForBooking({
+    booking,
+    ownerId,
+    periodStartMs,
+    periodEndMs,
+    ownershipAssignments,
+  });
+  if (!hasOwnerNight) return { skip: true };
 
   const invoiceResult = validateInvoiceForBooking(
     booking,

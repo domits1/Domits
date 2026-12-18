@@ -121,6 +121,48 @@ describe("buildOwnerStatementLines", () => {
     expect(result.warnings.some((warning) => warning.code === "refund_not_confirmed_excluded")).toBe(true);
   });
 
+  test("does not warn when the database returns zero-valued refund amounts as strings", () => {
+    const result = build({
+      bookingCandidates: [makeBooking({
+        rawRefundRequestedAmount: "0",
+        rawRefundedAmount: "0",
+        stripeRefundId: null,
+        refundStatus: null,
+      })],
+    });
+
+    expect(result.lines.some((line) => line.kind === "deduction")).toBe(false);
+    expect(result.warnings.some((warning) => warning.code === "refund_not_confirmed_excluded")).toBe(false);
+  });
+
+  test("skips a stay with no owner-share nights before requiring an invoice", () => {
+    const result = build({
+      bookingCandidates: [makeBooking()],
+      invoiceSnapshots: [],
+      ownershipAssignments: [],
+    });
+
+    expect(result.lines).toEqual([]);
+    expect(result.includedBookingIds).toEqual([]);
+  });
+
+  test("includes only the stay nights after the owner gains a share", () => {
+    const result = build({
+      bookingCandidates: [makeBooking()],
+      invoiceSnapshots: [makeInvoice()],
+      ownershipAssignments: [{
+        owner_id: OWNER_ID,
+        property_id: "property-1",
+        ownership_basis_points: 10000,
+        effective_from: ARRIVAL + DAY,
+        effective_to: null,
+      }],
+    });
+
+    expect(result.lines.map((line) => line.amountMinorUnits)).toEqual(["10000"]);
+    expect(result.includedBookingIds).toEqual(["booking-1"]);
+  });
+
   test("blocks an ownership allocation that does not total 10000 basis points", () => {
     expect(() => build({
       ownershipAssignments: [{

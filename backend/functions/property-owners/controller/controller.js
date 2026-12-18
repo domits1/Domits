@@ -87,7 +87,8 @@ export class Controller {
     try {
       const hostId = await this.authorize(event);
       const body = parseBody(event.body);
-      return respond(201, await this.service.createOwnerStatementDraft(hostId, body));
+      const result = await this.service.createOwnerStatementDraft(hostId, body);
+      return respond(result.created ? 201 : 200, result);
     } catch (error) {
       return this.handleError(error);
     }

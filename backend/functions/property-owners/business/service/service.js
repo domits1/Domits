@@ -8,7 +8,7 @@ import { validateFinancialDataQuery } from "../validation/financialDataValidator
 import { assessOwnerStatementSourceReadiness } from "./ownerStatementSourceReadiness.js";
 import { OwnerStatementSnapshotRepository } from "../../data/ownerStatementSnapshotRepository.js";
 import { calculateOwnerStatementDraft } from "./ownerStatementDraft.js";
-import { buildOwnerStatementLines } from "./ownerStatementDraftBuilder.js";
+import { buildOwnerStatementLines, hasOwnerShareForBooking } from "./ownerStatementDraftBuilder.js";
 import { getCurrencyFractionDigits } from "database/money";
 import { BadRequestException } from "../../util/exception/badRequestException.js";
 
@@ -126,6 +126,7 @@ const groupPropertiesByOwner = (assignments, titles) => {
 
 
 const compareStrings = (left, right) => left.localeCompare(right);
+const comparePropertyIds = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 
 const validateStatementDraftRequest = (body) => {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -154,10 +155,10 @@ const validateStatementDraftRequest = (body) => {
 };
 
 const resolveStatementPropertyScope = (ownerAssignments, requestedPropertyIds) => {
-  const ownerPropertyIds = [...new Set(ownerAssignments.map((assignment) => assignment.property_id))].sort(compareStrings);
+  const ownerPropertyIds = [...new Set(ownerAssignments.map((assignment) => assignment.property_id))].sort(comparePropertyIds);
   const propertyIds = requestedPropertyIds === undefined
     ? ownerPropertyIds
-    : [...new Set(requestedPropertyIds)].sort(compareStrings);
+    : [...new Set(requestedPropertyIds)].sort(comparePropertyIds);
   if (requestedPropertyIds !== undefined && propertyIds.length !== requestedPropertyIds.length) {
     throw new BadRequestException("Property ids must be unique.");
   }
@@ -322,7 +323,13 @@ const assertEligibleInvoices = (eligibleBookings, invoicesByBooking) => {
 };
 
 const selectEligibleStatementBookings = ({
-  mappedBookings, mappedInvoices, periodStartMs, periodEndMs, priorSnapshots,
+  ownerId,
+  mappedBookings,
+  mappedInvoices,
+  ownershipAssignments,
+  periodStartMs,
+  periodEndMs,
+  priorSnapshots,
 }) => {
   const completedBookings = mappedBookings.filter((booking) =>
     String(booking.status || "").toLowerCase() === "paid" &&
@@ -330,15 +337,29 @@ const selectEligibleStatementBookings = ({
     !booking.cancelledAtMs
   );
   assertEligibleBookingDates(completedBookings);
-  const eligibleBookings = completedBookings.filter((booking) =>
+  const overlappingBookings = completedBookings.filter((booking) =>
     booking.arrivalDateMs < periodEndMs && booking.departureDateMs > periodStartMs
   );
-  if (eligibleBookings.length === 0) {
+  if (overlappingBookings.length === 0) {
     const message = priorSnapshots.length > 0
       ? "The original draft is only partially saved and its remaining source bookings are no longer available."
       : "No paid, checked-out reservations were found for this owner and period.";
     throw new BadRequestException(message);
   }
+
+  const eligibleBookings = overlappingBookings.filter((booking) =>
+    hasOwnerShareForBooking({
+      booking,
+      ownerId,
+      periodStartMs,
+      periodEndMs,
+      ownershipAssignments,
+    })
+  );
+  if (eligibleBookings.length === 0) {
+    throw new BadRequestException("No paid, checked-out reservations with ownership nights were found for this owner and period.");
+  }
+
   const invoicesByBooking = indexStatementInvoices(mappedInvoices);
   assertEligibleInvoices(eligibleBookings, invoicesByBooking);
   const sourceCurrencyCodes = [...new Set(eligibleBookings.map((booking) =>
@@ -346,7 +367,6 @@ const selectEligibleStatementBookings = ({
   ))].sort(compareStrings);
   return { eligibleBookings, invoicesByBooking, sourceCurrencyCodes };
 };
-
 const buildCurrencyStatementDraft = ({
   ownerId, periodStartMs, periodEndMs, currency, currencyBookings,
   currencyInvoices, ownershipAssignments, clock,
@@ -686,9 +706,12 @@ export class Service {
       repository: this.repository, hostId, propertyIds, periodStartMs, periodEndMs,
     });
     const eligibility = selectEligibleStatementBookings({
+      ownerId,
       mappedBookings: sources.mappedBookings,
       mappedInvoices: sources.mappedInvoices,
-      periodStartMs, periodEndMs,
+      ownershipAssignments: sources.ownershipAssignments,
+      periodStartMs,
+      periodEndMs,
       priorSnapshots: prior.priorSnapshots,
     });
     const pendingSnapshots = buildPendingStatementDrafts({

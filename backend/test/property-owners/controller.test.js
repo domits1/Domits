@@ -83,7 +83,7 @@ const createController = ({ role = "Host", getUser } = {}) => {
     getFinancialSourceData: jest.fn(async () => ({ owner: { id: OWNER_ID }, bookingCandidates: [] })),
     listOwnerStatementDrafts: jest.fn(async () => []),
     getOwnerStatementDraft: jest.fn(async () => ({ id: "snapshot-1" })),
-    createOwnerStatementDraft: jest.fn(async () => ({ snapshots: [] })),
+    createOwnerStatementDraft: jest.fn(async () => ({ snapshots: [], created: true })),
     createOwner: jest.fn(async (_hostId, body) => ({ id: OWNER_ID, ...body, properties: [] })),
     setShares: jest.fn(async () => SHARES_RESPONSE),
     updateOwner: jest.fn(async (_hostId, _id, body) => ({ id: OWNER_ID, ...body, properties: [] })),
@@ -188,8 +188,20 @@ describe("Controller owner statement snapshots", () => {
       body: JSON.stringify(body),
     });
     expect(response.statusCode).toBe(201);
-    expect(bodyOf(response)).toEqual({ snapshots: [] });
+    expect(bodyOf(response)).toEqual({ snapshots: [], created: true });
     expect(service.createOwnerStatementDraft).toHaveBeenCalledWith("host-1", body);
+  });
+  test("returns 200 for an idempotent replay", async () => {
+    const { controller, service } = createController();
+    service.createOwnerStatementDraft.mockResolvedValueOnce({ snapshots: [], created: false });
+
+    const response = await controller.createOwnerStatementDraft({
+      headers: { Authorization: "token-1" },
+      body: JSON.stringify({ ownerId: OWNER_ID, propertyIds: ["property-1"], periodStartMs: 1, periodEndMs: 2, idempotencyKey: "request-1" }),
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toEqual({ snapshots: [], created: false });
   });
 });
 
