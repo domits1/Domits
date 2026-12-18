@@ -62,3 +62,20 @@ describe("Footer Ask AI row", () => {
     expect(screen.getAllByRole("link", { name: /^Ask .* about Domits \(opens in a new tab\)$/ })).toHaveLength(6);
   });
 });
+
+describe("Footer Trust Center link", () => {
+  test("links to trust.domits.com in the same tab", () => {
+    renderFooter();
+
+    const trustCenterLink = screen.getByRole("link", { name: "Trust Center" });
+    expect(trustCenterLink).toHaveAttribute("href", "https://trust.domits.com");
+    expect(trustCenterLink).not.toHaveAttribute("target", "_blank");
+  });
+
+  test("comes directly after Security", () => {
+    renderFooter();
+
+    const footerLinks = screen.getAllByRole("link").map((link) => link.textContent);
+    expect(footerLinks.indexOf("Trust Center")).toBe(footerLinks.indexOf("Security") + 1);
+  });
+});
