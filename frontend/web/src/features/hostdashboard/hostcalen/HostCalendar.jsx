@@ -18,6 +18,7 @@ import RecurringBlockCard from "./components/Sidebar/RecurringBlockCard";
 import CalendarSyncCard from "./components/Sidebar/CalendarSyncCard";
 import OccupancyCard from "./components/Sidebar/OccupancyCard";
 import SelectionCard from "./components/Sidebar/SelectionCard";
+import ConflictsCard from "./components/Sidebar/ConflictsCard";
 
 import {
   getMonthMatrix,
@@ -27,6 +28,7 @@ import {
   startOfDayUTC,
   startOfMonthUTC,
 } from "./utils/date";
+import { getCalendarConflicts } from "./utils/conflicts";
 import { createInitialPricingForm } from "../hostproperty/constants";
 import {
   buildPricingSnapshot,
@@ -281,6 +283,7 @@ function HostCalendarSidebar({
   handleCalendarSyncBack,
   setSidebarMode,
   openCalendarSync,
+  calendarConflicts,
 }) {
   if (isSidebarLoading) {
     return (
@@ -532,6 +535,7 @@ function HostCalendarSidebar({
         onUndoPrice={onUndoPriceLabsPrice}
         onOpenSettings={() => setSidebarMode("pricelabs")}
       />
+      <ConflictsCard conflicts={calendarConflicts} bookingsStatus={bookingsStatus} />
     </>
   );
 }
@@ -614,6 +618,13 @@ HostCalendarSidebar.propTypes = {
   handleCalendarSyncBack: PropTypes.func.isRequired,
   setSidebarMode: PropTypes.func.isRequired,
   openCalendarSync: PropTypes.func.isRequired,
+  calendarConflicts: PropTypes.arrayOf(
+    PropTypes.shape({
+      fromKey: PropTypes.string.isRequired,
+      toKey: PropTypes.string.isRequired,
+      nights: PropTypes.number.isRequired,
+    })
+  ),
 };
 
 export default function HostCalendar() {
@@ -835,6 +846,16 @@ export default function HostCalendar() {
   };
 
   const openCalendarSync = () => setSidebarMode("calendar-sync");
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const calendarConflicts = useMemo(
+    () =>
+      getCalendarConflicts({
+        bookedDateKeys: bookedDateKeysByPropertyId[selectedPropertyId],
+        externalBlockedDates,
+        todayKey,
+      }),
+    [bookedDateKeysByPropertyId, selectedPropertyId, externalBlockedDates, todayKey]
+  );
   const handleCalendarSyncBack = () => setSidebarMode("summary");
 
   const handleSelectProperty = (propertyId) => {
@@ -987,6 +1008,7 @@ export default function HostCalendar() {
             handleCalendarSyncBack={handleCalendarSyncBack}
             setSidebarMode={setSidebarMode}
             openCalendarSync={openCalendarSync}
+            calendarConflicts={calendarConflicts}
           />
         </aside>
       </div>

@@ -2499,3 +2499,27 @@ $accent: #2f6fed;
   font-size: 13px;
   color: $muted;
 }
+
+.hc-conflicts-copy {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: $muted;
+}
+
+.hc-conflicts-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  display: grid;
+  gap: 4px;
+}
+
+.hc-conflicts-toggle {
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: $accent;
+  cursor: pointer;
+}
