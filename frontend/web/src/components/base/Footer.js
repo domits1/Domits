@@ -26,7 +26,8 @@ const contentByLanguage = {
 const Footer = () => {  
   const currentYear = new Date().getFullYear();
   const {language} = useContext(LanguageContext);
-  const footerContent = contentByLanguage[language]?.component.footer;
+  const footerContent = contentByLanguage[language]?.component.footer ?? en.component.footer;
+  const askAiLabels = footerContent.askAi ?? en.component.footer.askAi;
 
   return (
     <footer className="main-footer">
@@ -221,7 +222,7 @@ const Footer = () => {
         </div>
       </div>
 
-      {ASK_AI_FOOTER_ENABLED && <AskAiFooterRow language={language} labels={footerContent.askAi} />}
+      {ASK_AI_FOOTER_ENABLED && askAiLabels && <AskAiFooterRow language={language} labels={askAiLabels} />}
       <div className="footer-terms">
         <div className="logo">
           <img src={logo} width={100} alt="Logo" />

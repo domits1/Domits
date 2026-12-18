@@ -1,9 +1,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { FiBell, FiStar, FiTrendingDown, FiClock } from "react-icons/fi";
 import styles from "./Notifications.module.scss";
 import { notificationCopy } from "./notificationCopy";
 
-const types = {
+export const notificationIcons = {
   review: FiStar,
   low: FiStar,
   declining: FiTrendingDown,
@@ -22,8 +23,8 @@ export function NotificationDropdown({ id, alerts, loading, error, panelRef, lan
         alerts.length === 0 ? <p role="status">{copy.empty}</p> : (
           <ul className={styles.list}>
             {alerts.map((alert) => {
-              const type = Object.hasOwn(types, alert.type) ? alert.type : "review";
-              const Icon = types[type];
+              const type = Object.hasOwn(notificationIcons, alert.type) ? alert.type : "review";
+              const Icon = notificationIcons[type];
               const date = typeof alert.timestamp === "string" ? new Date(alert.timestamp) : null;
               return (
                 <li key={alert.id} className={styles.item}>
@@ -43,6 +44,7 @@ export function NotificationDropdown({ id, alerts, loading, error, panelRef, lan
             })}
           </ul>
         )}
+      <Link className={styles.viewAll} to="/hostdashboard/review-notifications">{copy.viewAll}</Link>
     </section>
   );
 }

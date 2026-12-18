@@ -7,6 +7,7 @@ import HostReservations from "./HostReservations";
 import HostMessagingPage from "./hostmessages/HostMessagingPage";
 import HostReports from "./HostPayments";
 import HostReviews from "../review/views/HostReviews";
+import ReviewNotificationsRoute from "./notifications/ReviewNotificationsRoute";
 import HostTasks from "./hosttasks/pages/HostTasks";
 import HostOwners from "./hostowners/pages/HostOwners";
 import OwnerManagementLayout from "./hostowners/pages/OwnerManagementLayout";
@@ -159,6 +160,7 @@ function MainDashboardHost() {
           <Route path={`${PROPERTY_REVIEW_ADMIN_ROUTE}/:propertyId`} element={<PropertyReviewDetailPage />} />
           <Route path="revenues" element={<HostReports />} />
           <Route path="reviews" element={<HostReviews />} />
+          <Route path="review-notifications" element={<ReviewNotificationsRoute />} />
 
           <Route path="tasks" element={<HostTasks />} />
           <Route path="housekeeping" element={<Navigate to="../tasks" replace />} />

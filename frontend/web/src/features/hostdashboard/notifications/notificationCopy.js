@@ -1,6 +1,7 @@
 export const notificationCopy = {
   en: {
     locale: "en-GB", label: "Review notifications", title: "Notifications",
+    viewAll: "View all notifications",
     count: (count) => `Review notifications, ${count} unread`,
     loading: "Loading notifications…", error: "Unable to load notifications. Please try again later.",
     empty: "No notifications yet.", read: "Read", unread: "Unread",
@@ -8,6 +9,7 @@ export const notificationCopy = {
   },
   nl: {
     locale: "nl-NL", label: "Beoordelingsmeldingen", title: "Meldingen",
+    viewAll: "Alle meldingen bekijken",
     count: (count) => `Beoordelingsmeldingen, ${count} ongelezen`,
     loading: "Meldingen laden…", error: "Meldingen konden niet worden geladen. Probeer het later opnieuw.",
     empty: "Nog geen meldingen.", read: "Gelezen", unread: "Ongelezen",
@@ -16,6 +18,7 @@ export const notificationCopy = {
   },
   de: {
     locale: "de-DE", label: "Bewertungsbenachrichtigungen", title: "Benachrichtigungen",
+    viewAll: "Alle Benachrichtigungen anzeigen",
     count: (count) => `Bewertungsbenachrichtigungen, ${count} ungelesen`,
     loading: "Benachrichtigungen werden geladen…",
     error: "Benachrichtigungen konnten nicht geladen werden. Bitte versuche es später erneut.",
@@ -25,6 +28,7 @@ export const notificationCopy = {
   },
   es: {
     locale: "es-ES", label: "Notificaciones de reseñas", title: "Notificaciones",
+    viewAll: "Ver todas las notificaciones",
     count: (count) => `Notificaciones de reseñas, ${count} sin leer`,
     loading: "Cargando notificaciones…", error: "No se pudieron cargar las notificaciones. Inténtalo más tarde.",
     empty: "Aún no hay notificaciones.", read: "Leída", unread: "Sin leer",
