@@ -24,6 +24,15 @@ const requireOwnerId = (id) => {
 
 export const listOwners = () => request({ method: "GET" });
 
+export const listOwnerStatementDrafts = ({ limit = 100, offset = 0 } = {}) =>
+  request({ method: "GET", query: { action: "statements", limit, offset } });
+
+export const getOwnerStatementDraft = async (id) =>
+  request({ method: "GET", query: { action: "statement", id: requireOwnerId(id) } });
+
+export const createOwnerStatementDraft = (body) =>
+  request({ method: "POST", query: { action: "statement-draft" }, body });
+
 export const getOwner = async (id) => request({ method: "GET", query: { id: requireOwnerId(id) } });
 
 const requireTimestamp = (value, field) => {
