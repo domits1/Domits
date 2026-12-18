@@ -1,0 +1,32 @@
+# Domits
+
+> Domits is a travel and hospitality platform where guests search and book holiday accommodations, campers and boats, and where hosts list and manage them. Hosts pay a 10% fee per booking; guests pay no service fee.
+
+Domits offers guests a booking platform and hosts an all-in-one platform: a central calendar, prices, reservations, messages, revenue, reviews, finance, channel management and property care, with AI-powered recommendations. Domits is based in Haarlem, the Netherlands.
+
+## Security and compliance
+
+- [Domits Trust Center](https://trust.domits.com/): Domits' security and compliance status, measured continuously by automated checks of its cloud environment, and the security contact.
+- [Security](https://www.domits.com/security): how Domits approaches infrastructure, privacy and back-ups.
+- [Data safety](https://www.domits.com/data-safety): how Domits handles data.
+- [Privacy policy](https://www.domits.com/policy): what personal data Domits processes and why.
+- [Vulnerability disclosure](https://github.com/domits1/Domits/blob/main/.github/SECURITY.md): report a security issue privately through the contact page, not in a public issue.
+
+## Product
+
+- [Why Domits](https://www.domits.com/why-domits): what Domits offers guests and hosts.
+- [How it works](https://www.domits.com/how-it-works): how booking and hosting work.
+- [Product updates](https://www.domits.com/release): recent releases.
+- [Performance](https://www.domits.com/performance): platform performance.
+- [Sustainability](https://www.domits.com/Sustainability): sustainability approach.
+
+## Company
+
+- [About Domits](https://www.domits.com/about): mission and team.
+- [Careers](https://www.domits.com/career): working at Domits.
+- [Contact](https://www.domits.com/contact): reach the Domits team.
+- [Terms](https://www.domits.com/terms): terms and conditions.
+
+## Optional
+
+- [Source code](https://github.com/domits1/Domits): the Domits platform is developed in a public GitHub repository.
