@@ -2,6 +2,7 @@ export const reviewNotificationsCopy = {
   en: {
     title: "Review Notifications",
     intro: "View review-related notifications for your properties.",
+    backToReview: "Back to Review",
     filterLabel: "Filter notifications",
     all: "All notifications",
     unread: "Unread notifications",
@@ -25,6 +26,7 @@ export const reviewNotificationsCopy = {
   nl: {
     title: "Beoordelingsmeldingen",
     intro: "Bekijk meldingen over beoordelingen van je accommodaties.",
+    backToReview: "Terug naar beoordelingen",
     filterLabel: "Meldingen filteren",
     all: "Alle meldingen",
     unread: "Ongelezen meldingen",
@@ -48,6 +50,7 @@ export const reviewNotificationsCopy = {
   de: {
     title: "Bewertungsbenachrichtigungen",
     intro: "Hier findest du Benachrichtigungen zu Bewertungen deiner Unterkünfte.",
+    backToReview: "Zurück zu den Bewertungen",
     filterLabel: "Benachrichtigungen filtern",
     all: "Alle Benachrichtigungen",
     unread: "Ungelesene Benachrichtigungen",
@@ -71,6 +74,7 @@ export const reviewNotificationsCopy = {
   es: {
     title: "Notificaciones de reseñas",
     intro: "Consulta las notificaciones sobre las reseñas de tus alojamientos.",
+    backToReview: "Volver a las reseñas",
     filterLabel: "Filtrar notificaciones",
     all: "Todas las notificaciones",
     unread: "Notificaciones sin leer",

@@ -44,6 +44,7 @@ export default function ReviewNotifications({ alerts = [], loading = false, erro
         <h2 id="notification-heading">{copy.title}</h2>
         <p>{copy.intro}</p>
       </header>
+      <Link className={`${styles.action} ${styles.back}`} to="/hostdashboard/reviews">{copy.backToReview}</Link>
       <div className={styles.filters} role="group" aria-label={copy.filterLabel}>
         {filters.map((value) => (
           <button key={value} type="button" aria-pressed={filter === value} onClick={() => {
