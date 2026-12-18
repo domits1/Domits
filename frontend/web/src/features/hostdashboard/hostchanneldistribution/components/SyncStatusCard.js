@@ -10,28 +10,29 @@ import {
   formatSyncTime,
   platformNameOf,
 } from "../utils/syncStatusCard";
+import { useDistributionTexts } from "../hooks/useDistributionTexts";
+import { fillIn } from "../utils/distributionTexts";
 
 // The Sync status card (#4294, channex_sync_status_card_design.md): is everything sent, are bookings coming in,
-// and is there anything the host must fix, for the listing in the picker. Read-only.
-const UNAVAILABLE_MESSAGE = "We couldn't load the sync status. Use Refresh to try again.";
-const NOTHING_SENT = "No changes in the last 30 days";
-const POST_CONNECT_NOTE = "Shown for the first 7 days after a platform is connected.";
+// and is there anything the host must fix, for the listing in the picker. Read-only. The texts come from the
+// language file (#4312) and are handed down from the card to its parts.
 
-function SyncFigures({ syncStatus, now }) {
-  const lastSent = syncStatus.lastSentAt ? formatSyncTime(syncStatus.lastSentAt, now) : NOTHING_SENT;
-  const waiting = syncStatus.waitingCount > 0 ? String(syncStatus.waitingCount) : "None";
+function SyncFigures({ syncStatus, now, texts }) {
+  const t = texts.sync;
+  const lastSent = syncStatus.lastSentAt ? formatSyncTime(syncStatus.lastSentAt, now, texts) : t.nothingSent;
+  const waiting = syncStatus.waitingCount > 0 ? String(syncStatus.waitingCount) : t.none;
   return (
     <dl className="chdist-sync__figures">
       <div className="chdist-sync__figure">
-        <dt className="chdist-sync__figure-label">Last sent to your platforms</dt>
+        <dt className="chdist-sync__figure-label">{t.lastSent}</dt>
         <dd className="chdist-sync__figure-value">{lastSent}</dd>
       </div>
       <div className="chdist-sync__figure">
-        <dt className="chdist-sync__figure-label">Changes waiting</dt>
+        <dt className="chdist-sync__figure-label">{t.waiting}</dt>
         <dd className="chdist-sync__figure-value">{waiting}</dd>
       </div>
       <div className="chdist-sync__figure">
-        <dt className="chdist-sync__figure-label">Upcoming bookings</dt>
+        <dt className="chdist-sync__figure-label">{t.upcoming}</dt>
         <dd className="chdist-sync__figure-value">{syncStatus.upcomingBookingCount}</dd>
       </div>
     </dl>
@@ -42,16 +43,17 @@ function SyncFigures({ syncStatus, now }) {
 // A platform that is not available yet (Google Vacation Rentals) has no bookings, so it gets no row.
 const CONNECTABLE_PLATFORMS = PLATFORMS.filter((platform) => platform.available !== false);
 
-function BookingsTable({ platforms, now }) {
+function BookingsTable({ platforms, now, texts }) {
+  const t = texts.sync;
   const byOtaCode = new Map(platforms.map((platform) => [platform.otaCode, platform]));
   return (
     <table className="chdist-sync__table">
-      <caption className="chdist-sync__caption">Bookings per platform</caption>
+      <caption className="chdist-sync__caption">{t.tableCaption}</caption>
       <thead>
         <tr>
-          <th scope="col">Platform</th>
-          <th scope="col">Upcoming</th>
-          <th scope="col">Last received</th>
+          <th scope="col">{t.platformColumn}</th>
+          <th scope="col">{t.upcomingColumn}</th>
+          <th scope="col">{t.lastReceivedColumn}</th>
         </tr>
       </thead>
       <tbody>
@@ -61,7 +63,7 @@ function BookingsTable({ platforms, now }) {
             <tr key={otaCode} className={connected ? undefined : "chdist-sync__row--off"}>
               <td>{name}</td>
               <td>{connected ? connected.upcomingBookingCount : "–"}</td>
-              <td>{connected ? formatSyncTime(connected.lastReceivedAt, now) : "Not connected"}</td>
+              <td>{connected ? formatSyncTime(connected.lastReceivedAt, now, texts) : t.notConnected}</td>
             </tr>
           );
         })}
@@ -72,15 +74,16 @@ function BookingsTable({ platforms, now }) {
 
 const problemKeyOf = (problem) => `${problem.at}-${problem.dateFrom}-${problem.kind}-${problem.changeTypes.join(",")}`;
 
-function Problems({ problems, problemCount }) {
+function Problems({ problems, problemCount, texts }) {
+  const t = texts.sync;
   if (problemCount === 0) return null;
   const hidden = problemCount - problems.length;
   return (
     <section className="chdist-sync__section">
-      <h4 className="chdist-sync__subtitle">Needs attention ({problemCount})</h4>
+      <h4 className="chdist-sync__subtitle">{fillIn(t.needsAttention, { count: problemCount })}</h4>
       <ul className="chdist-sync__problems">
         {problems.map((problem) => {
-          const { text, link } = describeProblem(problem);
+          const { text, link } = describeProblem(problem, texts);
           return (
             <li key={problemKeyOf(problem)} className="chdist-sync__problem">
               <span className="chdist-sync__problem-icon" aria-hidden="true">
@@ -102,23 +105,23 @@ function Problems({ problems, problemCount }) {
         })}
       </ul>
       {hidden > 0 && (
-        <p className="chdist-sync__note">And {hidden} more. Fix these first; the list updates after Refresh.</p>
+        <p className="chdist-sync__note">{fillIn(t.more, { count: hidden })}</p>
       )}
     </section>
   );
 }
 
-function PostConnect({ entries, now }) {
+function PostConnect({ entries, now, texts }) {
   if (entries.length === 0) return null;
   return (
     <section className="chdist-sync__section">
       {entries.map((entry) => {
-        const title = describeConnectedAgo(platformNameOf(entry.otaCode), entry.connectedAt, now);
+        const title = describeConnectedAgo(platformNameOf(entry.otaCode), entry.connectedAt, now, texts);
         const titleId = `chdist-sync-connected-${entry.otaCode}`;
         const checks = [
-          describeCheck("prices", entry.pricesSent),
-          describeCheck("availability", entry.availabilitySent),
-          describeCheck("bookings", entry.bookingsImported),
+          describeCheck("prices", entry.pricesSent, texts),
+          describeCheck("availability", entry.availabilitySent, texts),
+          describeCheck("bookings", entry.bookingsImported, texts),
         ];
         return (
           <div key={entry.otaCode} className="chdist-sync__connected">
@@ -136,38 +139,37 @@ function PostConnect({ entries, now }) {
           </div>
         );
       })}
-      <p className="chdist-sync__note">{POST_CONNECT_NOTE}</p>
+      <p className="chdist-sync__note">{texts.sync.postConnectNote}</p>
     </section>
   );
 }
 
 function SyncStatusCard({ listing, now = Date.now() }) {
+  const texts = useDistributionTexts();
   const { syncStatus, syncStatusUnavailable } = listing;
   // A listing that is not turned on, or a backend that does not send it yet, has no card.
   if (!syncStatus && !syncStatusUnavailable) return null;
 
-  const pill = syncStatus ? describeSyncPill(syncStatus.state) : null;
+  const pill = syncStatus ? describeSyncPill(syncStatus.state, texts) : null;
   return (
     <div className="chdist-card chdist-sync">
       <div className="chdist-card__row">
-        <h3 className="chdist-card__name">Sync status</h3>
+        <h3 className="chdist-card__name">{texts.sync.title}</h3>
         {/* A polite live region, so the new pill is read out after Refresh. */}
         <output>{pill && <span className={`chdist-badge chdist-badge--${pill.tone}`}>{pill.label}</span>}</output>
       </div>
-      <p className="chdist-card__description">
-        How your prices, availability and bookings are flowing for {listing.title}.
-      </p>
+      <p className="chdist-card__description">{fillIn(texts.sync.description, { listing: listing.title })}</p>
       {syncStatusUnavailable && (
         <p className="chdist-sync__unavailable" role="alert">
-          {UNAVAILABLE_MESSAGE}
+          {texts.sync.unavailable}
         </p>
       )}
       {syncStatus && (
         <>
-          <SyncFigures syncStatus={syncStatus} now={now} />
-          <BookingsTable platforms={syncStatus.platforms} now={now} />
-          <Problems problems={syncStatus.problems} problemCount={syncStatus.problemCount} />
-          <PostConnect entries={syncStatus.postConnect} now={now} />
+          <SyncFigures syncStatus={syncStatus} now={now} texts={texts} />
+          <BookingsTable platforms={syncStatus.platforms} now={now} texts={texts} />
+          <Problems problems={syncStatus.problems} problemCount={syncStatus.problemCount} texts={texts} />
+          <PostConnect entries={syncStatus.postConnect} now={now} texts={texts} />
         </>
       )}
     </div>
@@ -191,16 +193,28 @@ const SYNC_STATUS_SHAPE = PropTypes.shape({
   postConnect: PropTypes.arrayOf(PropTypes.object).isRequired,
 });
 
-SyncFigures.propTypes = { syncStatus: SYNC_STATUS_SHAPE.isRequired, now: PropTypes.number.isRequired };
+const TEXTS_SHAPE = PropTypes.shape({ sync: PropTypes.object.isRequired, locale: PropTypes.string.isRequired });
+
+SyncFigures.propTypes = {
+  syncStatus: SYNC_STATUS_SHAPE.isRequired,
+  now: PropTypes.number.isRequired,
+  texts: TEXTS_SHAPE.isRequired,
+};
 BookingsTable.propTypes = {
   platforms: PropTypes.arrayOf(PropTypes.object).isRequired,
   now: PropTypes.number.isRequired,
+  texts: TEXTS_SHAPE.isRequired,
 };
 Problems.propTypes = {
   problems: PropTypes.arrayOf(PropTypes.object).isRequired,
   problemCount: PropTypes.number.isRequired,
+  texts: TEXTS_SHAPE.isRequired,
 };
-PostConnect.propTypes = { entries: PropTypes.arrayOf(PropTypes.object).isRequired, now: PropTypes.number.isRequired };
+PostConnect.propTypes = {
+  entries: PropTypes.arrayOf(PropTypes.object).isRequired,
+  now: PropTypes.number.isRequired,
+  texts: TEXTS_SHAPE.isRequired,
+};
 
 SyncStatusCard.propTypes = {
   listing: PropTypes.shape({

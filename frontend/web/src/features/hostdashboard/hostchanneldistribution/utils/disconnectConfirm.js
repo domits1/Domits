@@ -1,39 +1,31 @@
 import { PLATFORMS } from "./distributionStates";
-
-// Where the host reopens their dates after a turn-off. A platform without a place here gets "on {platform}".
-const REOPEN_PLACE = {
-  BookingCom: "in the Booking.com extranet",
-  Vrbo: "in your Vrbo calendar",
-  Expedia: "in Expedia Partner Central",
-  Agoda: "in Agoda YCS",
-  TripCom: "in Trip.com eBooking",
-};
+import { ENGLISH_TEXTS, fillIn } from "./distributionTexts";
 
 const AIRBNB = "Airbnb";
-const AIRBNB_CHECKBOX_LABEL = "I have snoozed or unlisted this listing on Airbnb.";
 
-const upcomingBookingsLine = (count, name) => {
+const upcomingBookingsLine = (t, count, name) => {
   if (!Number.isInteger(count) || count <= 0) return null;
-  const noun = count === 1 ? "booking" : "bookings";
-  return `You have ${count} upcoming ${noun} from ${name}.`;
+  return fillIn(count === 1 ? t.upcomingOne : t.upcomingMany, { count, platform: name });
 };
-
-const EXISTING_BOOKINGS = "Existing bookings stay valid, but changes to them will not reach Domits.";
 
 // Airbnb is not closed for new bookings when it is disconnected: the listing reopens with Airbnb's own
 // prices and calendar. So the host has to confirm it is snoozed or unlisted first, or it can be double booked.
-const airbnbLines = (upcoming) => [
-  `Airbnb will be disconnected. ${EXISTING_BOOKINGS}`,
-  "Your listing will reopen on Airbnb with Airbnb's own prices and calendar. Snooze or unlist it on Airbnb first, or you may get double bookings.",
+const airbnbLines = (t, upcoming) => [
+  `${t.airbnbDisconnected} ${t.existingBookings}`,
+  t.airbnbWarning,
   upcoming,
-  "You can turn Airbnb on again later.",
+  fillIn(t.turnOnAgain, { platform: AIRBNB }),
 ];
 
-const closedLines = (name, otaCode, upcoming) => [
-  `${name} will be disconnected. Your listing there will be closed for new bookings. ${EXISTING_BOOKINGS}`,
+// Where the host reopens their dates; a platform without a place of its own gets "on {platform}".
+const reopenPlaceOf = (t, otaCode, name) =>
+  Object.hasOwn(t.reopenPlaces, otaCode) ? t.reopenPlaces[otaCode] : fillIn(t.reopenDefault, { platform: name });
+
+const closedLines = (t, name, otaCode, upcoming) => [
+  `${fillIn(t.closed, { platform: name })} ${t.existingBookings}`,
   upcoming,
-  `To keep selling on ${name} yourself, reopen your dates ${REOPEN_PLACE[otaCode] ?? `on ${name}`}.`,
-  `You can turn ${name} on again later.`,
+  fillIn(t.reopen, { platform: name, place: reopenPlaceOf(t, otaCode, name) }),
+  fillIn(t.turnOnAgain, { platform: name }),
 ];
 
 const NEEDS_ATTENTION = "NEEDS_ATTENTION";
@@ -42,28 +34,30 @@ const DISCONNECTED_OUTSIDE_DOMITS = "DISCONNECTED_OUTSIDE_DOMITS";
 const isSwitchedOffOutside = (label, attentionReason) =>
   label === NEEDS_ATTENTION && attentionReason === DISCONNECTED_OUTSIDE_DOMITS;
 
-const describeOutsideConfirm = (name) => ({
-  title: `${name} was switched off outside Domits`,
-  lines: [
-    `Domits will stop showing it as connected. Your dates on ${name} stay as they are, so close them there yourself if you no longer want bookings.`,
-  ],
+const describeOutsideConfirm = (t, name) => ({
+  title: fillIn(t.outsideTitle, { platform: name }),
+  lines: [fillIn(t.outsideLine, { platform: name })],
   requiredCheckbox: null,
-  confirmLabel: "Confirm",
+  confirmLabel: t.outsideConfirm,
 });
 
 // requiredCheckbox is the label of a box the host must tick before the confirm button works, or null.
-export function describeDisconnectConfirm({ otaCode, upcomingBookingCount, label, attentionReason }) {
+export function describeDisconnectConfirm(
+  { otaCode, upcomingBookingCount, label, attentionReason },
+  texts = ENGLISH_TEXTS
+) {
+  const t = texts.disconnect;
   const name = PLATFORMS.find((platform) => platform.otaCode === otaCode)?.name ?? otaCode;
-  if (isSwitchedOffOutside(label, attentionReason)) return describeOutsideConfirm(name);
+  if (isSwitchedOffOutside(label, attentionReason)) return describeOutsideConfirm(t, name);
 
-  const upcoming = upcomingBookingsLine(upcomingBookingCount, name);
+  const upcoming = upcomingBookingsLine(t, upcomingBookingCount, name);
   const isAirbnb = otaCode === AIRBNB;
-  const lines = isAirbnb ? airbnbLines(upcoming) : closedLines(name, otaCode, upcoming);
+  const lines = isAirbnb ? airbnbLines(t, upcoming) : closedLines(t, name, otaCode, upcoming);
 
   return {
-    title: `Turn off ${name}?`,
+    title: fillIn(t.title, { platform: name }),
     lines: lines.filter(Boolean),
-    requiredCheckbox: isAirbnb ? AIRBNB_CHECKBOX_LABEL : null,
-    confirmLabel: "Turn off",
+    requiredCheckbox: isAirbnb ? t.airbnbCheckbox : null,
+    confirmLabel: t.confirm,
   };
 }

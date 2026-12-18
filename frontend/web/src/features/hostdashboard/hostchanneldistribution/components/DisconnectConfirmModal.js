@@ -2,16 +2,16 @@ import React, { useId, useState } from "react";
 import PropTypes from "prop-types";
 import ChannexModalShell from "./ChannexModalShell";
 import { describeDisconnectConfirm } from "../utils/disconnectConfirm";
+import { useDistributionTexts } from "../hooks/useDistributionTexts";
 
 function DisconnectConfirmModal({ platform, upcomingBookingCount, label, attentionReason, onConfirm, onClose }) {
   const titleId = useId();
   const [checked, setChecked] = useState(false);
-  const { title, lines, requiredCheckbox, confirmLabel } = describeDisconnectConfirm({
-    otaCode: platform.otaCode,
-    upcomingBookingCount,
-    label,
-    attentionReason,
-  });
+  const texts = useDistributionTexts();
+  const { title, lines, requiredCheckbox, confirmLabel } = describeDisconnectConfirm(
+    { otaCode: platform.otaCode, upcomingBookingCount, label, attentionReason },
+    texts
+  );
   const blockedByCheckbox = requiredCheckbox !== null && !checked;
 
   // Decorative: the title already asks the question; the icon only marks it as a warning.
@@ -38,7 +38,7 @@ function DisconnectConfirmModal({ platform, upcomingBookingCount, label, attenti
       )}
       <div className="chdist-modal__actions">
         <button type="button" className="chdist-btn chdist-btn--secondary" onClick={onClose}>
-          Cancel
+          {texts.disconnect.cancel}
         </button>
         <button
           type="button"
