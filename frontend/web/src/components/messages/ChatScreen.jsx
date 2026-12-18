@@ -13,7 +13,7 @@ import { FaPaperPlane, FaArrowLeft } from "react-icons/fa";
 import { useAuth } from "../../features/hostdashboard/hostmessages/hooks/useAuth";
 import { getMessageCapabilities } from "./messageCapabilities";
 import { extractFileUrls } from "../../features/hostdashboard/hostmessages/utils/extractFileUrls";
-import { findDomitsOnlyReason, isWhatsAppMessage } from "../../utils/messageChannel";
+import { findDomitsOnlyReason, getMessageChannelLabel } from "../../utils/messageChannel";
 
 import fallbackAvatar from "./domits-logo.jpg";
 
@@ -481,7 +481,7 @@ const ChatScreen = ({
               onAttachmentError={handleAttachmentError}
               onCreateTask={canCreateTask ? handleCreateTask : undefined}
               isRetrying={Boolean(retryingIds[message.id])}
-              channelLabel={resolvedPlatform === "DOMITS" && isWhatsAppMessage(message) ? "WhatsApp" : null}
+              channelLabel={resolvedPlatform === "DOMITS" ? getMessageChannelLabel(message) : null}
             />
           ))
         )}
