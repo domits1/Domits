@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import Database from "database";
 import { Owner_Statement_Snapshot } from "database/models/Owner_Statement_Snapshot";
 import { Property_Owner } from "database/models/Property_Owner";
 import { Property_Owner_Property } from "database/models/Property_Owner_Property";
-import { IsNull, LessThan, MoreThan } from "typeorm";
+import { IsNull, LessThan, MoreThan, Like } from "typeorm";
 import { withDsqlRetry } from "../.shared/dsqlRetry.js";
 import { ConflictException } from "../util/exception/conflictException.js";
+import { BadRequestException } from "../util/exception/badRequestException.js";
 import { NotFoundException } from "../util/exception/notFoundException.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -82,6 +84,18 @@ const parseJson = (value, field) => {
   } catch {
     throw new TypeError(`Stored ${field} is not valid JSON.`);
   }
+};
+
+const hasSameSnapshotPayload = (existingSnapshotData, requestedSnapshotData) => {
+  const withoutGeneratedAt = (payload) => {
+    const normalized = { ...payload };
+    delete normalized.generatedAtMs;
+    return normalized;
+  };
+  return isDeepStrictEqual(
+    withoutGeneratedAt(parseJson(existingSnapshotData, "snapshot payload")),
+    withoutGeneratedAt(JSON.parse(requestedSnapshotData))
+  );
 };
 
 const toSnapshotRecord = (record) => ({
@@ -200,7 +214,11 @@ export class OwnerStatementSnapshotRepository {
       if (
         existing.owner_id !== record.owner_id ||
         existing.property_scope !== record.property_scope ||
-        existing.snapshot_data !== record.snapshot_data
+        existing.period_start_ms !== record.period_start_ms ||
+        existing.period_end_ms !== record.period_end_ms ||
+        existing.currency !== record.currency ||
+        existing.policy_version !== record.policy_version ||
+        !hasSameSnapshotPayload(existing.snapshot_data, snapshotData)
       ) {
         throw new ConflictException("This idempotency key was already used for a different owner statement snapshot.");
       }
@@ -208,10 +226,61 @@ export class OwnerStatementSnapshotRepository {
     }
   }
 
+  async findSnapshotsByIdempotencyPrefix({ idempotencyPrefix, hostId }) {
+    requireNonEmptyString(hostId, "hostId", 255);
+    requireNonEmptyString(idempotencyPrefix, "idempotencyPrefix", 200);
+    const dataSource = await Database.getInstance();
+    const records = await dataSource.getRepository(Owner_Statement_Snapshot).find({
+      where: { host_id: hostId, idempotency_key: Like(idempotencyPrefix + ":%") },
+      order: { currency: "ASC", id: "ASC" },
+    });
+    return records.map(toSnapshotRecord);
+  }
+
+
+  async listSnapshotsByHost({ hostId, limit = 100, offset = 0 }) {
+    requireNonEmptyString(hostId, "hostId", 255);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      throw new TypeError("limit must be an integer between 1 and 500.");
+    }
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) {
+      throw new TypeError("offset must be a non-negative integer no greater than 1000000.");
+    }
+    const dataSource = await Database.getInstance();
+    const records = await dataSource.getRepository(Owner_Statement_Snapshot).find({
+      where: { host_id: hostId },
+      order: { generated_at_ms: "DESC", id: "DESC" },
+      take: limit,
+      skip: offset,
+    });
+    return records.map((record) => {
+      const statement = toSnapshotRecord(record);
+      return {
+        id: statement.id,
+        hostId: statement.hostId,
+        ownerId: statement.ownerId,
+        propertyIds: statement.propertyIds,
+        period: statement.period,
+        currency: statement.currency,
+        policyVersion: statement.policyVersion,
+        snapshotType: statement.snapshotType,
+        snapshotVersion: statement.snapshotVersion,
+        status: statement.status,
+        generatedAtMs: statement.generatedAtMs,
+        createdAt: statement.createdAt,
+        snapshot: {
+          fractionDigits: statement.snapshot.fractionDigits,
+          policyStatus: statement.snapshot.policyStatus,
+          totals: statement.snapshot.totals,
+        },
+      };
+    });
+  }
+
   async findSnapshotById({ snapshotId, hostId }) {
     requireNonEmptyString(hostId, "hostId", 255);
     if (typeof snapshotId !== "string" || !UUID_PATTERN.test(snapshotId)) {
-      throw new TypeError("snapshotId must be a UUID.");
+      throw new BadRequestException("A valid statement id is required.");
     }
     const dataSource = await Database.getInstance();
     const record = await dataSource

@@ -15,6 +15,7 @@ Start here, then follow the links for detail:
 | [Health dashboard design](./channex_health_dashboard_design.md) | The internal admin view of outbox, bookings, alarms and accounts (#2869); built as the Health tab, live since 12 Nov 2026 (#3878) |
 | [Connect guide design](./channex_connect_guide_design.md) ([plan](./channex_connect_guide_plan.md)) | The per-platform guide pages hosts open from the connect checklist (#506) |
 | [Run limits design](./channex_run_limits_design.md) ([plan](./channex_run_limits_plan.md)) | Time budgets and row caps that keep the booking poll and outbox worker inside the Lambda timeout (#3927) |
+| [Language design](./channex_distribution_language_design.md) | The Distribution tab and its guides in English, Dutch, German and Spanish (#4312) |
 | [New platforms design](./channex_new_channels_design.md) | Expedia, Agoda, Trip.com and Hopper Homes on the Distribution tab, Google Vacation Rentals as Not available yet, the two Domits cards and the marketplace cards; why Tripadvisor is left out |
 | [Production switch runbook](./channex_production_switch_runbook.md) | Switching between staging and production, connecting an OTA, alarms, rollback, rotating the webhook secret |
 | [DSQL outbox runbook](./dsql_channex_ari_outbox_runbook.md) | Creating the outbox table in Aurora DSQL |

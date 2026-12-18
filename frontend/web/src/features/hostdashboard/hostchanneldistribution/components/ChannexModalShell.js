@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
+import { useDistributionTexts } from "../hooks/useDistributionTexts";
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -21,6 +22,7 @@ function ChannexModalShell({
   children,
 }) {
   const dialogRef = useRef(null);
+  const texts = useDistributionTexts();
 
   useEffect(() => {
     const previouslyFocused = document.activeElement;
@@ -80,7 +82,7 @@ function ChannexModalShell({
       <button
         type="button"
         className="chdist-modal-backdrop__overlay"
-        aria-label="Close backdrop"
+        aria-label={texts.connect.closeBackdrop}
         tabIndex={-1}
         disabled={closeDisabled}
         onClick={onClose}
@@ -111,7 +113,7 @@ function ChannexModalShell({
           <button
             type="button"
             className="chdist-modal__close"
-            aria-label="Close"
+            aria-label={texts.connect.close}
             onClick={onClose}
             disabled={closeDisabled}
           >

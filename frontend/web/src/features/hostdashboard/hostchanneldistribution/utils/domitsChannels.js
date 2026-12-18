@@ -1,3 +1,5 @@
+import { ENGLISH_TEXTS } from "./distributionTexts";
+
 // The two Domits cards that come first on the Distribution tab (#4322). They have no switch: they say whether the
 // listing is live, and link to the page that makes it live when it is not.
 
@@ -20,40 +22,32 @@ const card = ({ label, tone, description = null, note = null, link = null }) => 
   link,
 });
 
-export function describeDomitsOtaCard(listing) {
+export function describeDomitsOtaCard(listing, texts = ENGLISH_TEXTS) {
+  const t = texts.domits;
   const published = !(listing.distribution?.missing ?? []).includes(NOT_PUBLISHED);
-  if (published) {
-    return card({ label: "Live", tone: "success", description: "Guests can book this listing on domits.com." });
-  }
+  if (published) return card({ label: t.live, tone: "success", description: t.otaLive });
   return card({
-    label: "Not live",
+    label: t.notLive,
     tone: "neutral",
-    description: "Publish your listing to make it bookable on domits.com.",
-    link: { text: "Publish your listing", href: "/hostdashboard/listings" },
+    description: t.otaNotLive,
+    link: { text: t.otaLink, href: "/hostdashboard/listings" },
   });
 }
 
-const DIRECT_BOOKINGS_CARDS = {
-  [WEBSITE_CHECK.LIVE]: card({
-    label: "Live",
-    tone: "success",
-    description: "Guests can book this listing on your own website.",
-  }),
+const directBookingsCards = (t) => ({
+  [WEBSITE_CHECK.LIVE]: card({ label: t.live, tone: "success", description: t.directLive }),
   [WEBSITE_CHECK.NOT_LIVE]: card({
-    label: "Not live",
+    label: t.notLive,
     tone: "neutral",
-    description: "Let guests book this listing on your own website.",
-    link: { text: "Build your website", href: "/hostdashboard/website" },
+    description: t.directNotLive,
+    link: { text: t.directLink, href: "/hostdashboard/website" },
   }),
-  [WEBSITE_CHECK.CHECKING]: card({ label: "Checking…", tone: "pending" }),
+  [WEBSITE_CHECK.CHECKING]: card({ label: t.checking, tone: "pending" }),
   // Never "Not live" when Domits could not check: the website may well be live.
-  [WEBSITE_CHECK.FAILED]: card({
-    label: "Status unknown",
-    tone: "neutral",
-    note: "We couldn't check your website. Reload the page to try again.",
-  }),
-};
+  [WEBSITE_CHECK.FAILED]: card({ label: t.unknown, tone: "neutral", note: t.directFailed }),
+});
 
-export function describeDirectBookingsCard(websiteCheck) {
-  return DIRECT_BOOKINGS_CARDS[websiteCheck] ?? DIRECT_BOOKINGS_CARDS[WEBSITE_CHECK.FAILED];
+export function describeDirectBookingsCard(websiteCheck, texts = ENGLISH_TEXTS) {
+  const cards = directBookingsCards(texts.domits);
+  return Object.hasOwn(cards, websiteCheck) ? cards[websiteCheck] : cards[WEBSITE_CHECK.FAILED];
 }

@@ -9,6 +9,7 @@ const { Property_Owner } = require("database/models/Property_Owner");
 const { Property_Owner_Property } = require("database/models/Property_Owner_Property");
 const { OwnerStatementSnapshotRepository } = require("../../functions/property-owners/data/ownerStatementSnapshotRepository.js");
 const { ConflictException } = require("../../functions/property-owners/util/exception/conflictException.js");
+const { BadRequestException } = require("../../functions/property-owners/util/exception/badRequestException.js");
 const { NotFoundException } = require("../../functions/property-owners/util/exception/notFoundException.js");
 
 const HOST_ID = "host-1";
@@ -139,7 +140,7 @@ describe("OwnerStatementSnapshotRepository.createSnapshot", () => {
     snapshotRepository.insert.mockRejectedValueOnce({ code: "23505" });
     const repository = new OwnerStatementSnapshotRepository({ clock: () => 5000 });
 
-    const result = await repository.createSnapshot(createArgs());
+    const result = await repository.createSnapshot(createArgs({ snapshot: { ...DRAFT, generatedAtMs: 4000 } }));
 
     expect(result.id).toBe(SNAPSHOT_ID);
     expect(result.created).toBe(false);
@@ -194,6 +195,14 @@ describe("OwnerStatementSnapshotRepository.createSnapshot", () => {
     expect(result.id).toBe(SNAPSHOT_ID);
     expect(result.snapshot.totals.netMinorUnits).toBe("0");
     expect(snapshotRepository.findOne).toHaveBeenCalledWith({ where: { id: SNAPSHOT_ID, host_id: HOST_ID } });
+  });
+
+  test("rejects a malformed snapshot id as a client error", async () => {
+    const repository = new OwnerStatementSnapshotRepository();
+
+    await expect(repository.findSnapshotById({ snapshotId: "not-a-uuid", hostId: HOST_ID }))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(Database.getInstance).not.toHaveBeenCalled();
   });
 
   test("returns null when the host does not own the requested snapshot", async () => {

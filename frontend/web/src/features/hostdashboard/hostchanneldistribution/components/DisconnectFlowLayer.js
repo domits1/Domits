@@ -2,9 +2,12 @@ import React from "react";
 import PropTypes from "prop-types";
 import { DISCONNECT_STEP } from "../hooks/useDisconnectFlow";
 import DisconnectConfirmModal from "./DisconnectConfirmModal";
+import { useDistributionTexts } from "../hooks/useDistributionTexts";
+import { fillIn } from "../utils/distributionTexts";
 
 function DisconnectFlowLayer({ disconnectFlow }) {
   const { step, platform, channel, errorMessage } = disconnectFlow;
+  const texts = useDistributionTexts();
 
   return (
     <>
@@ -14,7 +17,7 @@ function DisconnectFlowLayer({ disconnectFlow }) {
         </p>
       )}
       {step === DISCONNECT_STEP.DISCONNECTING && (
-        <output className="host-chdist__empty-text">{`Turning off ${platform.name}…`}</output>
+        <output className="host-chdist__empty-text">{fillIn(texts.disconnect.turningOff, { platform: platform.name })}</output>
       )}
       {step === DISCONNECT_STEP.CONFIRM && (
         <DisconnectConfirmModal
