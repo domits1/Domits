@@ -94,9 +94,21 @@ test("the bell link opens the list and loads authenticated alerts across API pag
   render(header());
   fireEvent.click(await screen.findByRole("button", { name: "Beoordelingsmeldingen, 1 ongelezen" }));
   fireEvent.click(screen.getByRole("link", { name: "Alle meldingen bekijken" }));
-  expect(await screen.findByRole("heading", { name: "Review Notifications" })).toBeInTheDocument();
-  expect(await screen.findByRole("link", { name: "View property for property-2" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "All notifications (2)" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Beoordelingsmeldingen" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Accommodatie bekijken voor property-2" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Alle meldingen (2)" })).toBeInTheDocument();
   expect(globalThis.fetch).toHaveBeenLastCalledWith(expect.stringContaining("/reviews/alerts?limit=100&cursor=page-two"),
+    expect.objectContaining({ headers: { Authorization: "host-token" } }));
+});
+
+test("the review notifications route shows a localized error when the API fails", async () => {
+  globalThis.fetch.mockResolvedValue({ ok: false });
+  render(header("/hostdashboard/review-notifications"));
+
+  expect(await screen.findByText("Meldingen konden niet worden geladen. Probeer het later opnieuw.", {
+    selector: '[role="alert"]',
+  })).toBeInTheDocument();
+  expect(screen.queryByText("Nog geen beoordelingsmeldingen.")).not.toBeInTheDocument();
+  expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining("/reviews/alerts?limit=100"),
     expect.objectContaining({ headers: { Authorization: "host-token" } }));
 });

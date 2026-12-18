@@ -1,6 +1,6 @@
 # Review Notifications list UI
 
-Pull request / issue: not supplied
+Pull request: #3911. Related issue: #90.
 Reviewed base: f64e0d040 (origin/feat/review-alerts-notification-ui)
 Reviewed target: current branch feat/review-alerts-list-ui, including uncommitted
 changes and the three untracked ReviewNotifications files.
