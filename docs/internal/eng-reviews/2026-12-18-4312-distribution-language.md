@@ -1,6 +1,6 @@
 # feat(distribution): the Distribution tab in Dutch, German and Spanish (#4312)
 
-Pull request: (number after opening)
+Pull request: #4345
 Issue: #4312 (under #506)
 Design: `docs/partner/integrations/channel_manager/channex/channex_distribution_language_design.md` (approved by Enes 18 Dec: approach A, translations checked in the PR review)
 Reviewed: each commit before it was made (self-review: no second reviewer was run)
