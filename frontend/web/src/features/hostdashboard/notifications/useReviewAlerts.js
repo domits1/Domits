@@ -30,14 +30,15 @@ export default function useReviewAlerts({ limit, followCursor = false }) {
       const { signal } = activeRequest;
       setState(loadingState);
 
+      const alerts = [];
+      let unreadCount = 0;
       try {
         const token = await getIdToken();
         if (signal.aborted) return;
         if (!token) throw new Error("Missing session");
-        const alerts = [];
         const seenCursors = new Set();
         let cursor;
-        let unreadCount;
+        let firstPage = true;
         do {
           const query = new URLSearchParams({ limit });
           if (cursor) query.set("cursor", cursor);
@@ -51,7 +52,8 @@ export default function useReviewAlerts({ limit, followCursor = false }) {
           if (!Array.isArray(payload?.alerts) || !Number.isSafeInteger(payload.unread_count) || payload.unread_count < 0) {
             throw new Error("Invalid review alerts response");
           }
-          unreadCount ??= payload.unread_count;
+          if (firstPage) unreadCount = payload.unread_count;
+          firstPage = false;
           alerts.push(...payload.alerts.filter(alert => alert && Object.hasOwn(alertTypes, alert.alert_type)
             && alert.status !== "DISMISSED").map(toPreview));
           cursor = followCursor ? payload.next_cursor : null;
@@ -62,7 +64,7 @@ export default function useReviewAlerts({ limit, followCursor = false }) {
         } while (cursor);
         setState({ alerts, unreadCount, loading: false, error: false });
       } catch {
-        if (!signal.aborted) setState({ ...loadingState, loading: false, error: true });
+        if (!signal.aborted) setState({ alerts, unreadCount, loading: false, error: true });
       }
     };
 

@@ -75,7 +75,7 @@ test("renders loading, error, empty and no-match states", () => {
   const page = (props) => <MemoryRouter><ReviewNotifications {...props} /></MemoryRouter>;
   expect(screen.getByRole("status")).toHaveTextContent("Loading notifications");
   expect(screen.getByRole("region")).toHaveAttribute("aria-busy", "true");
-  rerender(page({ alerts, error: true }));
+  rerender(page({ error: true }));
   expect(screen.getByRole("alert")).toHaveTextContent("Unable to load notifications");
   expect(screen.queryByRole("list")).not.toBeInTheDocument();
   rerender(page({}));
@@ -87,7 +87,7 @@ test("renders loading, error, empty and no-match states", () => {
 
 test("handles missing rating and timestamp and preserves long property text", () => {
   setup({ alerts: [{ ...alerts[0], property: "Long property ".repeat(30), rating: undefined, timestamp: "invalid" }] });
-  expect(screen.getByText("No rating available")).toBeInTheDocument();
+  expect(screen.queryByText("No rating available")).not.toBeInTheDocument();
   expect(screen.getByText("Date unavailable")).toBeInTheDocument();
   expect(rows()[0]).toHaveTextContent("Long property");
 });

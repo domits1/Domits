@@ -28,6 +28,7 @@ export default function ReviewNotifications({ alerts = [], loading = false, erro
   const nextFocus = useRef(null);
   const filtered = alerts.filter((alert) => matches(alert, filter))
     .sort((a, b) => dateValue(b.timestamp) - dateValue(a.timestamp));
+  const hasRatings = alerts.some(({ rating }) => Number.isFinite(rating));
   const visible = filtered.slice(0, limit);
 
   useEffect(() => {
@@ -53,8 +54,8 @@ export default function ReviewNotifications({ alerts = [], loading = false, erro
           }}>{copy[value]} ({alerts.filter((alert) => matches(alert, value)).length})</button>
         ))}
       </div>
-      {loading ? <p role="status">{bellCopy.loading}</p> : error ?
-        <p role="alert">{bellCopy.error}</p> :
+      {error && <p role="alert">{alerts.length ? copy.partialError : bellCopy.error}</p>}
+      {loading ? <p role="status">{bellCopy.loading}</p> : error && alerts.length === 0 ? null :
         filtered.length === 0 ? <p role="status">{alerts.length ? copy.noMatch : copy.empty}</p> : (
           <>
             <ul ref={list} className={styles.list} aria-label={copy.listLabel}>
@@ -64,25 +65,25 @@ export default function ReviewNotifications({ alerts = [], loading = false, erro
                 const validDate = Number.isFinite(Date.parse(alert.timestamp));
                 const action = alert.propertyId ? copy.property : copy.reviews;
                 return (
-                  <li key={alert.id} className={styles.row}>
+                  <li key={alert.id} className={hasRatings ? styles.row : `${styles.row} ${styles.noRatings}`}>
                     <span aria-hidden="true" className={`${alertStyles.icon} ${alertStyles[type]}`}><Icon /></span>
                     <div className={styles.description}>
-                      <strong>{bellCopy[type]}</strong><span>{alert.property}</span><p>{alert.message}</p>
+                      <strong>{bellCopy[type]}</strong><span>{alert.property || copy.unknownProperty}</span><p>{alert.message}</p>
                     </div>
-                    <div className={styles.rating}>
+                    {hasRatings && <div className={styles.rating}>
                       {Number.isFinite(alert.rating) ? <>
                         <span>{copy.rating(formatRating(alert.rating, bellCopy.locale))}</span>
                         {alert.type === "declining" && Number.isFinite(alert.previousRating) &&
                           <span>{copy.previous(formatRating(alert.previousRating, bellCopy.locale))}</span>}
                       </> : <span>{copy.noRating}</span>}
-                    </div>
+                    </div>}
                     <div className={styles.received}>
                       {validDate ? <time dateTime={alert.timestamp}>{new Date(alert.timestamp).toLocaleString(bellCopy.locale)}</time> : <span>{copy.noDate}</span>}
                       <span className={alert.read ? alertStyles.read : alertStyles.unread}>{alert.read ? bellCopy.read : bellCopy.unread}</span>
                     </div>
                     <Link className={styles.action} to={alert.propertyId ?
                       `/hostdashboard/property?ID=${encodeURIComponent(alert.propertyId)}` : "/hostdashboard/reviews"}
-                      aria-label={copy.actionLabel(action, alert.property)}>
+                      aria-label={alert.property ? copy.actionLabel(action, alert.property) : action}>
                       {action}<span aria-hidden="true"> ›</span>
                     </Link>
                   </li>

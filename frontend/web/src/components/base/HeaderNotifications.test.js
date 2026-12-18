@@ -5,7 +5,10 @@ import { Auth } from "aws-amplify";
 import { LanguageContext } from "../../context/LanguageContext";
 import FlowContext from "../../services/FlowContext";
 import Header from "./Header";
+import { fetchPropertySummaries } from "../../features/guestdashboard/services/propertySummaryService";
 import ReviewNotificationsRoute from "../../features/hostdashboard/notifications/ReviewNotificationsRoute";
+
+jest.mock("../../features/guestdashboard/services/propertySummaryService");
 
 jest.mock("aws-amplify", () => ({
   Auth: { currentAuthenticatedUser: jest.fn(), currentSession: jest.fn() },
@@ -36,6 +39,9 @@ const header = (path = "/hostdashboard") => (
 
 beforeEach(() => {
   globalThis.fetch = jest.fn();
+  fetchPropertySummaries.mockResolvedValue({
+    "property-1": { title: "Canal House" }, "property-2": { title: "Garden Studio" },
+  });
   Auth.currentAuthenticatedUser.mockResolvedValue({
     attributes: { "custom:group": "Host", given_name: "Alex" },
   });
@@ -95,7 +101,7 @@ test("the bell link opens the list and loads authenticated alerts across API pag
   fireEvent.click(await screen.findByRole("button", { name: "Beoordelingsmeldingen, 1 ongelezen" }));
   fireEvent.click(screen.getByRole("link", { name: "Alle meldingen bekijken" }));
   expect(await screen.findByRole("heading", { name: "Beoordelingsmeldingen" })).toBeInTheDocument();
-  expect(await screen.findByRole("link", { name: "Accommodatie bekijken voor property-2" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Accommodatie bekijken voor Garden Studio" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Alle meldingen (2)" })).toBeInTheDocument();
   expect(globalThis.fetch).toHaveBeenLastCalledWith(expect.stringContaining("/reviews/alerts?limit=100&cursor=page-two"),
     expect.objectContaining({ headers: { Authorization: "host-token" } }));
@@ -111,4 +117,20 @@ test("the review notifications route shows a localized error when the API fails"
   expect(screen.queryByText("Nog geen beoordelingsmeldingen.")).not.toBeInTheDocument();
   expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining("/reviews/alerts?limit=100"),
     expect.objectContaining({ headers: { Authorization: "host-token" } }));
+});
+
+test("the list keeps earlier alerts when a later API page fails", async () => {
+  globalThis.fetch.mockImplementation(async (url) => {
+    if (url.includes("cursor=")) return { ok: false };
+    return { ok: true, json: async () => ({
+      alerts: [alert], unread_count: 1, next_cursor: "page-two",
+    }) };
+  });
+
+  render(header("/hostdashboard/review-notifications"));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Sommige meldingen konden niet worden geladen");
+  expect(await screen.findByRole("link", { name: "Accommodatie bekijken voor Canal House" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Alle meldingen (1)" })).toBeInTheDocument();
+  expect(screen.queryByText("Geen beoordeling beschikbaar")).not.toBeInTheDocument();
 });

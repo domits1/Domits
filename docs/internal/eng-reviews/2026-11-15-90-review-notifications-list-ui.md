@@ -31,11 +31,8 @@ dashboard when propertyId exists, otherwise the existing host reviews route.
 
 ## What already exists
 
-Reuses notificationTypes and icon/status styles from the bell, review page
-heading styles, host routing/sidebar conventions, and React Router links.
-The dropdown adds an anchor to the full list; unlike the list's Link actions,
-this triggers a document navigation. A future shared in-memory data provider
-must account for that navigation when PR 8 wires both surfaces.
+The list reuses notification icons and status styles from the bell. The dropdown
+opens the list with a React Router Link, and both use the same alert-fetching hook.
 
 ## Code quality, tests and performance
 
