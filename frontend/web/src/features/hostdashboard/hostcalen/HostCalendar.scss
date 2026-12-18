@@ -2499,3 +2499,21 @@ $accent: #2f6fed;
   font-size: 13px;
   color: $muted;
 }
+
+.hc-season-price-card {
+  margin-top: 12px;
+}
+
+.hc-season-price-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.hc-season-price-status {
+  display: block;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
