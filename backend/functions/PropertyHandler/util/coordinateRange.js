@@ -13,7 +13,8 @@ const toFiniteNumber = (value) => {
 };
 
 // Callers must pass the raw stored values. A value that is rounded first can slip into range
-// (90.001 becomes 90), so the range is checked here and rounding happens after.
+// (90.001 becomes 90). That would hide a corrupt stored value behind a valid-looking point,
+// so the range is checked here and rounding happens after.
 export const toValidCoordinates = (latitude, longitude) => {
   const validLatitude = toFiniteNumber(latitude);
   const validLongitude = toFiniteNumber(longitude);

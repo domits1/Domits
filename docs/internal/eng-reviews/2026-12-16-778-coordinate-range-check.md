@@ -30,7 +30,7 @@ toApproximateCoordinates ─┘         │
 ## Decisions
 
 - **The helper returns the parsed point or null.** Each caller keeps its own output step (round, or add 0) and its own `NO_COORDINATES`, because they return a fresh copy each time.
-- **The range is checked on the raw value, before rounding.** 90.001 rounds to 90.00, which is in range. Rounding first would publish a point that is outside the globe. The comment in `coordinateRange.js` says this, and the new tests enforce it.
+- **The range is checked on the raw value, before rounding.** 90.001 rounds to 90.00, which is in range. Rounding first would not publish a bad point, but it would make corrupt data look valid: a stored value just past the limit (up to 90.004 or 180.004, at two decimals) would round onto the limit, pass the check and be published as if it were good, and nobody would see that the stored value was wrong. A value further out, such as 95, is still rejected either way. The comment in `coordinateRange.js` says this, and the new tests enforce it.
 - **No behaviour change in the refactor.** Old and new outputs were compared for 1024 pairs of null, undefined, `""`, `"  "`, NaN, ±Infinity, text, numeric strings, ±90, ±180, 90.001, out of range, -0, booleans, arrays and objects. No differences. The existing tests pass unchanged.
 
 ## Findings
