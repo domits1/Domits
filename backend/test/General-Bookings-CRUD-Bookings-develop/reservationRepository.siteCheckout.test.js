@@ -199,3 +199,91 @@ describe("ReservationRepository website checkout writes", () => {
     expect(update.set).not.toHaveBeenCalled();
   });
 });
+
+describe("ReservationRepository host cancellation of a website booking", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  const paidBooking = {
+    id: "booking-1",
+    hostid: "host-1",
+    status: "Paid",
+    paymentid: "pi_1",
+  };
+
+  test("cancels only while the booking still has the host, status and payment that were read, and opens its nights in the same write", async () => {
+    const update = updateBuilder(1);
+    const manager = { createQueryBuilder: jest.fn(() => update) };
+    transactionWith(manager);
+    const ariChangeFanout = { enqueueAriChange: jest.fn(async () => undefined) };
+
+    const result = await new ReservationRepository({ ariChangeFanout }).cancelSiteBookingByHost({
+      booking: paidBooking,
+      channexChange: CHANGE,
+      refundOwedCents: 245000,
+    });
+
+    expect(result).toBe(true);
+    expect(update.set).toHaveBeenCalledWith({
+      status: "Cancelled",
+      cancelled_at: expect.any(Function),
+      refund_requested_amount: 245000,
+      refund_status: "unknown",
+    });
+    expect(update.where).toHaveBeenCalledWith("id = :id", { id: "booking-1" });
+    expect(update.andWhere).toHaveBeenCalledWith("hostid = :hostId", { hostId: "host-1" });
+    expect(update.andWhere).toHaveBeenCalledWith("booking_source = :source", { source: "STANDALONE_SITE" });
+    expect(update.andWhere).toHaveBeenCalledWith("status = :status", { status: "Paid" });
+    expect(update.andWhere).toHaveBeenCalledWith("paymentid = :paymentId", { paymentId: "pi_1" });
+    expect(ariChangeFanout.enqueueAriChange).toHaveBeenCalledWith(manager, CHANGE);
+  });
+
+  test("stores no refund for a booking that was never paid", async () => {
+    const update = updateBuilder(1);
+    transactionWith({ createQueryBuilder: jest.fn(() => update) });
+
+    await new ReservationRepository({ ariChangeFanout: { enqueueAriChange: jest.fn() } }).cancelSiteBookingByHost({
+      booking: { ...paidBooking, status: "Awaiting Payment", paymentid: "cs_test_1" },
+      channexChange: CHANGE,
+      refundOwedCents: null,
+    });
+
+    expect(update.set).toHaveBeenCalledWith({ status: "Cancelled", cancelled_at: expect.any(Function) });
+  });
+
+  test("opens no nights when the booking changed after it was read", async () => {
+    transactionWith({ createQueryBuilder: jest.fn(() => updateBuilder(0)) });
+    const ariChangeFanout = { enqueueAriChange: jest.fn(async () => undefined) };
+
+    const result = await new ReservationRepository({ ariChangeFanout }).cancelSiteBookingByHost({
+      booking: paidBooking,
+      channexChange: CHANGE,
+      refundOwedCents: 245000,
+    });
+
+    expect(result).toBe(false);
+    expect(ariChangeFanout.enqueueAriChange).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [1, true],
+    [0, false],
+  ])(
+    "flags a payment that came in after the booking stopped waiting for it, once (%s row)",
+    async (affected, flagged) => {
+      const update = updateBuilder(affected);
+      Database.getInstance.mockResolvedValue({ createQueryBuilder: jest.fn(() => update) });
+
+      const result = await new ReservationRepository().flagLateSitePayment(PAID);
+
+      expect(result).toBe(flagged);
+      expect(update.set).toHaveBeenCalledWith({
+        refund_status: "unknown",
+        refund_error: "Payment pi_1 came in after this booking stopped waiting for it; refund it in Stripe.",
+      });
+      expect(update.where).toHaveBeenCalledWith("id = :id", { id: "booking-1" });
+      expect(update.andWhere).toHaveBeenCalledWith("paymentid = :sessionId", { sessionId: "cs_test_1" });
+      expect(update.andWhere).toHaveBeenCalledWith("status <> :awaiting", { awaiting: "Awaiting Payment" });
+      expect(update.andWhere).toHaveBeenCalledWith("refund_error IS NULL");
+    }
+  );
+});

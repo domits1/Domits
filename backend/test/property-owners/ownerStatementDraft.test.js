@@ -93,7 +93,12 @@ describe("calculateOwnerStatementDraft", () => {
     expect(Object.isFrozen(sourceLine)).toBe(false);
   });
 
-  test("requires an approved policy", () => {
+  test("accepts an explicitly provisional MVP policy", () => {
+    const result = calculate({ policy: { ...POLICY, status: "provisional", version: "owner-statement-mvp-v1" } });
+    expect(result.policyVersion).toBe("owner-statement-mvp-v1");
+  });
+
+  test("requires an approved or explicitly provisional policy", () => {
     expect(() => calculate({ policy: { ...POLICY, status: "draft" } })).toThrow("approved accounting policy");
     expect(() => calculate({ policy: null })).toThrow("approved accounting policy");
   });

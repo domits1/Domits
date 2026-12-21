@@ -7,6 +7,7 @@ import de from "../../../../content/de.json";
 import es from "../../../../content/es.json";
 import {getFinancialSourceData,listOwners} from "../services/ownerService";
 import {DAY_MS,dateInputToUtcMidnight} from "../utils/utcDate";
+import {downloadOwnerStatementSourceCsv} from "../utils/ownerStatementSourceCsv";
 import {BookingCandidatesTable,InvoiceSnapshotsTable,OwnerStatementsFilterForm,OwnerStatementsHeader,OwnerStatementsPreviewSummary,OwnershipAssignmentsTable,SourceLimitations,bookingNeedsReview} from "./HostOwnerStatementsComponents";
 import "../styles/HostOwnerStatements.scss";
 
@@ -55,13 +56,18 @@ const validateFinancialSourceDataResponse=(data,expectedOffset)=>{
 const appendPreviewData=(current,next)=>{
   const oldReady=current.dataQuality?.sourceReadiness||{};
   const newReady=next.dataQuality?.sourceReadiness||{};
-  const bookings=[...(oldReady.bookings||[]),...(newReady.bookings||[])];
-  const invoices=[...(oldReady.invoices||[]),...(newReady.invoices||[])];
-  const invoiceMap=new Map([...current.invoiceSnapshots,...(next.invoiceSnapshots||[])].map((item)=>[item.invoiceId,item]));
+  const bookingCandidatesById=new Map([...current.bookingCandidates,...(next.bookingCandidates||[])].map((item)=>[item.bookingId,item]));
+  const bookingsById=new Map([...(oldReady.bookings||[]),...(newReady.bookings||[])].map((item)=>[item.bookingId,item]));
+  const invoicesById=new Map([...(oldReady.invoices||[]),...(newReady.invoices||[])].map((item)=>[item.invoiceId,item]));
+  const invoiceSnapshotsById=new Map([...current.invoiceSnapshots,...(next.invoiceSnapshots||[])].map((item)=>[item.invoiceId,item]));
+  const bookingCandidates=[...bookingCandidatesById.values()];
+  const bookings=[...bookingsById.values()];
+  const invoices=[...invoicesById.values()];
+  const invoiceSnapshots=[...invoiceSnapshotsById.values()];
   return {
     ...current,
-    bookingCandidates:[...current.bookingCandidates,...next.bookingCandidates],
-    invoiceSnapshots:[...invoiceMap.values()],
+    bookingCandidates,
+    invoiceSnapshots,
     dataQuality:{
       ...current.dataQuality,
       missingCurrencyBookingIds:[...new Set([...(current.dataQuality?.missingCurrencyBookingIds||[]),...(next.dataQuality?.missingCurrencyBookingIds||[])])],
@@ -96,12 +102,16 @@ const HostOwnerStatements=()=>{
   const [period,setPeriod]=useState(defaultPeriod);
   const [previewState,setPreviewState]=useState({status:"idle"});
   const [onlyBookingsToReview,setOnlyBookingsToReview]=useState(false);
+  const [bookingSearchQuery,setBookingSearchQuery]=useState("");
   const [loadingMore,setLoadingMore]=useState(false);
   const [loadMoreError,setLoadMoreError]=useState("");
+  const [isExportingSourceCsv,setIsExportingSourceCsv]=useState(false);
+  const [exportSourceCsvError,setExportSourceCsvError]=useState("");
   const [onlyInvoicesToReview,setOnlyInvoicesToReview]=useState(false);
   const [invoiceSearchQuery,setInvoiceSearchQuery]=useState("");
   const previewRequestId=useRef(0);
   const loadMoreRequestId=useRef(0);
+  const lastExportClickAt=useRef(null);
 
   const loadOwners=useCallback(async()=>{
     setOwnersState({status:"loading"});
@@ -114,26 +124,40 @@ const HostOwnerStatements=()=>{
     }catch(error){setOwnersState({status:"error",error});}
   },[]);
 
-  useEffect(()=>{void loadOwners();},[loadOwners]);
+  useEffect(()=>{
+    void loadOwners();
+    return ()=>{
+      ++previewRequestId.current;
+      ++loadMoreRequestId.current;
+    };
+  },[loadOwners]);
 
   const clearPreviewForCriteriaChange = () => {
+    lastExportClickAt.current=null;
     ++previewRequestId.current;
     ++loadMoreRequestId.current;
     setPreviewState({status:"idle"});
     setLoadingMore(false);
     setLoadMoreError("");
+    setIsExportingSourceCsv(false);
+    setExportSourceCsvError("");
     setOnlyBookingsToReview(false);
+    setBookingSearchQuery("");
     setOnlyInvoicesToReview(false);
     setInvoiceSearchQuery("");
   };
 
   const handlePreview=async(event)=>{
     event.preventDefault();
+    lastExportClickAt.current=null;
     const requestId=++previewRequestId.current;
     ++loadMoreRequestId.current;
     setLoadingMore(false);
     setLoadMoreError("");
+    setIsExportingSourceCsv(false);
+    setExportSourceCsvError("");
     setOnlyBookingsToReview(false);
+    setBookingSearchQuery("");
     setOnlyInvoicesToReview(false);
     setInvoiceSearchQuery("");
     const start=dateInputToUtcMidnight(period.startDate);
@@ -152,8 +176,50 @@ const HostOwnerStatements=()=>{
     }
   };
 
+  const handleExportSourceData=async()=>{
+    const now=Date.now();
+    if(previewState.status!=="ready"||isExportingSourceCsv||loadingMore||(lastExportClickAt.current!==null&&now-lastExportClickAt.current<750))return;
+    lastExportClickAt.current=now;
+
+    const activePreviewId=previewState.requestId;
+    const exportRequestId=++loadMoreRequestId.current;
+    const isCurrentExport=()=>activePreviewId===previewRequestId.current&&exportRequestId===loadMoreRequestId.current;
+    let completeData=previewState.data;
+    const ownerId=String(completeData.owner?.id||selectedOwnerId||"owner").replace(/[^a-zA-Z0-9_-]/g,"_");
+    const filename="owner-statement-source-"+ownerId+"-"+period.startDate+"-to-"+period.endDate+".csv";
+
+    setIsExportingSourceCsv(true);
+    setExportSourceCsvError("");
+    setLoadMoreError("");
+
+    try{
+      while(completeData.pagination.hasMore){
+        const expectedOffset=completeData.pagination.nextOffset;
+        const response=await getFinancialSourceData({...previewState.request,limit:PAGE_SIZE,offset:expectedOffset});
+        if(!isCurrentExport())return;
+
+        const next=validateFinancialSourceDataResponse(response,expectedOffset);
+        completeData=appendPreviewData(completeData,next);
+        setPreviewState((current)=>current.status==="ready"&&current.requestId===activePreviewId&&isCurrentExport()?{...current,data:completeData}:current);
+      }
+
+      if(!isCurrentExport())return;
+      downloadOwnerStatementSourceCsv(completeData,filename);
+    }catch(error){
+      if(isCurrentExport()){
+        setExportSourceCsvError(
+          error?.status===401?t.errorSignedOut:
+          error?.status===403?t.errorForbidden:
+          t.exportSourceDataError
+        );
+      }
+    }finally{
+      if(isCurrentExport())setIsExportingSourceCsv(false);
+    }
+  };
+
   const handleLoadMore=async()=>{
-    if(previewState.status!=="ready"||!Number.isSafeInteger(previewState.data.pagination?.nextOffset)||loadingMore)return;
+    if(previewState.status!=="ready"||!Number.isSafeInteger(previewState.data.pagination?.nextOffset)||loadingMore||isExportingSourceCsv)return;
     const activePreviewId=previewState.requestId;
     const requestId=++loadMoreRequestId.current;
     setLoadingMore(true);
@@ -208,7 +274,7 @@ const HostOwnerStatements=()=>{
       {previewState.status==="loading"?<PulseBarsLoader message={t.loadingPreview}/>:null}
       {previewState.status==="idle"?<section className="host-owner-statements-empty"><h3>{t.previewPromptTitle}</h3><p>{t.previewPromptDescription}</p></section>:null}
       {data?<>
-        <OwnerStatementsPreviewSummary data={data} summary={summary} bookingsToReview={bookingsToReview} invoicesToReview={invoicesToReview} t={t}/>
+        <OwnerStatementsPreviewSummary data={data} summary={summary} bookingsToReview={bookingsToReview} invoicesToReview={invoicesToReview} t={t} onExportSourceData={handleExportSourceData} isExportingSourceCsv={isExportingSourceCsv} isLoadingMore={loadingMore} exportSourceCsvError={exportSourceCsvError}/>
         <SourceLimitations codes={limitationCodesOf(data.dataQuality)} t={t}/>
         <OwnershipAssignmentsTable assignments={data.ownershipAssignments} language={activeLanguage} t={t}/>
         <BookingCandidatesTable
@@ -216,9 +282,12 @@ const HostOwnerStatements=()=>{
           readinessByBookingId={readinessByBookingId}
           onlyBookingsToReview={onlyBookingsToReview}
           onOnlyBookingsToReviewChange={setOnlyBookingsToReview}
+          bookingSearchQuery={bookingSearchQuery}
+          onBookingSearchQueryChange={setBookingSearchQuery}
           language={activeLanguage}
           pagination={data.pagination}
           loadingMore={loadingMore}
+          isExportingSourceCsv={isExportingSourceCsv}
           loadMoreError={loadMoreError}
           t={t}
           onLoadMore={handleLoadMore}

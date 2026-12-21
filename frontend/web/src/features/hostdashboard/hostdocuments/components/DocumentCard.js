@@ -3,14 +3,14 @@ import PropTypes from "prop-types";
 import { fillTemplate, labelFor } from "../../hostowners/utils/ownerText";
 import { linkSummaryOf } from "../utils/documentFilters";
 import { displayStatusOf } from "../utils/documentStatus";
-import { DOCUMENT_DISPLAY_STATUSES } from "../utils/documentConstants";
+import { DOCUMENT_DISPLAY_STATUSES, DOCUMENT_VIEWS } from "../utils/documentConstants";
 import DocumentFileActions from "./DocumentFileActions";
+import DocumentManageActions from "./DocumentManageActions";
 
 const DETAIL_SEPARATOR = " · ";
 
 const STATUS_CLASS_NAMES = Object.freeze({
   [DOCUMENT_DISPLAY_STATUSES.ACTIVE]: "active",
-  [DOCUMENT_DISPLAY_STATUSES.EXPIRING_SOON]: "expiring-soon",
   [DOCUMENT_DISPLAY_STATUSES.EXPIRED]: "expired",
 });
 
@@ -46,7 +46,7 @@ const versionDetails = (version, t, formatDate) => {
   return [...uploaded, ...number];
 };
 
-const DocumentCard = ({ document, lookups, t, formatDate, now }) => {
+const DocumentCard = ({ document, lookups, t, formatDate, now, view, onRemoved }) => {
   const status = displayStatusOf(document.expiration_date, now);
   const titleId = `host-documents-card-${document.id}`;
   const details = versionDetails(document.current_version, t, formatDate);
@@ -69,6 +69,7 @@ const DocumentCard = ({ document, lookups, t, formatDate, now }) => {
       ) : (
         <p className="host-documents-card-details">{t.noFile}</p>
       )}
+      <DocumentManageActions document={document} view={view} t={t} onRemoved={onRemoved} />
     </article>
   );
 };
@@ -92,6 +93,8 @@ DocumentCard.propTypes = {
   t: PropTypes.object.isRequired,
   formatDate: PropTypes.func.isRequired,
   now: PropTypes.number.isRequired,
+  view: PropTypes.oneOf(Object.values(DOCUMENT_VIEWS)).isRequired,
+  onRemoved: PropTypes.func.isRequired,
 };
 
 export default DocumentCard;

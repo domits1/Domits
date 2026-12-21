@@ -17,6 +17,7 @@ import ConnectChannexModal from "../components/ConnectChannexModal";
 import DisconnectChannexModal from "../components/DisconnectChannexModal";
 import PropertyMappingTable from "../components/PropertyMappingTable";
 import "../styles/HostChannelDistribution.css";
+import { useDistributionTexts } from "../hooks/useDistributionTexts";
 
 const FORBIDDEN_STATUS = 403;
 const LOAD_ERROR_MESSAGE = "Something went wrong loading your Channex connection.";
@@ -29,6 +30,7 @@ const PROPERTIES_ERROR_MESSAGE = "We couldn't load your properties.";
 const RECONNECT_BUCKET_STATUSES = new Set(["RECONNECT_REQUIRED", "VALIDATION_FAILED", "DISCONNECTED"]);
 
 function HostChannelDistribution() {
+  const texts = useDistributionTexts();
   const userId = useFetchUser();
   const [pickedPropertyId, setPickedPropertyId] = useState("");
 
@@ -115,9 +117,9 @@ function HostChannelDistribution() {
     <div className="host-chdist">
       <div className="host-chdist__header">
         <div className="host-chdist__heading">
-          <h2 className="host-chdist__title">Connected channels</h2>
+          <h2 className="host-chdist__title">{texts.page.title}</h2>
           {!showAccountLevel && (
-            <p className="host-chdist__subtitle">Show your listings on Booking.com, Airbnb and Vrbo.</p>
+            <p className="host-chdist__subtitle">{texts.page.subtitle}</p>
           )}
         </div>
         {showAccountLevel && (

@@ -3,7 +3,8 @@ import { createConnectSession, enableDistribution } from "../services/hostDistri
 import { classifyConnectSessionError } from "../utils/connectErrors";
 import { DISTRIBUTION_STATUS } from "../utils/distributionStates";
 import { classifyEnableError } from "../utils/enableErrors";
-import { TIMEOUT_MESSAGE, isTimeoutError, withTimeout } from "../utils/withTimeout";
+import { isTimeoutError, withTimeout } from "../utils/withTimeout";
+import { useDistributionTexts } from "./useDistributionTexts";
 
 export const CONNECT_STEP = {
   IDLE: "idle",
@@ -22,6 +23,10 @@ const NO_ERROR = { message: "", propertyId: null };
 const IDLE_FLOW = { step: CONNECT_STEP.IDLE, platform: null, listing: null, url: null };
 
 export function useConnectFlow({ refresh, rereadListings }) {
+  const texts = useDistributionTexts();
+  // Read inside the async callbacks, so a language switch does not rebuild them.
+  const textsRef = useRef(texts);
+  textsRef.current = texts;
   const [flow, setFlow] = useState(IDLE_FLOW);
   const [error, setError] = useState(NO_ERROR);
   const [unconfirmedSetupPropertyId, setUnconfirmedSetupPropertyId] = useState(null);
@@ -72,8 +77,8 @@ export function useConnectFlow({ refresh, rereadListings }) {
         console.error("Failed to create a Channex connect session:", err);
         if (!isCurrent()) return;
         const { reread, message } = isTimeoutError(err)
-          ? { reread: false, message: TIMEOUT_MESSAGE }
-          : classifyConnectSessionError(err);
+          ? { reread: false, message: textsRef.current.errors.timeout }
+          : classifyConnectSessionError(err, textsRef.current);
         setError({ message, propertyId });
         moveTo(IDLE_FLOW);
         if (reread) rereadListings();
@@ -88,8 +93,8 @@ export function useConnectFlow({ refresh, rereadListings }) {
       if (!mountedRef.current) return;
       setUnconfirmedSetupPropertyId(null);
       const { reread, message } = isTimeoutError(err)
-        ? { reread: true, message: TIMEOUT_MESSAGE }
-        : classifyEnableError(err);
+        ? { reread: true, message: textsRef.current.errors.timeout }
+        : classifyEnableError(err, textsRef.current);
       setError({ message, propertyId });
       moveTo(IDLE_FLOW);
       if (reread) rereadListings();

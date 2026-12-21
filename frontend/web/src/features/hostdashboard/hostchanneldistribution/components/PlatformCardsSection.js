@@ -17,17 +17,15 @@ import { describeListingTitle } from "../utils/listingTitle";
 import { NotReadyNotice, SettingUpNotice } from "./DistributionNotices";
 import RefreshIcon from "./RefreshIcon";
 import SyncStatusCard from "./SyncStatusCard";
+import DomitsChannelCards from "./DomitsChannelCards";
+import { useDistributionTexts } from "../hooks/useDistributionTexts";
 
-const LOADING_MESSAGE = "Loading your listings…";
-const NO_LISTINGS_MESSAGE = "You have no listings yet.";
-const LOAD_ERROR_MESSAGE = "We couldn't load your listings.";
-const REFRESHING_MESSAGE = "Refreshing…";
-const REFRESH_ERROR_MESSAGE = "We couldn't refresh your connections.";
 const STARTABLE_STATUSES = [DISTRIBUTION_STATUS.READY, DISTRIBUTION_STATUS.NOT_ENABLED];
 
 function PlatformCardsSection() {
   const { listings, loadState, reload, rereadListings, refresh, refreshingPropertyId, refreshFailedPropertyId } =
     useHostDistribution();
+  const texts = useDistributionTexts();
   const [pickedPropertyId, setPickedPropertyId] = useState("");
   const connectFlow = useConnectFlow({ refresh, rereadListings });
   const disconnectFlow = useDisconnectFlow({ refresh });
@@ -55,22 +53,22 @@ function PlatformCardsSection() {
   }, [pickedPropertyId, openingPropertyId]);
 
   if (loadState === HOST_DISTRIBUTION_STATE.LOADING) {
-    return <output className="host-chdist__empty-text">{LOADING_MESSAGE}</output>;
+    return <output className="host-chdist__empty-text">{texts.page.loading}</output>;
   }
 
   if (loadState === HOST_DISTRIBUTION_STATE.ERROR) {
     return (
       <div className="host-chdist__error" role="alert">
-        <p className="host-chdist__error-text">{LOAD_ERROR_MESSAGE}</p>
+        <p className="host-chdist__error-text">{texts.page.loadError}</p>
         <button type="button" className="chdist-btn chdist-btn--primary" onClick={reload}>
-          Retry
+          {texts.page.retry}
         </button>
       </div>
     );
   }
 
   if (listings.length === 0) {
-    return <output className="host-chdist__empty-text">{NO_LISTINGS_MESSAGE}</output>;
+    return <output className="host-chdist__empty-text">{texts.page.noListings}</output>;
   }
 
   // Before the pin above lands, and when the picked listing disappears, fall back to the opening choice.
@@ -109,7 +107,7 @@ function PlatformCardsSection() {
         <div className="host-chdist__toolbar">
           {showPicker && (
             <label className="host-chdist__picker">
-              <span className="host-chdist__picker-label">Property</span>
+              <span className="host-chdist__picker-label">{texts.page.property}</span>
               <select
                 className="host-chdist__picker-select"
                 value={selected.propertyId}
@@ -117,7 +115,7 @@ function PlatformCardsSection() {
                 onChange={(event) => setPickedPropertyId(event.target.value)}>
                 {listings.map((listing) => (
                   <option key={listing.propertyId} value={listing.propertyId}>
-                    {describeListingTitle(listing)}
+                    {describeListingTitle(listing, texts)}
                   </option>
                 ))}
               </select>
@@ -130,7 +128,7 @@ function PlatformCardsSection() {
                 className="chdist-btn chdist-btn--secondary host-chdist__refresh-btn"
                 disabled={isRefreshing || flowBusy}
                 onClick={() => refresh(selected.propertyId)}>
-                {isRefreshing ? <output>{REFRESHING_MESSAGE}</output> : "Refresh"}
+                {isRefreshing ? <output>{texts.page.refreshing}</output> : texts.page.refresh}
                 <RefreshIcon turning={isRefreshing} />
               </button>
             </span>
@@ -141,34 +139,38 @@ function PlatformCardsSection() {
       {/* Right under the toolbar, where the host clicked Refresh. */}
       {showCards && refreshFailedPropertyId === selected.propertyId && (
         <p className="host-chdist__error-text" role="alert">
-          {REFRESH_ERROR_MESSAGE}
+          {texts.page.refreshError}
         </p>
       )}
 
       {listingView === LISTING_VIEW.NOT_READY && (
-        <NotReadyNotice items={describeMissingItems(selected.distribution?.missing, selected.propertyId)} />
+        <NotReadyNotice items={describeMissingItems(selected.distribution?.missing, selected.propertyId, texts)} />
       )}
 
       {listingView === LISTING_VIEW.SETTING_UP && (
         <SettingUpNotice onRetry={() => connectFlow.retry({ listing: selected })} busy={connectFlow.isActive} />
       )}
 
-      {showCards && (
-        <>
-          <div className="chdist-tile-grid">
-            {PLATFORMS.map((platform) => (
-              <PlatformCard
-                key={platform.otaCode}
-                platform={platform}
-                state={describePlatformCard(selected, platform.otaCode, { turningOff: isTurningOff(platform.otaCode) })}
-                onToggle={canToggle ? handleToggle : undefined}
-                turnOffEnabled={Boolean(channelOf(platform.otaCode)?.channexChannelId)}
-              />
-            ))}
-          </div>
-          <SyncStatusCard listing={selected} />
-        </>
-      )}
+      {/* The Domits cards always come first (#4322); the platform tiles follow once the listing is ready. */}
+      <div className="chdist-tile-grid">
+        <DomitsChannelCards listing={selected} />
+        {showCards &&
+          PLATFORMS.map((platform) => (
+            <PlatformCard
+              key={platform.otaCode}
+              platform={platform}
+              state={describePlatformCard(
+                selected,
+                platform.otaCode,
+                { turningOff: isTurningOff(platform.otaCode) },
+                texts
+              )}
+              onToggle={canToggle ? handleToggle : undefined}
+              turnOffEnabled={Boolean(channelOf(platform.otaCode)?.channexChannelId)}
+            />
+          ))}
+      </div>
+      {showCards && <SyncStatusCard listing={selected} />}
 
       <DisconnectFlowLayer disconnectFlow={disconnectFlow} />
       <ConnectFlowLayer

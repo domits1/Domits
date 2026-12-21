@@ -10,8 +10,10 @@ const ROUTES = new Map([
   ["GET", new Map([
     [NO_ACTION, { withId: "getOwner", withoutId: "listOwners" }],
     ["financial-data", { withId: "getFinancialSourceData", withoutId: null }],
+    ["statements", { withId: null, withoutId: "listOwnerStatementDrafts" }],
+    ["statement", { withId: "getOwnerStatementDraft", withoutId: null }],
   ])],
-  ["POST", new Map([[NO_ACTION, { withId: null, withoutId: "createOwner" }]])],
+  ["POST", new Map([[NO_ACTION, { withId: null, withoutId: "createOwner" }], ["statement-draft", { withId: null, withoutId: "createOwnerStatementDraft" }]])],
   ["PUT", new Map([["set-shares", { withId: null, withoutId: "setShares" }]])],
   [
     "PATCH",

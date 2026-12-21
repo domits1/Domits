@@ -81,6 +81,9 @@ const createController = ({ role = "Host", getUser } = {}) => {
     listOwners: jest.fn(async () => [{ id: OWNER_ID, properties: [] }]),
     getOwner: jest.fn(async () => ({ id: OWNER_ID, properties: [] })),
     getFinancialSourceData: jest.fn(async () => ({ owner: { id: OWNER_ID }, bookingCandidates: [] })),
+    listOwnerStatementDrafts: jest.fn(async () => []),
+    getOwnerStatementDraft: jest.fn(async () => ({ id: "snapshot-1" })),
+    createOwnerStatementDraft: jest.fn(async () => ({ snapshots: [], created: true })),
     createOwner: jest.fn(async (_hostId, body) => ({ id: OWNER_ID, ...body, properties: [] })),
     setShares: jest.fn(async () => SHARES_RESPONSE),
     updateOwner: jest.fn(async (_hostId, _id, body) => ({ id: OWNER_ID, ...body, properties: [] })),
@@ -150,6 +153,55 @@ describe("Controller role gate", () => {
 
       expect(authManager.getUser).toHaveBeenCalledWith(undefined);
     });
+  });
+});
+
+describe("Controller owner statement snapshots", () => {
+  test("lists snapshots in the authenticated host scope", async () => {
+    const { controller, service } = createController();
+    const response = await controller.listOwnerStatementDrafts({
+      headers: { Authorization: "token-1" },
+      queryStringParameters: { limit: "25", offset: "0" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toEqual([]);
+    expect(service.listOwnerStatementDrafts).toHaveBeenCalledWith("host-1", { limit: "25", offset: "0" });
+  });
+
+  test("reads a snapshot in the authenticated host scope", async () => {
+    const { controller, service } = createController();
+    const snapshotId = "4f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b";
+    const response = await controller.getOwnerStatementDraft({
+      headers: { Authorization: "token-1" },
+      queryStringParameters: { id: snapshotId },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toEqual({ id: "snapshot-1" });
+    expect(service.getOwnerStatementDraft).toHaveBeenCalledWith("host-1", snapshotId);
+  });
+
+  test("creates a draft through the authenticated host scope", async () => {
+    const { controller, service } = createController();
+    const body = { ownerId: OWNER_ID, propertyIds: ["property-1"], periodStartMs: 1, periodEndMs: 2, idempotencyKey: "request-1" };
+    const response = await controller.createOwnerStatementDraft({
+      headers: { Authorization: "token-1" },
+      body: JSON.stringify(body),
+    });
+    expect(response.statusCode).toBe(201);
+    expect(bodyOf(response)).toEqual({ snapshots: [], created: true });
+    expect(service.createOwnerStatementDraft).toHaveBeenCalledWith("host-1", body);
+  });
+  test("returns 200 for an idempotent replay", async () => {
+    const { controller, service } = createController();
+    service.createOwnerStatementDraft.mockResolvedValueOnce({ snapshots: [], created: false });
+
+    const response = await controller.createOwnerStatementDraft({
+      headers: { Authorization: "token-1" },
+      body: JSON.stringify({ ownerId: OWNER_ID, propertyIds: ["property-1"], periodStartMs: 1, periodEndMs: 2, idempotencyKey: "request-1" }),
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toEqual({ snapshots: [], created: false });
   });
 });
 

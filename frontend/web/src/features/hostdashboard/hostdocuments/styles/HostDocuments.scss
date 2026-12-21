@@ -1,4 +1,5 @@
 @use "../../../../styles/sass/variables" as *;
+@use "../../hostowners/styles/hostOwnersColors" as *;
 
 .host-documents {
   display: flex;
@@ -56,6 +57,51 @@
   border-left: 4px solid $green-dark;
   border-radius: 0.5rem;
   font-size: 0.875rem;
+}
+
+.host-documents-announcement {
+  display: block;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid $border;
+  border-left: 4px solid $green;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.host-documents-view-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.host-documents-view-button {
+  padding: 0.5rem 1rem;
+  border: 1px solid $border;
+  border-radius: 999px;
+  background: transparent;
+  color: $muted;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: $text;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $green-dark;
+    outline-offset: 2px;
+  }
+
+  &[aria-pressed="true"] {
+    border-color: $green;
+    background: $green-light;
+    color: $green-dark;
+  }
 }
 
 .host-documents-button {
@@ -246,6 +292,46 @@
   }
 }
 
+.host-documents-button-secondary--danger {
+  border-color: $host-owners-error;
+  color: $host-owners-error;
+
+  &:hover:not(:disabled) {
+    background: $host-owners-error-bg;
+  }
+}
+
+.host-documents-button-danger {
+  padding: 0.5rem 1rem;
+  border: 1px solid $host-owners-error;
+  border-radius: 0.5rem;
+  background: $host-owners-error;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid $host-owners-error;
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.host-documents-manage-actions {
+  margin-top: 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid $border;
+}
+
+.host-documents-card-details + .host-documents-manage-actions {
+  margin-top: auto;
+}
+
 .host-documents-card-error {
   padding-left: 0.5rem;
   border-left: 3px solid $muted;
@@ -272,11 +358,6 @@
   color: $green-dark;
 }
 
-.host-documents-status--expiring-soon {
-  border-style: dashed;
-  color: $text;
-}
-
 .host-documents-status--expired {
   background: $border;
   color: $text;
@@ -299,7 +380,18 @@
   }
 
   .host-documents-header .host-documents-button,
-  .host-documents-upload-modal .host-owners-modal-actions button {
+  .host-documents-upload-modal .host-owners-modal-actions button,
+  .host-documents-delete-modal .host-owners-modal-actions button {
     flex: 1 1 100%;
+  }
+
+  .host-documents-view-button {
+    flex: 1 1 0;
+  }
+
+  .host-documents-view-button,
+  .host-documents-card-buttons button,
+  .host-documents-delete-modal .host-owners-modal-actions button {
+    min-height: 44px;
   }
 }

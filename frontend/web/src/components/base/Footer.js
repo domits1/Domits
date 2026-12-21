@@ -14,7 +14,7 @@ import de from "../../content/de.json";
 import es from "../../content/es.json";
 import AskAiFooterRow from "../../features/askai/components/AskAiFooterRow";
 import { ASK_AI_FOOTER_ENABLED } from "../../features/askai/constants/askAiFeatureFlag";
-import { GUEST_FAQ_URL, HOST_FAQ_URL } from "../../constants/externalLinks";
+import { GUEST_FAQ_URL, HOST_FAQ_URL, TRUST_CENTER_URL } from "../../constants/externalLinks";
 
 const contentByLanguage = {
   en,
@@ -59,6 +59,11 @@ const Footer = () => {
               <Link to="/security" className="footer-links">
                 {footerContent.navigation.security}
               </Link>
+            </li>
+            <li>
+              <a href={TRUST_CENTER_URL} className="footer-links">
+                {footerContent.navigation.trustCenter}
+              </a>
             </li>
             <li>
               <Link to="/performance" className="footer-links">

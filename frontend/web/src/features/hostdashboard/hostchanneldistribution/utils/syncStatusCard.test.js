@@ -100,10 +100,17 @@ describe("describeCheck", () => {
       label: "Existing bookings not imported yet. Our team has been notified.",
       tone: "failed",
     });
-    expect(describeCheck("bookings", "ADD_YOURSELF")).toEqual({
+    expect(describeCheck("bookings", "ADD_YOURSELF", undefined, "Vrbo")).toEqual({
       label: "Add your existing Vrbo bookings yourself",
       tone: "info",
     });
+  });
+
+  // #4322: Agoda and Hopper Homes have no booking import either, so the check names the platform that was connected.
+  test.each(["Agoda", "Hopper Homes"])("tells the host to add their existing %s bookings", (platformName) => {
+    expect(describeCheck("bookings", "ADD_YOURSELF", undefined, platformName).label).toBe(
+      `Add your existing ${platformName} bookings yourself`
+    );
   });
 });
 

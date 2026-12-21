@@ -1,4 +1,5 @@
 import { User_Table } from "../../models/User_Table.js";
+import { Review_Alert_Work } from "../../models/Review_Alert_Work.js";
 import { Amenities } from "../../models/Amenities.js";
 import { Amenity_And_Category } from "../../models/Amenity_And_Category.js";
 import { Amenity_Categories } from "../../models/Amenity_Categories.js";
@@ -74,6 +75,7 @@ import { PriceLabs_Connection } from "../../models/PriceLabs_Connection.js";
 import { Team_Member } from "../../models/Team_Member.js";
 import { Property_Owner } from "../../models/Property_Owner.js";
 import { Property_Owner_Property } from "../../models/Property_Owner_Property.js";
+import { Owner_Statement_Snapshot } from "../../models/Owner_Statement_Snapshot.js";
 import { Document } from "../../models/Document.js";
 import { Document_Version } from "../../models/Document_Version.js";
 import { Document_Relationship } from "../../models/Document_Relationship.js";
@@ -165,6 +167,7 @@ export const Tables = [
   Team_Member,
   Property_Owner,
   Property_Owner_Property,
+  Owner_Statement_Snapshot,
   Document,
   Document_Version,
   Document_Relationship,
@@ -179,5 +182,6 @@ export const Tables = [
   Review_Response,
   Review_Flag,
   Review_Alert,
+  Review_Alert_Work,
   DirectBookingWebsiteRatePlan,
 ];

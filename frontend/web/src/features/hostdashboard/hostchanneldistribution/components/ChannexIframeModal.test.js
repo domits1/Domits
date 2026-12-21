@@ -60,7 +60,7 @@ describe("ChannexIframeModal", () => {
   });
 
   test("shows no guide link for a platform without a guide", () => {
-    renderModal({ platform: { otaCode: "Expedia", name: "Expedia" } });
+    renderModal({ platform: { otaCode: "GoogleVacationRentals", name: "Google Vacation Rentals" } });
 
     expect(screen.queryByRole("link", { name: "How to connect in this screen" })).not.toBeInTheDocument();
   });

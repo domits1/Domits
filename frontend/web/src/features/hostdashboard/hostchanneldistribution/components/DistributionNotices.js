@@ -1,6 +1,8 @@
 import React from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
+import { useDistributionTexts } from "../hooks/useDistributionTexts";
+import { ENGLISH_TEXTS } from "../utils/distributionTexts";
 
 // Shown instead of the OTA cards when the listing cannot turn on distribution yet (D3).
 // Each line links to the page where the host fixes it, so they don't have to find it themselves.
@@ -23,14 +25,15 @@ NotReadyNotice.propTypes = {
     .isRequired,
 };
 
-export const SETTING_UP_MESSAGE = "Setting up your listing…";
+export const SETTING_UP_MESSAGE = ENGLISH_TEXTS.page.settingUp;
 
 export function SettingUpNotice({ onRetry, busy = false }) {
+  const texts = useDistributionTexts();
   return (
     <div className="host-chdist__empty">
-      <output className="host-chdist__empty-text">{SETTING_UP_MESSAGE}</output>
+      <output className="host-chdist__empty-text">{texts.page.settingUp}</output>
       <button type="button" className="chdist-btn chdist-btn--primary" disabled={busy} onClick={onRetry}>
-        Retry
+        {texts.page.retry}
       </button>
     </div>
   );

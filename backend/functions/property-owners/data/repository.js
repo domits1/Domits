@@ -47,6 +47,7 @@ const INVOICE_FINANCIAL_COLUMNS = Object.freeze([
   "commission_amount_minor",
   "net_amount",
   "net_amount_minor",
+  "nights",
   "status",
   "created_at",
 ]);
@@ -317,6 +318,35 @@ export class Repository {
       select: INVOICE_FINANCIAL_COLUMNS.reduce((selection, column) => ({ ...selection, [column]: true }), {}),
       where: { host_id: hostId, booking_id: In(ids) },
       order: { created_at: "ASC" },
+    });
+  }
+
+
+  async findOwnershipAssignmentsByPropertiesForPeriod(propertyIds, hostId, periodStartMs, periodEndMs) {
+    requireHostId(hostId);
+    requirePropertyIds(propertyIds);
+    if (
+      !Number.isSafeInteger(periodStartMs) ||
+      !Number.isSafeInteger(periodEndMs) ||
+      periodStartMs < 0 ||
+      periodEndMs <= periodStartMs
+    ) {
+      throw new Error("A valid financial reporting window is required.");
+    }
+    const ids = [...new Set(propertyIds)];
+    if (ids.length === 0) return [];
+    const dataSource = await Database.getInstance();
+    const periodScope = {
+      host_id: hostId,
+      property_id: In(ids),
+      effective_from: LessThan(periodEndMs),
+    };
+    return await dataSource.getRepository(Property_Owner_Property).find({
+      where: [
+        { ...periodScope, effective_to: IsNull() },
+        { ...periodScope, effective_to: MoreThan(periodStartMs) },
+      ],
+      order: { property_id: "ASC", effective_from: "ASC", owner_id: "ASC" },
     });
   }
 

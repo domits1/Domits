@@ -26,6 +26,15 @@ beforeEach(() => {
   useUser.mockReturnValue({ user: { username: "host-1" }, role: ROLES.HOST, isPOM: false, isLoading: false });
 });
 
+test("shows the branded loading screen while the user is being resolved", () => {
+  useUser.mockReturnValue({ user: null, role: null, isPOM: false, isLoading: true });
+  renderGuard();
+
+  expect(screen.getByRole("status", { name: "Loading your Domits experience" })).toBeInTheDocument();
+  expect(screen.getByAltText("Domits")).toBeInTheDocument();
+  expect(screen.queryByText("Host dashboard")).not.toBeInTheDocument();
+});
+
 test("does not recheck when the same account gets a new user object", async () => {
   hasReviewApprovalAccess.mockResolvedValue(true);
   const guard = <MemoryRouter initialEntries={["/hostdashboard/admin/review-approval"]}><HostProtectedRoute><div>Review administration</div></HostProtectedRoute></MemoryRouter>;

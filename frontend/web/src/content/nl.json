@@ -104,6 +104,7 @@
         "producUpdates": "Productupdates",
         "about": "Over ons",
         "security": "Beveiliging",
+        "trustCenter": "Trust Center",
         "performance": "Prestatie",
         "careers": "Carrières",
         "contact": "Contact"
@@ -2259,7 +2260,14 @@
       "whatsapp": "Communiceer met gasten via WhatsApp als onderdeel van je accommodatiebeheer.",
       "airbnb": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Airbnb via je Domits-kanaalkoppeling.",
       "bookingcom": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Booking.com via je Domits-kanaalkoppeling.",
-      "vrbo": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Vrbo via je Domits-kanaalkoppeling."
+      "vrbo": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Vrbo via je Domits-kanaalkoppeling.",
+      "domits-ota": "Maak je accommodatie boekbaar op domits.com, de boekingssite van Domits.",
+      "domits-direct": "Laat gasten je accommodatie rechtstreeks boeken op je eigen Domits-boekingswebsite.",
+      "expedia": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Expedia via je Domits-kanaalkoppeling.",
+      "agoda": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Agoda via je Domits-kanaalkoppeling.",
+      "tripcom": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Trip.com via je Domits-kanaalkoppeling.",
+      "hopperhomes": "Synchroniseer beschikbaarheid, prijzen en reserveringen met Hopper Homes via je Domits-kanaalkoppeling.",
+      "google-vacation-rentals": "Toon je accommodatie in de vakantieverhuurresultaten van Google Zoeken en Google Maps."
     }
   },
   "ownerManagementNavigation": {
@@ -2354,7 +2362,15 @@
     "unknownSourceLimitation": "Er is een aanvullende beperking in de brongegevens die gecontroleerd moet worden.",
     "onlyBookingsToReview": "Toon alleen boekingen die gecontroleerd moeten worden",
     "noBookingsNeedReview": "Er zijn geen boekingen die gecontroleerd moeten worden.",
-    "noLoadedBookingsNeedReview": "Er zijn geen geladen boekingen die gecontroleerd moeten worden. Na het laden van de resterende pagina's kunnen er nog boekingen bijkomen die gecontroleerd moeten worden."
+    "noLoadedBookingsNeedReview": "Er zijn geen geladen boekingen die gecontroleerd moeten worden. Na het laden van de resterende pagina's kunnen er nog boekingen bijkomen die gecontroleerd moeten worden.",
+    "exportSourceData": "Alle brongegevens exporteren (CSV)",
+    "exportSourceDataNote": "Voor de export worden eerst alle resterende boekingspagina's geladen. Het bestand bevat alleen brongegevens en is geen definitieve eigenaarsafrekening.",
+    "exportingSourceData": "Resterende pagina's laden…",
+    "exportSourceDataError": "We konden niet alle brongegevens voor de export laden. Probeer het opnieuw.",
+    "searchLoadedBookings": "Geladen boekingen zoeken",
+    "searchLoadedBookingsPlaceholder": "Boeking, accommodatie, status of bron",
+    "searchLoadedBookingsNote": "Zoeken werkt alleen voor boekingen die al in dit overzicht zijn geladen. Laad meer om extra boekingen mee te nemen.",
+    "noBookingSearchResults": "Geen geladen boekingen komen overeen met je zoekopdracht."
   },
   "hostDocuments": {
     "title": "Documenten",
@@ -2380,12 +2396,10 @@
     "tabs": {
       "all": "Alle",
       "active": "Actief",
-      "expiringSoon": "Verloopt binnenkort",
       "expired": "Verlopen"
     },
     "statuses": {
       "active": "Actief",
-      "expiringSoon": "Verloopt binnenkort",
       "expired": "Verlopen"
     },
     "categories": {
@@ -2460,6 +2474,50 @@
         "alreadySaved": "Dit bestand is misschien al opgeslagen. Sluit dit venster en laad de lijst opnieuw; staat het er niet in, upload het dan opnieuw.",
         "saveFailed": "We konden je document niet opslaan. Probeer het opnieuw."
       }
+    },
+    "manage": {
+      "views": {
+        "label": "Documenten tonen",
+        "active": "Documenten",
+        "archived": "Gearchiveerd"
+      },
+      "actions": {
+        "archive": "Archiveren",
+        "restore": "Terugzetten",
+        "delete": "Verwijderen"
+      },
+      "busy": {
+        "archive": "Archiveren…",
+        "restore": "Terugzetten…",
+        "delete": "Verwijderen…"
+      },
+      "labels": {
+        "archive": "{title} archiveren",
+        "restore": "{title} terugzetten",
+        "delete": "{title} verwijderen"
+      },
+      "done": {
+        "archive": "“{title}” is gearchiveerd. Je vindt het onder Gearchiveerd.",
+        "restore": "“{title}” is teruggezet.",
+        "delete": "“{title}” is verwijderd."
+      },
+      "dialog": {
+        "title": "Dit document verwijderen?",
+        "message": "“{title}” wordt verwijderd. Je kunt het daarna niet meer openen of terugzetten.",
+        "confirm": "Verwijderen",
+        "deleting": "Verwijderen…",
+        "cancel": "Annuleren",
+        "close": "Sluiten"
+      },
+      "archivedEmpty": "Je hebt geen gearchiveerde documenten.",
+      "loadError": "We konden deze documenten niet laden. Probeer het opnieuw.",
+      "errors": {
+        "notFound": "Dit document bestaat niet meer of is al verwijderd. Het is uit de lijst gehaald.",
+        "conflict": "Iemand heeft dit document tegelijk gewijzigd. Laad de pagina opnieuw en probeer het nog eens.",
+        "archive": "We konden dit document niet archiveren. Probeer het opnieuw.",
+        "restore": "We konden dit document niet terugzetten. Probeer het opnieuw.",
+        "delete": "We konden dit document niet verwijderen. Probeer het opnieuw."
+      }
     }
   },
   "guestScreening": {
@@ -2491,6 +2549,437 @@
       "NOT_SCREENED": {
         "label": "Niet gescreend",
         "text": "Truvi kon deze boeking niet controleren. Dit zegt niets over de gast."
+      }
+    }
+  },
+  "hostDistribution": {
+    "locale": "nl-NL",
+    "page": {
+      "title": "Gekoppelde kanalen",
+      "subtitle": "Toon je accommodaties op domits.com, je eigen website en andere boekingsplatforms.",
+      "loading": "Je accommodaties worden geladen…",
+      "noListings": "Je hebt nog geen accommodaties.",
+      "loadError": "We konden je accommodaties niet laden.",
+      "retry": "Opnieuw proberen",
+      "property": "Accommodatie",
+      "refresh": "Vernieuwen",
+      "refreshing": "Vernieuwen…",
+      "refreshError": "We konden je koppelingen niet vernieuwen.",
+      "untitledListing": "Accommodatie zonder naam",
+      "settingUp": "Je accommodatie wordt ingesteld…",
+      "tryAgain": "Opnieuw proberen"
+    },
+    "missing": {
+      "NOT_PUBLISHED": "Publiceer eerst je accommodatie",
+      "MISSING_ADDRESS": "Voeg het adres toe",
+      "MISSING_GUESTS": "Voeg het maximale aantal gasten toe",
+      "MISSING_PRICE": "Voeg een prijs toe",
+      "generic": "Maak eerst je accommodatie compleet"
+    },
+    "card": {
+      "switchLabel": "Distributie naar {platform}",
+      "labels": {
+        "NOT_CONNECTED": "Niet gekoppeld",
+        "SYNCING": "Synchroniseren…",
+        "LIVE": "Live",
+        "DISCONNECTING": "Ontkoppelen…",
+        "DISCONNECTED": "Ontkoppeld",
+        "NEEDS_ATTENTION": "Actie nodig",
+        "UNKNOWN": "Status onbekend",
+        "TURNING_OFF": "Uitzetten…",
+        "NOT_AVAILABLE": "Nog niet beschikbaar"
+      },
+      "descriptions": {
+        "LIVE": "Prijzen, beschikbaarheid en boekingen zijn gesynchroniseerd.",
+        "SYNCING": "Je prijzen en beschikbaarheid worden verstuurd. Dit kan een paar minuten duren.",
+        "DISCONNECTED": "Zet de schakelaar aan om opnieuw te koppelen.",
+        "notConnected": "Zet aan om prijzen, beschikbaarheid en boekingen te synchroniseren met {platform}.",
+        "turningOff": "Je data op {platform} worden gesloten voordat we ontkoppelen.",
+        "turningOffAirbnb": "Airbnb wordt uitgezet. Je accommodatie gaat daar weer open met de eigen prijzen en kalender van Airbnb."
+      },
+      "notes": {
+        "unknown": "We konden deze koppeling niet controleren. Klik op Vernieuwen om het opnieuw te proberen.",
+        "disconnecting": "Klik over een paar minuten op Vernieuwen om het resultaat te zien.",
+        "unidentified": "We konden deze koppeling niet herkennen. Klik op Vernieuwen om het opnieuw te proberen.",
+        "attentionGeneric": "Er is iets dat je aandacht nodig heeft op {platform}.",
+        "DISCONNECTED_OUTSIDE_DOMITS": "Dit is buiten Domits uitgezet. Sluit je data op {platform} zelf.",
+        "DISCONNECT_FAILED": "Uitzetten is niet gelukt. Probeer het opnieuw, of neem contact op met support als het blijft mislukken."
+      }
+    },
+    "domits": {
+      "otaName": "Domits OTA Booking Channel",
+      "directName": "Domits Direct Bookings",
+      "live": "Live",
+      "notLive": "Niet live",
+      "checking": "Controleren…",
+      "unknown": "Status onbekend",
+      "otaLive": "Gasten kunnen deze accommodatie boeken op domits.com.",
+      "otaNotLive": "Publiceer je accommodatie zodat die boekbaar is op domits.com.",
+      "otaLink": "Publiceer je accommodatie",
+      "directLive": "Gasten kunnen deze accommodatie boeken op je eigen website.",
+      "directNotLive": "Laat gasten deze accommodatie boeken op je eigen website.",
+      "directLink": "Bouw je website",
+      "directFailed": "We konden je website niet controleren. Laad de pagina opnieuw om het nog eens te proberen."
+    },
+    "connect": {
+      "title": "{platform} koppelen",
+      "mustExist": "Je accommodatie moet al bestaan op {platform}.",
+      "guideLink": "Hoe doe ik dit?",
+      "cancel": "Annuleren",
+      "continue": "Doorgaan",
+      "close": "Sluiten",
+      "closeBackdrop": "Achtergrond sluiten",
+      "connecting": "Koppelen…",
+      "checklist": {
+        "BookingCom": [
+          "Ik heb Channex gekozen als connectivity provider in het Booking.com Extranet"
+        ],
+        "Airbnb": [
+          "Ik ben de eigenaar van het Airbnb-account, geen co-host",
+          "Er is geen andere channel manager gekoppeld aan deze accommodatie"
+        ],
+        "Vrbo": [
+          "Mijn Vrbo-account is niet gekoppeld aan een ander property management system",
+          "Ik heb alle iCal-links van deze Vrbo-accommodatie verwijderd"
+        ],
+        "Expedia": [
+          "In Expedia Partner Central heb ik Channex gekozen voor prijzen, beschikbaarheid en reserveringen"
+        ],
+        "Agoda": [
+          "In Agoda YCS heb ik de channel manager mode aangezet en Channex gekozen"
+        ],
+        "TripCom": [
+          "In Trip.com eBooking heb ik Channex gekozen bij Connectivity Settings"
+        ],
+        "HopperHomes": [
+          "Ik heb me aangemeld bij Hopper Homes en Channex gekozen als mijn software",
+          "Er is geen andere channel manager gekoppeld aan deze accommodatie"
+        ]
+      },
+      "blockExistingBookings": "Bestaande boekingen van {platform} worden niet naar Domits gekopieerd. Blokkeer die data in je Domits-kalender voordat je koppelt.",
+      "usDollars": "Hopper Homes toont prijzen in Amerikaanse dollars, dus andere valuta worden omgerekend.",
+      "screenTitle": "{platform} koppelen via Channex",
+      "screenGuideLink": "Zo koppel je in dit scherm",
+      "screenNote": "Ontkoppelen doe je met de schakelaar op de pagina Distribution. Als je hier deactiveert, blijft je accommodatie te boeken op {platform} en moet je je data daar zelf sluiten.",
+      "screenOpenError": "We konden het Channex-scherm niet openen.",
+      "done": "Klaar",
+      "timezoneTitle": "Kies een tijdzone",
+      "timezoneNote": "Kies de tijdzone waarin deze accommodatie ligt.",
+      "timezoneLabel": "Tijdzone",
+      "timezonePlaceholder": "Kies een tijdzone"
+    },
+    "disconnect": {
+      "title": "{platform} uitzetten?",
+      "confirm": "Uitzetten",
+      "cancel": "Annuleren",
+      "turningOff": "{platform} wordt uitgezet…",
+      "upcomingOne": "Je hebt {count} aankomende boeking van {platform}.",
+      "upcomingMany": "Je hebt {count} aankomende boekingen van {platform}.",
+      "existingBookings": "Bestaande boekingen blijven geldig, maar wijzigingen daarin komen niet meer bij Domits aan.",
+      "closed": "{platform} wordt ontkoppeld. Je accommodatie daar wordt gesloten voor nieuwe boekingen.",
+      "reopen": "Wil je zelf blijven verkopen op {platform}? Open je data dan weer {place}.",
+      "reopenDefault": "op {platform}",
+      "reopenPlaces": {
+        "BookingCom": "in het Booking.com Extranet",
+        "Vrbo": "in je Vrbo-kalender",
+        "Expedia": "in Expedia Partner Central",
+        "Agoda": "in Agoda YCS",
+        "TripCom": "in Trip.com eBooking"
+      },
+      "turnOnAgain": "Je kunt {platform} later weer aanzetten.",
+      "airbnbDisconnected": "Airbnb wordt ontkoppeld.",
+      "airbnbWarning": "Je accommodatie gaat weer open op Airbnb met de eigen prijzen en kalender van Airbnb. Snooze of verberg hem eerst op Airbnb, anders kun je dubbele boekingen krijgen.",
+      "airbnbCheckbox": "Ik heb deze accommodatie op Airbnb gesnoozed of verborgen.",
+      "outsideTitle": "{platform} is buiten Domits uitgezet",
+      "outsideLine": "Domits toont het niet meer als gekoppeld. Je data op {platform} blijven zoals ze zijn, dus sluit ze daar zelf als je geen boekingen meer wilt.",
+      "outsideConfirm": "Bevestigen"
+    },
+    "errors": {
+      "timeout": "Dit duurt langer dan verwacht. Probeer het opnieuw.",
+      "listingNotFound": "We konden deze accommodatie niet vinden.",
+      "listingNotOwned": "Je hebt geen toegang tot deze accommodatie.",
+      "connect": "We konden de koppeling niet starten. Probeer het opnieuw.",
+      "connectNotTurnedOn": "Deze accommodatie staat nog niet aan.",
+      "enable": "We konden deze accommodatie niet instellen. Probeer het opnieuw.",
+      "timezoneRequired": "Kies een tijdzone om door te gaan.",
+      "timezoneInvalid": "Die tijdzone is niet beschikbaar voor deze accommodatie. Kies een andere.",
+      "timezoneUnknownCountry": "We konden de tijdzone van deze accommodatie niet bepalen. Neem contact op met support.",
+      "enableTryAgain": "Het instellen is niet afgerond. Probeer het opnieuw.",
+      "enableRefused": "Channex kon deze accommodatie niet instellen. Neem contact op met support.",
+      "enableNeedsAttention": "Deze accommodatie heeft hulp van Domits nodig. Neem contact op met support.",
+      "enableOwnAccount": "Deze accommodatie is gekoppeld aan je eigen Channex-account. Neem contact op met support.",
+      "notConfigured": "Distributie is nu niet beschikbaar.",
+      "disconnect": "We konden dit niet uitzetten. Probeer het opnieuw.",
+      "disconnectNotFound": "Deze koppeling bestaat niet meer. We hebben je accommodatie vernieuwd.",
+      "disconnectNotTurnedOn": "Deze accommodatie staat niet aan, dus er is niets om uit te zetten.",
+      "disconnectTryAgain": "Uitzetten is niet gelukt en er is niets veranderd. Probeer het opnieuw.",
+      "disconnectNotConfigured": "Uitzetten is nu niet beschikbaar. Probeer het later opnieuw of neem contact op met support."
+    },
+    "sync": {
+      "title": "Synchronisatiestatus",
+      "description": "Zo lopen je prijzen, beschikbaarheid en boekingen voor {listing}.",
+      "unavailable": "We konden de synchronisatiestatus niet laden. Gebruik Vernieuwen om het opnieuw te proberen.",
+      "pills": {
+        "IN_SYNC": "Alles gesynchroniseerd",
+        "SENDING": "Wijzigingen worden verstuurd…",
+        "NEEDS_ATTENTION": "Actie nodig"
+      },
+      "lastSent": "Laatst verstuurd naar je platforms",
+      "nothingSent": "Geen wijzigingen in de afgelopen 30 dagen",
+      "waiting": "Wachtende wijzigingen",
+      "none": "Geen",
+      "upcoming": "Aankomende boekingen",
+      "tableCaption": "Boekingen per platform",
+      "platformColumn": "Platform",
+      "upcomingColumn": "Aankomend",
+      "lastReceivedColumn": "Laatst ontvangen",
+      "notConnected": "Niet gekoppeld",
+      "today": "Vandaag, {time}",
+      "yesterday": "Gisteren, {time}",
+      "needsAttention": "Actie nodig ({count})",
+      "more": "En nog {count}. Los deze eerst op; de lijst wordt bijgewerkt na Vernieuwen.",
+      "notSent": "Wijzigingen voor {dates} konden nog niet worden verstuurd. Ons team is op de hoogte; je hoeft niets te doen.",
+      "yourPlatforms": "je platforms",
+      "pricesRefused": "Prijzen voor {dates} zijn niet geaccepteerd door {platform}.",
+      "pricesLink": "Controleer de prijs in Calendar & Pricing →",
+      "availabilityRefused": "Beschikbaarheid voor {dates} is niet geaccepteerd door {platform}.",
+      "availabilityLink": "Controleer deze data in Calendar & Pricing →",
+      "checks": {
+        "pricesDONE": "Prijzen verstuurd",
+        "pricesSENDING": "Prijzen worden verstuurd…",
+        "pricesFAILED": "Prijzen nog niet verstuurd",
+        "availabilityDONE": "Beschikbaarheid verstuurd",
+        "availabilitySENDING": "Beschikbaarheid wordt verstuurd…",
+        "availabilityFAILED": "Beschikbaarheid nog niet verstuurd",
+        "bookingsDONE": "Bestaande boekingen geïmporteerd",
+        "bookingsREFUSED": "Bestaande boekingen nog niet geïmporteerd. Ons team is op de hoogte.",
+        "bookingsADD_YOURSELF": "Voeg je bestaande boekingen van {platform} zelf toe"
+      },
+      "connectedToday": "{platform}, vandaag gekoppeld",
+      "connectedYesterday": "{platform}, gisteren gekoppeld",
+      "connectedDaysAgo": "{platform}, {days} dagen geleden gekoppeld",
+      "postConnectNote": "Zichtbaar in de eerste 7 dagen nadat een platform is gekoppeld."
+    },
+    "guide": {
+      "back": "Terug naar Distribution",
+      "title": "{platform} koppelen",
+      "noGuide": "We hebben nog geen handleiding voor dit platform.",
+      "onPlatform": "Op {platform}",
+      "inDomits": "In Domits",
+      "steps": {
+        "booking-com": {
+          "onPlatform": [
+            {
+              "text": "Open in het Booking.com Extranet Account → Connectivity provider. Noteer het property ID naast de naam van je accommodatie bovenaan: dat heb je nodig in Domits.",
+              "alt": "Booking.com Extranet met het menu Account open en Connectivity provider gemarkeerd"
+            },
+            {
+              "text": "Klik op Search en typ Channex.",
+              "alt": "Pagina Connectivity provider in het Booking.com Extranet met de knop Search"
+            },
+            {
+              "text": "Kies Channex.io, klik op Next en accepteer de overeenkomst.",
+              "alt": "Channex.io in de zoekresultaten voor providers op Booking.com, met de knop Next"
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Zet Booking.com aan op de pagina Distribution, vink de regel aan en klik op Doorgaan. Klik in het Channex-scherm op Create.",
+              "alt": "Het scherm Booking.com koppelen via Channex met een lege lijst kanalen en de knop Create"
+            },
+            {
+              "text": "Kies Booking.com, vul je property ID in als Hotel ID en klik op Next.",
+              "alt": "Formulier Create Channel met Booking.com gekozen en het veld Hotel ID"
+            },
+            {
+              "text": "Koppel bij Mapping je kamer en tarief en klik daarna op Save.",
+              "alt": "Tabblad Mapping met kamers en tarieven van Booking.com naast links Not mapped"
+            },
+            {
+              "text": "Open in de lijst kanalen Actions en klik op Activate. Klik daarna op Klaar.",
+              "alt": "Lijst kanalen met het menu Actions open en Activate gemarkeerd"
+            }
+          ]
+        },
+        "airbnb": {
+          "onPlatform": [
+            {
+              "text": "Zorg dat je op Airbnb kunt inloggen als eigenaar van het account, niet als co-host."
+            },
+            {
+              "text": "Is er een andere channel manager gekoppeld aan je Airbnb-account? Ontkoppel die dan eerst."
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Zet Airbnb aan op de pagina Distribution, vink beide regels aan en klik op Doorgaan. Klik in het Channex-scherm op Create.",
+              "alt": "Het scherm Airbnb koppelen via Channex met een lege lijst kanalen en de knop Create"
+            },
+            {
+              "text": "Kies Airbnb en klik op Connect with Airbnb. Log in op Airbnb in het venster dat opent en accepteer.",
+              "alt": "Koppelinstellingen van Airbnb met de rode knop Connect with Airbnb"
+            },
+            {
+              "text": "Klik terug in het Channex-scherm bij Mapping op Not mapped naast je Airbnb-advertentie, kies je kamer en tarief en klik daarna op Save.",
+              "alt": "Tabblad Mapping met één Airbnb-advertentie naast een link Not mapped"
+            },
+            {
+              "text": "Controleer bij Listing dat je advertentie Published toont. Klik daarna op Klaar.",
+              "alt": "Tabblad Listing dat de Airbnb-advertentie als Published toont"
+            }
+          ]
+        },
+        "vrbo": {
+          "onPlatform": [
+            {
+              "text": "Zorg dat je Vrbo-account niet aan andere software gekoppeld is. Staat in je Vrbo-kalender dat je prijzen uit geïntegreerde software komen, dan is dat wel zo: vraag Vrbo-support om het te ontkoppelen.",
+              "alt": "Vrbo-kalender met de melding dat prijzen en beschikbaarheid uit geïntegreerde software komen"
+            },
+            {
+              "text": "Verwijder alle iCal-links van je Vrbo-advertentie."
+            },
+            {
+              "text": "Houd de telefoon van de eigenaar bij de hand: Vrbo stuurt daar een inlogcode naartoe terwijl je koppelt."
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Zet Vrbo aan op de pagina Distribution, vink beide regels aan en klik op Doorgaan. Klik in het Channex-scherm op Create.",
+              "alt": "Het scherm Vrbo koppelen via Channex met een lege lijst kanalen en de knop Create"
+            },
+            {
+              "text": "Kies Vrbo, vul je Vrbo-gebruikersnaam en wachtwoord in, klik op Authenticate en vul de code van de telefoon van de eigenaar in."
+            },
+            {
+              "text": "Koppel bij Mapping je Vrbo-advertentie aan je kamer en tarief en klik daarna op Save.",
+              "alt": "Tabblad Mapping met Vrbo-advertenties gekoppeld aan kamers"
+            },
+            {
+              "text": "Open in de lijst kanalen Actions en klik op Activate. Klik daarna op Klaar.",
+              "alt": "Lijst kanalen met het menu Actions open en Activate gemarkeerd"
+            }
+          ]
+        },
+        "expedia": {
+          "onPlatform": [
+            {
+              "text": "Log in op Expedia Partner Central (er volgt een tweede inlogstap) en open Rooms and rates → Connectivity settings.",
+              "alt": "Menu van Expedia Partner Central met Rooms and rates open en Connectivity settings gemarkeerd"
+            },
+            {
+              "text": "Klik op Edit, kies Channex voor zowel prijzen en beschikbaarheid als reserveringen, en sla op. Noteer je Expedia property ID: dat heb je nodig in Domits.",
+              "alt": "Pagina Connectivity settings in Expedia Partner Central met de link Edit"
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Zet Expedia aan op de pagina Distribution, vink de regel aan en klik op Doorgaan. Klik in het Channex-scherm op Create."
+            },
+            {
+              "text": "Kies Expedia, vul je Expedia property ID in als Hotel ID, laat Min Stay Type op Arrival staan en klik op Test Connection.",
+              "alt": "Formulier Create Channel met Expedia gekozen, de velden Hotel ID en Min Stay Type en Test Connection"
+            },
+            {
+              "text": "Koppel bij Mapping je kamers en tarieven van Expedia aan je kamer en tarief en klik daarna op Save.",
+              "alt": "Tabblad Mapping met kamers en tarieven van Expedia gekoppeld aan kamers en tarieven"
+            },
+            {
+              "text": "Open in de lijst kanalen Actions en klik op Activate. Klik daarna op Klaar.",
+              "alt": "Lijst kanalen met het menu Actions open en Activate gemarkeerd"
+            }
+          ]
+        },
+        "agoda": {
+          "onPlatform": [
+            {
+              "text": "Open in Agoda YCS Settings → Property Settings → Optional settings."
+            },
+            {
+              "text": "Vink Enable channel manager mode aan, kies Channex in de lijst en klik op Save. Noteer je Agoda Hotel ID: dat heb je nodig in Domits."
+            },
+            {
+              "text": "Blokkeer de data van je bestaande Agoda-boekingen in je Domits-kalender: die worden niet naar Domits gekopieerd."
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Zet Agoda aan op de pagina Distribution, vink de regel aan en klik op Doorgaan. Klik in het Channex-scherm op Create."
+            },
+            {
+              "text": "Kies Agoda, vul je Agoda Hotel ID in en klik op Test Connection. Mislukt de test? Vraag Agoda-support dan om de koppeling te bevestigen.",
+              "alt": "Formulier Create Channel met Agoda gekozen, het veld Hotel ID en Test Connection"
+            },
+            {
+              "text": "Koppel bij Mapping het Agoda-tarief voor elk aantal gasten aan je kamer en tarief en klik daarna op Save.",
+              "alt": "Tabblad Mapping met Agoda-tarieven per aantal gasten gekoppeld aan tarieven"
+            },
+            {
+              "text": "Open in de lijst kanalen Actions en klik op Activate. Klik daarna op Klaar.",
+              "alt": "Lijst kanalen met het menu Actions open en Activate gemarkeerd"
+            }
+          ]
+        },
+        "trip-com": {
+          "onPlatform": [
+            {
+              "text": "Open in Trip.com eBooking Rates & Availability → Connectivity Settings."
+            },
+            {
+              "text": "Zoek op Channex, kies het, klik op Continue en daarna op Connect. Zie je deze optie niet? Mail dan naar lodgingsupport@trip.com. Noteer je Trip.com hotel ID: dat heb je nodig in Domits."
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Zet Trip.com aan op de pagina Distribution, vink de regel aan en klik op Doorgaan. Klik in het Channex-scherm op Create."
+            },
+            {
+              "text": "Kies CTrip (dat is Trip.com), vul je Trip.com hotel ID in als Hotel Code en klik op Test Connection.",
+              "alt": "Formulier Create Channel met CTrip gekozen, het veld Hotel Code en Test Connection"
+            },
+            {
+              "text": "Koppel bij Mapping je kamers en tarieven van Trip.com aan je kamer en tarief en klik daarna op Save.",
+              "alt": "Tabblad Mapping met kamers en tarieven van Trip.com gekoppeld aan kamers en tarieven"
+            },
+            {
+              "text": "Open in de lijst kanalen Actions en klik op Activate. Klik daarna op Klaar.",
+              "alt": "Lijst kanalen met het menu Actions open en Activate gemarkeerd"
+            }
+          ]
+        },
+        "hopper-homes": {
+          "onPlatform": [
+            {
+              "text": "Meld je aan op hosts.hopper.com/signup/channex en stel je wachtwoord in via de welkomstmail."
+            },
+            {
+              "text": "Als Hopper vraagt of je een PMS gebruikt, antwoord dan Yes en kies Channex."
+            },
+            {
+              "text": "Blokkeer de data van je bestaande Hopper Homes-boekingen in je Domits-kalender: die worden niet naar Domits gekopieerd."
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Zet Hopper Homes aan op de pagina Distribution, vink beide regels aan en klik op Doorgaan. Klik in het Channex-scherm op Create."
+            },
+            {
+              "text": "Kies Hopper Homes, vul het e-mailadres waarmee je je bij Hopper hebt aangemeld in als Host Email, voeg je naam toe en klik op Create Host."
+            },
+            {
+              "text": "Maak bij Listings je advertentie aan en activeer die."
+            },
+            {
+              "text": "Koppel bij Mapping je Hopper Homes-advertentie aan je kamer en tarief en klik daarna op Save."
+            },
+            {
+              "text": "Open in de lijst kanalen Actions en klik op Activate. Klik daarna op Klaar.",
+              "alt": "Lijst kanalen met het menu Actions open en Activate gemarkeerd"
+            },
+            {
+              "text": "Zet je Hopper Homes later weer aan? Open dan in de lijst kanalen Actions en klik op Activate bij je bestaande Hopper Homes-kanaal. Maak geen nieuw kanaal aan: Hopper laat een oud account niet opnieuw koppelen."
+            }
+          ]
+        }
       }
     }
   }

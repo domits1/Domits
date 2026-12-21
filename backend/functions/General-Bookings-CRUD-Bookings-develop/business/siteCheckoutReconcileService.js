@@ -103,9 +103,24 @@ export default class SiteCheckoutReconcileService {
       sessionId: booking.paymentid,
       paymentIntentId,
     });
-    if (!newlyPaid) return "skipped";
+    if (!newlyPaid) return this.flagIfLate(booking, paymentIntentId);
     await this.notify("paid", booking);
     return "paid";
+  }
+
+  async flagIfLate(booking, paymentIntentId) {
+    const flagged = await this.reservationRepository.flagLateSitePayment({
+      bookingId: booking.id,
+      sessionId: booking.paymentid,
+      paymentIntentId,
+    });
+    if (flagged) {
+      console.error(
+        "Website checkout: a payment came in for a booking that no longer waits for it; refund it in Stripe.",
+        { bookingId: booking.id, paymentIntentId }
+      );
+    }
+    return "skipped";
   }
 
   async settleExpired(booking, session) {

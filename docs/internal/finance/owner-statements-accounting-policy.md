@@ -51,6 +51,20 @@ The financial-data preview now exposes more precise source fields, but the platf
 
 These gaps must be closed or explicitly excluded from MVP calculations before statements can be considered financially complete.
 
+## MVP implementation baseline (provisional)
+
+The first generated draft uses the following technical defaults so the workflow can be exercised without pretending missing data exists. These defaults are versioned as `owner-statement-mvp-v1`; they are not a Finance/Product sign-off and do not make a draft final or payable.
+
+- Include only `Paid` bookings with a recorded `checked_out_at`, a non-cancelled stay, and exactly one finalized invoice.
+- Use the finalized invoice's gross minor-unit amount as the accommodation source. The fixed invoice 10% commission and displayed nightly rate are not used to derive owner earnings.
+- Attribute gross income evenly across the stay nights using integer minor-unit arithmetic; any residual minor unit is assigned to the earliest nights. A stay crossing a reporting boundary is split by those nightly amounts. Effective-dated ownership shares are applied per night and must total 10000 basis points.
+- Include a refund only when its stored normalized refund status is `refunded`, a Stripe refund ID exists, and the stored refunded amount is a valid minor-unit amount. Requested or unconfirmed refunds are excluded and surfaced as warnings. A confirmed refund is attributed across the original stay nights.
+- Keep one snapshot per source currency. Do not apply implicit FX conversion.
+- Calculate in integer minor units and use the existing deterministic largest-remainder ownership allocator.
+- Mark every generated result as preliminary. The available sources do not provide an owner-specific management commission agreement, approved expense allocation, separate tax classification, Stripe settlement allocation or owner-payment ledger. Therefore these drafts show owner share of invoice gross less confirmed refunds, before commission, expenses, channel fees and tax, and do not calculate paid or outstanding balances.
+
+If any eligible completed booking lacks a finalized invoice, exact gross/currency snapshots, matching invoice stay dates and night count, or a complete effective-dated ownership split, draft generation is blocked rather than silently treating that data as zero.
+
 ## Recommended calculation model
 
 Keep the implementation separated into these layers:

@@ -104,6 +104,7 @@
         "producUpdates": "Produktupdates",
         "about": "Über uns",
         "security": "Sicherheit",
+        "trustCenter": "Trust Center",
         "performance": "Leistung",
         "careers": "Karriere",
         "contact": "Kontakt"
@@ -2259,7 +2260,14 @@
       "whatsapp": "Kommuniziere mit Gästen über WhatsApp als Teil der Verwaltung deiner Unterkunft.",
       "airbnb": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Airbnb über deine Domits-Kanalverbindung.",
       "bookingcom": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Booking.com über deine Domits-Kanalverbindung.",
-      "vrbo": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Vrbo über deine Domits-Kanalverbindung."
+      "vrbo": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Vrbo über deine Domits-Kanalverbindung.",
+      "domits-ota": "Mache deine Unterkunft auf domits.com buchbar, der Buchungsseite von Domits.",
+      "domits-direct": "Lass Gäste deine Unterkunft direkt auf deiner eigenen Domits-Buchungswebsite buchen.",
+      "expedia": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Expedia über deine Domits-Kanalverbindung.",
+      "agoda": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Agoda über deine Domits-Kanalverbindung.",
+      "tripcom": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Trip.com über deine Domits-Kanalverbindung.",
+      "hopperhomes": "Synchronisiere Verfügbarkeit, Preise und Reservierungen mit Hopper Homes über deine Domits-Kanalverbindung.",
+      "google-vacation-rentals": "Zeige deine Unterkunft in den Ferienunterkunft-Ergebnissen der Google Suche und von Google Maps."
     }
   },
   "ownerManagementNavigation": {
@@ -2354,7 +2362,15 @@
     "unknownSourceLimitation": "Eine weitere Einschränkung der Quelldaten muss geprüft werden.",
     "onlyBookingsToReview": "Nur Buchungen anzeigen, die geprüft werden müssen",
     "noBookingsNeedReview": "Keine Buchungen müssen geprüft werden.",
-    "noLoadedBookingsNeedReview": "Keine der geladenen Buchungen muss geprüft werden. Nach dem Laden der übrigen Seiten können weitere prüfpflichtige Buchungen hinzukommen."
+    "noLoadedBookingsNeedReview": "Keine der geladenen Buchungen muss geprüft werden. Nach dem Laden der übrigen Seiten können weitere prüfpflichtige Buchungen hinzukommen.",
+    "exportSourceData": "Alle Quelldaten exportieren (CSV)",
+    "exportSourceDataNote": "Vor dem Export werden alle verbleibenden Buchungsseiten geladen. Die Datei enthält nur Quelldaten und ist keine endgültige Eigentümerabrechnung.",
+    "exportingSourceData": "Weitere Seiten werden geladen…",
+    "exportSourceDataError": "Die Quelldaten konnten nicht vollständig für den Export geladen werden. Bitte versuchen Sie es erneut.",
+    "searchLoadedBookings": "Geladene Buchungen durchsuchen",
+    "searchLoadedBookingsPlaceholder": "Buchung, Unterkunft, Status oder Quelle",
+    "searchLoadedBookingsNote": "Die Suche umfasst nur Buchungen, die bereits in dieser Vorschau geladen wurden. Laden Sie weitere, um zusätzliche Buchungen einzubeziehen.",
+    "noBookingSearchResults": "Keine geladenen Buchungen entsprechen Ihrer Suche."
   },
   "hostDocuments": {
     "title": "Dokumente",
@@ -2380,12 +2396,10 @@
     "tabs": {
       "all": "Alle",
       "active": "Aktiv",
-      "expiringSoon": "Läuft bald ab",
       "expired": "Abgelaufen"
     },
     "statuses": {
       "active": "Aktiv",
-      "expiringSoon": "Läuft bald ab",
       "expired": "Abgelaufen"
     },
     "categories": {
@@ -2460,6 +2474,50 @@
         "alreadySaved": "Diese Datei ist vielleicht schon gespeichert. Schließe das Fenster und lade die Liste neu; wenn sie dort nicht steht, lade sie erneut hoch.",
         "saveFailed": "Wir konnten dein Dokument nicht speichern. Bitte versuche es erneut."
       }
+    },
+    "manage": {
+      "views": {
+        "label": "Dokumente anzeigen",
+        "active": "Dokumente",
+        "archived": "Archiviert"
+      },
+      "actions": {
+        "archive": "Archivieren",
+        "restore": "Wiederherstellen",
+        "delete": "Löschen"
+      },
+      "busy": {
+        "archive": "Wird archiviert…",
+        "restore": "Wird wiederhergestellt…",
+        "delete": "Wird gelöscht…"
+      },
+      "labels": {
+        "archive": "{title} archivieren",
+        "restore": "{title} wiederherstellen",
+        "delete": "{title} löschen"
+      },
+      "done": {
+        "archive": "„{title}“ wurde archiviert. Du findest es unter Archiviert.",
+        "restore": "„{title}“ wurde wiederhergestellt.",
+        "delete": "„{title}“ wurde gelöscht."
+      },
+      "dialog": {
+        "title": "Dieses Dokument löschen?",
+        "message": "„{title}“ wird gelöscht. Du kannst es danach nicht mehr öffnen oder wiederherstellen.",
+        "confirm": "Löschen",
+        "deleting": "Wird gelöscht…",
+        "cancel": "Abbrechen",
+        "close": "Schließen"
+      },
+      "archivedEmpty": "Du hast keine archivierten Dokumente.",
+      "loadError": "Wir konnten diese Dokumente nicht laden. Bitte versuche es erneut.",
+      "errors": {
+        "notFound": "Dieses Dokument existiert nicht mehr oder wurde bereits gelöscht. Es wurde aus der Liste entfernt.",
+        "conflict": "Jemand hat dieses Dokument gleichzeitig geändert. Lade die Seite neu und versuche es erneut.",
+        "archive": "Wir konnten dieses Dokument nicht archivieren. Bitte versuche es erneut.",
+        "restore": "Wir konnten dieses Dokument nicht wiederherstellen. Bitte versuche es erneut.",
+        "delete": "Wir konnten dieses Dokument nicht löschen. Bitte versuche es erneut."
+      }
     }
   },
   "guestScreening": {
@@ -2491,6 +2549,437 @@
       "NOT_SCREENED": {
         "label": "Nicht geprüft",
         "text": "Truvi konnte diese Buchung nicht prüfen. Das sagt nichts über den Gast aus."
+      }
+    }
+  },
+  "hostDistribution": {
+    "locale": "de-DE",
+    "page": {
+      "title": "Verbundene Kanäle",
+      "subtitle": "Zeige deine Unterkünfte auf domits.com, deiner eigenen Website und anderen Buchungsplattformen.",
+      "loading": "Deine Unterkünfte werden geladen…",
+      "noListings": "Du hast noch keine Unterkünfte.",
+      "loadError": "Wir konnten deine Unterkünfte nicht laden.",
+      "retry": "Erneut versuchen",
+      "property": "Unterkunft",
+      "refresh": "Aktualisieren",
+      "refreshing": "Wird aktualisiert…",
+      "refreshError": "Wir konnten deine Verbindungen nicht aktualisieren.",
+      "untitledListing": "Unterkunft ohne Namen",
+      "settingUp": "Deine Unterkunft wird eingerichtet…",
+      "tryAgain": "Erneut versuchen"
+    },
+    "missing": {
+      "NOT_PUBLISHED": "Veröffentliche zuerst deine Unterkunft",
+      "MISSING_ADDRESS": "Füge die Adresse hinzu",
+      "MISSING_GUESTS": "Füge die maximale Anzahl an Gästen hinzu",
+      "MISSING_PRICE": "Füge einen Preis hinzu",
+      "generic": "Vervollständige zuerst deine Unterkunft"
+    },
+    "card": {
+      "switchLabel": "Vertrieb über {platform}",
+      "labels": {
+        "NOT_CONNECTED": "Nicht verbunden",
+        "SYNCING": "Wird synchronisiert…",
+        "LIVE": "Live",
+        "DISCONNECTING": "Wird getrennt…",
+        "DISCONNECTED": "Getrennt",
+        "NEEDS_ATTENTION": "Handlung nötig",
+        "UNKNOWN": "Status unbekannt",
+        "TURNING_OFF": "Wird ausgeschaltet…",
+        "NOT_AVAILABLE": "Noch nicht verfügbar"
+      },
+      "descriptions": {
+        "LIVE": "Preise, Verfügbarkeit und Buchungen sind synchron.",
+        "SYNCING": "Deine Preise und Verfügbarkeit werden gesendet. Das kann ein paar Minuten dauern.",
+        "DISCONNECTED": "Schalte den Schalter ein, um wieder zu verbinden.",
+        "notConnected": "Einschalten, um Preise, Verfügbarkeit und Buchungen mit {platform} zu synchronisieren.",
+        "turningOff": "Deine Termine auf {platform} werden geschlossen, bevor wir trennen.",
+        "turningOffAirbnb": "Airbnb wird ausgeschaltet. Deine Unterkunft öffnet dort wieder mit den eigenen Preisen und dem Kalender von Airbnb."
+      },
+      "notes": {
+        "unknown": "Wir konnten diese Verbindung nicht prüfen. Klicke auf Aktualisieren, um es erneut zu versuchen.",
+        "disconnecting": "Klicke in ein paar Minuten auf Aktualisieren, um das Ergebnis zu sehen.",
+        "unidentified": "Wir konnten diese Verbindung nicht erkennen. Klicke auf Aktualisieren, um es erneut zu versuchen.",
+        "attentionGeneric": "Auf {platform} braucht etwas deine Aufmerksamkeit.",
+        "DISCONNECTED_OUTSIDE_DOMITS": "Das wurde außerhalb von Domits ausgeschaltet. Schließe deine Termine auf {platform} selbst.",
+        "DISCONNECT_FAILED": "Das Ausschalten hat nicht geklappt. Versuche es erneut oder kontaktiere den Support, wenn es weiter fehlschlägt."
+      }
+    },
+    "domits": {
+      "otaName": "Domits OTA Booking Channel",
+      "directName": "Domits Direct Bookings",
+      "live": "Live",
+      "notLive": "Nicht live",
+      "checking": "Wird geprüft…",
+      "unknown": "Status unbekannt",
+      "otaLive": "Gäste können diese Unterkunft auf domits.com buchen.",
+      "otaNotLive": "Veröffentliche deine Unterkunft, damit sie auf domits.com buchbar ist.",
+      "otaLink": "Unterkunft veröffentlichen",
+      "directLive": "Gäste können diese Unterkunft auf deiner eigenen Website buchen.",
+      "directNotLive": "Lass Gäste diese Unterkunft auf deiner eigenen Website buchen.",
+      "directLink": "Website erstellen",
+      "directFailed": "Wir konnten deine Website nicht prüfen. Lade die Seite neu, um es erneut zu versuchen."
+    },
+    "connect": {
+      "title": "{platform} verbinden",
+      "mustExist": "Deine Unterkunft muss auf {platform} bereits existieren.",
+      "guideLink": "Wie mache ich das?",
+      "cancel": "Abbrechen",
+      "continue": "Weiter",
+      "close": "Schließen",
+      "closeBackdrop": "Hintergrund schließen",
+      "connecting": "Wird verbunden…",
+      "checklist": {
+        "BookingCom": [
+          "Ich habe Channex im Booking.com Extranet als Connectivity Provider ausgewählt"
+        ],
+        "Airbnb": [
+          "Ich bin der Inhaber des Airbnb-Kontos, kein Co-Host",
+          "Kein anderer Channel Manager ist mit dieser Unterkunft verbunden"
+        ],
+        "Vrbo": [
+          "Mein Vrbo-Konto ist nicht mit einem anderen Property Management System verbunden",
+          "Ich habe alle iCal-Links von dieser Vrbo-Unterkunft entfernt"
+        ],
+        "Expedia": [
+          "In Expedia Partner Central habe ich Channex für Preise, Verfügbarkeit und Reservierungen gewählt"
+        ],
+        "Agoda": [
+          "In Agoda YCS habe ich den Channel Manager Mode eingeschaltet und Channex gewählt"
+        ],
+        "TripCom": [
+          "In Trip.com eBooking habe ich Channex unter Connectivity Settings gewählt"
+        ],
+        "HopperHomes": [
+          "Ich habe mich bei Hopper Homes angemeldet und Channex als meine Software gewählt",
+          "Kein anderer Channel Manager ist mit dieser Unterkunft verbunden"
+        ]
+      },
+      "blockExistingBookings": "Bestehende Buchungen von {platform} werden nicht zu Domits kopiert. Blockiere diese Termine in deinem Domits-Kalender, bevor du verbindest.",
+      "usDollars": "Hopper Homes zeigt Preise in US-Dollar, andere Währungen werden umgerechnet.",
+      "screenTitle": "{platform} über Channex verbinden",
+      "screenGuideLink": "So verbindest du in diesem Fenster",
+      "screenNote": "Zum Trennen nutzt du den Schalter auf der Seite Distribution. Wenn du hier deaktivierst, bleibt deine Unterkunft auf {platform} buchbar und du musst deine Termine dort selbst schließen.",
+      "screenOpenError": "Wir konnten das Channex-Fenster nicht öffnen.",
+      "done": "Fertig",
+      "timezoneTitle": "Zeitzone wählen",
+      "timezoneNote": "Wähle die Zeitzone, in der diese Unterkunft liegt.",
+      "timezoneLabel": "Zeitzone",
+      "timezonePlaceholder": "Zeitzone wählen"
+    },
+    "disconnect": {
+      "title": "{platform} ausschalten?",
+      "confirm": "Ausschalten",
+      "cancel": "Abbrechen",
+      "turningOff": "{platform} wird ausgeschaltet…",
+      "upcomingOne": "Du hast {count} anstehende Buchung von {platform}.",
+      "upcomingMany": "Du hast {count} anstehende Buchungen von {platform}.",
+      "existingBookings": "Bestehende Buchungen bleiben gültig, aber Änderungen daran kommen nicht mehr bei Domits an.",
+      "closed": "{platform} wird getrennt. Deine Unterkunft dort wird für neue Buchungen geschlossen.",
+      "reopen": "Willst du selbst weiter auf {platform} verkaufen? Dann öffne deine Termine wieder {place}.",
+      "reopenDefault": "auf {platform}",
+      "reopenPlaces": {
+        "BookingCom": "im Booking.com Extranet",
+        "Vrbo": "in deinem Vrbo-Kalender",
+        "Expedia": "in Expedia Partner Central",
+        "Agoda": "in Agoda YCS",
+        "TripCom": "in Trip.com eBooking"
+      },
+      "turnOnAgain": "Du kannst {platform} später wieder einschalten.",
+      "airbnbDisconnected": "Airbnb wird getrennt.",
+      "airbnbWarning": "Deine Unterkunft öffnet auf Airbnb wieder mit den eigenen Preisen und dem Kalender von Airbnb. Pausiere oder deaktiviere sie zuerst auf Airbnb, sonst kann es zu Doppelbuchungen kommen.",
+      "airbnbCheckbox": "Ich habe diese Unterkunft auf Airbnb pausiert oder deaktiviert.",
+      "outsideTitle": "{platform} wurde außerhalb von Domits ausgeschaltet",
+      "outsideLine": "Domits zeigt die Verbindung nicht mehr als verbunden an. Deine Termine auf {platform} bleiben, wie sie sind, also schließe sie dort selbst, wenn du keine Buchungen mehr möchtest.",
+      "outsideConfirm": "Bestätigen"
+    },
+    "errors": {
+      "timeout": "Das dauert länger als erwartet. Versuche es erneut.",
+      "listingNotFound": "Wir konnten diese Unterkunft nicht finden.",
+      "listingNotOwned": "Du hast keinen Zugriff auf diese Unterkunft.",
+      "connect": "Wir konnten die Verbindung nicht starten. Versuche es erneut.",
+      "connectNotTurnedOn": "Diese Unterkunft ist noch nicht eingeschaltet.",
+      "enable": "Wir konnten diese Unterkunft nicht einrichten. Versuche es erneut.",
+      "timezoneRequired": "Wähle eine Zeitzone, um fortzufahren.",
+      "timezoneInvalid": "Diese Zeitzone ist für diese Unterkunft nicht verfügbar. Wähle eine andere.",
+      "timezoneUnknownCountry": "Wir konnten die Zeitzone dieser Unterkunft nicht ermitteln. Kontaktiere den Support.",
+      "enableTryAgain": "Die Einrichtung wurde nicht abgeschlossen. Versuche es erneut.",
+      "enableRefused": "Channex konnte diese Unterkunft nicht einrichten. Kontaktiere den Support.",
+      "enableNeedsAttention": "Diese Unterkunft braucht Hilfe von Domits. Kontaktiere den Support.",
+      "enableOwnAccount": "Diese Unterkunft ist mit deinem eigenen Channex-Konto verbunden. Kontaktiere den Support.",
+      "notConfigured": "Der Vertrieb ist gerade nicht verfügbar.",
+      "disconnect": "Wir konnten das nicht ausschalten. Versuche es erneut.",
+      "disconnectNotFound": "Diese Verbindung gibt es nicht mehr. Wir haben deine Unterkunft aktualisiert.",
+      "disconnectNotTurnedOn": "Diese Unterkunft ist nicht eingeschaltet, es gibt also nichts auszuschalten.",
+      "disconnectTryAgain": "Das Ausschalten hat nicht geklappt und nichts wurde geändert. Versuche es erneut.",
+      "disconnectNotConfigured": "Ausschalten ist gerade nicht verfügbar. Versuche es später erneut oder kontaktiere den Support."
+    },
+    "sync": {
+      "title": "Synchronisierungsstatus",
+      "description": "So laufen deine Preise, Verfügbarkeit und Buchungen für {listing}.",
+      "unavailable": "Wir konnten den Synchronisierungsstatus nicht laden. Nutze Aktualisieren, um es erneut zu versuchen.",
+      "pills": {
+        "IN_SYNC": "Alles synchron",
+        "SENDING": "Änderungen werden gesendet…",
+        "NEEDS_ATTENTION": "Handlung nötig"
+      },
+      "lastSent": "Zuletzt an deine Plattformen gesendet",
+      "nothingSent": "Keine Änderungen in den letzten 30 Tagen",
+      "waiting": "Wartende Änderungen",
+      "none": "Keine",
+      "upcoming": "Anstehende Buchungen",
+      "tableCaption": "Buchungen pro Plattform",
+      "platformColumn": "Plattform",
+      "upcomingColumn": "Anstehend",
+      "lastReceivedColumn": "Zuletzt erhalten",
+      "notConnected": "Nicht verbunden",
+      "today": "Heute, {time}",
+      "yesterday": "Gestern, {time}",
+      "needsAttention": "Handlung nötig ({count})",
+      "more": "Und {count} weitere. Behebe diese zuerst; die Liste wird nach Aktualisieren erneuert.",
+      "notSent": "Änderungen für {dates} konnten noch nicht gesendet werden. Unser Team ist informiert; du musst nichts tun.",
+      "yourPlatforms": "deinen Plattformen",
+      "pricesRefused": "Preise für {dates} wurden von {platform} nicht angenommen.",
+      "pricesLink": "Prüfe den Preis in Calendar & Pricing →",
+      "availabilityRefused": "Verfügbarkeit für {dates} wurde von {platform} nicht angenommen.",
+      "availabilityLink": "Prüfe diese Termine in Calendar & Pricing →",
+      "checks": {
+        "pricesDONE": "Preise gesendet",
+        "pricesSENDING": "Preise werden gesendet…",
+        "pricesFAILED": "Preise noch nicht gesendet",
+        "availabilityDONE": "Verfügbarkeit gesendet",
+        "availabilitySENDING": "Verfügbarkeit wird gesendet…",
+        "availabilityFAILED": "Verfügbarkeit noch nicht gesendet",
+        "bookingsDONE": "Bestehende Buchungen importiert",
+        "bookingsREFUSED": "Bestehende Buchungen noch nicht importiert. Unser Team ist informiert.",
+        "bookingsADD_YOURSELF": "Füge deine bestehenden Buchungen von {platform} selbst hinzu"
+      },
+      "connectedToday": "{platform}, heute verbunden",
+      "connectedYesterday": "{platform}, gestern verbunden",
+      "connectedDaysAgo": "{platform}, vor {days} Tagen verbunden",
+      "postConnectNote": "Sichtbar in den ersten 7 Tagen, nachdem eine Plattform verbunden wurde."
+    },
+    "guide": {
+      "back": "Zurück zu Distribution",
+      "title": "{platform} verbinden",
+      "noGuide": "Für diese Plattform haben wir noch keine Anleitung.",
+      "onPlatform": "Auf {platform}",
+      "inDomits": "In Domits",
+      "steps": {
+        "booking-com": {
+          "onPlatform": [
+            {
+              "text": "Öffne im Booking.com Extranet Account → Connectivity provider. Notiere die Property ID neben dem Namen deiner Unterkunft oben: Du brauchst sie in Domits.",
+              "alt": "Booking.com Extranet mit geöffnetem Menü Account und markiertem Connectivity provider"
+            },
+            {
+              "text": "Klicke auf Search und tippe Channex ein.",
+              "alt": "Seite Connectivity provider im Booking.com Extranet mit dem Button Search"
+            },
+            {
+              "text": "Wähle Channex.io, klicke auf Next und akzeptiere die Vereinbarung.",
+              "alt": "Channex.io in der Anbietersuche von Booking.com, mit dem Button Next"
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Schalte Booking.com auf der Seite Distribution ein, hake die Zeile ab und klicke auf Weiter. Klicke im Channex-Fenster auf Create.",
+              "alt": "Das Fenster Booking.com über Channex verbinden mit leerer Kanalliste und dem Button Create"
+            },
+            {
+              "text": "Wähle Booking.com, gib deine Property ID als Hotel ID ein und klicke auf Next.",
+              "alt": "Formular Create Channel mit gewähltem Booking.com und dem Feld Hotel ID"
+            },
+            {
+              "text": "Verknüpfe unter Mapping dein Zimmer und deinen Tarif und klicke dann auf Save.",
+              "alt": "Tab Mapping mit Zimmern und Tarifen von Booking.com neben Links Not mapped"
+            },
+            {
+              "text": "Öffne in der Kanalliste Actions und klicke auf Activate. Klicke dann auf Fertig.",
+              "alt": "Kanalliste mit geöffnetem Menü Actions und markiertem Activate"
+            }
+          ]
+        },
+        "airbnb": {
+          "onPlatform": [
+            {
+              "text": "Stelle sicher, dass du dich bei Airbnb als Inhaber des Kontos anmelden kannst, nicht als Co-Host."
+            },
+            {
+              "text": "Ist ein anderer Channel Manager mit deinem Airbnb-Konto verbunden? Dann trenne ihn zuerst."
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Schalte Airbnb auf der Seite Distribution ein, hake beide Zeilen ab und klicke auf Weiter. Klicke im Channex-Fenster auf Create.",
+              "alt": "Das Fenster Airbnb über Channex verbinden mit leerer Kanalliste und dem Button Create"
+            },
+            {
+              "text": "Wähle Airbnb und klicke auf Connect with Airbnb. Melde dich im sich öffnenden Fenster bei Airbnb an und bestätige.",
+              "alt": "Verbindungseinstellungen von Airbnb mit dem roten Button Connect with Airbnb"
+            },
+            {
+              "text": "Klicke zurück im Channex-Fenster unter Mapping auf Not mapped neben deinem Airbnb-Inserat, wähle dein Zimmer und deinen Tarif und klicke dann auf Save.",
+              "alt": "Tab Mapping mit einem Airbnb-Inserat neben einem Link Not mapped"
+            },
+            {
+              "text": "Prüfe unter Listing, dass dein Inserat Published anzeigt. Klicke dann auf Fertig.",
+              "alt": "Tab Listing, der das Airbnb-Inserat als Published zeigt"
+            }
+          ]
+        },
+        "vrbo": {
+          "onPlatform": [
+            {
+              "text": "Stelle sicher, dass dein Vrbo-Konto mit keiner anderen Software verbunden ist. Steht in deinem Vrbo-Kalender, dass deine Preise aus integrierter Software kommen, ist es verbunden: Bitte den Vrbo-Support, die Verbindung zu lösen.",
+              "alt": "Vrbo-Kalender mit dem Hinweis, dass Preise und Verfügbarkeit aus integrierter Software kommen"
+            },
+            {
+              "text": "Entferne alle iCal-Links von deinem Vrbo-Inserat."
+            },
+            {
+              "text": "Halte das Telefon des Inhabers bereit: Vrbo schickt beim Verbinden einen Anmeldecode dorthin."
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Schalte Vrbo auf der Seite Distribution ein, hake beide Zeilen ab und klicke auf Weiter. Klicke im Channex-Fenster auf Create.",
+              "alt": "Das Fenster Vrbo über Channex verbinden mit leerer Kanalliste und dem Button Create"
+            },
+            {
+              "text": "Wähle Vrbo, gib deinen Vrbo-Benutzernamen und dein Passwort ein, klicke auf Authenticate und gib den Code vom Telefon des Inhabers ein."
+            },
+            {
+              "text": "Verknüpfe unter Mapping dein Vrbo-Inserat mit deinem Zimmer und Tarif und klicke dann auf Save.",
+              "alt": "Tab Mapping mit Vrbo-Inseraten, die mit Zimmern verknüpft sind"
+            },
+            {
+              "text": "Öffne in der Kanalliste Actions und klicke auf Activate. Klicke dann auf Fertig.",
+              "alt": "Kanalliste mit geöffnetem Menü Actions und markiertem Activate"
+            }
+          ]
+        },
+        "expedia": {
+          "onPlatform": [
+            {
+              "text": "Melde dich bei Expedia Partner Central an (es folgt ein zweiter Anmeldeschritt) und öffne Rooms and rates → Connectivity settings.",
+              "alt": "Menü von Expedia Partner Central mit geöffnetem Rooms and rates und markiertem Connectivity settings"
+            },
+            {
+              "text": "Klicke auf Edit, wähle Channex sowohl für Preise und Verfügbarkeit als auch für Reservierungen und speichere. Notiere deine Expedia Property ID: Du brauchst sie in Domits.",
+              "alt": "Seite Connectivity settings in Expedia Partner Central mit dem Link Edit"
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Schalte Expedia auf der Seite Distribution ein, hake die Zeile ab und klicke auf Weiter. Klicke im Channex-Fenster auf Create."
+            },
+            {
+              "text": "Wähle Expedia, gib deine Expedia Property ID als Hotel ID ein, lass Min Stay Type auf Arrival und klicke auf Test Connection.",
+              "alt": "Formular Create Channel mit gewähltem Expedia, den Feldern Hotel ID und Min Stay Type und Test Connection"
+            },
+            {
+              "text": "Verknüpfe unter Mapping deine Zimmer und Tarife von Expedia mit deinem Zimmer und Tarif und klicke dann auf Save.",
+              "alt": "Tab Mapping mit Zimmern und Tarifen von Expedia, die mit Zimmern und Tarifen verknüpft sind"
+            },
+            {
+              "text": "Öffne in der Kanalliste Actions und klicke auf Activate. Klicke dann auf Fertig.",
+              "alt": "Kanalliste mit geöffnetem Menü Actions und markiertem Activate"
+            }
+          ]
+        },
+        "agoda": {
+          "onPlatform": [
+            {
+              "text": "Öffne in Agoda YCS Settings → Property Settings → Optional settings."
+            },
+            {
+              "text": "Hake Enable channel manager mode ab, wähle Channex aus der Liste und klicke auf Save. Notiere deine Agoda Hotel ID: Du brauchst sie in Domits."
+            },
+            {
+              "text": "Blockiere die Termine deiner bestehenden Agoda-Buchungen in deinem Domits-Kalender: Sie werden nicht zu Domits kopiert."
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Schalte Agoda auf der Seite Distribution ein, hake die Zeile ab und klicke auf Weiter. Klicke im Channex-Fenster auf Create."
+            },
+            {
+              "text": "Wähle Agoda, gib deine Agoda Hotel ID ein und klicke auf Test Connection. Schlägt der Test fehl, bitte den Agoda-Support, die Verbindung zu bestätigen.",
+              "alt": "Formular Create Channel mit gewähltem Agoda, dem Feld Hotel ID und Test Connection"
+            },
+            {
+              "text": "Verknüpfe unter Mapping den Agoda-Tarif für jede Gästeanzahl mit deinem Zimmer und Tarif und klicke dann auf Save.",
+              "alt": "Tab Mapping mit Agoda-Tarifen pro Gästeanzahl, die mit Tarifen verknüpft sind"
+            },
+            {
+              "text": "Öffne in der Kanalliste Actions und klicke auf Activate. Klicke dann auf Fertig.",
+              "alt": "Kanalliste mit geöffnetem Menü Actions und markiertem Activate"
+            }
+          ]
+        },
+        "trip-com": {
+          "onPlatform": [
+            {
+              "text": "Öffne in Trip.com eBooking Rates & Availability → Connectivity Settings."
+            },
+            {
+              "text": "Suche nach Channex, wähle es, klicke auf Continue und dann auf Connect. Siehst du diese Option nicht? Dann schreibe an lodgingsupport@trip.com. Notiere deine Trip.com Hotel ID: Du brauchst sie in Domits."
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Schalte Trip.com auf der Seite Distribution ein, hake die Zeile ab und klicke auf Weiter. Klicke im Channex-Fenster auf Create."
+            },
+            {
+              "text": "Wähle CTrip (das ist Trip.com), gib deine Trip.com Hotel ID als Hotel Code ein und klicke auf Test Connection.",
+              "alt": "Formular Create Channel mit gewähltem CTrip, dem Feld Hotel Code und Test Connection"
+            },
+            {
+              "text": "Verknüpfe unter Mapping deine Zimmer und Tarife von Trip.com mit deinem Zimmer und Tarif und klicke dann auf Save.",
+              "alt": "Tab Mapping mit Zimmern und Tarifen von Trip.com, die mit Zimmern und Tarifen verknüpft sind"
+            },
+            {
+              "text": "Öffne in der Kanalliste Actions und klicke auf Activate. Klicke dann auf Fertig.",
+              "alt": "Kanalliste mit geöffnetem Menü Actions und markiertem Activate"
+            }
+          ]
+        },
+        "hopper-homes": {
+          "onPlatform": [
+            {
+              "text": "Melde dich auf hosts.hopper.com/signup/channex an und lege dein Passwort über die Willkommens-E-Mail fest."
+            },
+            {
+              "text": "Wenn Hopper fragt, ob du ein PMS nutzt, antworte mit Yes und wähle Channex."
+            },
+            {
+              "text": "Blockiere die Termine deiner bestehenden Hopper Homes-Buchungen in deinem Domits-Kalender: Sie werden nicht zu Domits kopiert."
+            }
+          ],
+          "inDomits": [
+            {
+              "text": "Schalte Hopper Homes auf der Seite Distribution ein, hake beide Zeilen ab und klicke auf Weiter. Klicke im Channex-Fenster auf Create."
+            },
+            {
+              "text": "Wähle Hopper Homes, gib die E-Mail-Adresse, mit der du dich bei Hopper angemeldet hast, als Host Email ein, füge deinen Namen hinzu und klicke auf Create Host."
+            },
+            {
+              "text": "Lege unter Listings dein Inserat an und aktiviere es."
+            },
+            {
+              "text": "Verknüpfe unter Mapping dein Hopper Homes-Inserat mit deinem Zimmer und Tarif und klicke dann auf Save."
+            },
+            {
+              "text": "Öffne in der Kanalliste Actions und klicke auf Activate. Klicke dann auf Fertig.",
+              "alt": "Kanalliste mit geöffnetem Menü Actions und markiertem Activate"
+            },
+            {
+              "text": "Schaltest du Hopper Homes später wieder ein? Dann öffne in der Kanalliste Actions und klicke bei deinem bestehenden Hopper Homes-Kanal auf Activate. Lege keinen neuen Kanal an: Hopper lässt ein altes Konto nicht erneut verbinden."
+            }
+          ]
+        }
       }
     }
   }

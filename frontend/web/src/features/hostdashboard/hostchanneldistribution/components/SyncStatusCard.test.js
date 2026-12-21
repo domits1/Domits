@@ -54,7 +54,7 @@ describe("SyncStatusCard", () => {
     );
   });
 
-  test("the bookings per platform are a real table, with a row for every platform", () => {
+  test("the bookings per platform are a real table, with a row for every platform a host can connect", () => {
     show({ syncStatus: syncStatus() });
 
     const table = screen.getByRole("table", { name: "Bookings per platform" });
@@ -68,6 +68,10 @@ describe("SyncStatusCard", () => {
       ["Booking.com", "2", "12 Dec"],
       ["Airbnb", "1", "–"],
       ["Vrbo", "–", "Not connected"],
+      ["Expedia", "–", "Not connected"],
+      ["Agoda", "–", "Not connected"],
+      ["Trip.com", "–", "Not connected"],
+      ["Hopper Homes", "–", "Not connected"],
     ]);
   });
 
@@ -119,6 +123,24 @@ describe("SyncStatusCard", () => {
       "Add your existing Vrbo bookings yourself",
     ]);
     expect(screen.getByText("Shown for the first 7 days after a platform is connected.")).toBeInTheDocument();
+  });
+
+  test("names the platform that was connected in the add-yourself check, not always Vrbo", () => {
+    show({
+      syncStatus: syncStatus({
+        postConnect: [
+          {
+            otaCode: "Agoda",
+            connectedAt: new Date("2026-12-13T10:00:00").getTime(),
+            pricesSent: "DONE",
+            availabilitySent: "DONE",
+            bookingsImported: "ADD_YOURSELF",
+          },
+        ],
+      }),
+    });
+
+    expect(screen.getByText("Add your existing Agoda bookings yourself")).toBeInTheDocument();
   });
 
   test("a sync status that could not be read tells the host to refresh", () => {
