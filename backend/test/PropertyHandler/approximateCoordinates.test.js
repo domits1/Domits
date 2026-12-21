@@ -42,6 +42,11 @@ describe("toApproximateCoordinates", () => {
     ["longitude above 180", 52.37, 180.01],
     ["longitude below -180", 52.37, -180.01],
     ["both out of range", 200, 400],
+    // These round to exactly 90 and 180. They give null only while the range is checked before the rounding.
+    ["latitude that rounds to 90", 90.001, 4.89],
+    ["latitude that rounds to -90", -90.001, 4.89],
+    ["longitude that rounds to 180", 52.37, 180.001],
+    ["longitude that rounds to -180", 52.37, -180.001],
   ])("answers null coordinates for %s", (_label, latitude, longitude) => {
     expect(toApproximateCoordinates(latitude, longitude)).toEqual({ latitude: null, longitude: null });
   });

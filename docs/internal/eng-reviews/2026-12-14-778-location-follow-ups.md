@@ -43,10 +43,10 @@ stored point ──▶ toApproximateCoordinates ──┬─ outside ±90 / ±18
 
 | Failure | Test | Handling | Visible |
 |---|---|---|---|
-| Address changed, geocoder finds nothing | Yes | Point set to null | City map, no circle |
+| Address changed, geocoder finds nothing | Yes | Point set to null | City map, default circle (not sized to the point) |
 | Address same, geocoder finds nothing | Yes | Old point kept | Same map as before |
-| No stored row | Yes | Counts as changed, point null | City map |
-| Stored latitude 95 | Yes | `toApproximateCoordinates` gives null | City map |
+| No stored row | Yes | Counts as changed, point null | City map, default circle |
+| Stored latitude 95 | Yes | `toApproximateCoordinates` gives null | City map, default circle |
 | API sends 7 decimals | Yes | Url rounds to 2 | Same map |
 | House number or postal code in a map url | Yes | None, the test fails | n/a |
 
