@@ -1,11 +1,10 @@
 import { Property_Location } from "database/models/Property_Location";
 import { Property } from "database/models/Property";
+import { toValidCoordinates } from "../../functions/PropertyHandler/util/coordinateRange.js";
 
 // Nominatim allows one request per second. The margin covers the time a request takes to start.
 export const MIN_REQUEST_INTERVAL_MS = 1100;
 
-const MAX_LATITUDE = 90;
-const MAX_LONGITUDE = 180;
 const BLOCKING_STATUSES = new Set([429, 403]);
 
 export function parseArgs(argv) {
@@ -53,10 +52,14 @@ export const toGeocodeInput = (row) => ({
   country: row.country,
 });
 
-const isInRange = (value, limit) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit;
+const isNumber = (value) => typeof value === "number";
 
+// The geocoder answers numbers. A string here means it is broken, and toValidCoordinates would coerce it into range.
+// The range itself is shared with the API so the script and the API cannot disagree about the globe.
 export const isValidPoint = (point) =>
-  isInRange(point?.latitude, MAX_LATITUDE) && isInRange(point?.longitude, MAX_LONGITUDE);
+  isNumber(point?.latitude) &&
+  isNumber(point?.longitude) &&
+  toValidCoordinates(point.latitude, point.longitude) !== null;
 
 export function createThrottle({ minIntervalMs, now = Date.now, sleep }) {
   let lastRequestAt = null;
