@@ -3,7 +3,7 @@
 Pull request: #4324
 Issue: #778 (related only)
 Branch: refactor/778-coordinate-range-check, from acceptance
-Result: no blocking findings. Two reviews, one per code commit, each on the staged diff.
+Result: no blocking findings. Each commit was reviewed on its staged diff.
 
 Follow-up to Karim's review of #4269.
 
@@ -26,6 +26,8 @@ toApproximateCoordinates ─┘         │
 | refactor | The ±90 / ±180 rule and the parse to a finite number were copied in `approximateCoordinates.js` and `exactCoordinates.js`. Both now call `toValidCoordinates`. |
 | test | 90.001, -90.001, 180.001 and -180.001 join the out-of-range cases. |
 | docs | This review, and three lines of the table in the 2026-12-14 review corrected. |
+| docs | Karim's review on #4324: the sentence on why the range is checked before rounding, and the comment in `coordinateRange.js`. |
+| refactor | `isValidPoint` in `backend/scripts/lib/propertyCoordinatesBackfill.js` asks `toValidCoordinates` for the range. The script's own copy of 90 and 180 is gone. |
 
 ## Decisions
 
@@ -38,6 +40,8 @@ toApproximateCoordinates ─┘         │
 | Severity | Where | Finding | Decision |
 |---|---|---|---|
 | P5 (6/10) | `coordinateRange.js`, comment above `toValidCoordinates` | The comment asks callers to pass raw values, but nothing enforces it. | Accepted. The new tests fail if the order is swapped in `toApproximateCoordinates`. |
+| P4 (8/10) | `propertyCoordinatesBackfill.js`, `isValidPoint` | The `typeof number` guard is still the script's own rule and is not shared. | Accepted. `toValidCoordinates` would turn the string "7.88" into a valid point, and the existing test rejects it. A string from the geocoder means it is broken. |
+| P4 (9/10) | This review, first draft of the corrected sentence | Said any value outside ±90 / ±180 would pass if rounded first. At two decimals only a value up to 0.005 past the limit does. | Fixed before the commit. |
 
 ## Correction to the 2026-12-14 review (Karim, #4269)
 
@@ -57,6 +61,17 @@ The failure table said "City map, no circle". The component keeps the default ci
 - Mutation check, reverted from a backup: in `toApproximateCoordinates`, round each finite value before calling `toValidCoordinates`. The 4 new tests failed and the other 24 passed.
 - Baselines before the first change: PropertyHandler has 3 failing suites already on acceptance (`builder-unit-unhappy-path`, `end-to-end`, `websiteSitePropertySnapshots.repository`). The full backend run has 36 failing suites on acceptance. That list is the baseline, and after each code commit it had no new entries. The causes of those 36 were not examined here.
 - No web files changed, so the web suite was not run.
+
+## Karim's review on #4324 (no blocking points)
+
+1. **The sentence on rounding was wrong.** It said rounding first "would publish a point that is outside the globe". 90.001 would be published as 90.00, which is on the globe. The real problem is that corrupt data would look valid. The sentence under Decisions and the comment above `toValidCoordinates` now say that. At two decimals only a stored value up to 0.005 past the limit is hidden this way. A value like 95 is rejected either way.
+2. **The backfill script had its own copy of 90 and 180.** Scripts already import code from `functions/PropertyHandler` with a relative path (`backfill-property-coordinates.mjs` imports `geocoding.js`), and `coordinateRange.js` has no imports. So the change was small and is done in this PR. `isValidPoint` now calls `toValidCoordinates` and keeps a `typeof number` guard. A plain swap was not possible: `toValidCoordinates` accepts numeric strings, booleans and one-item arrays, and the existing `isValidPoint` test rejects `{ latitude: "7.88" }`. The copy of the limits and `isInRange` are removed.
+   - Old and new `isValidPoint` were compared, with the old file kept as a backup, over 965 inputs: null, undefined, empty and blank text, numeric strings, NaN, ±Infinity, -0, ±90, ±180, 90.001, 95, 1e308, booleans, arrays, objects, `Number` objects, and objects with a missing key. No differences.
+   - `test/scripts`: 86 tests pass, with no test changed.
+
+## Baselines for this round
+
+After merging `origin/acceptance` (144 commits, none in `backend/scripts`, `PropertyHandler` or their tests): PropertyHandler and `test/scripts` have the same 3 failing suites as before (`builder-unit-unhappy-path`, `end-to-end`, `websiteSitePropertySnapshots.repository`). The full backend run has 36 failing suites. After each code commit the list of failing suites was identical to that baseline. The causes of the 36 were not examined here.
 
 ## Not in scope: known follow-up
 
