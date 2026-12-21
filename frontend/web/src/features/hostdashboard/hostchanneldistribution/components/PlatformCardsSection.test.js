@@ -821,6 +821,11 @@ describe("PlatformCardsSection", () => {
       expect(
         within(cardFor("Booking.com")).getByText("We couldn't identify this connection. Click Refresh to try again.")
       ).toBeInTheDocument();
+      // The note belongs to the channel without an id. Airbnb has one and its switch is on, so a check that
+      // lost the id condition would show the note here too, and the assertion above would not notice.
+      expect(
+        within(cardFor("Airbnb")).queryByText("We couldn't identify this connection. Click Refresh to try again.")
+      ).not.toBeInTheDocument();
       await user.click(switchOf("Booking.com"));
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
