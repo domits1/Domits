@@ -1,6 +1,6 @@
 # test(hostchanneldistribution): the unidentified note stays off a channel with an id (#506)
 
-Pull request: not opened yet
+Pull request: #4349
 Issue: #506 (Distribution tab)
 Branch: test/506-unidentified-note-card, from acceptance
 Reviewed: the staged diff of each commit, before it was made
