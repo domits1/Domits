@@ -1,6 +1,6 @@
 # feat(host-calendar): set a price for a season of days from the calendar (#2299)
 
-Pull request: #
+Pull request: #4336
 Issue: #2299
 Reviewed commit: 0475ed4aa
 Result: no blocking findings
