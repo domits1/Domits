@@ -16,6 +16,7 @@ import PricingSettingsCard from "./components/Sidebar/PricingSettingsCard";
 import AvailabilitySettingsCard from "./components/Sidebar/AvailabilitySettingsCard";
 import RecurringBlockCard from "./components/Sidebar/RecurringBlockCard";
 import SeasonPriceCard from "./components/Sidebar/SeasonPriceCard";
+import SeasonStayCard from "./components/Sidebar/SeasonStayCard";
 import CalendarSyncCard from "./components/Sidebar/CalendarSyncCard";
 import OccupancyCard from "./components/Sidebar/OccupancyCard";
 import SelectionCard from "./components/Sidebar/SelectionCard";
@@ -224,6 +225,7 @@ function HostCalendarSidebar({
   handleToggleAvailability,
   handleBlockWeekdays,
   handleSetSeasonPrice,
+  handleSetSeasonStay,
   selectionPriceInput,
   handleSelectionPriceChange,
   selectionPriceDirty,
@@ -456,6 +458,7 @@ function HostCalendarSidebar({
           onBack={() => setSidebarMode("summary")}
         />
         <RecurringBlockCard onBlockWeekdays={handleBlockWeekdays} />
+        <SeasonStayCard onSetSeasonStay={handleSetSeasonStay} />
       </>
     );
   }
@@ -561,6 +564,7 @@ HostCalendarSidebar.propTypes = {
   handleToggleAvailability: PropTypes.func.isRequired,
   handleBlockWeekdays: PropTypes.func.isRequired,
   handleSetSeasonPrice: PropTypes.func.isRequired,
+  handleSetSeasonStay: PropTypes.func.isRequired,
   selectionPriceInput: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
   handleSelectionPriceChange: PropTypes.func.isRequired,
   selectionPriceDirty: PropTypes.bool.isRequired,
@@ -730,6 +734,7 @@ export default function HostCalendar() {
     handleToggleAvailability,
     handleBlockWeekdays,
     handleSetSeasonPrice,
+    handleSetSeasonStay,
     handleSelectionPriceChange,
     handleSaveSelectionPrice,
     handleApplyPriceLabsSuggestion,
@@ -936,6 +941,7 @@ export default function HostCalendar() {
             handleToggleAvailability={handleToggleAvailability}
             handleBlockWeekdays={handleBlockWeekdays}
             handleSetSeasonPrice={handleSetSeasonPrice}
+            handleSetSeasonStay={handleSetSeasonStay}
             selectionPriceInput={selectionPriceInput}
             handleSelectionPriceChange={handleSelectionPriceChange}
             selectionPriceDirty={selectionPriceDirty}
