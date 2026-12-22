@@ -27,6 +27,7 @@ const INHERIT_RESTRICTION_VALUE = "inherit";
 const TRUE_RESTRICTION_VALUE = "true";
 const FALSE_RESTRICTION_VALUE = "false";
 const EMPTY_PRICE_OVERRIDES = {};
+const EVERY_WEEKDAY = [0, 1, 2, 3, 4, 5, 6];
 export const CALENDAR_SAVE_FAILED_MESSAGE =
   "Your calendar change could not be saved. The calendar shows the saved values again.";
 
@@ -779,6 +780,21 @@ export const useCalendarSelection = ({
     setPendingSelectionStartKey(key);
   };
 
+  const settleSave = (saving, hasChange) =>
+    saving.then(
+      (saved) => {
+        if (!saved && hasChange) {
+          handleSaveFailure(new Error("Nothing was saved, there is no session or property."));
+          return false;
+        }
+        return saved;
+      },
+      (error) => {
+        handleSaveFailure(error);
+        return false;
+      }
+    );
+
   const setAvailabilityForKeys = (keys, nextAvailability) => {
     const nextAvailabilityOverrides = { ...availabilityOverrides };
     keys.forEach((key) => {
@@ -792,24 +808,15 @@ export const useCalendarSelection = ({
 
     const hasChange = keys.some((key) => !externalBlockedDates.has(key) && !bookedDateKeys.has(key));
 
-    return persistOverrides(
-      selectedPropertyId,
-      keys,
-      nextAvailabilityOverrides,
-      selectedPropertyPriceOverrides,
-      restrictionOverrides
-    ).then(
-      (saved) => {
-        if (!saved && hasChange) {
-          handleSaveFailure(new Error("Nothing was saved, there is no session or property."));
-          return false;
-        }
-        return saved;
-      },
-      (error) => {
-        handleSaveFailure(error);
-        return false;
-      }
+    return settleSave(
+      persistOverrides(
+        selectedPropertyId,
+        keys,
+        nextAvailabilityOverrides,
+        selectedPropertyPriceOverrides,
+        restrictionOverrides
+      ),
+      hasChange
     );
   };
 
@@ -829,6 +836,71 @@ export const useCalendarSelection = ({
       return 0;
     }
     const saved = await setAvailabilityForKeys(keys, false);
+    return saved ? keys.length : null;
+  };
+
+  const handleSetSeasonPrice = async ({ fromKey, untilKey, price }) => {
+    const value = Math.trunc(Number(price));
+    if (!Number.isFinite(value) || value < 2) {
+      return 0;
+    }
+    const keys = getWeekdayDateKeys({ weekdays: EVERY_WEEKDAY, fromKey, untilKey }).filter(
+      (key) => !externalBlockedDates.has(key) && !bookedDateKeys.has(key)
+    );
+    if (!keys.length) {
+      return 0;
+    }
+
+    const nextPropertyPriceOverrides = { ...selectedPropertyPriceOverrides };
+    keys.forEach((key) => {
+      nextPropertyPriceOverrides[key] = value;
+    });
+    setPriceOverridesByPropertyId((previous) => ({
+      ...previous,
+      [selectedPropertyId]: nextPropertyPriceOverrides,
+    }));
+    markLocalOverrideTouched();
+
+    const saved = await settleSave(
+      persistOverrides(selectedPropertyId, keys, availabilityOverrides, nextPropertyPriceOverrides, restrictionOverrides),
+      true
+    );
+    return saved ? keys.length : null;
+  };
+
+  const handleSetSeasonStay = async ({ fromKey, untilKey, minStay, maxStay }) => {
+    const nextMinStay = formStayToRestrictionValue(minStay);
+    const nextMaxStay = formStayToRestrictionValue(maxStay);
+    const isValidStay = (value) => value === null || (Number.isFinite(value) && value >= 1);
+    if (!isValidStay(nextMinStay) || !isValidStay(nextMaxStay) || (nextMinStay === null && nextMaxStay === null)) {
+      return 0;
+    }
+    if (nextMinStay !== null && nextMaxStay !== null && nextMaxStay < nextMinStay) {
+      return 0;
+    }
+    const keys = getWeekdayDateKeys({ weekdays: EVERY_WEEKDAY, fromKey, untilKey });
+    if (!keys.length) {
+      return 0;
+    }
+
+    const nextRestrictionOverrides = { ...restrictionOverrides };
+    keys.forEach((key) => {
+      const nextRestriction = getRestrictionForKey(nextRestrictionOverrides, key);
+      if (nextMinStay !== null) {
+        nextRestriction.minStay = nextMinStay;
+      }
+      if (nextMaxStay !== null) {
+        nextRestriction.maxStay = nextMaxStay;
+      }
+      nextRestrictionOverrides[key] = nextRestriction;
+    });
+    markLocalOverrideTouched();
+    setRestrictionOverrides(nextRestrictionOverrides);
+
+    const saved = await settleSave(
+      persistOverrides(selectedPropertyId, keys, availabilityOverrides, selectedPropertyPriceOverrides, nextRestrictionOverrides),
+      true
+    );
     return saved ? keys.length : null;
   };
 
@@ -1111,6 +1183,8 @@ export const useCalendarSelection = ({
     handleDateSelect,
     handleToggleAvailability,
     handleBlockWeekdays,
+    handleSetSeasonPrice,
+    handleSetSeasonStay,
     handleSelectionPriceChange,
     handleSaveSelectionPrice,
     handleApplyPriceLabsSuggestion,

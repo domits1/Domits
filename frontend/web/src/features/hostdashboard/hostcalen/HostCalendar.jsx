@@ -15,6 +15,8 @@ import DynamicPricingCard from "./components/Sidebar/DynamicPricingCard";
 import PricingSettingsCard from "./components/Sidebar/PricingSettingsCard";
 import AvailabilitySettingsCard from "./components/Sidebar/AvailabilitySettingsCard";
 import RecurringBlockCard from "./components/Sidebar/RecurringBlockCard";
+import SeasonPriceCard from "./components/Sidebar/SeasonPriceCard";
+import SeasonStayCard from "./components/Sidebar/SeasonStayCard";
 import CalendarSyncCard from "./components/Sidebar/CalendarSyncCard";
 import OccupancyCard from "./components/Sidebar/OccupancyCard";
 import SelectionCard from "./components/Sidebar/SelectionCard";
@@ -222,6 +224,8 @@ function HostCalendarSidebar({
   selectedAvailabilityStats,
   handleToggleAvailability,
   handleBlockWeekdays,
+  handleSetSeasonPrice,
+  handleSetSeasonStay,
   selectionPriceInput,
   handleSelectionPriceChange,
   selectionPriceDirty,
@@ -349,66 +353,69 @@ function HostCalendarSidebar({
 
   if (sidebarMode === "pricing-settings") {
     return (
-      <PricingSettingsCard
-        nightlyRate={normalizedPricingSettingsForm.nightlyRate}
-        weekendRate={pricingSnapshot.weekendRate}
-        weeklyDiscountPercent={
-          normalizedPricingSettingsForm.weeklyDiscountEnabled
-            ? normalizedPricingSettingsForm.weeklyDiscountPercent
-            : 0
-        }
-        monthlyDiscountPercent={
-          normalizedPricingSettingsForm.monthlyDiscountEnabled
-            ? normalizedPricingSettingsForm.monthlyDiscountPercent
-            : 0
-        }
-        nightlyRateInput={pricingSettingsForm.nightlyRate}
-        weekendRateInput={weekendRateInput}
-        weeklyDiscountEnabled={pricingSettingsForm.weeklyDiscountEnabled}
-        weeklyDiscountPercentInput={pricingSettingsForm.weeklyDiscountPercent}
-        monthlyDiscountEnabled={pricingSettingsForm.monthlyDiscountEnabled}
-        monthlyDiscountPercentInput={pricingSettingsForm.monthlyDiscountPercent}
-        onNightlyRateChange={(value) => {
-          const nextValue = String(value).trim();
-          updatePricingSettingsForm({
-            nightlyRate: nextValue,
-          });
-        }}
-        onWeekendRateChange={(value) => {
-          const nextValue = String(value).trim();
-          setWeekendRateInput(nextValue);
-        }}
-        onWeeklyDiscountToggle={(enabled) =>
-          updatePricingSettingsForm({
-            weeklyDiscountEnabled: enabled,
-            weeklyDiscountPercent:
-              enabled && Number(pricingSettingsForm.weeklyDiscountPercent) <= 0
-                ? createInitialPricingForm().weeklyDiscountPercent
-                : pricingSettingsForm.weeklyDiscountPercent,
-          })
-        }
-        onWeeklyDiscountPercentChange={(value) =>
-          updatePricingSettingsForm({ weeklyDiscountPercent: Number(value) || 0 })
-        }
-        onMonthlyDiscountToggle={(enabled) =>
-          updatePricingSettingsForm({
-            monthlyDiscountEnabled: enabled,
-            monthlyDiscountPercent:
-              enabled && Number(pricingSettingsForm.monthlyDiscountPercent) <= 0
-                ? createInitialPricingForm().monthlyDiscountPercent
-                : pricingSettingsForm.monthlyDiscountPercent,
-          })
-        }
-        onMonthlyDiscountPercentChange={(value) =>
-          updatePricingSettingsForm({ monthlyDiscountPercent: Number(value) || 0 })
-        }
-        showSaveButton={hasAnyPricingSettingsChanges}
-        canSave={canSavePricingSettings}
-        saving={isSavingPricingSettings}
-        saveError={pricingSettingsSaveError}
-        onSave={handleSavePricingSettings}
-        onBack={() => setSidebarMode("summary")}
-      />
+      <>
+        <PricingSettingsCard
+          nightlyRate={normalizedPricingSettingsForm.nightlyRate}
+          weekendRate={pricingSnapshot.weekendRate}
+          weeklyDiscountPercent={
+            normalizedPricingSettingsForm.weeklyDiscountEnabled
+              ? normalizedPricingSettingsForm.weeklyDiscountPercent
+              : 0
+          }
+          monthlyDiscountPercent={
+            normalizedPricingSettingsForm.monthlyDiscountEnabled
+              ? normalizedPricingSettingsForm.monthlyDiscountPercent
+              : 0
+          }
+          nightlyRateInput={pricingSettingsForm.nightlyRate}
+          weekendRateInput={weekendRateInput}
+          weeklyDiscountEnabled={pricingSettingsForm.weeklyDiscountEnabled}
+          weeklyDiscountPercentInput={pricingSettingsForm.weeklyDiscountPercent}
+          monthlyDiscountEnabled={pricingSettingsForm.monthlyDiscountEnabled}
+          monthlyDiscountPercentInput={pricingSettingsForm.monthlyDiscountPercent}
+          onNightlyRateChange={(value) => {
+            const nextValue = String(value).trim();
+            updatePricingSettingsForm({
+              nightlyRate: nextValue,
+            });
+          }}
+          onWeekendRateChange={(value) => {
+            const nextValue = String(value).trim();
+            setWeekendRateInput(nextValue);
+          }}
+          onWeeklyDiscountToggle={(enabled) =>
+            updatePricingSettingsForm({
+              weeklyDiscountEnabled: enabled,
+              weeklyDiscountPercent:
+                enabled && Number(pricingSettingsForm.weeklyDiscountPercent) <= 0
+                  ? createInitialPricingForm().weeklyDiscountPercent
+                  : pricingSettingsForm.weeklyDiscountPercent,
+            })
+          }
+          onWeeklyDiscountPercentChange={(value) =>
+            updatePricingSettingsForm({ weeklyDiscountPercent: Number(value) || 0 })
+          }
+          onMonthlyDiscountToggle={(enabled) =>
+            updatePricingSettingsForm({
+              monthlyDiscountEnabled: enabled,
+              monthlyDiscountPercent:
+                enabled && Number(pricingSettingsForm.monthlyDiscountPercent) <= 0
+                  ? createInitialPricingForm().monthlyDiscountPercent
+                  : pricingSettingsForm.monthlyDiscountPercent,
+            })
+          }
+          onMonthlyDiscountPercentChange={(value) =>
+            updatePricingSettingsForm({ monthlyDiscountPercent: Number(value) || 0 })
+          }
+          showSaveButton={hasAnyPricingSettingsChanges}
+          canSave={canSavePricingSettings}
+          saving={isSavingPricingSettings}
+          saveError={pricingSettingsSaveError}
+          onSave={handleSavePricingSettings}
+          onBack={() => setSidebarMode("summary")}
+        />
+        <SeasonPriceCard onSetSeasonPrice={handleSetSeasonPrice} />
+      </>
     );
   }
 
@@ -451,6 +458,7 @@ function HostCalendarSidebar({
           onBack={() => setSidebarMode("summary")}
         />
         <RecurringBlockCard onBlockWeekdays={handleBlockWeekdays} />
+        <SeasonStayCard onSetSeasonStay={handleSetSeasonStay} />
       </>
     );
   }
@@ -555,6 +563,8 @@ HostCalendarSidebar.propTypes = {
   selectedAvailabilityStats: selectedAvailabilityStatsShape.isRequired,
   handleToggleAvailability: PropTypes.func.isRequired,
   handleBlockWeekdays: PropTypes.func.isRequired,
+  handleSetSeasonPrice: PropTypes.func.isRequired,
+  handleSetSeasonStay: PropTypes.func.isRequired,
   selectionPriceInput: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
   handleSelectionPriceChange: PropTypes.func.isRequired,
   selectionPriceDirty: PropTypes.bool.isRequired,
@@ -723,6 +733,8 @@ export default function HostCalendar() {
     handleDateSelect,
     handleToggleAvailability,
     handleBlockWeekdays,
+    handleSetSeasonPrice,
+    handleSetSeasonStay,
     handleSelectionPriceChange,
     handleSaveSelectionPrice,
     handleApplyPriceLabsSuggestion,
@@ -928,6 +940,8 @@ export default function HostCalendar() {
             selectedAvailabilityStats={selectedAvailabilityStats}
             handleToggleAvailability={handleToggleAvailability}
             handleBlockWeekdays={handleBlockWeekdays}
+            handleSetSeasonPrice={handleSetSeasonPrice}
+            handleSetSeasonStay={handleSetSeasonStay}
             selectionPriceInput={selectionPriceInput}
             handleSelectionPriceChange={handleSelectionPriceChange}
             selectionPriceDirty={selectionPriceDirty}
