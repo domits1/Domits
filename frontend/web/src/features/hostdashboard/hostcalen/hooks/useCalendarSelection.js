@@ -868,6 +868,42 @@ export const useCalendarSelection = ({
     return saved ? keys.length : null;
   };
 
+  const handleSetSeasonStay = async ({ fromKey, untilKey, minStay, maxStay }) => {
+    const nextMinStay = formStayToRestrictionValue(minStay);
+    const nextMaxStay = formStayToRestrictionValue(maxStay);
+    const isValidStay = (value) => value === null || (Number.isFinite(value) && value >= 1);
+    if (!isValidStay(nextMinStay) || !isValidStay(nextMaxStay) || (nextMinStay === null && nextMaxStay === null)) {
+      return 0;
+    }
+    if (nextMinStay !== null && nextMaxStay !== null && nextMaxStay < nextMinStay) {
+      return 0;
+    }
+    const keys = getWeekdayDateKeys({ weekdays: EVERY_WEEKDAY, fromKey, untilKey });
+    if (!keys.length) {
+      return 0;
+    }
+
+    const nextRestrictionOverrides = { ...restrictionOverrides };
+    keys.forEach((key) => {
+      const nextRestriction = getRestrictionForKey(nextRestrictionOverrides, key);
+      if (nextMinStay !== null) {
+        nextRestriction.minStay = nextMinStay;
+      }
+      if (nextMaxStay !== null) {
+        nextRestriction.maxStay = nextMaxStay;
+      }
+      nextRestrictionOverrides[key] = nextRestriction;
+    });
+    markLocalOverrideTouched();
+    setRestrictionOverrides(nextRestrictionOverrides);
+
+    const saved = await settleSave(
+      persistOverrides(selectedPropertyId, keys, availabilityOverrides, selectedPropertyPriceOverrides, nextRestrictionOverrides),
+      true
+    );
+    return saved ? keys.length : null;
+  };
+
   const handleSelectionPriceChange = (nextValue) => {
     setSelectionPriceInput(nextValue);
     setSelectionPriceDirty(true);
@@ -1148,6 +1184,7 @@ export const useCalendarSelection = ({
     handleToggleAvailability,
     handleBlockWeekdays,
     handleSetSeasonPrice,
+    handleSetSeasonStay,
     handleSelectionPriceChange,
     handleSaveSelectionPrice,
     handleApplyPriceLabsSuggestion,
